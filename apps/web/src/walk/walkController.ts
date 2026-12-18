@@ -49,6 +49,14 @@ export class WalkInputController {
   private lastLookY = 0;
   private pendingYawDelta = 0;
   private pendingPitchDelta = 0;
+  private readonly clearListeners = new Set<() => void>();
+
+  onClear(listener: () => void): () => void {
+    this.clearListeners.add(listener);
+    return () => {
+      this.clearListeners.delete(listener);
+    };
+  }
 
   setKey(key: string, down: boolean): void {
     const k = key.toLowerCase();
@@ -198,6 +206,9 @@ export class WalkInputController {
     this.lookPointerId = null;
     this.pendingYawDelta = 0;
     this.pendingPitchDelta = 0;
+    for (const listener of this.clearListeners) {
+      listener();
+    }
   }
 }
 

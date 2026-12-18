@@ -4,6 +4,7 @@ import { CharacterAnimator } from "../src/walk/characterAnimation.js";
 import { resolveCapsuleMovement, resolveSpringArmCamera } from "../src/walk/collision.js";
 import { PHASE1_TEST_ROOM } from "../src/walk/testRoomFixture.js";
 import { WalkAudioEngine, type AudioContextLike } from "../src/walk/walkAudio.js";
+import { formatWalkReport } from "../src/walk/WalkDemo.js";
 import {
   CAMERA_COLLISION_RADIUS,
   CAMERA_MIN_Y,
@@ -492,5 +493,114 @@ describe("Phase 1 — Walking around (Single Player)", () => {
     audio.dispose();
     expect(mock.getState().closed).toBe(true);
     expect(audio.playFootstep("walk")).toBe(false);
+  });
+
+  it("notifies visual reset listeners and clears all movement, joystick, and look inputs on lifecycle clearAll", () => {
+    const input = new WalkInputController();
+    let visualResets = 0;
+    const unsubscribe = input.onClear(() => {
+      visualResets += 1;
+    });
+
+    // Activate keyboard, joystick, and look drag simultaneously
+    input.setKey("w", true);
+    input.setKey("shift", true);
+    expect(input.startJoystick(10, 0.9, 0.9)).toBe(true);
+    expect(input.startLookDrag(11, 200, 200)).toBe(true);
+    expect(input.moveLookDrag(11, 250, 175)).toBe(true);
+    expect(input.getJoystickState().active).toBe(true);
+
+    // Simulate lifecycle cleanup (pagehide / pageshow bfcache / blur / visibilitychange)
+    input.clearAll();
+
+    expect(visualResets).toBe(1);
+    expect(input.getMovementIntent()).toEqual({ right: 0, forward: 0, run: false });
+    expect(input.getJoystickState()).toEqual({ active: false, x: 0, y: 0, pointerId: null });
+    expect(input.consumeLookDelta()).toEqual({ yawDelta: 0, pitchDelta: 0 });
+    // Subsequent stale pointer moves for cleared pointers are safely ignored
+    expect(input.moveJoystick(10, 0.5, 0.5)).toBe(false);
+    expect(input.moveLookDrag(11, 300, 150)).toBe(false);
+
+    // Unsubscribe cleanly stops further callbacks
+    unsubscribe();
+    input.clearAll();
+    expect(visualResets).toBe(1);
+  });
+
+  it("formats complete Phase 1 Copy Results telemetry including GPU memory, JS heap fallback, screen, DPR, orientation, and iframe", () => {
+    const withHeap = formatWalkReport({
+      perf: {
+        fps: 60,
+        avgFps: 59,
+        rollingMinFps: 54,
+        allTimeMinFps: 31,
+        durationSec: 45,
+        frameMs: 16.6,
+        drawCalls: 42,
+        triangles: 680,
+        textures: 0,
+        geometries: 38,
+        memoryMB: 18.4,
+        animState: "walk",
+      },
+      cameraMode: "third",
+      characterBase: "female",
+      audioMuted: false,
+      footstepsPlayed: 24,
+      viewportWidth: 393,
+      viewportHeight: 740,
+      visualViewportText: "393x740",
+      screenWidth: 393,
+      screenHeight: 873,
+      dpr: 2.75,
+      orientation: "portrait-primary",
+      inIframe: false,
+      userAgent: "TestMobileAgent",
+    });
+
+    expect(withHeap).toContain("Duration: 45s | Camera: third | Character: female");
+    expect(withHeap).toContain("FPS: current=60, avg(10s)=59, rollingMin(10s)=54, allTimeMin=31");
+    expect(withHeap).toContain("Frame time: 16.6 ms");
+    expect(withHeap).toContain("Draw calls: 42 | Triangles: 680");
+    expect(withHeap).toContain("GPU objects: textures=0, geometries=38");
+    expect(withHeap).toContain("JS Heap: 18.4 MB");
+    expect(withHeap).toContain("Audio: on (footsteps=24)");
+    expect(withHeap).toContain("Viewport: 393x740 (visualViewport=393x740)");
+    expect(withHeap).toContain("Physical screen: 1081x2401 (screen=393x873 @ DPR 2.75)");
+    expect(withHeap).toContain("Orientation: portrait-primary | Embedded in iframe: false");
+    expect(withHeap).toContain("UserAgent: TestMobileAgent");
+
+    const withoutHeap = formatWalkReport({
+      perf: {
+        fps: 55,
+        avgFps: 55,
+        rollingMinFps: 50,
+        allTimeMinFps: 40,
+        durationSec: 12,
+        frameMs: 18.1,
+        drawCalls: 40,
+        triangles: 650,
+        textures: 0,
+        geometries: 36,
+        memoryMB: null,
+        animState: "idle",
+      },
+      cameraMode: "first",
+      characterBase: "male",
+      audioMuted: true,
+      footstepsPlayed: 0,
+      viewportWidth: 1280,
+      viewportHeight: 720,
+      visualViewportText: "N/A",
+      screenWidth: 1280,
+      screenHeight: 720,
+      dpr: 1,
+      orientation: "landscape-primary",
+      inIframe: true,
+      userAgent: "TestSafariAgent",
+    });
+    expect(withoutHeap).toContain("JS Heap: N/A on this browser");
+    expect(withoutHeap).toContain("Audio: muted (footsteps=0)");
+    expect(withoutHeap).toContain("Embedded in iframe: true");
   });
 });

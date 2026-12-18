@@ -1,4 +1,4 @@
-import { type MutableRefObject, type PointerEvent, useRef } from "react";
+import { type MutableRefObject, type PointerEvent, useCallback, useEffect, useRef } from "react";
 import { JOYSTICK_RUN_THRESHOLD, type WalkInputController } from "./walkController.js";
 
 const BASE_RADIUS_PX = 56;
@@ -23,7 +23,7 @@ export function TouchJoystick({
   const ringRef = useRef<HTMLDivElement>(null);
   const centerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
-  const updateKnobVisual = (normX: number, normY: number, active: boolean) => {
+  const updateKnobVisual = useCallback((normX: number, normY: number, active: boolean) => {
     const knob = knobRef.current;
     if (knob) {
       const tx = normX * KNOB_MAX_TRAVEL_PX;
@@ -39,7 +39,14 @@ export function TouchJoystick({
           ? "var(--om-primary-deep)"
           : "var(--om-border-soft)";
     }
-  };
+  }, []);
+
+  // Reset joystick visual knob & ring to neutral whenever inputs are cleared (blur, visibility, pagehide, bfcache pageshow)
+  useEffect(() => {
+    return inputRef.current.onClear(() => {
+      updateKnobVisual(0, 0, false);
+    });
+  }, [inputRef, updateKnobVisual]);
 
   const computeNormalized = (clientX: number, clientY: number) => {
     const dx = clientX - centerRef.current.x;

@@ -19,7 +19,7 @@ import {
   type WalkStepSnapshot,
 } from "./walkController.js";
 
-interface WalkPerfSnapshot {
+export interface WalkPerfSnapshot {
   fps: number;
   avgFps: number;
   rollingMinFps: number;
@@ -29,7 +29,53 @@ interface WalkPerfSnapshot {
   drawCalls: number;
   triangles: number;
   textures: number;
+  geometries: number;
+  memoryMB: number | null;
   animState: CharacterAnimState;
+}
+
+interface PerformanceWithMemory extends Performance {
+  memory?: {
+    usedJSHeapSize: number;
+    jsHeapSizeLimit: number;
+  };
+}
+
+export interface WalkReportInput {
+  perf: WalkPerfSnapshot;
+  cameraMode: CameraMode;
+  characterBase: CharacterBase;
+  audioMuted: boolean;
+  footstepsPlayed: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  visualViewportText: string;
+  screenWidth: number;
+  screenHeight: number;
+  dpr: number;
+  orientation: string;
+  inIframe: boolean;
+  userAgent: string;
+}
+
+export function formatWalkReport(input: WalkReportInput): string {
+  const { perf } = input;
+  const physW = Math.round(input.screenWidth * input.dpr);
+  const physH = Math.round(input.screenHeight * input.dpr);
+  return [
+    "Our Museum — Phase 1 (Walk Around Single Player) Results",
+    `Duration: ${perf.durationSec}s | Camera: ${input.cameraMode} | Character: ${input.characterBase}`,
+    `FPS: current=${perf.fps}, avg(10s)=${perf.avgFps}, rollingMin(10s)=${perf.rollingMinFps}, allTimeMin=${perf.allTimeMinFps}`,
+    `Frame time: ${perf.frameMs} ms`,
+    `Draw calls: ${perf.drawCalls} | Triangles: ${perf.triangles}`,
+    `GPU objects: textures=${perf.textures}, geometries=${perf.geometries}`,
+    `JS Heap: ${perf.memoryMB !== null ? `${perf.memoryMB} MB` : "N/A on this browser"}`,
+    `Audio: ${input.audioMuted ? "muted" : "on"} (footsteps=${input.footstepsPlayed})`,
+    `Viewport: ${input.viewportWidth}x${input.viewportHeight} (visualViewport=${input.visualViewportText})`,
+    `Physical screen: ${physW}x${physH} (screen=${input.screenWidth}x${input.screenHeight} @ DPR ${input.dpr})`,
+    `Orientation: ${input.orientation} | Embedded in iframe: ${input.inIframe}`,
+    `UserAgent: ${input.userAgent}`,
+  ].join("\n");
 }
 
 declare global {
@@ -220,6 +266,11 @@ function WalkRigLoop({
       const rollingMin =
         samplesRef.current.length > 0 ? Math.min(...samplesRef.current) : fps;
 
+      const perfMem = (performance as PerformanceWithMemory).memory;
+      const memoryMB = perfMem
+        ? Math.round((perfMem.usedJSHeapSize / (1024 * 1024)) * 10) / 10
+        : null;
+
       onPerfSample({
         fps,
         avgFps: Math.round(average(samplesRef.current)),
@@ -230,6 +281,8 @@ function WalkRigLoop({
         drawCalls: gl.info.render.calls,
         triangles: gl.info.render.triangles,
         textures: gl.info.memory.textures,
+        geometries: gl.info.memory.geometries,
+        memoryMB,
         animState: pose.state,
       });
 
@@ -264,6 +317,8 @@ export function WalkDemo() {
     drawCalls: 0,
     triangles: 0,
     textures: 0,
+    geometries: 0,
+    memoryMB: null,
     animState: "idle",
   });
 
@@ -387,12 +442,23 @@ export function WalkDemo() {
       }
     };
 
+    const onPageHide = () => {
+      inputRef.current.clearAll();
+    };
+
+    const onPageShow = () => {
+      // Clear any stale inputs when returning from the browser back-forward cache (bfcache)
+      inputRef.current.clearAll();
+    };
+
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("mousemove", onMouseMove);
     document.addEventListener("pointerlockchange", onPointerLockChange);
     window.addEventListener("blur", onBlur);
     document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
 
     return () => {
       window.removeEventListener("keydown", onKeyDown);
@@ -401,6 +467,8 @@ export function WalkDemo() {
       document.removeEventListener("pointerlockchange", onPointerLockChange);
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
     };
   }, [ensureAudioUnlocked, handleToggleCamera, handleToggleCharacter, handleToggleMute]);
 
@@ -413,18 +481,30 @@ export function WalkDemo() {
   }, []);
 
   const buildReport = useCallback(() => {
-    const p = perfRef.current;
-    const snap = walkStateRef.current;
     const dpr = window.devicePixelRatio || 1;
-    return [
-      "Our Museum — Phase 1 (Walk Around Single Player) Results",
-      `Duration: ${p.durationSec}s | Camera: ${snap.cameraMode} | Character: ${characterBaseRef.current}`,
-      `FPS: current=${p.fps}, avg(10s)=${p.avgFps}, rollingMin(10s)=${p.rollingMinFps}, allTimeMin=${p.allTimeMinFps}`,
-      `Frame time: ${p.frameMs} ms | Draw calls: ${p.drawCalls} | Triangles: ${p.triangles} | Textures: ${p.textures}`,
-      `Audio: ${audioRef.current.isMuted() ? "muted" : "on"} (footsteps=${audioRef.current.getFootstepCount()})`,
-      `Viewport: ${window.innerWidth}x${window.innerHeight} @ DPR ${dpr}`,
-      `UserAgent: ${navigator.userAgent}`,
-    ].join("\n");
+    const orientation =
+      window.screen.orientation?.type ??
+      (window.innerWidth > window.innerHeight ? "landscape" : "portrait");
+    const vv = window.visualViewport;
+    const visualViewportText = vv ? `${Math.round(vv.width)}x${Math.round(vv.height)}` : "N/A";
+    const inIframe = window.self !== window.top;
+
+    return formatWalkReport({
+      perf: perfRef.current,
+      cameraMode: walkStateRef.current.cameraMode,
+      characterBase: characterBaseRef.current,
+      audioMuted: audioRef.current.isMuted(),
+      footstepsPlayed: audioRef.current.getFootstepCount(),
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      visualViewportText,
+      screenWidth: window.screen.width,
+      screenHeight: window.screen.height,
+      dpr,
+      orientation,
+      inIframe,
+      userAgent: navigator.userAgent,
+    });
   }, []);
 
   useEffect(() => {
