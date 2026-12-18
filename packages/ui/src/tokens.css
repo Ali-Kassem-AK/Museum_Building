@@ -1,0 +1,39 @@
+:root {
+  --om-bg-cream: #fff9f5;
+  --om-bg-blush: #ffeff4;
+  --om-surface: #ffffff;
+  --om-surface-soft: #fff4f7;
+  --om-primary: #f4a6b7;
+  --om-primary-deep: #e86a8a;
+  --om-secondary: #ffd9e2;
+  --om-accent-warm: #f7b267;
+  --om-mint-soft: #d6f5e3;
+  --om-mint-text: #1e6b47;
+  --om-ink: #4a2e3a;
+  --om-ink-muted: #7d5a68;
+  --om-border-soft: #f3d7e0;
+
+  --om-font-heading-en: "Quicksand", "Nunito", system-ui, sans-serif;
+  --om-font-body-en: "Nunito", system-ui, sans-serif;
+  --om-font-heading-ar: "Aref Ruqaa", "Cairo", system-ui, sans-serif;
+  --om-font-body-ar: "Cairo", "Amiri", system-ui, sans-serif;
+
+  --om-radius-sm: 10px;
+  --om-radius-md: 16px;
+  --om-radius-lg: 24px;
+  --om-radius-pill: 9999px;
+
+  --om-shadow-soft: 0 8px 24px rgba(154, 88, 112, 0.12);
+  --om-shadow-card: 0 4px 16px rgba(154, 88, 112, 0.1);
+  --om-shadow-floating: 0 12px 32px rgba(74, 46, 58, 0.18);
+
+  --om-touch-min: 44px;
+}
+
+html[dir="ltr"] body {
+  font-family: var(--om-font-body-en);
+}
+
+html[dir="rtl"] body {
+  font-family: var(--om-font-body-ar);
+}

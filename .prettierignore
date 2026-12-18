@@ -1,0 +1,7 @@
+dist
+node_modules
+pnpm-lock.yaml
+packages/shared/schemas
+packages/shared/examples
+apps/ai
+apps/media
