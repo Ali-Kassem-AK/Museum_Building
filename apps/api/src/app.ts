@@ -3,6 +3,7 @@ import cors from "@fastify/cors";
 import { SchemaVersionSchema } from "@our-museum/shared";
 
 const DEFAULT_ORIGINS = [
+  "https://aliiis-museum-web.static.hf.space",
   "https://aliiis-museum-web.hf.space",
   "http://localhost:5173",
   "http://localhost:7860",

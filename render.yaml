@@ -11,4 +11,4 @@ services:
       - key: NODE_ENV
         value: production
       - key: CORS_ORIGINS
-        value: https://aliiis-museum-web.hf.space
+        value: https://aliiis-museum-web.static.hf.space,https://aliiis-museum-web.hf.space

@@ -18,21 +18,21 @@ Phones (iOS Safari / Android Chrome) & Desktop
 
 ## 2. Phase 0 Zero-Cost Hosting Architecture (Active)
 Because Hugging Face Docker Spaces on `cpu-basic` require a HF PRO subscription (\$9/mo), Phase 0 uses a **\$0/month** split while preserving full Docker support for all five services:
-- **Frontend (`museum-web`):** Free **Hugging Face Static Space** (`AliiiS/museum-web`, `sdk: static`). Built with Vite (`base: "./"`) and staged via `scripts/stage-static-web.mjs` (writes static `README.md`, `robots.txt`, `/health`, and `/health.json`).
+- **Frontend (`museum-web`):** Free **Hugging Face Static Space** (`AliiiS/museum-web`, `sdk: static`, live origin `https://aliiis-museum-web.static.hf.space`). Built with Vite (`base: "./"`) and staged via `scripts/stage-static-web.mjs` (writes static `README.md`, `robots.txt`, `/health`, and `/health.json`).
 - **Realtime (`museum-realtime`):** **Render Free** Docker Web Service (`our-museum-realtime` defined in `render.yaml`), built from `apps/realtime/Dockerfile`, health check at `GET /health`, listening on `0.0.0.0:$PORT`, serving Colyseus over `WSS`.
 - **Not deployed in Phase 0:** `apps/api`, `apps/ai`, and `apps/media` remain tested monorepo skeletons ready for later phases.
 
 ### Known Phase 0 Hosting Limitations
 - **Render Free cold starts:** Spins down after 15 minutes of inactivity and takes ~45–60 seconds to wake. `apps/web` implements a friendly ~90-second retry/backoff loop (`wakeServer()`) against `HTTPS /health`.
 - **Render Free memory:** 512 MB RAM / 0.1 CPU (sufficient for 2-player Colyseus Spike B; monitor during soak tests).
-- **HF Static Space `/health`:** Served as static files (`/health` and `/health.json`) rather than a dynamic nginx endpoint.
+- **HF Static Space `/health` & `robots.txt`:** `/health.json` returns JSON (`200 OK`); `/health` returns `200 OK` without a JSON content-type header; Hugging Face overrides `robots.txt` on `.static.hf.space` (`Allow: /`), so `<meta name="robots" content="noindex, nofollow" />` in `index.html` provides page-level noindex.
 
 ## 3. Environment Variables
 | Service / Workflow | Variable | Purpose |
 |---|---|---|
 | `apps/web` (build time) | `VITE_REALTIME_URL` | Render HTTPS/WSS URL for `museum-realtime` (normalized to `wss://` + `https://.../health`; no silent fallback to dead HF Docker URLs) |
 | `apps/realtime` (runtime) | `PORT` | Injected by Render (defaults to `7860` locally / on Docker) |
-| `apps/realtime` (runtime) | `CORS_ORIGINS` | Comma-separated origin allow-list (includes `https://aliiis-museum-web.hf.space`) |
+| `apps/realtime` (runtime) | `CORS_ORIGINS` | Comma-separated origin allow-list (includes `https://aliiis-museum-web.static.hf.space`) |
 | GitHub Actions (`deploy-spaces.yml`) | `HF_TOKEN` (Secret) | Hugging Face write token for uploading `AliiiS/museum-web` |
 | GitHub Actions (`deploy-spaces.yml`) | `VITE_REALTIME_URL` (Repo Variable) | Passed into Vite production build during static deploy |
 | GitHub Actions (`deploy-spaces.yml`) | `RENDER_DEPLOY_HOOK_URL` (Optional Secret) | Optional manual deploy trigger for Render (auto-deploys on `main` via GitHub integration) |

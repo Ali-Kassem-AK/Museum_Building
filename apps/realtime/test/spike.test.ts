@@ -13,16 +13,21 @@ describe("museum-realtime Spike B", () => {
     await srv.close();
   });
 
-  it("exposes GET /health with noindex header", async () => {
-    const res = await fetch(`http://127.0.0.1:${srv.port}/health`);
+  it("exposes GET /health with noindex header and allows the HF Static Space origin via CORS", async () => {
+    const res = await fetch(`http://127.0.0.1:${srv.port}/health`, {
+      headers: { Origin: "https://aliiis-museum-web.static.hf.space" },
+    });
     expect(res.status).toBe(200);
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(res.headers.get("access-control-allow-origin")).toBe(
+      "https://aliiis-museum-web.static.hf.space",
+    );
     const body = (await res.json()) as { ok: boolean; service: string };
     expect(body.ok).toBe(true);
     expect(body.service).toBe("museum-realtime");
   });
 
-  it("syncs 2 players in a shared room, responds to ping/pong, and rejects a 3rd player", async () => {
+  it("syncs 2 players in a shared room, responds to ping/pong, handles disconnect/reconnect, and rejects a 3rd player", async () => {
     const clientA = new Client(`ws://127.0.0.1:${srv.port}`);
     const clientB = new Client(`ws://127.0.0.1:${srv.port}`);
 
@@ -65,7 +70,29 @@ describe("museum-realtime Spike B", () => {
     const clientC = new Client(`ws://127.0.0.1:${srv.port}`);
     await expect(clientC.joinById(roomA.roomId)).rejects.toThrow();
 
-    await roomA.leave();
+    // Disconnect B and reconnect cleanly into the same room
     await roomB.leave();
+    const roomBReconnected = await clientB.joinOrCreate("spike", { roomCode: "test-room-1" });
+    expect(roomBReconnected.roomId).toBe(roomA.roomId);
+
+    const rejoinedSync = new Promise<{ x: number; z: number }>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Timed out waiting for post-reconnect sync")), 4000);
+      roomBReconnected.onStateChange((state: unknown) => {
+        const players = (state as { players?: Map<string, { x: number; z: number }> }).players;
+        const pA = players?.get(roomA.sessionId);
+        if (pA && Math.abs(pA.x - -1.2) < 0.01 && Math.abs(pA.z - 2.4) < 0.01) {
+          clearTimeout(timer);
+          resolve({ x: pA.x, z: pA.z });
+        }
+      });
+    });
+
+    roomA.send("move", { x: -1.2, z: 2.4, rotY: 90 });
+    const syncedAfterReconnect = await rejoinedSync;
+    expect(syncedAfterReconnect.x).toBeCloseTo(-1.2, 2);
+    expect(syncedAfterReconnect.z).toBeCloseTo(2.4, 2);
+
+    await roomA.leave();
+    await roomBReconnected.leave();
   });
 });

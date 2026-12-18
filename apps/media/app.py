@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 STARTED_AT = time.time()
 DEFAULT_ORIGINS = [
+    "https://aliiis-museum-web.static.hf.space",
     "https://aliiis-museum-web.hf.space",
     "http://localhost:5173",
     "http://localhost:7860",

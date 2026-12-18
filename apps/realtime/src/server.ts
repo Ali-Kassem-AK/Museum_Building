@@ -9,6 +9,7 @@ import { SchemaVersionSchema } from "@our-museum/shared";
 import { SpikeRoom } from "./rooms/SpikeRoom.js";
 
 const DEFAULT_ORIGINS = [
+  "https://aliiis-museum-web.static.hf.space",
   "https://aliiis-museum-web.hf.space",
   "http://localhost:5173",
   "http://localhost:7860",
