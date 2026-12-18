@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MuseumLayout } from "@our-museum/shared";
 import { useAppStore } from "../store.js";
 import { resolveHostSpawn } from "../walk/generatedLayoutMeshData.js";
+import { generateDemoArtworksForLayout } from "../artwork/demoArtworks.js";
 import {
   DEBUG_SHAPE_OPTIONS,
   DEBUG_THEME_PROFILES,
@@ -183,8 +184,13 @@ export function LayoutDebugView() {
   const handleWalkIt = useCallback(() => {
     if (!result.ok) return;
     const spawn = resolveHostSpawn(result.layout);
-    enterGeneratedWalk(result.layout, { x: spawn.x, z: spawn.z, yawRad: spawn.yawRad });
-  }, [enterGeneratedWalk, result]);
+    const artworks = generateDemoArtworksForLayout(result.layout);
+    enterGeneratedWalk(
+      result.layout,
+      { x: spawn.x, z: spawn.z, yawRad: spawn.yawRad },
+      { artworks, themeId: form.themeId },
+    );
+  }, [enterGeneratedWalk, result, form.themeId]);
 
   const updateField = useCallback(<K extends keyof LayoutDebugFormState>(key: K, value: LayoutDebugFormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));

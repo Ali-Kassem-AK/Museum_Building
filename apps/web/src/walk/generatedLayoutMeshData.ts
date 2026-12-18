@@ -122,8 +122,13 @@ function getFootprintBounds(footprint: readonly [number, number][]): {
 /**
  * Pure converter turning any single-level MuseumLayout into batched BoxInstanceSpec arrays
  * for low-draw-call InstancedMesh rendering that matches layout.colliders 1:1.
+ * When `occupiedSlotIds` is provided (Phase 3 ArtworkLayer), generic placeholder boxes are
+ * omitted for slots rendered with real framed artworks or the cinema screen.
  */
-export function buildGeneratedSceneData(layout: MuseumLayout): GeneratedSceneData {
+export function buildGeneratedSceneData(
+  layout: MuseumLayout,
+  occupiedSlotIds?: ReadonlySet<string>,
+): GeneratedSceneData {
   const spawn = resolveHostSpawn(layout);
 
   const floors: BoxInstanceSpec[] = [];
@@ -250,6 +255,9 @@ export function buildGeneratedSceneData(layout: MuseumLayout): GeneratedSceneDat
   const panelDepth = 0.015;
 
   for (const slot of layout.slots) {
+    if (occupiedSlotIds?.has(slot.id)) {
+      continue;
+    }
     const rotRad = slot.rotationY * DEG_TO_RAD;
     const nx = Math.sin(rotRad);
     const nz = Math.cos(rotRad);

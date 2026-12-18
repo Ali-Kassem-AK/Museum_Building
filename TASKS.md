@@ -1,7 +1,7 @@
 # TASKS.md
 
 Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
-**Current phase: 2 (Completed & accepted — ready for Phase 3 authorization)**   *(Phase 1 accepted and closed; Phase 2 Step A accepted at `785bb42`, Step B accepted at `61a6277`, Step C accepted at `745fa9d` / CI run `50382592209`; physical Android/iOS testing of generated layouts remains NOT TESTED as a separate QA follow-up)*
+**Current phase: 3 (Implementation complete — awaiting physical Android/iOS testing & supervisor acceptance)**   *(Phase 1 accepted and closed; Phase 2 accepted and closed at `dc16dff`; Phase 3 artwork system implemented, unit-tested, profiled in headless Chromium across 20–500 photo & 100+5 video museums; physical Android & iOS testing of Phase 3 remains **NOT TESTED**)*
 
 ---
 
@@ -41,14 +41,14 @@ Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
 - [x] Optional 3D "Walk it" integration into Phase 1 scene *(Step C ACCEPTED by supervisor at `745fa9d`, CI run `50382592209`; verified across automated tests, 6-size profiling, headless Chromium desktop/emulated-mobile 3D walkthroughs, and production bundle isolation; physical Android/iOS testing of generated layouts remains **NOT TESTED** and is tracked as a separate QA follow-up)*
 - **Done when:** 3, 25, 80, 250 photos each generate valid, sensible museums; same seed = same output. *(Phase 2 formally ACCEPTED and CLOSED by supervisor on 2026-12-18 at `745fa9d`; physical Android/iOS testing of generated layouts remains **NOT TESTED** as a separate QA follow-up.)*
 
-## Phase 3 — Artwork system
-- [ ] Auto-fit frames for portrait/landscape/square, eye-level hanging, spotlight per piece
-- [ ] Frame styles as data (gold, wood, thin modern, floral, polaroid, none)
-- [ ] Texture streaming: BlurHash -> thumb -> 1K near -> unload far; KTX2 where possible
-- [ ] Video: poster until near, then play; max 2 concurrent; iOS-safe (playsinline, muted, tap-to-unmute)
-- [ ] Cinema room screen
-- [ ] "Look closer" tap/click interaction showing caption
-- **Done when:** 100 photos + 5 videos run on test phone; memory flat after walking the whole museum; no crashes on iOS.
+## Phase 3 — Artwork system (Implementation complete — awaiting physical phone verification & supervisor acceptance)
+- [x] Auto-fit frames for portrait/landscape/square, eye-level hanging, spotlight per piece (`artworkLayout.ts`, `ArtworkLayer.tsx`: exact aspect ratio preservation, zero slot/salon overlap, batched instanced 4-bar frames + overhead fixtures/cones + 3 pooled shadow-less `THREE.SpotLight`s)
+- [x] Frame styles as data (gold, wood, thin modern, floral, polaroid, none in `frameStyles.ts`, theme default + per-artwork overrides via `@our-museum/shared` `ArtworkSchema`)
+- [x] Texture streaming: BlurHash -> thumb -> 1K near -> unload far (`blurhash.ts`, `textureStreamer.ts`: distance hysteresis, concurrent download/decode caps, stale abort + disposal, `maxVisibleArtworkPlanes = 72`, `<= 69` draw calls at 500 photos; KTX2/Basis transcoding deferred to Phase 5/11 `apps/media` encoder with pluggable adapter hook documented in `D21`)
+- [x] Video: poster until near, then play; max 2 concurrent; iOS-safe (playsinline, muted, tap-to-unmute) (`videoManager.ts` centralized global manager across wall videos + cinema screen)
+- [x] Cinema room screen (dynamic placement from generated `cinemaScreen` slot, 16:9 fit, poster & empty-video fallbacks, Play/Pause & Mute/Unmute controls sharing global max-2 cap)
+- [x] "Look closer" tap/click interaction showing caption (`LookCloserModal.tsx`: EN + AR RTL, real metadata only without inventing missing fields, keyboard `Escape`, clean `WalkInputController` pause/resume, deliberate tap vs drag disambiguation)
+- **Done when:** 100 photos + 5 videos run on test phone; memory flat after walking the whole museum; no crashes on iOS. *(Automated tests + headless Chromium desktop & emulated mobile verification passed with flat `30.6–30.9 MB` JS heap on `100 photos + 5 videos`; **physical Android & iOS phone testing: NOT TESTED** — awaiting supervisor real-device test & final acceptance.)*
 
 ## Phase 4 — Creator editor (wizard)
 - [ ] Wizard shell, one question per screen, mascot guide
@@ -245,3 +245,26 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
 - **System summary (end of Phase 2):** Users can now generate deterministic, single-level museums from any freely typed photo/video/text counts, theme preferences, and seed (`@our-museum/layout`), inspect floor plans, doors, minimaps, stats, typed errors, and JSON exports in dev-only `#layout-debug`, and click `Walk it (3D)` to step straight into the generated museum with the real Phase 1 first-person/third-person cameras, capsule wall collision, doorway traversal, character animation, footsteps audio, and mobile controls — while keeping production builds completely free of dev-only debugger/generator code.
 - **Formal acceptance (2026-12-18):** Phase 2 (Step A `785bb42`, Step B `61a6277`, Step C `745fa9d`, CI run `50382592209`) formally ACCEPTED and CLOSED by supervisor. Physical Android/iOS testing of generated layouts remains **NOT TESTED** and is explicitly tracked as a separate QA follow-up (not claimed passed).
 - **Next:** Await supervisor authorization before starting Phase 3 planning.
+
+### Session report — 2026-12-18 (Phase 3 — Complete Artwork System: Frames, Streaming, Video, Cinema & Look Closer)
+- **Done:** Implemented and integrated the complete Phase 3 artwork system directly into the generated 3D museum (`apps/web/src/artwork/`) with **zero schema changes**, **zero new npm dependencies**, **zero edits to `collision.ts`**, and **zero changes to `packages/layout`**:
+  - Pure zero-dep BlurHash Base83/DCT decoder + encoder (`apps/web/src/artwork/blurhash.ts`).
+  - Data-driven catalog of all 6 required frame styles (`gold`, `wood`, `thinModern`, `floral`, `polaroid`, `none` in `frameStyles.ts`) resolving theme defaults + per-artwork overrides (`frameStyleId`, `matColor`) directly from `@our-museum/shared` `MuseumArtwork`.
+  - Pure aspect-preserving auto-fit & spotlight placement builder (`artworkLayout.ts`) handling portrait/landscape/square ratios, eye-level & salon double-row clearances, wall-normal standoff, dynamic cinema room screen placement (`cinemaScreen` slot), and overhead spotlight fixtures/cones (avoiding duplicate arms between stacked salon rows).
+  - Real distance-based progressive texture streamer (`textureStreamer.ts`: `BlurHash -> Thumbnail -> 1K -> Unload` with hysteresis, atomic concurrent download/decode caps `4`/`2`, `AbortController` stale-request cancellation + immediate GPU disposal, `maxVisibleArtworkPlanes = 72` so 500-photo campuses stay well below 150 draw calls, and zero retained 1K textures after leaving range).
+  - Centralized global `VideoPlaybackManager` (`videoManager.ts`) enforcing hard `maxConcurrentPlaying <= 2` globally across wall videos AND cinema screen, iOS-safe muted + `playsInline` startup, deliberate gesture unmute, poster-only when far, full `<video>`/`VideoTexture` disposal on leaving range, and safe handling of rejected `play()` promises & unsupported codecs.
+  - Deterministic offline procedural artwork & MediaRecorder WebM fixture provider (`demoArtworks.ts`), batched `InstancedMesh` + 3 pooled shadow-less `THREE.SpotLight`s 3D renderer (`ArtworkLayer.tsx`), bilingual EN + AR (RTL) accessible `LookCloserModal.tsx` (never inventing missing captions/dates), nearby video HUD controls, and deliberate tap-vs-drag raycasting wired cleanly into `WalkDemo.tsx`, `GeneratedLayoutGeometry.tsx`, `store.ts`, `LayoutDebugView.tsx`, and `@our-museum/ui` EN/AR i18n.
+  - Added 20 new Vitest tests across `artworkFrames.test.ts`, `textureStreamer.test.ts`, `videoManager.test.ts`, and `lookCloser.test.ts`, plus 8 verified screenshots in `docs/artwork-previews/phase-3/`.
+- **Measured:**
+  - *Automated CI:* 153/153 Vitest tests passed (`apps/web` 79 across 12 files, `packages/layout` 44, `packages/shared` 14, `apps/realtime-edge` 10, `packages/ui` 3, `apps/realtime` 2, `apps/api` 1), plus `validate`, `lint`, `typecheck`, and `build` (`652` modules, `320.03 kB` gzip; `0` dev-only symbols leaked into `dist/assets/*.js`).
+  - *Headless Chromium + SwiftShader browser profiling (`vite dev :5173`, `0` console errors, `0` page errors):*
+    - `20 photos`: `27` draw calls, `3,264` tris, `25` WebGL textures, `27.1 MB` heap, `11` avg FPS (`126.6 ms` frame).
+    - `100 photos`: `39` draw calls, `13,232` tris, `39` WebGL textures, `34.6 MB` heap, `11` avg FPS (`76.8 ms` frame).
+    - `250 photos`: `46` draw calls, `24,414` tris, `51` WebGL textures, `42.3 MB` heap, `10` avg FPS (`105.5 ms` frame).
+    - `500 photos`: `69` draw calls (`< 150` budget!), `52,342` tris, `48` WebGL textures (`8` active 1K), `58.1 MB` heap, `8` avg FPS (`185.0 ms` frame).
+    - `100 photos + 5 videos`: `22` draw calls, `13,932` tris, `53` WebGL textures, `30.7 -> 30.6 -> 30.9 -> 30.6 MB` flat JS heap across 4-step gallery walk (`116` streaming transitions, `107` disposed textures, `0` failed loads, `videoPeak = 2` under 3 requested videos, cinema screen verified).
+    - Emulated mobile `844×390` (`30` draw calls, `0` horizontal overflow) and portrait `360×800` (`canvasCount = 0`, portrait gate active), Look Closer EN (`dir="ltr"`) & AR (`dir="rtl"`), `Escape` close & walking resume verified.
+  - *Physical Android & iOS devices:* **NOT TESTED** — real-phone GPU FPS, physical touch ergonomics, iOS Safari `playsInline` / unmute, and sustained real-device memory on `100 photos + 5 videos` remain unverified until supervisor tests on physical hardware.
+- **Broken / risky:** KTX2/Basis GPU-compressed texture transcoding is not yet active because no `apps/media` encoder/transcoder exists in Phase 3 (standard WebP/JPEG/Canvas textures are used today; documented in `D21`). Procedural offline demo videos rely on `MediaRecorder` (`video/webm`/`video/mp4`) and fall back cleanly to posters when unavailable; real uploaded MP4/H.264 media arrives in Phase 4/5.
+- **Needs supervisor decision:** Review Phase 3 implementation, profiling numbers, screenshots in `docs/artwork-previews/phase-3/`, and run physical Android/iOS testing of `100 photos + 5 videos` before approving Phase 3 closure and authorizing Phase 4.
+- **Next:** Stop after Phase 3 and await supervisor review. Do not start Phase 4.

@@ -11,16 +11,39 @@ import {
 } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type * as THREE from "three";
-import type { MuseumCollider } from "@our-museum/shared";
+import type { MuseumArtwork, MuseumCollider } from "@our-museum/shared";
 import { t } from "@our-museum/ui";
 import { useAppStore } from "../store.js";
+import type {
+  ArtworkDiagnosticsSnapshot,
+  ArtworkSystemBridge,
+} from "../artwork/ArtworkLayer.js";
+import type { LookCloserArtworkContext } from "../artwork/LookCloserModal.js";
+import type { VideoItemSnapshot } from "../artwork/videoManager.js";
 
 // Strictly dev-only: compile-time import.meta.env.DEV ensures Rollup tree-shakes
-// GeneratedLayoutGeometry and generatedLayoutMeshData completely out of production dist/.
+// GeneratedLayoutGeometry, ArtworkLayer, LookCloserModal, and generatedLayoutMeshData
+// completely out of production dist/.
 const GeneratedLayoutGeometry = import.meta.env.DEV
   ? lazy(() =>
       import("./GeneratedLayoutGeometry.js").then((m) => ({
         default: m.GeneratedLayoutGeometry,
+      })),
+    )
+  : null;
+
+const ArtworkLayer = import.meta.env.DEV
+  ? lazy(() =>
+      import("../artwork/ArtworkLayer.js").then((m) => ({
+        default: m.ArtworkLayer,
+      })),
+    )
+  : null;
+
+const LookCloserModal = import.meta.env.DEV
+  ? lazy(() =>
+      import("../artwork/LookCloserModal.js").then((m) => ({
+        default: m.LookCloserModal,
       })),
     )
   : null;
@@ -133,6 +156,11 @@ declare global {
         propCount: number;
         seed: number | string;
       } | null;
+      artwork: ArtworkDiagnosticsSnapshot | null;
+      lookCloserOpen: boolean;
+      openArtworkById?: (artworkId: string) => boolean;
+      toggleVideoPlay?: (artworkId: string) => boolean;
+      toggleVideoMute?: (artworkId: string) => boolean;
       report: string;
     };
   }
@@ -407,8 +435,34 @@ export function WalkDemo() {
   const [copied, setCopied] = useState(false);
   const [hintDismissed, setHintDismissed] = useState(false);
   const [perfDisplay, setPerfDisplay] = useState<WalkPerfSnapshot>(INITIAL_PERF);
+  const [lookCloser, setLookCloser] = useState<LookCloserArtworkContext | null>(null);
+  const [nearbyVideo, setNearbyVideo] = useState<{
+    snapshot: VideoItemSnapshot;
+    artwork: MuseumArtwork;
+  } | null>(null);
 
   const canvasSurfaceRef = useRef<HTMLDivElement>(null);
+  const artworkBridgeRef = useRef<ArtworkSystemBridge | null>(null);
+  const tapCandidateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startTime: number;
+    movedPx: number;
+  } | null>(null);
+  const lookCloserRef = useRef<LookCloserArtworkContext | null>(null);
+  lookCloserRef.current = lookCloser;
+
+  const occupiedSlotIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!walkSession) return ids;
+    for (const art of walkSession.artworks ?? []) {
+      ids.add(art.slotId);
+    }
+    const cinemaSlot = walkSession.layout.slots.find((s) => s.special === "cinemaScreen");
+    if (cinemaSlot) ids.add(cinemaSlot.id);
+    return ids;
+  }, [walkSession]);
   const inputRef = useRef<WalkInputController>(new WalkInputController());
   const controllerRef = useRef<WalkController>(
     new WalkController({
@@ -451,8 +505,8 @@ export function WalkDemo() {
   walkSessionRef.current = walkSession;
   activeCollidersRef.current = activeColliders;
 
-  // Cleanly reset controller, animation, camera mode, and input when switching between
-  // the Phase 1 test room and a generated museum layout.
+  // Cleanly reset controller, animation, camera mode, Look Closer, and input when switching
+  // between the Phase 1 test room and a generated museum layout.
   useEffect(() => {
     inputRef.current.clearAll();
     animatorRef.current = new CharacterAnimator();
@@ -464,6 +518,8 @@ export function WalkDemo() {
     });
     walkStateRef.current = snap;
     setCameraMode("first");
+    setLookCloser(null);
+    setNearbyVideo(null);
   }, [activeSpawn.x, activeSpawn.z, activeSpawn.yawRad, walkSession]);
 
   // Keep debug flag synchronized if user edits hash (?debug=1)
@@ -558,12 +614,82 @@ export function WalkDemo() {
 
   const handleExit = useCallback(() => {
     inputRef.current.clearAll();
+    setLookCloser(null);
+    setNearbyVideo(null);
     const surface = canvasSurfaceRef.current;
     if (surface && document.pointerLockElement === surface) {
       document.exitPointerLock?.();
     }
     exitWalk();
   }, [exitWalk]);
+
+  const handleSelectArtwork = useCallback((artwork: MuseumArtwork, isCinemaScreen: boolean) => {
+    // Pause walking input cleanly before presenting Look Closer so movement never sticks
+    inputRef.current.clearAll();
+    const surface = canvasSurfaceRef.current;
+    if (surface && document.pointerLockElement === surface) {
+      document.exitPointerLock?.();
+    }
+    const videoState =
+      artwork.media.kind === "video"
+        ? artworkBridgeRef.current?.getVideoItem(artwork.id) ?? null
+        : null;
+    setLookCloser({
+      artwork,
+      isCinemaScreen,
+      videoState,
+    });
+  }, []);
+
+  const handleCloseLookCloser = useCallback(() => {
+    const current = lookCloserRef.current;
+    if (current && current.artwork.media.kind === "video") {
+      artworkBridgeRef.current?.clearManualVideoPlay(current.artwork.id);
+    }
+    inputRef.current.clearAll();
+    setLookCloser(null);
+  }, []);
+
+  const handleNearbyVideoChange = useCallback(
+    (snapshot: VideoItemSnapshot | null, artwork: MuseumArtwork | null) => {
+      if (snapshot && artwork) {
+        setNearbyVideo({ snapshot, artwork });
+      } else {
+        setNearbyVideo(null);
+      }
+      // Keep Look Closer video controls synchronized if modal is currently inspecting a video
+      setLookCloser((prev) => {
+        if (!prev || prev.artwork.media.kind !== "video") return prev;
+        const fresh = artworkBridgeRef.current?.getVideoItem(prev.artwork.id) ?? null;
+        return { ...prev, videoState: fresh };
+      });
+    },
+    [],
+  );
+
+  const handleToggleVideoPlay = useCallback((artworkId: string) => {
+    ensureAudioUnlocked();
+    artworkBridgeRef.current?.toggleVideoPlay(artworkId);
+    setLookCloser((prev) => {
+      if (!prev || prev.artwork.id !== artworkId) return prev;
+      return {
+        ...prev,
+        videoState: artworkBridgeRef.current?.getVideoItem(artworkId) ?? prev.videoState,
+      };
+    });
+  }, [ensureAudioUnlocked]);
+
+  const handleToggleVideoMute = useCallback((artworkId: string) => {
+    ensureAudioUnlocked();
+    artworkBridgeRef.current?.toggleVideoMute(artworkId);
+    setLookCloser((prev) => {
+      if (!prev || prev.artwork.id !== artworkId) return prev;
+      return {
+        ...prev,
+        videoState: artworkBridgeRef.current?.getVideoItem(artworkId) ?? prev.videoState,
+      };
+    });
+  }, [ensureAudioUnlocked]);
 
   const handleRequestPointerLock = useCallback(() => {
     ensureAudioUnlocked();
@@ -590,7 +716,7 @@ export function WalkDemo() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (gateActiveRef.current || isTyping(e.target)) return;
+      if (gateActiveRef.current || lookCloserRef.current || isTyping(e.target)) return;
       ensureAudioUnlocked();
       const k = e.key.toLowerCase();
       if (k === "v" && !e.repeat) {
@@ -626,7 +752,12 @@ export function WalkDemo() {
 
     const onMouseMove = (e: MouseEvent) => {
       const surface = canvasSurfaceRef.current;
-      if (!gateActiveRef.current && surface && document.pointerLockElement === surface) {
+      if (
+        !gateActiveRef.current &&
+        !lookCloserRef.current &&
+        surface &&
+        document.pointerLockElement === surface
+      ) {
         markInteracted("look");
         inputRef.current.addLookPixels(e.movementX, e.movementY, MOUSE_LOOK_SENSITIVITY);
       }
@@ -744,6 +875,18 @@ export function WalkDemo() {
               seed: sess.layout.generation.seed,
             }
           : null,
+        artwork: artworkBridgeRef.current?.getDiagnostics() ?? null,
+        lookCloserOpen: lookCloserRef.current !== null,
+        ...(artworkBridgeRef.current
+          ? {
+              openArtworkById: (id: string) =>
+                artworkBridgeRef.current?.openArtworkById(id) ?? false,
+              toggleVideoPlay: (id: string) =>
+                artworkBridgeRef.current?.toggleVideoPlay(id) ?? false,
+              toggleVideoMute: (id: string) =>
+                artworkBridgeRef.current?.toggleVideoMute(id) ?? true,
+            }
+          : {}),
         report: buildReport(),
       };
     };
@@ -760,12 +903,21 @@ export function WalkDemo() {
     }
   };
 
-  // Drag-to-look handlers on the 3D surface (isolated by pointerId from virtual joystick)
+  // Drag-to-look + deliberate tap-to-Look-Closer handlers on the 3D surface
+  // (isolated by pointerId from virtual joystick; ignores drags >= 8px so looking never opens modal)
   const onSurfacePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (lookCloserRef.current) return;
     ensureAudioUnlocked();
     const surface = canvasSurfaceRef.current;
     if (surface && document.pointerLockElement === surface) return;
     if (inputRef.current.startLookDrag(e.pointerId, e.clientX, e.clientY)) {
+      tapCandidateRef.current = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startTime: performance.now(),
+        movedPx: 0,
+      };
       try {
         e.currentTarget.setPointerCapture?.(e.pointerId);
       } catch {
@@ -775,6 +927,12 @@ export function WalkDemo() {
   };
 
   const onSurfacePointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (lookCloserRef.current) return;
+    const tap = tapCandidateRef.current;
+    if (tap && tap.pointerId === e.pointerId) {
+      const dist = Math.hypot(e.clientX - tap.startX, e.clientY - tap.startY);
+      if (dist > tap.movedPx) tap.movedPx = dist;
+    }
     const surface = canvasSurfaceRef.current;
     if (surface && document.pointerLockElement === surface) return;
     const sens =
@@ -785,6 +943,19 @@ export function WalkDemo() {
   };
 
   const onSurfacePointerEnd = (e: PointerEvent<HTMLDivElement>) => {
+    const tap = tapCandidateRef.current;
+    const isDeliberateTap =
+      e.type === "pointerup" &&
+      tap !== null &&
+      tap.pointerId === e.pointerId &&
+      tap.movedPx < 8 &&
+      performance.now() - tap.startTime < 450 &&
+      !lookCloserRef.current;
+
+    if (tap && tap.pointerId === e.pointerId) {
+      tapCandidateRef.current = null;
+    }
+
     inputRef.current.endLookDrag(e.pointerId);
     try {
       if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
@@ -792,6 +963,10 @@ export function WalkDemo() {
       }
     } catch {
       // Ignore already-released pointer
+    }
+
+    if (isDeliberateTap && artworkBridgeRef.current) {
+      artworkBridgeRef.current.pickArtworkAtClientPoint(e.clientX, e.clientY);
     }
   };
 
@@ -834,7 +1009,20 @@ export function WalkDemo() {
         <Canvas dpr={[1, 2]} camera={{ fov: framing.fov, near: 0.1, far: walkSession ? 220 : 60 }}>
           {import.meta.env.DEV && walkSession && GeneratedLayoutGeometry ? (
             <Suspense fallback={null}>
-              <GeneratedLayoutGeometry layout={walkSession.layout} />
+              <GeneratedLayoutGeometry
+                layout={walkSession.layout}
+                occupiedSlotIds={occupiedSlotIds}
+              />
+              {ArtworkLayer && (
+                <ArtworkLayer
+                  layout={walkSession.layout}
+                  artworks={walkSession.artworks ?? []}
+                  walkStateRef={walkStateRef}
+                  bridgeRef={artworkBridgeRef}
+                  onSelectArtwork={handleSelectArtwork}
+                  onNearbyVideoChange={handleNearbyVideoChange}
+                />
+              )}
             </Suspense>
           ) : (
             <TestRoomGeometry />
@@ -1025,8 +1213,72 @@ export function WalkDemo() {
         ariaLabel={t(locale, "walk.joystickLabel")}
       />
 
+      {/* Nearby Video / Cinema Screen compact HUD controls (Play/Pause, Mute/Unmute, Look closer) */}
+      {import.meta.env.DEV && nearbyVideo && !lookCloser && (
+        <div
+          data-testid="nearby-video-hud"
+          dir={locale === "ar" ? "rtl" : "ltr"}
+          className="absolute z-20 flex items-center gap-1.5 rounded-full px-2 py-1 backdrop-blur-md"
+          style={{
+            bottom: debugMode ? "max(60px, calc(env(safe-area-inset-bottom) + 48px))" : "max(14px, env(safe-area-inset-bottom))",
+            right: "max(14px, env(safe-area-inset-right))",
+            background: "rgba(32, 22, 38, 0.88)",
+            border: "1px solid rgba(255, 224, 236, 0.25)",
+            boxShadow: "0 8px 24px rgba(20, 12, 26, 0.35)",
+            color: "#FFF8FA",
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <span className="px-2 text-xs font-bold truncate max-w-[130px] sm:max-w-[180px]">
+            {nearbyVideo.snapshot.isCinemaScreen
+              ? t(locale, "artwork.cinemaTitle")
+              : (locale === "ar"
+                  ? nearbyVideo.artwork.caption?.ar ?? nearbyVideo.artwork.caption?.en
+                  : nearbyVideo.artwork.caption?.en ?? nearbyVideo.artwork.caption?.ar) ??
+                t(locale, "artwork.lookCloser")}
+          </span>
+          <button
+            type="button"
+            data-testid="nearby-video-play"
+            onClick={() => handleToggleVideoPlay(nearbyVideo.artwork.id)}
+            className="min-h-[44px] rounded-full px-3 text-xs font-bold transition-transform active:scale-95"
+            style={{ background: "var(--om-primary-deep)", color: "#ffffff" }}
+          >
+            {nearbyVideo.snapshot.state === "playing"
+              ? t(locale, "artwork.videoPause")
+              : t(locale, "artwork.videoPlay")}
+          </button>
+          <button
+            type="button"
+            data-testid="nearby-video-mute"
+            onClick={() => handleToggleVideoMute(nearbyVideo.artwork.id)}
+            aria-pressed={!nearbyVideo.snapshot.muted}
+            className="min-h-[44px] rounded-full px-3 text-xs font-bold transition-transform active:scale-95"
+            style={{
+              background: nearbyVideo.snapshot.muted ? "rgba(255,255,255,0.16)" : "#34d399",
+              color: nearbyVideo.snapshot.muted ? "#ffffff" : "#064e3b",
+            }}
+          >
+            {nearbyVideo.snapshot.muted
+              ? t(locale, "artwork.videoUnmute")
+              : t(locale, "artwork.videoMute")}
+          </button>
+          <button
+            type="button"
+            data-testid="nearby-video-closer"
+            onClick={() =>
+              handleSelectArtwork(nearbyVideo.artwork, nearbyVideo.snapshot.isCinemaScreen)
+            }
+            className="hidden sm:inline-flex items-center min-h-[44px] rounded-full px-3 text-xs font-bold transition-transform active:scale-95"
+            style={{ background: "rgba(255,255,255,0.14)", color: "#ffffff" }}
+          >
+            {t(locale, "artwork.lookCloser")}
+          </button>
+        </div>
+      )}
+
       {/* Subtle, dismissible first-use guidance toast (auto-fades after interaction or 8s) */}
-      {!hintDismissed && !debugMode && (
+      {!hintDismissed && !debugMode && !nearbyVideo && (
         <div
           data-walk-hud="hint"
           className="absolute z-20 flex items-center gap-2 rounded-full ps-3.5 pe-1.5 text-xs font-semibold backdrop-blur-md"
@@ -1118,6 +1370,20 @@ export function WalkDemo() {
             {debugOpen ? t(locale, "walk.debugHide") : t(locale, "walk.debugShow")}
           </button>
         </div>
+      )}
+
+      {/* Phase 3 "Look Closer" artwork detail modal (EN + AR RTL, accessible, pauses walk controls) */}
+      {import.meta.env.DEV && lookCloser && LookCloserModal && (
+        <Suspense fallback={null}>
+          <LookCloserModal
+            context={lookCloser}
+            locale={locale}
+            onClose={handleCloseLookCloser}
+            onToggleVideoPlay={handleToggleVideoPlay}
+            onToggleVideoMute={handleToggleVideoMute}
+            getVideoSrc={(id) => artworkBridgeRef.current?.getVideoSrc(id) ?? null}
+          />
+        </Suspense>
       )}
     </div>
   );

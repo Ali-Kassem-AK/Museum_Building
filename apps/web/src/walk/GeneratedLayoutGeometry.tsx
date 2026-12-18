@@ -75,8 +75,17 @@ function InstancedBoxLayer({
  * Low-draw-call InstancedMesh renderer for any generated single-level MuseumLayout.
  * Visual walls/lintels match layout.colliders 1:1 so doorways are genuine open passages.
  */
-export function GeneratedLayoutGeometry({ layout }: { layout: MuseumLayout }) {
-  const data = useMemo(() => buildGeneratedSceneData(layout), [layout]);
+export function GeneratedLayoutGeometry({
+  layout,
+  occupiedSlotIds,
+}: {
+  layout: MuseumLayout;
+  occupiedSlotIds?: ReadonlySet<string>;
+}) {
+  const data = useMemo(
+    () => buildGeneratedSceneData(layout, occupiedSlotIds),
+    [layout, occupiedSlotIds],
+  );
   const { centerX, centerZ, span, maxRoomHeight } = data.bounds;
   const lightY = Math.max(12, maxRoomHeight + 8);
   const lightSpread = Math.max(12, span * 0.45);

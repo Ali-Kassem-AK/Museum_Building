@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Locale, MuseumLayout } from "@our-museum/shared";
+import type { Locale, MuseumArtwork, MuseumLayout } from "@our-museum/shared";
 import { applyLocaleToDocument } from "@our-museum/ui";
 import { parseHashRoute } from "./lib/viewport.js";
 
@@ -12,6 +12,10 @@ export interface GeneratedWalkSession {
     z: number;
     yawRad: number;
   };
+  /** Optional Phase 3 artworks bound to layout.slots (in-memory only, never in URL/storage). */
+  artworks?: MuseumArtwork[];
+  /** Optional active theme id for frame defaults & spotlight styling. */
+  themeId?: string;
 }
 
 /**
@@ -48,7 +52,11 @@ interface AppState {
   toggleLocale: () => void;
   setView: (view: ViewMode) => void;
   syncViewFromHash: (hash: string) => void;
-  enterGeneratedWalk: (layout: MuseumLayout, spawn: { x: number; z: number; yawRad: number }) => void;
+  enterGeneratedWalk: (
+    layout: MuseumLayout,
+    spawn: { x: number; z: number; yawRad: number },
+    options?: { artworks?: MuseumArtwork[]; themeId?: string },
+  ) => void;
   exitWalk: () => void;
 }
 
@@ -77,12 +85,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (next === get().view) return;
     set({ view: next, walkSession: null, walkReturnView: "home" });
   },
-  enterGeneratedWalk: (layout, spawn) => {
+  enterGeneratedWalk: (layout, spawn, options) => {
     if (!import.meta.env.DEV) return;
     syncWindowHash("walk");
     set({
       view: "walk",
-      walkSession: { layout, spawn },
+      walkSession: {
+        layout,
+        spawn,
+        ...(options?.artworks ? { artworks: options.artworks } : {}),
+        ...(options?.themeId ? { themeId: options.themeId } : {}),
+      },
       walkReturnView: "layout-debug",
     });
   },

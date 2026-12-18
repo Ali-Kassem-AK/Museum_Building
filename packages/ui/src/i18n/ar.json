@@ -84,5 +84,22 @@
   "pwa.androidSteps": "اضغط قائمة المتصفح (⋮) ثم اختر «تثبيت التطبيق» أو «الإضافة إلى الشاشة الرئيسية»، وافتح متحفنا من الشاشة الرئيسية.",
   "pwa.iosTitle": "أضف متحفنا إلى الشاشة الرئيسية",
   "pwa.iosSubtitle": "يفتح بمظهر أنظف يشبه التطبيق من الشاشة الرئيسية على آيفون أو آيباد.",
-  "pwa.iosSteps": "في متصفح سفاري، اضغط زر المشاركة ثم اختر «إضافة إلى الشاشة الرئيسية»، وافتح متحفنا منها."
+  "pwa.iosSteps": "في متصفح سفاري، اضغط زر المشاركة ثم اختر «إضافة إلى الشاشة الرئيسية»، وافتح متحفنا منها.",
+  "artwork.lookCloser": "نظرة أقرب",
+  "artwork.close": "إغلاق",
+  "artwork.favorite": "ذكرى مفضلة",
+  "artwork.frameLabel": "الإطار",
+  "artwork.dateLabel": "التاريخ",
+  "artwork.videoPlay": "تشغيل",
+  "artwork.videoPause": "إيقاف مؤقت",
+  "artwork.videoUnmute": "تشغيل الصوت",
+  "artwork.videoMute": "كتم الصوت",
+  "artwork.videoMutedHint": "يعمل بصمت — اضغط لتشغيل الصوت",
+  "artwork.videoPlaying": "قيد التشغيل",
+  "artwork.videoPaused": "متوقف مؤقتاً",
+  "artwork.videoPreparing": "جاري تحضير الفيديو…",
+  "artwork.videoUnavailable": "تعذّر تشغيل الفيديو",
+  "artwork.cinemaTitle": "شاشة السينما",
+  "artwork.cinemaEmpty": "لا يوجد فيديو على شاشة السينما حالياً",
+  "artwork.tapHint": "اضغط على أي لوحة لنظرة أقرب"
 }

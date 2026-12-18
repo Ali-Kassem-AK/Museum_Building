@@ -84,5 +84,22 @@
   "pwa.androidSteps": "Tap the browser menu (⋮) → Install app or Add to Home screen, then open Our Museum from your home screen.",
   "pwa.iosTitle": "Add Our Museum to your Home Screen",
   "pwa.iosSubtitle": "Opens in a cleaner app-like view from your iPhone or iPad Home Screen.",
-  "pwa.iosSteps": "In Safari, tap the Share button → Add to Home Screen, then launch Our Museum from your Home Screen."
+  "pwa.iosSteps": "In Safari, tap the Share button → Add to Home Screen, then launch Our Museum from your Home Screen.",
+  "artwork.lookCloser": "Look closer",
+  "artwork.close": "Close",
+  "artwork.favorite": "Favorite memory",
+  "artwork.frameLabel": "Frame",
+  "artwork.dateLabel": "Date",
+  "artwork.videoPlay": "Play",
+  "artwork.videoPause": "Pause",
+  "artwork.videoUnmute": "Unmute",
+  "artwork.videoMute": "Mute",
+  "artwork.videoMutedHint": "Playing muted — tap Unmute for sound",
+  "artwork.videoPlaying": "Playing",
+  "artwork.videoPaused": "Paused",
+  "artwork.videoPreparing": "Loading video…",
+  "artwork.videoUnavailable": "Video preview unavailable",
+  "artwork.cinemaTitle": "Cinema Screen",
+  "artwork.cinemaEmpty": "No video is on the cinema screen yet",
+  "artwork.tapHint": "Tap any framed artwork to look closer"
 }
