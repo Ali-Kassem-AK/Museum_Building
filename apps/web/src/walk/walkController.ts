@@ -240,6 +240,9 @@ export class WalkController {
   private characterRotYDeg: number;
   private cameraMode: CameraMode;
   private cameraBlend: number;
+  private thirdPersonDist = THIRD_PERSON_TARGET_DIST;
+  private thirdPersonPivotY = THIRD_PERSON_PIVOT_Y;
+  private thirdPersonLookOffsetY = 0.1;
   private smoothedSpringDist = THIRD_PERSON_TARGET_DIST;
   private lastSnapshot: WalkStepSnapshot;
 
@@ -269,6 +272,20 @@ export class WalkController {
     const next: CameraMode = this.cameraMode === "first" ? "third" : "first";
     this.setCameraMode(next);
     return next;
+  }
+
+  /**
+   * Tunes third-person framing responsively for landscape phones vs desktop
+   * while preserving all spring-arm collision protections.
+   */
+  setThirdPersonFraming(options: {
+    distance: number;
+    pivotY: number;
+    lookOffsetY: number;
+  }): void {
+    this.thirdPersonDist = clamp(options.distance, 1.8, 4.5);
+    this.thirdPersonPivotY = clamp(options.pivotY, 1.1, 1.7);
+    this.thirdPersonLookOffsetY = clamp(options.lookOffsetY, -0.4, 0.3);
   }
 
   private clampPitchForMode(pitch: number, mode: CameraMode): number {
@@ -384,11 +401,11 @@ export class WalkController {
     };
 
     // Third-person spring-arm pose (volume-aware collision against all walls, corners & ceiling)
-    const tpPivot: Vec3Tuple = { x: this.x, y: THIRD_PERSON_PIVOT_Y, z: this.z };
+    const tpPivot: Vec3Tuple = { x: this.x, y: this.thirdPersonPivotY, z: this.z };
     const tpDesired: Vec3Tuple = {
-      x: tpPivot.x - lookDirX * THIRD_PERSON_TARGET_DIST,
-      y: tpPivot.y - lookDirY * THIRD_PERSON_TARGET_DIST,
-      z: tpPivot.z - lookDirZ * THIRD_PERSON_TARGET_DIST,
+      x: tpPivot.x - lookDirX * this.thirdPersonDist,
+      y: tpPivot.y - lookDirY * this.thirdPersonDist,
+      z: tpPivot.z - lookDirZ * this.thirdPersonDist,
     };
 
     const tpResolved = resolveSpringArmCamera(
@@ -423,10 +440,10 @@ export class WalkController {
           }
         : tpPivot;
 
-    // Look slightly ahead of the character's head/shoulders in third-person
+    // Look slightly ahead of the character with responsive vertical offset for clean full-body framing
     const tpLookAt: Vec3Tuple = {
       x: tpPivot.x + lookDirX * 2.5,
-      y: tpPivot.y + 0.1 + lookDirY * 2.0,
+      y: tpPivot.y + this.thirdPersonLookOffsetY + lookDirY * 2.0,
       z: tpPivot.z + lookDirZ * 2.5,
     };
 

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { applyLocaleToDocument, t } from "@our-museum/ui";
 import { useAppStore } from "./store.js";
+import { parseHashRoute } from "./lib/viewport.js";
 import { SpikeA } from "./spikes/SpikeA.js";
 import { SpikeB } from "./spikes/SpikeB.js";
 import { WalkDemo } from "./walk/WalkDemo.js";
@@ -17,7 +18,7 @@ export function App() {
 
   useEffect(() => {
     const onHash = () => {
-      const h = window.location.hash.replace(/^#\/?/, "");
+      const h = parseHashRoute(window.location.hash);
       if (h === "walk" || h === "spike-a" || h === "spike-b") setView(h);
       else setView("home");
     };
@@ -25,15 +26,21 @@ export function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, [setView]);
 
+  const isImmersiveWalk = view === "walk";
+
   return (
-    <div className="min-h-screen flex flex-col" style={{ background: "var(--om-bg-cream)" }}>
-      <header
-        className="h-16 px-4 flex items-center justify-between gap-2 shrink-0"
-        style={{
-          background: "var(--om-surface)",
-          borderBottom: "1px solid var(--om-border-soft)",
-        }}
-      >
+    <div
+      className={isImmersiveWalk ? "h-dvh w-full overflow-hidden" : "min-h-dvh flex flex-col"}
+      style={{ background: "var(--om-bg-cream)" }}
+    >
+      {!isImmersiveWalk && (
+        <header
+          className="h-16 px-4 flex items-center justify-between gap-2 shrink-0"
+          style={{
+            background: "var(--om-surface)",
+            borderBottom: "1px solid var(--om-border-soft)",
+          }}
+        >
         <button
           type="button"
           onClick={() => setView("home")}
@@ -50,7 +57,7 @@ export function App() {
             onClick={() => setView("walk")}
             className="rounded-full px-3 text-xs sm:text-sm font-semibold"
             style={{
-              background: view === "walk" ? "var(--om-primary)" : "var(--om-surface-soft)",
+              background: "var(--om-surface-soft)",
               color: "var(--om-ink)",
             }}
           >
@@ -90,10 +97,11 @@ export function App() {
           >
             {locale === "en" ? t(locale, "lang.switchToAr") : t(locale, "lang.switchToEn")}
           </button>
-        </nav>
-      </header>
+          </nav>
+        </header>
+      )}
 
-      <main className="flex-1">
+      <main className={isImmersiveWalk ? "h-full w-full" : "flex-1"}>
         {view === "walk" && <WalkDemo />}
         {view === "spike-a" && <SpikeA />}
         {view === "spike-b" && <SpikeB />}

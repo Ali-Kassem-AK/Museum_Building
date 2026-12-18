@@ -1,12 +1,13 @@
 import { create } from "zustand";
 import type { Locale } from "@our-museum/shared";
 import { applyLocaleToDocument } from "@our-museum/ui";
+import { parseHashRoute } from "./lib/viewport.js";
 
 export type ViewMode = "home" | "walk" | "spike-a" | "spike-b";
 
 function readInitialView(): ViewMode {
   if (typeof window === "undefined") return "home";
-  const h = window.location.hash.replace(/^#\/?/, "");
+  const h = parseHashRoute(window.location.hash);
   if (h === "walk" || h === "spike-a" || h === "spike-b") return h;
   return "home";
 }
@@ -33,7 +34,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   setView: (view) => {
     if (typeof window !== "undefined") {
-      window.location.hash = view === "home" ? "" : view;
+      const currentHash = window.location.hash;
+      const qIdx = currentHash.indexOf("?");
+      const hashQuery = qIdx >= 0 ? currentHash.slice(qIdx) : "";
+      window.location.hash = view === "home" ? "" : `${view}${hashQuery}`;
     }
     set({ view });
   },

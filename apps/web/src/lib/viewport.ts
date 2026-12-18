@@ -1,0 +1,230 @@
+import { useEffect, useState } from "react";
+
+export interface ViewportProbeInput {
+  innerWidth: number;
+  innerHeight: number;
+  orientationPortraitMatch: boolean | null;
+  coarsePointer: boolean;
+  maxTouchPoints: number;
+}
+
+export interface MobileViewportState {
+  width: number;
+  height: number;
+  visualWidth: number;
+  visualHeight: number;
+  isPortrait: boolean;
+  isCoarsePointer: boolean;
+  showLandscapeGate: boolean;
+}
+
+export interface ResponsiveCameraFraming {
+  fov: number;
+  thirdPersonDist: number;
+  thirdPersonPivotY: number;
+  thirdPersonLookOffsetY: number;
+}
+
+/** Short-side threshold below which a touch/coarse device is treated as a phone rather than a large tablet. */
+export const PHONE_SHORT_SIDE_MAX_PX = 600;
+
+/**
+ * Pure portrait-phone gate detector.
+ * - Uses matchMedia("(orientation: portrait)") when available, combined with window inner dimensions.
+ * - Triggers ONLY on portrait mobile phones (coarse/touch pointer AND short side < 600px).
+ * - Never triggers on desktop browsers, landscape phones, or larger tablets (>= 600px short side).
+ */
+export function shouldShowLandscapeGate(input: ViewportProbeInput): boolean {
+  const w = Math.max(1, input.innerWidth);
+  const h = Math.max(1, input.innerHeight);
+
+  const isPortraitByDims = h > w;
+  const isPortrait =
+    input.orientationPortraitMatch !== null
+      ? input.orientationPortraitMatch && isPortraitByDims
+      : isPortraitByDims;
+
+  if (!isPortrait) return false;
+
+  const isTouchPhonePointer = input.coarsePointer || input.maxTouchPoints > 0;
+  if (!isTouchPhonePointer) return false;
+
+  const shortSide = Math.min(w, h);
+  return shortSide < PHONE_SHORT_SIDE_MAX_PX;
+}
+
+/**
+ * Parses ?debug=1 from either location.search (/?debug=1#walk) or location.hash (/#walk?debug=1).
+ * Normal visitors see zero developer telemetry unless debug=1 is explicitly enabled.
+ */
+export function isDebugModeEnabled(search: string, hash: string): boolean {
+  const checkParams = (raw: string): boolean => {
+    const query = raw.startsWith("?") ? raw.slice(1) : raw;
+    if (!query) return false;
+    const params = new URLSearchParams(query);
+    const val = params.get("debug");
+    return val === "1" || val === "true";
+  };
+
+  if (checkParams(search)) return true;
+
+  const qIdx = hash.indexOf("?");
+  if (qIdx >= 0) {
+    return checkParams(hash.slice(qIdx + 1));
+  }
+  return false;
+}
+
+/**
+ * Extracts the canonical route segment from a location.hash, stripping any trailing query (?debug=1).
+ */
+export function parseHashRoute(hash: string): string {
+  const stripped = hash.replace(/^#\/?/, "");
+  const qIdx = stripped.indexOf("?");
+  return qIdx >= 0 ? stripped.slice(0, qIdx) : stripped;
+}
+
+/**
+ * Computes comfortable responsive third-person framing for short landscape phones vs desktop
+ * without breaking wall/ceiling spring-arm collision bounds.
+ */
+export function getResponsiveCameraFraming(
+  width: number,
+  height: number,
+): ResponsiveCameraFraming {
+  const safeH = Math.max(1, height);
+  const aspect = width / safeH;
+
+  // Short wide landscape phones (e.g., 800x360, 844x390, 932x430, 1080x480)
+  if (safeH <= 500 && aspect >= 1.8) {
+    return {
+      fov: 60,
+      thirdPersonDist: 3.55,
+      thirdPersonPivotY: 1.4,
+      thirdPersonLookOffsetY: -0.14,
+    };
+  }
+
+  // Standard desktop / tablet landscape
+  return {
+    fov: 62,
+    thirdPersonDist: 3.3,
+    thirdPersonPivotY: 1.42,
+    thirdPersonLookOffsetY: -0.06,
+  };
+}
+
+function readViewportState(): MobileViewportState {
+  if (typeof window === "undefined") {
+    return {
+      width: 1280,
+      height: 760,
+      visualWidth: 1280,
+      visualHeight: 760,
+      isPortrait: false,
+      isCoarsePointer: false,
+      showLandscapeGate: false,
+    };
+  }
+
+  const innerWidth = window.innerWidth || 1;
+  const innerHeight = window.innerHeight || 1;
+  const vv = window.visualViewport;
+  const visualWidth = vv ? Math.round(vv.width) : innerWidth;
+  const visualHeight = vv ? Math.round(vv.height) : innerHeight;
+
+  const orientationPortraitMatch =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(orientation: portrait)").matches
+      : null;
+
+  const coarsePointer =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(pointer: coarse)").matches
+      : false;
+
+  const maxTouchPoints = typeof navigator !== "undefined" ? navigator.maxTouchPoints || 0 : 0;
+
+  const showLandscapeGate = shouldShowLandscapeGate({
+    innerWidth,
+    innerHeight,
+    orientationPortraitMatch,
+    coarsePointer,
+    maxTouchPoints,
+  });
+
+  const isPortrait =
+    orientationPortraitMatch !== null
+      ? orientationPortraitMatch && innerHeight > innerWidth
+      : innerHeight > innerWidth;
+
+  return {
+    width: innerWidth,
+    height: innerHeight,
+    visualWidth,
+    visualHeight,
+    isPortrait,
+    isCoarsePointer: coarsePointer || maxTouchPoints > 0,
+    showLandscapeGate,
+  };
+}
+
+/**
+ * Tracks viewport orientation and device pointer type cleanly across resize, orientationchange,
+ * orientation media-query changes, visibilitychange, and bfcache pageshow.
+ */
+export function useMobileViewport(): MobileViewportState {
+  const [state, setState] = useState<MobileViewportState>(() => readViewportState());
+
+  useEffect(() => {
+    const sync = () => {
+      const next = readViewportState();
+      setState((prev) => {
+        if (
+          prev.width === next.width &&
+          prev.height === next.height &&
+          prev.visualWidth === next.visualWidth &&
+          prev.visualHeight === next.visualHeight &&
+          prev.isPortrait === next.isPortrait &&
+          prev.isCoarsePointer === next.isCoarsePointer &&
+          prev.showLandscapeGate === next.showLandscapeGate
+        ) {
+          return prev;
+        }
+        return next;
+      });
+    };
+
+    const orientationMq =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(orientation: portrait)")
+        : null;
+
+    const onVisibility = () => {
+      if (!document.hidden) sync();
+    };
+
+    window.addEventListener("resize", sync);
+    window.addEventListener("orientationchange", sync);
+    window.addEventListener("pageshow", sync);
+    document.addEventListener("visibilitychange", onVisibility);
+    orientationMq?.addEventListener?.("change", sync);
+
+    // Track visualViewport for accurate telemetry measurements without driving container CSS jitter
+    const vv = window.visualViewport;
+    vv?.addEventListener?.("resize", sync);
+
+    sync();
+
+    return () => {
+      window.removeEventListener("resize", sync);
+      window.removeEventListener("orientationchange", sync);
+      window.removeEventListener("pageshow", sync);
+      document.removeEventListener("visibilitychange", onVisibility);
+      orientationMq?.removeEventListener?.("change", sync);
+      vv?.removeEventListener?.("resize", sync);
+    };
+  }, []);
+
+  return state;
+}

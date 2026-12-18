@@ -1,11 +1,30 @@
-import { type MutableRefObject, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type MutableRefObject,
+  type PointerEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import type * as THREE from "three";
 import { t } from "@our-museum/ui";
 import { useAppStore } from "../store.js";
 import { copyText } from "../lib/clipboard.js";
 import { average } from "../lib/endpoints.js";
-import { CharacterAnimator, type CharacterAnimState, type CharacterPose } from "./characterAnimation.js";
+import {
+  getResponsiveCameraFraming,
+  isDebugModeEnabled,
+  useMobileViewport,
+} from "../lib/viewport.js";
+import {
+  CharacterAnimator,
+  type CharacterAnimState,
+  type CharacterPose,
+} from "./characterAnimation.js";
 import { CharacterRig } from "./CharacterRig.js";
+import { LandscapeGate } from "./LandscapeGate.js";
 import { PHASE1_TEST_ROOM } from "./testRoomFixture.js";
 import { TouchJoystick } from "./TouchControls.js";
 import { WalkAudioEngine } from "./walkAudio.js";
@@ -87,6 +106,8 @@ declare global {
       audio: { muted: boolean; unlocked: boolean; footstepsPlayed: number };
       perf: WalkPerfSnapshot;
       pointerLocked: boolean;
+      debugMode: boolean;
+      landscapeGateActive: boolean;
       report: string;
     };
   }
@@ -131,11 +152,7 @@ function TestRoomGeometry() {
 
       {/* Walls derived 1:1 from wallColliders so visuals match collision boxes exactly */}
       {room.wallColliders.map((w) => (
-        <mesh
-          key={w.id}
-          position={w.center}
-          rotation={[0, w.rotationY * DEG_TO_RAD, 0]}
-        >
+        <mesh key={w.id} position={w.center} rotation={[0, w.rotationY * DEG_TO_RAD, 0]}>
           <boxGeometry args={w.size} />
           <meshStandardMaterial
             color={w.id === "c_angled_partition" ? "#FCE4EC" : "#FFF4F7"}
@@ -209,21 +226,27 @@ function TestRoomGeometry() {
 
 function WalkRigLoop({
   characterBase,
+  targetFov,
   controllerRef,
   inputRef,
   animatorRef,
   audioRef,
   walkStateRef,
   animPoseRef,
+  perfRef,
+  debugOpen,
   onPerfSample,
 }: {
   characterBase: CharacterBase;
+  targetFov: number;
   controllerRef: MutableRefObject<WalkController>;
   inputRef: MutableRefObject<WalkInputController>;
   animatorRef: MutableRefObject<CharacterAnimator>;
   audioRef: MutableRefObject<WalkAudioEngine>;
   walkStateRef: MutableRefObject<WalkStepSnapshot>;
   animPoseRef: MutableRefObject<CharacterPose>;
+  perfRef: MutableRefObject<WalkPerfSnapshot>;
+  debugOpen: boolean;
   onPerfSample: (sample: WalkPerfSnapshot) => void;
 }) {
   const { camera, gl } = useThree();
@@ -232,6 +255,15 @@ function WalkRigLoop({
   const startedAtRef = useRef(performance.now());
   const lastReportRef = useRef(performance.now());
   const allTimeMinRef = useRef(Number.POSITIVE_INFINITY);
+
+  // Apply responsive FOV cleanly when viewport class changes (R3F ResizeObserver handles gl sizing)
+  useEffect(() => {
+    const persp = camera as THREE.PerspectiveCamera;
+    if (persp.isPerspectiveCamera && Math.abs(persp.fov - targetFov) > 0.1) {
+      persp.fov = targetFov;
+      persp.updateProjectionMatrix();
+    }
+  }, [camera, targetFov]);
 
   useFrame((_state, delta) => {
     // 1. Step movement, collision & dual camera controller (zero React state updates)
@@ -253,7 +285,7 @@ function WalkRigLoop({
     camera.position.set(snap.cameraPos.x, snap.cameraPos.y, snap.cameraPos.z);
     camera.lookAt(snap.cameraLookAt.x, snap.cameraLookAt.y, snap.cameraLookAt.z);
 
-    // 4. Throttled 250ms performance telemetry update
+    // 4. Lightweight 250ms telemetry sampling (only triggers React state when debug drawer is open)
     frameCountRef.current += 1;
     const now = performance.now();
     const elapsed = now - lastReportRef.current;
@@ -271,7 +303,7 @@ function WalkRigLoop({
         ? Math.round((perfMem.usedJSHeapSize / (1024 * 1024)) * 10) / 10
         : null;
 
-      onPerfSample({
+      const nextSample: WalkPerfSnapshot = {
         fps,
         avgFps: Math.round(average(samplesRef.current)),
         rollingMinFps: rollingMin,
@@ -284,7 +316,11 @@ function WalkRigLoop({
         geometries: gl.info.memory.geometries,
         memoryMB,
         animState: pose.state,
-      });
+      };
+      perfRef.current = nextSample;
+      if (debugOpen) {
+        onPerfSample(nextSample);
+      }
 
       frameCountRef.current = 0;
       lastReportRef.current = now;
@@ -300,27 +336,40 @@ function WalkRigLoop({
   );
 }
 
+const INITIAL_PERF: WalkPerfSnapshot = {
+  fps: 0,
+  avgFps: 0,
+  rollingMinFps: 0,
+  allTimeMinFps: 0,
+  durationSec: 0,
+  frameMs: 0,
+  drawCalls: 0,
+  triangles: 0,
+  textures: 0,
+  geometries: 0,
+  memoryMB: null,
+  animState: "idle",
+};
+
 export function WalkDemo() {
   const locale = useAppStore((s) => s.locale);
+  const toggleLocale = useAppStore((s) => s.toggleLocale);
+  const setView = useAppStore((s) => s.setView);
+  const viewport = useMobileViewport();
+
+  const [debugMode, setDebugMode] = useState<boolean>(() =>
+    typeof window !== "undefined"
+      ? isDebugModeEnabled(window.location.search, window.location.hash)
+      : false,
+  );
+  const [debugOpen, setDebugOpen] = useState<boolean>(false);
   const [cameraMode, setCameraMode] = useState<CameraMode>("first");
   const [characterBase, setCharacterBase] = useState<CharacterBase>("female");
   const [muted, setMuted] = useState(false);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [perf, setPerf] = useState<WalkPerfSnapshot>({
-    fps: 0,
-    avgFps: 0,
-    rollingMinFps: 0,
-    allTimeMinFps: 0,
-    durationSec: 0,
-    frameMs: 0,
-    drawCalls: 0,
-    triangles: 0,
-    textures: 0,
-    geometries: 0,
-    memoryMB: null,
-    animState: "idle",
-  });
+  const [hintDismissed, setHintDismissed] = useState(false);
+  const [perfDisplay, setPerfDisplay] = useState<WalkPerfSnapshot>(INITIAL_PERF);
 
   const canvasSurfaceRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<WalkInputController>(new WalkInputController());
@@ -348,12 +397,88 @@ export function WalkDemo() {
     footstepKind: null,
   });
 
-  const perfRef = useRef(perf);
+  const perfRef = useRef<WalkPerfSnapshot>(INITIAL_PERF);
   const characterBaseRef = useRef(characterBase);
   const pointerLockedRef = useRef(pointerLocked);
-  perfRef.current = perf;
+  const debugModeRef = useRef(debugMode);
+  const gateActiveRef = useRef(viewport.showLandscapeGate);
+  const interactedMoveRef = useRef(false);
+  const interactedLookRef = useRef(false);
+
   characterBaseRef.current = characterBase;
   pointerLockedRef.current = pointerLocked;
+  debugModeRef.current = debugMode;
+  gateActiveRef.current = viewport.showLandscapeGate;
+
+  // Keep debug flag synchronized if user edits hash (?debug=1)
+  useEffect(() => {
+    const syncDebug = () => {
+      const enabled = isDebugModeEnabled(window.location.search, window.location.hash);
+      setDebugMode(enabled);
+      if (enabled) setDebugOpen(true);
+    };
+    syncDebug();
+    window.addEventListener("hashchange", syncDebug);
+    return () => window.removeEventListener("hashchange", syncDebug);
+  }, []);
+
+  // Lock page scrolling during immersive walk and restore exact original styles on exit
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevHtmlOverscroll = html.style.overscrollBehavior;
+    const prevBodyOverscroll = body.style.overscrollBehavior;
+
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+    body.style.overscrollBehavior = "none";
+
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      html.style.overscrollBehavior = prevHtmlOverscroll;
+      body.style.overscrollBehavior = prevBodyOverscroll;
+    };
+  }, []);
+
+  // Apply responsive third-person framing whenever viewport dimensions change
+  const framing = useMemo(
+    () => getResponsiveCameraFraming(viewport.width, viewport.height),
+    [viewport.width, viewport.height],
+  );
+
+  useEffect(() => {
+    controllerRef.current.setThirdPersonFraming({
+      distance: framing.thirdPersonDist,
+      pivotY: framing.thirdPersonPivotY,
+      lookOffsetY: framing.thirdPersonLookOffsetY,
+    });
+  }, [framing]);
+
+  // Clear inputs whenever portrait gate activates (unmounting Canvas)
+  useEffect(() => {
+    if (viewport.showLandscapeGate) {
+      inputRef.current.clearAll();
+    }
+  }, [viewport.showLandscapeGate]);
+
+  // Auto-dismiss first-use hint after 8 seconds so the museum remains unobstructed
+  useEffect(() => {
+    if (viewport.showLandscapeGate || hintDismissed) return;
+    const timer = window.setTimeout(() => setHintDismissed(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, [viewport.showLandscapeGate, hintDismissed]);
+
+  const markInteracted = useCallback((kind: "move" | "look") => {
+    if (kind === "move") interactedMoveRef.current = true;
+    else interactedLookRef.current = true;
+    if (interactedMoveRef.current && interactedLookRef.current) {
+      setHintDismissed(true);
+    }
+  }, []);
 
   const ensureAudioUnlocked = useCallback(() => {
     audioRef.current.unlock();
@@ -375,6 +500,15 @@ export function WalkDemo() {
     setMuted(nextMuted);
   }, []);
 
+  const handleExit = useCallback(() => {
+    inputRef.current.clearAll();
+    const surface = canvasSurfaceRef.current;
+    if (surface && document.pointerLockElement === surface) {
+      document.exitPointerLock?.();
+    }
+    setView("home");
+  }, [setView]);
+
   const handleRequestPointerLock = useCallback(() => {
     ensureAudioUnlocked();
     const el = canvasSurfaceRef.current;
@@ -383,7 +517,7 @@ export function WalkDemo() {
       const res = el.requestPointerLock() as unknown as Promise<void> | undefined;
       if (res && typeof res.catch === "function") {
         res.catch(() => {
-          // Pointer lock rejected (e.g. mobile or user declined); drag-look remains active
+          // Pointer lock declined/unsupported; drag-look remains active
         });
       }
     } catch {
@@ -391,7 +525,7 @@ export function WalkDemo() {
     }
   }, [ensureAudioUnlocked]);
 
-  // Keyboard shortcuts + pointer-lock mousemove + blur/visibility safety guards
+  // Keyboard shortcuts + pointer-lock mousemove + complete lifecycle cleanup (blur, visibility, pagehide, bfcache pageshow)
   useEffect(() => {
     const isTyping = (target: EventTarget | null): boolean => {
       if (!(target instanceof HTMLElement)) return false;
@@ -400,7 +534,7 @@ export function WalkDemo() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return;
+      if (gateActiveRef.current || isTyping(e.target)) return;
       ensureAudioUnlocked();
       const k = e.key.toLowerCase();
       if (k === "v" && !e.repeat) {
@@ -415,6 +549,18 @@ export function WalkDemo() {
         handleToggleCharacter();
         return;
       }
+      if (
+        k === "w" ||
+        k === "a" ||
+        k === "s" ||
+        k === "d" ||
+        k === "arrowup" ||
+        k === "arrowdown" ||
+        k === "arrowleft" ||
+        k === "arrowright"
+      ) {
+        markInteracted("move");
+      }
       inputRef.current.setKey(e.key, true);
     };
 
@@ -423,13 +569,16 @@ export function WalkDemo() {
     };
 
     const onMouseMove = (e: MouseEvent) => {
-      if (document.pointerLockElement === canvasSurfaceRef.current) {
+      const surface = canvasSurfaceRef.current;
+      if (!gateActiveRef.current && surface && document.pointerLockElement === surface) {
+        markInteracted("look");
         inputRef.current.addLookPixels(e.movementX, e.movementY, MOUSE_LOOK_SENSITIVITY);
       }
     };
 
     const onPointerLockChange = () => {
-      setPointerLocked(document.pointerLockElement === canvasSurfaceRef.current);
+      const surface = canvasSurfaceRef.current;
+      setPointerLocked(Boolean(surface && document.pointerLockElement === surface));
     };
 
     const onBlur = () => {
@@ -447,7 +596,7 @@ export function WalkDemo() {
     };
 
     const onPageShow = () => {
-      // Clear any stale inputs when returning from the browser back-forward cache (bfcache)
+      // Clear any stale inputs when returning from browser back-forward cache (bfcache)
       inputRef.current.clearAll();
     };
 
@@ -470,7 +619,7 @@ export function WalkDemo() {
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [ensureAudioUnlocked, handleToggleCamera, handleToggleCharacter, handleToggleMute]);
+  }, [ensureAudioUnlocked, handleToggleCamera, handleToggleCharacter, handleToggleMute, markInteracted]);
 
   // Dispose Web Audio cleanly on unmount
   useEffect(() => {
@@ -519,6 +668,8 @@ export function WalkDemo() {
       },
       perf: perfRef.current,
       pointerLocked: pointerLockedRef.current,
+      debugMode: debugModeRef.current,
+      landscapeGateActive: gateActiveRef.current,
       report: buildReport(),
     });
     return () => {
@@ -537,7 +688,8 @@ export function WalkDemo() {
   // Drag-to-look handlers on the 3D surface (isolated by pointerId from virtual joystick)
   const onSurfacePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     ensureAudioUnlocked();
-    if (document.pointerLockElement === canvasSurfaceRef.current) return;
+    const surface = canvasSurfaceRef.current;
+    if (surface && document.pointerLockElement === surface) return;
     if (inputRef.current.startLookDrag(e.pointerId, e.clientX, e.clientY)) {
       try {
         e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -548,10 +700,13 @@ export function WalkDemo() {
   };
 
   const onSurfacePointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (document.pointerLockElement === canvasSurfaceRef.current) return;
+    const surface = canvasSurfaceRef.current;
+    if (surface && document.pointerLockElement === surface) return;
     const sens =
       e.pointerType === "mouse" ? MOUSE_LOOK_SENSITIVITY * 1.45 : TOUCH_LOOK_SENSITIVITY;
-    inputRef.current.moveLookDrag(e.pointerId, e.clientX, e.clientY, sens);
+    if (inputRef.current.moveLookDrag(e.pointerId, e.clientX, e.clientY, sens)) {
+      markInteracted("look");
+    }
   };
 
   const onSurfacePointerEnd = (e: PointerEvent<HTMLDivElement>) => {
@@ -565,9 +720,31 @@ export function WalkDemo() {
     }
   };
 
+  // Portrait phone gate: do NOT mount the expensive 3D Canvas until the phone is horizontal
+  if (viewport.showLandscapeGate) {
+    return (
+      <LandscapeGate
+        locale={locale}
+        onToggleLocale={toggleLocale}
+        onExit={handleExit}
+      />
+    );
+  }
+
+  const glassPillStyle = {
+    minHeight: "44px",
+    background: "rgba(255, 250, 248, 0.84)",
+    border: "1px solid var(--om-border-soft)",
+    boxShadow: "var(--om-shadow-card)",
+    color: "var(--om-ink)",
+  } as const;
+
   return (
-    <div className="relative h-[calc(100vh-64px)] w-full overflow-hidden select-none">
-      {/* Interactive 3D look surface */}
+    <div
+      className="fixed inset-0 w-full overflow-hidden overscroll-none select-none"
+      style={{ height: "100dvh" }}
+    >
+      {/* Interactive full-viewport 3D look surface */}
       <div
         ref={canvasSurfaceRef}
         onPointerDown={onSurfacePointerDown}
@@ -579,135 +756,286 @@ export function WalkDemo() {
         onContextMenu={(e) => e.preventDefault()}
         className="h-full w-full touch-none cursor-grab active:cursor-grabbing"
       >
-        <Canvas dpr={[1, 2]} camera={{ fov: 62, near: 0.1, far: 60 }}>
+        <Canvas dpr={[1, 2]} camera={{ fov: framing.fov, near: 0.1, far: 60 }}>
           <TestRoomGeometry />
           <WalkRigLoop
             characterBase={characterBase}
+            targetFov={framing.fov}
             controllerRef={controllerRef}
             inputRef={inputRef}
             animatorRef={animatorRef}
             audioRef={audioRef}
             walkStateRef={walkStateRef}
             animPoseRef={animPoseRef}
-            onPerfSample={setPerf}
+            perfRef={perfRef}
+            debugOpen={debugMode && debugOpen}
+            onPerfSample={setPerfDisplay}
           />
         </Canvas>
       </div>
 
-      {/* Top-start cozy control HUD */}
+      {/* Minimal, premium single-row floating top HUD (safe-area aware, zero debug clutter) */}
       <div
-        className="absolute top-3 start-3 end-3 sm:end-auto sm:w-88 z-10 rounded-2xl p-3 backdrop-blur-md"
+        data-walk-hud="topbar"
+        className="pointer-events-none absolute top-0 left-0 right-0 z-20 flex items-center justify-between gap-2"
         style={{
-          background: "rgba(255, 249, 245, 0.9)",
-          border: "1px solid var(--om-border-soft)",
-          boxShadow: "var(--om-shadow-soft)",
+          paddingTop: "max(10px, env(safe-area-inset-top))",
+          paddingLeft: "max(12px, env(safe-area-inset-left))",
+          paddingRight: "max(12px, env(safe-area-inset-right))",
         }}
       >
-        <div className="flex items-center justify-between gap-2 mb-2">
-          <h2 className="text-sm font-bold">{t(locale, "walk.title")}</h2>
-          <span
-            className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
+        {/* Start cluster: Exit + Language */}
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleExit}
+            aria-label={t(locale, "walk.exit")}
+            className="inline-flex items-center gap-1.5 rounded-full px-3.5 text-xs sm:text-sm font-bold backdrop-blur-md transition-transform active:scale-95"
+            style={glassPillStyle}
+          >
+            <span aria-hidden="true">{locale === "ar" ? "→" : "←"}</span>
+            <span>{t(locale, "walk.exit")}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleLocale}
+            aria-label={
+              locale === "en" ? t(locale, "lang.switchToAr") : t(locale, "lang.switchToEn")
+            }
+            className="inline-flex items-center justify-center rounded-full px-3 text-xs font-bold backdrop-blur-md transition-transform active:scale-95"
             style={{
-              background: "var(--om-mint-soft)",
-              color: "var(--om-mint-text)",
+              ...glassPillStyle,
+              color: "var(--om-primary-deep)",
             }}
           >
-            {perf.fps} {t(locale, "spikeA.fps")} · {perf.drawCalls} {t(locale, "spikeA.drawCalls")}
-          </span>
+            {locale === "en" ? t(locale, "lang.switchToAr") : t(locale, "lang.switchToEn")}
+          </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5 mb-2">
+        {/* End cluster: View (1P/3P), Character (Her/Him), Sound (On/Muted), Desktop-only Mouse Look */}
+        <div className="pointer-events-auto flex items-center gap-1.5">
           <button
             type="button"
             onClick={handleToggleCamera}
-            className="rounded-xl px-2 text-xs font-bold transition-transform active:scale-95"
+            aria-label={
+              cameraMode === "first"
+                ? t(locale, "walk.switchToThird")
+                : t(locale, "walk.switchToFirst")
+            }
+            className="inline-flex items-center gap-1.5 rounded-full px-3.5 text-xs sm:text-sm font-bold backdrop-blur-md transition-transform active:scale-95"
             style={{
-              minHeight: "44px",
-              background: cameraMode === "third" ? "var(--om-primary)" : "var(--om-surface-soft)",
-              color: "var(--om-ink)",
+              ...glassPillStyle,
+              background:
+                cameraMode === "third" ? "rgba(244, 166, 183, 0.92)" : glassPillStyle.background,
             }}
           >
-            {cameraMode === "first" ? t(locale, "walk.viewFirst") : t(locale, "walk.viewThird")}
+            <svg viewBox="0 0 20 20" className="w-4 h-4 shrink-0" fill="none" aria-hidden="true">
+              <path
+                d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5Z"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              />
+              <circle cx="10" cy="10" r="2.3" fill="currentColor" />
+            </svg>
+            <span>
+              {cameraMode === "first" ? t(locale, "walk.viewFirstShort") : t(locale, "walk.viewThirdShort")}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={handleToggleCharacter}
-            className="rounded-xl px-2 text-xs font-bold transition-transform active:scale-95"
-            style={{
-              minHeight: "44px",
-              background: "var(--om-surface-soft)",
-              color: "var(--om-ink)",
-            }}
+            aria-label={
+              characterBase === "female"
+                ? t(locale, "walk.charFemaleShort")
+                : t(locale, "walk.charMaleShort")
+            }
+            className="inline-flex items-center gap-1.5 rounded-full px-3.5 text-xs sm:text-sm font-bold backdrop-blur-md transition-transform active:scale-95"
+            style={glassPillStyle}
           >
-            {characterBase === "female"
-              ? t(locale, "walk.charFemale")
-              : t(locale, "walk.charMale")}
+            <svg viewBox="0 0 20 20" className="w-4 h-4 shrink-0" fill="none" aria-hidden="true">
+              <circle cx="10" cy="6.2" r="3" stroke="currentColor" strokeWidth="1.8" />
+              <path
+                d="M4.5 16.5c.8-3 2.8-4.5 5.5-4.5s4.7 1.5 5.5 4.5"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span>
+              {characterBase === "female"
+                ? t(locale, "walk.charFemaleShort")
+                : t(locale, "walk.charMaleShort")}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={handleToggleMute}
             aria-pressed={muted}
-            className="rounded-xl px-2 text-xs font-bold transition-transform active:scale-95"
+            aria-label={muted ? t(locale, "walk.soundMutedShort") : t(locale, "walk.soundOnShort")}
+            className="inline-flex items-center gap-1.5 rounded-full px-3.5 text-xs sm:text-sm font-bold backdrop-blur-md transition-transform active:scale-95"
             style={{
-              minHeight: "44px",
-              background: muted ? "var(--om-secondary)" : "var(--om-mint-soft)",
+              ...glassPillStyle,
+              background: muted ? "rgba(255, 217, 226, 0.9)" : "rgba(214, 245, 227, 0.9)",
               color: muted ? "var(--om-ink)" : "var(--om-mint-text)",
             }}
           >
-            {muted ? t(locale, "walk.soundMuted") : t(locale, "walk.soundOn")}
+            {muted ? (
+              <svg viewBox="0 0 20 20" className="w-4 h-4 shrink-0" fill="none" aria-hidden="true">
+                <path
+                  d="M3.5 7.5h3l4-3.2v11.4l-4-3.2h-3V7.5Z"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M13.5 7.5 17 11m0-3.5L13.5 11"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 20 20" className="w-4 h-4 shrink-0" fill="none" aria-hidden="true">
+                <path
+                  d="M3.5 7.5h3l4-3.2v11.4l-4-3.2h-3V7.5Z"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M13.3 7.2a4 4 0 0 1 0 5.6M15.4 5.2a6.8 6.8 0 0 1 0 9.6"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
+            <span className="hidden md:inline">
+              {muted ? t(locale, "walk.soundMutedShort") : t(locale, "walk.soundOnShort")}
+            </span>
           </button>
-        </div>
 
-        <div className="flex items-center justify-between gap-2 text-[11px] opacity-80 mb-2">
-          <span>
-            {t(locale, "walk.avgMin", {
-              avg: perf.avgFps,
-              min: perf.rollingMinFps,
-            })}
-          </span>
-          <button
-            type="button"
-            onClick={handleRequestPointerLock}
-            className="hidden sm:inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold bg-white border"
-            style={{ borderColor: "var(--om-border-soft)", minHeight: "28px" }}
-          >
-            {pointerLocked ? t(locale, "walk.mouseLocked") : t(locale, "walk.lockMouse")}
-          </button>
+          {/* Desktop-only pointer-lock button (never clutters touch phones) */}
+          {!viewport.isCoarsePointer && (
+            <button
+              type="button"
+              onClick={handleRequestPointerLock}
+              className="hidden lg:inline-flex items-center rounded-full px-3 text-xs font-semibold backdrop-blur-md transition-transform active:scale-95"
+              style={glassPillStyle}
+            >
+              {pointerLocked ? t(locale, "walk.mouseLocked") : t(locale, "walk.lockMouse")}
+            </button>
+          )}
         </div>
-
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="w-full rounded-full font-bold text-xs text-white transition-transform active:scale-95"
-          style={{
-            minHeight: "40px",
-            background: "var(--om-primary-deep)",
-            boxShadow: "var(--om-shadow-card)",
-          }}
-        >
-          {copied ? t(locale, "action.copied") : t(locale, "action.copyResults")}
-        </button>
       </div>
 
-      {/* Pointer-captured Mobile Virtual Joystick (bottom-left) */}
+      {/* Pointer-captured Mobile Virtual Joystick (safe-area bottom-left, never overlaps top HUD) */}
       <TouchJoystick
         inputRef={inputRef}
-        onUserGesture={ensureAudioUnlocked}
+        onUserGesture={() => {
+          ensureAudioUnlocked();
+          markInteracted("move");
+        }}
         ariaLabel={t(locale, "walk.joystickLabel")}
       />
 
-      {/* Bottom-right gentle controls hint (always opposite the physical-left joystick in LTR & RTL) */}
-      <div
-        className="pointer-events-none absolute bottom-4 right-4 z-10 max-w-52 sm:max-w-none rounded-full px-3.5 py-1.5 text-[11px] font-semibold text-center"
-        style={{
-          background: "rgba(255, 249, 245, 0.86)",
-          border: "1px solid var(--om-border-soft)",
-        }}
-      >
-        {t(locale, "walk.controlsHint")}
-      </div>
+      {/* Subtle, dismissible first-use guidance toast (auto-fades after interaction or 8s) */}
+      {!hintDismissed && !debugMode && (
+        <div
+          data-walk-hud="hint"
+          className="absolute z-20 flex items-center gap-2 rounded-full ps-3.5 pe-1.5 text-xs font-semibold backdrop-blur-md"
+          style={{
+            bottom: "max(14px, env(safe-area-inset-bottom))",
+            right: "max(14px, env(safe-area-inset-right))",
+            maxWidth: "min(62vw, 380px)",
+            minHeight: "40px",
+            background: "rgba(255, 249, 245, 0.88)",
+            border: "1px solid var(--om-border-soft)",
+            boxShadow: "var(--om-shadow-card)",
+            color: "var(--om-ink)",
+          }}
+        >
+          <span className="truncate">
+            {viewport.isCoarsePointer
+              ? t(locale, "walk.firstHintMobile")
+              : t(locale, "walk.firstHintDesktop")}
+          </span>
+          <button
+            type="button"
+            onClick={() => setHintDismissed(true)}
+            aria-label={t(locale, "walk.dismissHint")}
+            className="inline-flex items-center justify-center rounded-full w-8 h-8 text-sm font-bold shrink-0"
+            style={{
+              minHeight: "32px",
+              color: "var(--om-ink-muted)",
+              background: "transparent",
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {/* Developer/Supervisor diagnostics ONLY when explicitly enabled via ?debug=1 */}
+      {debugMode && (
+        <div
+          data-walk-hud="debug"
+          className="absolute z-20 flex flex-col items-end gap-1.5"
+          style={{
+            bottom: "max(12px, env(safe-area-inset-bottom))",
+            right: "max(12px, env(safe-area-inset-right))",
+          }}
+        >
+          {debugOpen && (
+            <div
+              className="w-64 rounded-2xl p-2.5 text-[11px] backdrop-blur-md"
+              style={{
+                background: "rgba(255, 249, 245, 0.94)",
+                border: "1px solid var(--om-border-soft)",
+                boxShadow: "var(--om-shadow-soft)",
+              }}
+            >
+              <div className="flex items-center justify-between font-bold mb-1">
+                <span>{t(locale, "walk.debugTitle")}</span>
+                <span>
+                  {perfDisplay.fps} FPS (avg {perfDisplay.avgFps} / min {perfDisplay.rollingMinFps})
+                </span>
+              </div>
+              <div className="opacity-80 mb-2">
+                {perfDisplay.frameMs} ms · {perfDisplay.drawCalls} calls · {perfDisplay.triangles}{" "}
+                tris · {perfDisplay.geometries} geom
+                {perfDisplay.memoryMB !== null ? ` · ${perfDisplay.memoryMB} MB` : ""}
+              </div>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="w-full rounded-full font-bold text-xs text-white transition-transform active:scale-95"
+                style={{
+                  minHeight: "36px",
+                  background: "var(--om-primary-deep)",
+                }}
+              >
+                {copied ? t(locale, "action.copied") : t(locale, "action.copyResults")}
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setDebugOpen((v) => !v)}
+            className="rounded-full px-3 text-xs font-bold backdrop-blur-md"
+            style={{
+              ...glassPillStyle,
+              minHeight: "36px",
+            }}
+          >
+            {debugOpen ? t(locale, "walk.debugHide") : t(locale, "walk.debugShow")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

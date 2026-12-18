@@ -1,8 +1,8 @@
 import { type MutableRefObject, type PointerEvent, useCallback, useEffect, useRef } from "react";
 import { type WalkInputController } from "./walkController.js";
 
-const BASE_RADIUS_PX = 56;
-const KNOB_MAX_TRAVEL_PX = 42;
+const BASE_RADIUS_PX = 52;
+const KNOB_MAX_TRAVEL_PX = 36;
 
 /**
  * Pointer-captured mobile virtual joystick (isolated by pointerId so simultaneous
@@ -116,13 +116,17 @@ export function TouchJoystick({
       onPointerCancel={release}
       onLostPointerCapture={release}
       onContextMenu={(e) => e.preventDefault()}
-      className="absolute bottom-4 left-4 z-20 p-3 touch-none select-none cursor-grab active:cursor-grabbing"
+      className="absolute z-20 p-2.5 touch-none select-none cursor-grab active:cursor-grabbing"
+      style={{
+        bottom: "max(10px, env(safe-area-inset-bottom))",
+        left: "max(12px, env(safe-area-inset-left))",
+      }}
     >
       <div
         ref={baseRef}
-        className="relative w-28 h-28 rounded-full flex items-center justify-center backdrop-blur-sm"
+        className="relative w-[104px] h-[104px] rounded-full flex items-center justify-center backdrop-blur-md"
         style={{
-          background: "rgba(255, 249, 245, 0.72)",
+          background: "rgba(255, 250, 248, 0.72)",
           boxShadow: "var(--om-shadow-soft)",
         }}
       >
@@ -131,18 +135,19 @@ export function TouchJoystick({
           style={{ borderColor: "var(--om-border-soft)" }}
         />
         {/* Subtle directional dots */}
-        <span className="absolute top-2 text-[10px] opacity-40 pointer-events-none">▲</span>
-        <span className="absolute bottom-2 text-[10px] opacity-40 pointer-events-none">▼</span>
-        <span className="absolute left-2.5 text-[10px] opacity-40 pointer-events-none">◀</span>
-        <span className="absolute right-2.5 text-[10px] opacity-40 pointer-events-none">▶</span>
+        <span className="absolute top-1.5 text-[9px] opacity-40 pointer-events-none">▲</span>
+        <span className="absolute bottom-1.5 text-[9px] opacity-40 pointer-events-none">▼</span>
+        <span className="absolute left-2 text-[9px] opacity-40 pointer-events-none">◀</span>
+        <span className="absolute right-2 text-[9px] opacity-40 pointer-events-none">▶</span>
 
         <div
           ref={knobRef}
-          className="w-12 h-12 rounded-full pointer-events-none"
+          data-joystick-knob="true"
+          className="w-[46px] h-[46px] rounded-full pointer-events-none"
           style={{
             background: "var(--om-primary-deep)",
             boxShadow: "var(--om-shadow-card)",
-            opacity: 0.88,
+            opacity: 0.9,
             willChange: "transform",
           }}
         />
