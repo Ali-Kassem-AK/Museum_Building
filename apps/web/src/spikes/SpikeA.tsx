@@ -19,7 +19,9 @@ interface FrameSpec {
 interface PerfSnapshot {
   fps: number;
   avgFps: number;
-  minFps: number;
+  rollingMinFps: number;
+  allTimeMinFps: number;
+  durationSec: number;
   frameMs: number;
   drawCalls: number;
   triangles: number;
@@ -194,8 +196,9 @@ function StatsProbe({ onSample }: { onSample: (s: PerfSnapshot) => void }) {
   const { gl } = useThree();
   const samplesRef = useRef<number[]>([]);
   const frameCountRef = useRef(0);
+  const startedAtRef = useRef(performance.now());
   const lastReportRef = useRef(performance.now());
-  const minFpsRef = useRef(Number.POSITIVE_INFINITY);
+  const allTimeMinFpsRef = useRef(Number.POSITIVE_INFINITY);
 
   useFrame((_state, delta) => {
     frameCountRef.current += 1;
@@ -207,7 +210,9 @@ function StatsProbe({ onSample }: { onSample: (s: PerfSnapshot) => void }) {
       const frameMs = Math.round((delta * 1000 + Number.EPSILON) * 10) / 10;
       samplesRef.current.push(fps);
       if (samplesRef.current.length > 40) samplesRef.current.shift();
-      if (fps > 0 && fps < minFpsRef.current) minFpsRef.current = fps;
+      if (fps > 0 && fps < allTimeMinFpsRef.current) allTimeMinFpsRef.current = fps;
+      const rollingMin =
+        samplesRef.current.length > 0 ? Math.min(...samplesRef.current) : fps;
 
       const perfMem = (performance as PerformanceWithMemory).memory;
       const memoryMB = perfMem
@@ -217,7 +222,11 @@ function StatsProbe({ onSample }: { onSample: (s: PerfSnapshot) => void }) {
       onSample({
         fps,
         avgFps: Math.round(average(samplesRef.current)),
-        minFps: Number.isFinite(minFpsRef.current) ? minFpsRef.current : fps,
+        rollingMinFps: rollingMin,
+        allTimeMinFps: Number.isFinite(allTimeMinFpsRef.current)
+          ? allTimeMinFpsRef.current
+          : fps,
+        durationSec: Math.round((now - startedAtRef.current) / 1000),
         frameMs,
         drawCalls: gl.info.render.calls,
         triangles: gl.info.render.triangles,
@@ -322,7 +331,9 @@ export function SpikeA() {
   const [stats, setStats] = useState<PerfSnapshot>({
     fps: 0,
     avgFps: 0,
-    minFps: 0,
+    rollingMinFps: 0,
+    allTimeMinFps: 0,
+    durationSec: 0,
     frameMs: 0,
     drawCalls: 0,
     triangles: 0,
@@ -332,14 +343,27 @@ export function SpikeA() {
   });
 
   const handleCopy = async () => {
+    const dpr = window.devicePixelRatio || 1;
+    const physW = Math.round(window.screen.width * dpr);
+    const physH = Math.round(window.screen.height * dpr);
+    const orientation =
+      window.screen.orientation?.type ??
+      (window.innerWidth > window.innerHeight ? "landscape" : "portrait");
+    const vv = window.visualViewport;
+    const visualViewportText = vv ? `${Math.round(vv.width)}x${Math.round(vv.height)}` : "N/A";
+    const inIframe = window.self !== window.top;
+
     const report = [
       "Our Museum — Spike A (20 Textured Frames) Results",
-      `FPS: current=${stats.fps}, avg=${stats.avgFps}, min=${stats.minFps}`,
+      `Duration: ${stats.durationSec}s`,
+      `FPS: current=${stats.fps}, avg(10s)=${stats.avgFps}, rollingMin(10s)=${stats.rollingMinFps}, allTimeMin=${stats.allTimeMinFps}`,
       `Frame time: ${stats.frameMs} ms`,
       `Draw calls: ${stats.drawCalls} | Triangles: ${stats.triangles}`,
       `GPU objects: textures=${stats.textures}, geometries=${stats.geometries}`,
       `JS Heap: ${stats.memoryMB !== null ? `${stats.memoryMB} MB` : "N/A on this browser"}`,
-      `Screen: ${window.innerWidth}x${window.innerHeight} @ DPR ${window.devicePixelRatio}`,
+      `Viewport: ${window.innerWidth}x${window.innerHeight} (visualViewport=${visualViewportText})`,
+      `Physical screen: ${physW}x${physH} (screen=${window.screen.width}x${window.screen.height} @ DPR ${dpr})`,
+      `Orientation: ${orientation} | Embedded in iframe: ${inIframe}`,
       `UserAgent: ${navigator.userAgent}`,
     ].join("\n");
     const ok = await copyText(report);
@@ -381,10 +405,13 @@ export function SpikeA() {
         </div>
 
         <div className="grid grid-cols-2 gap-1.5 text-xs mb-3">
-          <div className="rounded-xl p-2 bg-white/80">
+          <div className="col-span-2 rounded-xl p-2 bg-white/80">
             <span className="opacity-70">{t(locale, "spikeA.fps")}: </span>
             <strong>{stats.fps}</strong>{" "}
-            <span className="opacity-70">(avg {stats.avgFps} / min {stats.minFps})</span>
+            <span className="opacity-70">
+              (avg {stats.avgFps} / 10s min {stats.rollingMinFps} / all-time min{" "}
+              {stats.allTimeMinFps} · {stats.durationSec}s)
+            </span>
           </div>
           <div className="rounded-xl p-2 bg-white/80">
             <span className="opacity-70">{t(locale, "spikeA.frameMs")}: </span>
@@ -398,7 +425,7 @@ export function SpikeA() {
             <span className="opacity-70">{t(locale, "spikeA.textures")}: </span>
             <strong>{stats.textures}</strong>
           </div>
-          <div className="col-span-2 rounded-xl p-2 bg-white/80">
+          <div className="rounded-xl p-2 bg-white/80">
             <span className="opacity-70">{t(locale, "spikeA.memory")}: </span>
             <strong>
               {stats.memoryMB !== null

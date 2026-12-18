@@ -12,7 +12,7 @@ Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
 - [x] `docs/SPEC.md`, `docs/ARCHITECTURE.md`, `packages/shared/schemas/museum.schema.json` & `theme.schema.json` + zod types
 - [x] Design tokens (colors, fonts, radius, shadows, spacing) in `/packages/ui`
 - [x] i18n scaffolding (en, ar, RTL switch)
-- [~] **Spike A:** one room, 20 textured picture frames, 30+ FPS on a real mid-range phone (deployed to HF Static Space; awaiting real-phone FPS + memory numbers)
+- [~] **Spike A:** one room, 20 textured picture frames, 30+ FPS on a real mid-range phone (**PROVISIONAL PASS on Android Chrome:** current 61 / avg 59 / all-time min 5 FPS, 16.6 ms, 51 draw calls, 20 textures, 11.2 MB JS heap, viewport 827x232 @ DPR 2.8125; pending sustained Android test with rollingMin + physical screen telemetry; **iOS: NOT TESTED**)
 - [~] **Spike B:** two browsers (different networks) moving in a shared room through Colyseus WS server (Render Free Docker service configured; awaiting real-phone latency + reconnect numbers)
 - [~] Fill in the "Phase 0 verify" list in DECISIONS.md (external docs verified & logged; awaiting test phone models, partner city, and real-phone spike numbers)
 - **Done when:** both spikes pass on real phones, numbers are recorded, supervisor approves. If a spike fails, propose a plan change.

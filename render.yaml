@@ -3,6 +3,7 @@ services:
     name: our-museum-realtime
     runtime: docker
     plan: free
+    region: frankfurt
     dockerfilePath: ./apps/realtime/Dockerfile
     dockerContext: .
     healthCheckPath: /health

@@ -19,7 +19,9 @@ Log every decision with date, reason, and alternatives. Newest at the bottom.
 | D12 | Photos never sent to AI without explicit opt-in | Privacy |
 
 ## To fill in during Phase 0 (agent: verify against current docs, then record here)
-- [ ] Test phones (model, OS, browser): Android ____ (pending supervisor reply)  iPhone ____ (pending supervisor reply)
+- [x] Test phones (updated 2026-12-18):
+  - **Android:** Android 10 (Chrome 159 Mobile, DPR 2.8125 — ~1080×2326+ class FHD+ display)
+  - **iPhone / iOS:** **NOT TESTED** (no iPhone currently available; not marked failed)
 - [x] Hugging Face Spaces (verified 2026-12-18 via official HF Hub docs + live `hf repos create` API):
   - **Account gate (LIVE VERIFIED 2026-12-18):** `hf repos create --type space --sdk docker --flavor cpu-basic` returned HTTP `402 Payment Required`: *"Static Spaces are free for everyone, but hosting Gradio and Docker Spaces on free cpu-basic requires a PRO subscription ($9/mo)."* Static Spaces remain free for all accounts; Docker Spaces require HF PRO (or an alternative host for backend Docker containers).
   - **Sleep policy:** Free `cpu-basic` (2 vCPU, 16 GB RAM, 50 GB ephemeral disk — with PRO) sleeps after **48 hours** of inactivity and wakes automatically on incoming HTTP request. Paid hardware does not auto-sleep unless `sleep_time` is set.
@@ -37,7 +39,10 @@ Log every decision with date, reason, and alternatives. Newest at the bottom.
   - **Supabase Postgres:** Free tier gives 500 MB DB, full Postgres + RLS, **auto-pauses after 7 days of inactivity** (Pro is $25/mo).
 - [ ] Short-link domain (if any): TBD (Phase 12)
 - [ ] App name and mascot concept: working title "Our Museum" (final mascot TBD)
-- [ ] Spike results (pending real-phone testing by supervisor): 20 frames FPS on phone = ____ ; 2-phone latency on HF Docker Space = ____ ms
+- [~] Spike results (updated 2026-12-18):
+  - **Spike A (Android Chrome — PROVISIONAL PASS, pending sustained test; iOS NOT TESTED):** `FPS current=61, avg=59, allTimeMin=5`, `frameTime=16.6 ms`, `drawCalls=51`, `triangles=312`, `textures=20`, `geometries=69`, `JS Heap=11.2 MB`, `Viewport=827x232 @ DPR 2.8125`.
+    - *Root-cause notes:* (1) `allTimeMin=5` reflects the initial cold-mount 250ms bucket when 20 synchronous 512×512 procedural `CanvasTexture`s are generated & uploaded plus shader compilation (`minFpsRef` never resets, while `avgFps` uses a ~10s rolling window). Both `allTimeMin` and `rollingMin(10s)` + `durationSec` are now reported transparently. (2) `827x232 @ DPR 2.8125` (~2326×652 physical px) indicates landscape viewport with compressed vertical height (e.g., landscape browser chrome/keyboard or embedded HF Space iframe); telemetry now records physical screen resolution, `visualViewport`, orientation, and `inIframe`.
+  - **Spike B (2-phone latency on Render Frankfurt Free):** ____ ms (pending live Render deploy + real-phone test)
 
 ## Decision log
 <!-- Add entries below: ### D13 — Title (date) / Decision / Why / Alternatives / Impact -->
