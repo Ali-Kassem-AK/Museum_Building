@@ -1,29 +1,29 @@
 # TASKS.md
 
 Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
-**Current phase: 0**   (agent: update this line each session)
+**Current phase: 1**   (agent: update this line each session)
 
 ---
 
-## Phase 0 — Foundations + risk spikes
+## Phase 0 — Foundations + risk spikes (Accepted by supervisor with documented follow-up caveats)
 - [x] Monorepo (pnpm workspaces), TypeScript config, ESLint, Prettier, Vitest
 - [x] CI: lint, typecheck, test, build (clean-checkout package ordering fixed); Phase 0 deploy workflow (HF Static Web + Cloudflare Workers Free) + future HF Docker workflow
 - [x] Create the Space skeletons (web, realtime, api, ai, media) each with `/health` (all 5 skeletons in monorepo + `apps/realtime-edge` Cloudflare Workers DO; Phase 0 deploys `web` to HF Static Space and `realtime-edge` to Cloudflare Workers Free)
 - [x] `docs/SPEC.md`, `docs/ARCHITECTURE.md`, `packages/shared/schemas/museum.schema.json` & `theme.schema.json` + zod types
 - [x] Design tokens (colors, fonts, radius, shadows, spacing) in `/packages/ui`
 - [x] i18n scaffolding (en, ar, RTL switch)
-- [~] **Spike A:** one room, 20 textured picture frames, 30+ FPS on a real mid-range phone (**PROVISIONAL PASS on Android Chrome:** current 61 / avg 59 / all-time min 5 FPS, 16.6 ms, 51 draw calls, 20 textures, 11.2 MB JS heap, viewport 827x232 @ DPR 2.8125; pending sustained Android test with rollingMin + physical screen telemetry; **iOS: NOT TESTED**)
-- [~] **Spike B:** two browsers (different networks) moving in a shared room through Cloudflare Workers Free + SQLite Durable Objects (`https://our-museum-realtime.our-museum-realtime-edge.workers.dev`; rubber-banding/15 Hz local stepping fixed via per-frame `useFrame` prediction, monotonic `seq`/`lastAckSeq` reconciliation, buffered remote interpolation, and pointer-capture touch controls; live 34.4s 2-browser cloud test passed with `0` backward snaps, `0.0` final convergence error, `65 ms` avg RTT, `431/431` & `411/411` acked moves, `0` console/server errors, reconnect restoration, and 3rd-client rejection; awaiting supervisor retest on physical Android + PC)
-- [~] Fill in the "Phase 0 verify" list in DECISIONS.md (external docs verified & logged; awaiting test phone models, partner city, and real-phone spike numbers)
-- **Done when:** both spikes pass on real phones, numbers are recorded, supervisor approves. If a spike fails, propose a plan change.
+- [~] **Spike A:** one room, 20 textured picture frames, 30+ FPS on a real mid-range phone (**PROVISIONAL PASS on Android Chrome:** current 61 / avg 59 / all-time min 5 FPS, 16.6 ms, 51 draw calls, 20 textures, 11.2 MB JS heap, viewport 827x232 @ DPR 2.8125; sustained-test telemetry with `rollingMin` still pending; **iOS: NOT TESTED**)
+- [~] **Spike B:** two browsers (different networks) moving in a shared room through Cloudflare Workers Free + SQLite Durable Objects (`https://our-museum-realtime.our-museum-realtime-edge.workers.dev`; supervisor physically tested the movement fix on PC + Android and qualitatively confirmed movement works correctly — no new numeric telemetry supplied; desktop live 34.4s 2-browser test passed with `0` backward snaps, `0.0` final convergence error, `65 ms` avg RTT; zombie-socket eviction + `pagehide` close deployed at `7e7a44d`; **iOS: NOT TESTED**)
+- [~] Fill in the "Phase 0 verify" list in DECISIONS.md (external docs verified & logged; Spike A sustained telemetry and iOS testing remain open follow-up items)
+- **Done when:** Phase 0 accepted by supervisor (2026-12-18) to unlock Phase 1, with Spike A sustained Android telemetry and iOS testing explicitly preserved as follow-up caveats.
 
 ## Phase 1 — Walking around (single player)
-- [ ] First-person camera + third-person spring-arm camera (no wall clipping), smooth toggle
-- [ ] Desktop: WASD + mouse look; Mobile: virtual joystick + drag-look (+ optional gyro)
-- [ ] Capsule vs wall collision from collider data
-- [ ] Placeholder male + female characters with idle/walk/run
-- [ ] Footsteps + soft ambient sound (mutable)
-- **Done when:** walk a test room on phone in both views, 30+ FPS, no wall clipping.
+- [~] First-person camera + third-person spring-arm camera (no wall clipping), smooth toggle *(implemented & desktop-verified; physical Android acceptance test pending)*
+- [~] Desktop: WASD + mouse look; Mobile: virtual joystick + drag-look (+ optional gyro) *(implemented & desktop-verified; physical Android acceptance test pending; optional gyro deferred)*
+- [~] Capsule vs wall collision from collider data *(implemented for axis-aligned & rotated OBB walls, corners, doorways + volume-aware 3P camera collision; desktop-verified; physical Android test pending)*
+- [~] Placeholder male + female characters with idle/walk/run *(implemented & desktop-verified)*
+- [~] Footsteps + soft ambient sound (mutable) *(procedural Web Audio API footsteps + ambient pad with autoplay-safe unlock & mute toggle implemented & desktop-verified; physical phone audio test pending)*
+- **Done when:** walk a test room on phone in both views, 30+ FPS, no wall clipping *(awaiting supervisor physical Android phone test; iOS NOT TESTED)*.
 
 ## Phase 2 — Smart museum generator
 - [ ] `generateLayout(inputs, seed)` pure function in `/packages/layout`
@@ -164,3 +164,13 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
 - **Broken / risky:** Physical Android touch feel and cross-network smoothness cannot be declared fixed until the supervisor retests on the actual phone.
 - **Needs supervisor decision:** Retest Spike B on physical Android + PC at `https://aliiis-museum-web.static.hf.space/` and share Copy Results from both devices to confirm the movement fix and unlock Phase 1.
 - **Next:** Await supervisor physical Android + PC verification results; Phase 1 remains locked.
+
+### Session report — 2026-12-18 (Phase 1 — Walking Around Single Player)
+- **Done:** Reconciled Phase 0 acceptance status in `TASKS.md` and `DECISIONS.md` (recording supervisor's qualitative PC + Android confirmation of Spike B movement while preserving Spike A's provisional status and iOS `NOT TESTED`). Built the Phase 1 playable two-zone museum test room (`#walk`, preserving `#spike-a` and `#spike-b` untouched): static `MuseumCollider`-compliant test room with open doorway, 32° rotated interior partition, bench, 45° alcove plinth, and ceiling (`apps/web/src/walk/testRoomFixture.ts`); substepped multi-pass capsule-vs-OBB wall/corner/doorway collision + volume-aware 5-probe Minkowski-expanded third-person spring-arm camera collision (`collision.ts`); frame-rate-independent dual 1P/3P `WalkController` + dual-pointer `WalkInputController` (`walkController.ts`); articulated low-poly male & female placeholder characters with `idle`/`walk`/`run` animation state machine (`characterAnimation.ts`, `CharacterRig.tsx`); autoplay-safe procedural Web Audio footsteps + soft ambient pad with mute control (`walkAudio.ts`); pointer-captured mobile virtual joystick + independent drag-to-look (`TouchControls.tsx`, `WalkDemo.tsx`); full EN + AR (RTL) i18n (`packages/ui/src/i18n/en.json`, `ar.json`); and 8 new unit test suites in `apps/web/test/walk.test.ts`. Deployed to existing HF Static Space (`AliiiS/museum-web`).
+- **Measured:**
+  - *Automated CI:* All 49/49 Vitest tests across 6 workspaces passed (`packages/shared` 14, `packages/ui` 3, `apps/realtime-edge` 10, `apps/api` 1, `apps/realtime` 2, `apps/web` 19), plus Ajv contract validation, ESLint, TypeScript typecheck, and Vite build (`313.15 kB` gzipped; 0 new npm packages; 0 external models/audio files).
+  - *Live desktop browser (headless Chromium + SwiftShader on `https://aliiis-museum-web.static.hf.space/#walk`):* 1P wall collision clamped accurately (`z = -4.04` against `-4.38` wall face with `0.34m` capsule), smooth 1P ↔ 3P blend (`1.0`), doorway traversed into Side Alcove (`x = 8.583`), joystick moved `1.946m`, drag-look rotated `-0.418 rad`, Web Audio unlocked & played `13` footsteps + mute/unmute verified, `41` draw calls, `0` external textures, `37 FPS` in software WebGL, Arabic `dir="rtl"` verified (caught & fixed RTL bottom-hint overlap + male waist join via visual screenshot inspection), `#spike-a` & `#spike-b` intact, `0` console/page errors.
+  - *Real physical Android & iOS:* **NOT TESTED** — awaiting supervisor physical Android phone acceptance test (iOS remains untested).
+- **Broken / risky:** Optional mobile gyroscope look is not enabled (intentionally deferred per approved plan to keep touch controls clean); physical Android FPS, touch ergonomics, and mobile Web Audio playback still need real-phone confirmation.
+- **Needs supervisor decision:** Test `https://aliiis-museum-web.static.hf.space/#walk` on the physical Android phone (1P, 3P, doorway/wall collision, joystick + drag-look, audio, and tap Copy results for real-phone FPS) and approve Phase 1 before Phase 2 starts.
+- **Next:** Await supervisor Phase 1 real-phone test and review; keep Phase 2 locked until approved.

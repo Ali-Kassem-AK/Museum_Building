@@ -45,7 +45,8 @@ Log every decision with date, reason, and alternatives. Newest at the bottom.
   - **Spike B (Cloudflare Workers Free + SQLite DO):**
     - *Before movement fix (6s live 2-client desktop baseline):* `35` backward local snaps (`max pullback = 0.44 units`) caused by `setPlayers(msg.players)` overwriting local prediction + 15 Hz `setInterval` visual stepping.
     - *After movement fix (34.4s live 2-client desktop cloud test, room `verify-1797611699`):* `0` backward local snaps/corrections on both clients, `410` stale local echoes safely filtered per client, `431/431` & `411/411` moves acknowledged (`0` server/console errors), `0.0` final remote convergence error, `avg RTT = 65 ms` (`p95 = 72/86 ms`), pointer-capture drag verified, SQLite reconnect restoration (`0.0` error) & 3rd-client `room_full` rejection verified.
-    - *Physical Android + PC retest:* **PENDING SUPERVISOR RETEST** (do not mark Android issue fixed until supervisor verifies on real phone).
+    - *Physical Android + PC retest:* Supervisor physically tested the movement fix on PC and Android and **qualitatively confirmed that movement works correctly** (no new numerical measurements supplied; **iOS: NOT TESTED**).
+    - *Phase 0 disposition:* Phase 0 accepted by supervisor (2026-12-18) to authorize Phase 1, with Spike A sustained Android telemetry and iOS testing explicitly preserved as open follow-up caveats.
 
 ## Decision log
 <!-- Add entries below: ### D13 — Title (date) / Decision / Why / Alternatives / Impact -->
@@ -95,3 +96,13 @@ Log every decision with date, reason, and alternatives. Newest at the bottom.
 - **Why:** Eliminates backward rubber-banding, 15 Hz local visual stepping, remote jitter/duplicate-echo stutter, and Android finger-drift movement interruption without increasing network message volume or violating Cloudflare Free quotas.
 - **Alternatives:** Increasing send frequency to 60 Hz (rejected: wastes Cloudflare Free quota and still rubber-bands without sequence reconciliation).
 - **Impact:** Cleanly establishes the prediction/reconciliation/interpolation architecture needed for Phase 6 multiplayer while keeping Phase 1 locked pending supervisor retest on physical Android.
+
+### D17 — Phase 1 Pure OBB Collision, Volume-Aware Spring-Arm Camera, Procedural Characters & Web Audio (2026-12-18)
+- **Decision:** Implement Phase 1 single-player walk-around (`#walk`) with zero new npm dependencies and zero external binary assets:
+  1. Reuse `@our-museum/shared` `ColliderSchema` (`MuseumCollider`, `rotationY` in degrees) as the exact collision contract for a static two-zone test room (main hall + side alcove + `2.2m` doorway + 32° rotated partition + bench + 45° plinth + ceiling).
+  2. Solve player movement with substepped multi-pass capsule-vs-OBB resolution (no physics engine) and third-person camera obstruction with a volume-aware 5-probe Minkowski-expanded OBB swept-sphere + frustum-whisker + 3D sphere push-out solver (instant snap-in, smooth ease-out).
+  3. Render original articulated low-poly male and female placeholder characters driven strictly in `useFrame` (0 per-frame React state updates) and synthesize wooden-floor footsteps + soft ambient gallery pad via autoplay-safe Web Audio API.
+  4. Isolate mobile virtual joystick and canvas drag-to-look by independent `pointerId` with pointer capture and `touch-none`.
+- **Why:** Meets mobile performance budgets (`~41` draw calls, `313 kB` gzipped total app bundle), avoids physics-engine weight and external model/audio licensing overhead, and stays 100% compatible with Phase 2's future `generateLayout()` collider output.
+- **Alternatives:** Adding Rapier/Cannon physics or external glTF/MP3 downloads (rejected: heavier bundle, unnecessary complexity for Phase 1, and Phase 9 covers richer custom avatars).
+- **Impact:** Phase 1 is live on `AliiiS/museum-web` (`#walk`) while Spike A and Spike B remain untouched; Phase 2 remains locked until supervisor real-phone approval.

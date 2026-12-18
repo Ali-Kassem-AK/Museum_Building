@@ -1,0 +1,496 @@
+import { describe, expect, it } from "vitest";
+import { ColliderSchema, type MuseumCollider } from "@our-museum/shared";
+import { CharacterAnimator } from "../src/walk/characterAnimation.js";
+import { resolveCapsuleMovement, resolveSpringArmCamera } from "../src/walk/collision.js";
+import { PHASE1_TEST_ROOM } from "../src/walk/testRoomFixture.js";
+import { WalkAudioEngine, type AudioContextLike } from "../src/walk/walkAudio.js";
+import {
+  CAMERA_COLLISION_RADIUS,
+  CAMERA_MIN_Y,
+  FIRST_PERSON_EYE_Y,
+  FIRST_PERSON_MAX_PITCH,
+  FIRST_PERSON_MIN_PITCH,
+  PLAYER_CAPSULE_HEIGHT,
+  PLAYER_CAPSULE_RADIUS,
+  RUN_SPEED_MPS,
+  THIRD_PERSON_MAX_PITCH,
+  THIRD_PERSON_MIN_PITCH,
+  THIRD_PERSON_TARGET_DIST,
+  WALK_SPEED_MPS,
+  WalkController,
+  WalkInputController,
+} from "../src/walk/walkController.js";
+
+function createMockAudioContext() {
+  let masterGainValue = 1;
+  let resumed = false;
+  let closed = false;
+  let startedSources = 0;
+
+  const makeParam = (onSet?: (v: number) => void) => ({
+    value: 1,
+    setValueAtTime: (v: number) => {
+      onSet?.(v);
+    },
+    setTargetAtTime: (v: number) => {
+      onSet?.(v);
+    },
+    exponentialRampToValueAtTime: (v: number) => {
+      onSet?.(v);
+    },
+  });
+
+  let gainIndex = 0;
+  const ctx: AudioContextLike = {
+    state: "suspended",
+    currentTime: 0,
+    sampleRate: 44100,
+    destination: {} as AudioNode,
+    async resume() {
+      resumed = true;
+      ctx.state = "running";
+    },
+    async close() {
+      closed = true;
+      ctx.state = "closed";
+    },
+    createGain() {
+      const idx = gainIndex++;
+      const gainObj = makeParam((v) => {
+        if (idx === 0) masterGainValue = v;
+      });
+      return {
+        gain: new Proxy(gainObj, {
+          set(target, prop, value) {
+            if (prop === "value" && idx === 0) masterGainValue = Number(value);
+            (target as unknown as Record<string | symbol, unknown>)[prop] = value;
+            return true;
+          },
+        }),
+        connect() {
+          return undefined;
+        },
+        disconnect() {
+          return undefined;
+        },
+      } as unknown as GainNode;
+    },
+    createOscillator() {
+      return {
+        type: "sine",
+        frequency: makeParam(),
+        connect() {
+          return undefined;
+        },
+        start() {
+          return undefined;
+        },
+        stop() {
+          return undefined;
+        },
+        disconnect() {
+          return undefined;
+        },
+      } as unknown as OscillatorNode;
+    },
+    createBiquadFilter() {
+      return {
+        type: "lowpass",
+        frequency: makeParam(),
+        Q: makeParam(),
+        connect() {
+          return undefined;
+        },
+      } as unknown as BiquadFilterNode;
+    },
+    createBuffer(_ch, len) {
+      const data = new Float32Array(len);
+      return {
+        getChannelData: () => data,
+      } as unknown as AudioBuffer;
+    },
+    createBufferSource() {
+      return {
+        buffer: null,
+        connect() {
+          return undefined;
+        },
+        start() {
+          startedSources += 1;
+        },
+        stop() {
+          return undefined;
+        },
+      } as unknown as AudioBufferSourceNode;
+    },
+  };
+
+  return {
+    ctx,
+    getState: () => ({ masterGainValue, resumed, closed, startedSources }),
+  };
+}
+
+describe("Phase 1 — Walking around (Single Player)", () => {
+  it("validates every static test-room collider against the shared ColliderSchema", () => {
+    expect(PHASE1_TEST_ROOM.colliders.length).toBeGreaterThanOrEqual(12);
+    for (const c of PHASE1_TEST_ROOM.colliders) {
+      const parsed = ColliderSchema.safeParse(c);
+      expect(parsed.success, `Collider ${c.id} must satisfy ColliderSchema`).toBe(true);
+    }
+  });
+
+  it("blocks wall pass-through, slides smoothly along axis and rotated walls, and navigates doorways", () => {
+    const colliders = PHASE1_TEST_ROOM.colliders;
+
+    // 1. Direct push into north wall (z = -4.5, half-thickness 0.12 => face at -4.38)
+    const northHit = resolveCapsuleMovement(
+      0,
+      -3.8,
+      0,
+      -5.5,
+      PLAYER_CAPSULE_RADIUS,
+      PLAYER_CAPSULE_HEIGHT,
+      colliders,
+    );
+    expect(northHit.collided).toBe(true);
+    expect(northHit.z).toBeGreaterThanOrEqual(-4.38 + PLAYER_CAPSULE_RADIUS - 0.005);
+
+    // 2. Diagonal wall sliding along north wall: retains full +X tangent slide while clamping Z
+    const slide = resolveCapsuleMovement(
+      0,
+      -4.0,
+      1.2,
+      -4.8,
+      PLAYER_CAPSULE_RADIUS,
+      PLAYER_CAPSULE_HEIGHT,
+      colliders,
+    );
+    expect(slide.collided).toBe(true);
+    expect(slide.x).toBeCloseTo(1.2, 1);
+    expect(slide.z).toBeGreaterThanOrEqual(-4.38 + PLAYER_CAPSULE_RADIUS - 0.005);
+
+    // 3. Rotated interior partition (32 degrees at [-2.1, 1.5, -1.1]): cannot pass through center
+    const angledHit = resolveCapsuleMovement(
+      -0.8,
+      -1.1,
+      -3.4,
+      -1.1,
+      PLAYER_CAPSULE_RADIUS,
+      PLAYER_CAPSULE_HEIGHT,
+      colliders,
+    );
+    expect(angledHit.collided).toBe(true);
+    expect(angledHit.hitIds).toContain("c_angled_partition");
+    expect(angledHit.x).toBeGreaterThan(-2.1);
+
+    // 4. Doorway navigation at x = 6, z = 0 (2.2 m wide, 2.6 m lintel > 1.75 m capsule): passes freely
+    const throughDoor = resolveCapsuleMovement(
+      4.5,
+      0,
+      7.5,
+      0,
+      PLAYER_CAPSULE_RADIUS,
+      PLAYER_CAPSULE_HEIGHT,
+      colliders,
+    );
+    expect(throughDoor.collided).toBe(false);
+    expect(throughDoor.x).toBeCloseTo(7.5, 3);
+    expect(throughDoor.z).toBeCloseTo(0, 3);
+
+    // 5. Doorway jamb blocks offset approach at z = 2.0 (jamb wall)
+    const jambHit = resolveCapsuleMovement(
+      5.0,
+      2.0,
+      7.0,
+      2.0,
+      PLAYER_CAPSULE_RADIUS,
+      PLAYER_CAPSULE_HEIGHT,
+      colliders,
+    );
+    expect(jambHit.collided).toBe(true);
+    expect(jambHit.x).toBeLessThanOrEqual(6 - 0.12 - PLAYER_CAPSULE_RADIUS + 0.01);
+  });
+
+  it("prevents third-person camera clipping through walls, rotated walls, corners, ceiling, and oblique grazing", () => {
+    const colliders = PHASE1_TEST_ROOM.colliders;
+
+    // 1. Axis-aligned wall behind player: camera pulled safely inside north wall with full radius margin
+    const wallCam = resolveSpringArmCamera(
+      { x: 0, y: 1.44, z: -3.5 },
+      { x: 0, y: 1.44, z: -6.7 },
+      CAMERA_COLLISION_RADIUS,
+      colliders,
+      CAMERA_MIN_Y,
+    );
+    expect(wallCam.obstructed).toBe(true);
+    expect(wallCam.z).toBeGreaterThanOrEqual(-4.38 + CAMERA_COLLISION_RADIUS - 0.01);
+
+    // 2. Rotated partition wall obstruction
+    const rotCam = resolveSpringArmCamera(
+      { x: -1.1, y: 1.44, z: -1.1 },
+      { x: -4.1, y: 1.44, z: -1.1 },
+      CAMERA_COLLISION_RADIUS,
+      colliders,
+      CAMERA_MIN_Y,
+    );
+    expect(rotCam.obstructed).toBe(true);
+    expect(rotCam.hitId).toBe("c_angled_partition");
+    expect(rotCam.x).toBeGreaterThan(-2.1);
+
+    // 3. Ceiling obstruction: pitching down pushes desired camera upward past y = 3.8
+    const ceilingCam = resolveSpringArmCamera(
+      { x: 0, y: 2.8, z: 0 },
+      { x: 0, y: 4.8, z: 2.0 },
+      CAMERA_COLLISION_RADIUS,
+      colliders,
+      CAMERA_MIN_Y,
+    );
+    expect(ceilingCam.obstructed).toBe(true);
+    expect(ceilingCam.y).toBeLessThanOrEqual(PHASE1_TEST_ROOM.ceilingHeight - CAMERA_COLLISION_RADIUS + 0.02);
+
+    // 4. Floor clamp: pitching upward pushes desired camera below floor
+    const floorCam = resolveSpringArmCamera(
+      { x: 0, y: 1.44, z: 0 },
+      { x: 0, y: -1.2, z: 2.5 },
+      CAMERA_COLLISION_RADIUS,
+      colliders,
+      CAMERA_MIN_Y,
+    );
+    expect(floorCam.obstructed).toBe(true);
+    expect(floorCam.y).toBeGreaterThanOrEqual(CAMERA_MIN_Y);
+
+    // 5. Volume-aware grazing probe (not just centerline): a centerline ray passing 0.10m outside a box
+    //    MUST STILL be obstructed by the camera radius / frustum whiskers!
+    const thinPillar: MuseumCollider[] = [
+      {
+        id: "grazing_pillar",
+        type: "box",
+        center: [0, 1.5, -2.0],
+        size: [0.4, 3.0, 0.4],
+        rotationY: 0,
+      },
+    ];
+    // Box X face is at +0.20; centerline passes at x = +0.30 (0.10m clear of face, < cameraRadius 0.24m)
+    const grazingCam = resolveSpringArmCamera(
+      { x: 0.3, y: 1.44, z: 0 },
+      { x: 0.3, y: 1.44, z: -3.2 },
+      CAMERA_COLLISION_RADIUS,
+      thinPillar,
+      CAMERA_MIN_Y,
+    );
+    expect(grazingCam.obstructed).toBe(true);
+    expect(grazingCam.distance).toBeLessThan(2.5);
+  });
+
+  it("switches smoothly between first-person and third-person while preserving position, orientation, and clamped pitch", () => {
+    const input = new WalkInputController();
+    const ctrl = new WalkController({ x: 0.5, z: 0.5, yawRad: 0.4, mode: "first" });
+
+    // Pitch upward beyond 3P limit (+65 deg is valid in 1P max 75 deg)
+    input.addLookPixels(0, -1000, 0.01);
+    const s1 = ctrl.step(1 / 60, input, PHASE1_TEST_ROOM.colliders);
+    expect(s1.cameraMode).toBe("first");
+    expect(s1.cameraPos.y).toBeCloseTo(FIRST_PERSON_EYE_Y, 2);
+    expect(s1.cameraPitchRad).toBeLessThanOrEqual(FIRST_PERSON_MAX_PITCH + 1e-6);
+    expect(s1.cameraPitchRad).toBeGreaterThanOrEqual(FIRST_PERSON_MIN_PITCH - 1e-6);
+    expect(s1.showCharacter).toBe(false);
+
+    // Switch to third-person: preserves exact player X/Z and yaw, clamps pitch to 3P max
+    ctrl.toggleCameraMode();
+    const mid = ctrl.step(1 / 60, input, PHASE1_TEST_ROOM.colliders);
+    expect(mid.cameraMode).toBe("third");
+    expect(mid.playerPos.x).toBeCloseTo(s1.playerPos.x, 5);
+    expect(mid.playerPos.z).toBeCloseTo(s1.playerPos.z, 5);
+    expect(mid.cameraYawRad).toBeCloseTo(s1.cameraYawRad, 5);
+    expect(mid.cameraPitchRad).toBeLessThanOrEqual(THIRD_PERSON_MAX_PITCH + 1e-6);
+    expect(mid.cameraPitchRad).toBeGreaterThanOrEqual(THIRD_PERSON_MIN_PITCH - 1e-6);
+    // Smooth blend is in progress (between 0 and 1, not instant jump)
+    expect(mid.cameraBlend).toBeGreaterThan(0);
+    expect(mid.cameraBlend).toBeLessThan(1);
+
+    // After ~0.6s, blend settles cleanly at 1.0 and character mesh is visible
+    let settled = mid;
+    for (let i = 0; i < 45; i += 1) {
+      settled = ctrl.step(1 / 60, input, PHASE1_TEST_ROOM.colliders);
+    }
+    expect(settled.cameraBlend).toBeCloseTo(1, 2);
+    expect(settled.showCharacter).toBe(true);
+    expect(settled.springDistance).toBeLessThanOrEqual(THIRD_PERSON_TARGET_DIST + 0.01);
+
+    // Toggle back to first-person smoothly
+    ctrl.toggleCameraMode();
+    for (let i = 0; i < 45; i += 1) {
+      settled = ctrl.step(1 / 60, input, PHASE1_TEST_ROOM.colliders);
+    }
+    expect(settled.cameraBlend).toBeCloseTo(0, 2);
+    expect(settled.showCharacter).toBe(false);
+    expect(settled.cameraPos.y).toBeCloseTo(FIRST_PERSON_EYE_Y, 2);
+  });
+
+  it("keeps movement frame-rate independent at 30, 60, and 120 FPS, normalizes diagonals, and follows camera yaw", () => {
+    const emptyColliders: MuseumCollider[] = [];
+    const fpsList = [30, 60, 120] as const;
+
+    for (const fps of fpsList) {
+      const input = new WalkInputController();
+      const ctrl = new WalkController({ x: 0, z: 0, yawRad: 0, mode: "first" });
+      input.setKey("w", true);
+      const dt = 1 / fps;
+      for (let i = 0; i < fps; i += 1) {
+        ctrl.step(dt, input, emptyColliders);
+      }
+      const snap = ctrl.getSnapshot();
+      // 1 second of walking forward (-Z) must travel exactly WALK_SPEED_MPS regardless of FPS
+      expect(Math.hypot(snap.playerPos.x, snap.playerPos.z)).toBeCloseTo(WALK_SPEED_MPS, 2);
+      expect(snap.playerPos.z).toBeCloseTo(-WALK_SPEED_MPS, 2);
+    }
+
+    // Diagonal movement (W + D) must have exact normalized speed (NOT sqrt(2) * speed)
+    const diagInput = new WalkInputController();
+    const diagCtrl = new WalkController({ x: 0, z: 0, yawRad: 0, mode: "first" });
+    diagInput.setKey("w", true);
+    diagInput.setKey("d", true);
+    for (let i = 0; i < 60; i += 1) {
+      diagCtrl.step(1 / 60, diagInput, emptyColliders);
+    }
+    const diagSnap = diagCtrl.getSnapshot();
+    expect(Math.hypot(diagSnap.playerPos.x, diagSnap.playerPos.z)).toBeCloseTo(WALK_SPEED_MPS, 2);
+
+    // Camera-oriented movement: turning camera +90 deg left (yaw = +PI/2) makes W walk toward -X
+    const yawInput = new WalkInputController();
+    const yawCtrl = new WalkController({ x: 0, z: 0, yawRad: Math.PI / 2, mode: "first" });
+    yawInput.setKey("w", true);
+    yawInput.setKey("shift", true); // Sprint check too!
+    for (let i = 0; i < 60; i += 1) {
+      yawCtrl.step(1 / 60, yawInput, emptyColliders);
+    }
+    const yawSnap = yawCtrl.getSnapshot();
+    expect(yawSnap.playerPos.x).toBeCloseTo(-RUN_SPEED_MPS, 2);
+    expect(Math.abs(yawSnap.playerPos.z)).toBeLessThan(0.01);
+    expect(yawSnap.isRunning).toBe(true);
+  });
+
+  it("handles desktop keys/mouse look and independent dual-pointer mobile joystick + drag-to-look without interference", () => {
+    const input = new WalkInputController();
+
+    // Deadzone suppresses tiny resting jitter
+    expect(input.startJoystick(1, 0.04, 0.04)).toBe(true);
+    expect(input.getMovementIntent()).toEqual({ right: 0, forward: 0, run: false });
+
+    // Pointer 1 pushes virtual joystick to outer forward-right run zone (clamped to unit circle)
+    expect(input.moveJoystick(1, 0.85, 0.85)).toBe(true);
+    const intentRun = input.getMovementIntent();
+    expect(Math.hypot(intentRun.right, intentRun.forward)).toBeCloseTo(1, 2);
+    expect(intentRun.run).toBe(true);
+
+    // Pointer 1 cannot simultaneously steal look drag
+    expect(input.startLookDrag(1, 300, 200)).toBe(false);
+
+    // Pointer 2 independently starts drag-to-look while joystick pointer 1 stays active
+    expect(input.startLookDrag(2, 500, 300)).toBe(true);
+    expect(input.moveLookDrag(2, 560, 270)).toBe(true);
+    const look = input.consumeLookDelta();
+    expect(look.yawDelta).toBeLessThan(0); // Dragging right rotates clockwise (-yaw)
+    expect(look.pitchDelta).toBeGreaterThan(0); // Dragging up pitches up (+pitch)
+
+    // Joystick is still untouched and active
+    expect(input.getJoystickState().active).toBe(true);
+
+    // Releasing look pointer 2 does NOT release joystick pointer 1
+    expect(input.endLookDrag(2)).toBe(true);
+    expect(input.getJoystickState().active).toBe(true);
+
+    // Releasing joystick pointer 1 stops movement cleanly
+    expect(input.endJoystick(1)).toBe(true);
+    expect(input.getMovementIntent()).toEqual({ right: 0, forward: 0, run: false });
+
+    // Blur/visibility clearAll resets held desktop keys
+    input.setKey("w", true);
+    input.setKey("shift", true);
+    input.clearAll();
+    expect(input.getMovementIntent()).toEqual({ right: 0, forward: 0, run: false });
+  });
+
+  it("drives male and female idle, walk, and run animation states and emits footstep triggers", () => {
+    for (const base of ["male", "female"] as const) {
+      const anim = new CharacterAnimator();
+
+      // Idle: zero footsteps, state = idle
+      let idleSteps = 0;
+      let pose = anim.update(1 / 60, 0, base);
+      for (let i = 0; i < 60; i += 1) {
+        pose = anim.update(1 / 60, 0, base);
+        if (pose.footstepTriggered) idleSteps += 1;
+      }
+      expect(pose.state).toBe("idle");
+      expect(idleSteps).toBe(0);
+
+      // Walk: state = walk, legs swing, emits walk footsteps
+      let walkSteps = 0;
+      let maxWalkLeg = 0;
+      for (let i = 0; i < 90; i += 1) {
+        pose = anim.update(1 / 60, WALK_SPEED_MPS, base);
+        if (pose.footstepTriggered && pose.footstepKind === "walk") walkSteps += 1;
+        maxWalkLeg = Math.max(maxWalkLeg, Math.abs(pose.leftLegRotX));
+      }
+      expect(pose.state).toBe("walk");
+      expect(walkSteps).toBeGreaterThanOrEqual(2);
+      expect(maxWalkLeg).toBeGreaterThan(0.3);
+
+      // Run: state = run, wider stride swing & faster run footsteps
+      let runSteps = 0;
+      let maxRunLeg = 0;
+      for (let i = 0; i < 90; i += 1) {
+        pose = anim.update(1 / 60, RUN_SPEED_MPS, base);
+        if (pose.footstepTriggered && pose.footstepKind === "run") runSteps += 1;
+        maxRunLeg = Math.max(maxRunLeg, Math.abs(pose.leftLegRotX));
+      }
+      expect(pose.state).toBe("run");
+      expect(runSteps).toBeGreaterThan(walkSteps);
+      expect(maxRunLeg).toBeGreaterThan(maxWalkLeg);
+    }
+  });
+
+  it("respects autoplay unlock and mute/unmute controls in WalkAudioEngine", async () => {
+    const mock = createMockAudioContext();
+    const audio = new WalkAudioEngine({
+      initialMuted: false,
+      createContext: () => mock.ctx,
+    });
+
+    // Before user gesture unlock: footsteps do not fire (strict autoplay compliance)
+    expect(audio.isUnlocked()).toBe(false);
+    expect(audio.playFootstep("walk")).toBe(false);
+
+    // Unlock on user gesture
+    expect(audio.unlock()).toBe(true);
+    await Promise.resolve();
+    expect(audio.isUnlocked()).toBe(true);
+    expect(mock.getState().resumed).toBe(true);
+
+    // Unmuted footstep plays
+    expect(audio.playFootstep("walk")).toBe(true);
+    expect(audio.playFootstep("run")).toBe(true);
+    expect(audio.getFootstepCount()).toBe(2);
+    expect(mock.getState().startedSources).toBe(2);
+
+    // Muting blocks footsteps and silences master gain
+    expect(audio.toggleMute()).toBe(true);
+    expect(audio.isMuted()).toBe(true);
+    expect(mock.getState().masterGainValue).toBe(0);
+    expect(audio.playFootstep("walk")).toBe(false);
+    expect(audio.getFootstepCount()).toBe(2);
+
+    // Unmuting restores audio
+    expect(audio.toggleMute()).toBe(false);
+    expect(mock.getState().masterGainValue).toBe(1);
+    expect(audio.playFootstep("walk")).toBe(true);
+    expect(audio.getFootstepCount()).toBe(3);
+
+    // Dispose closes context cleanly
+    audio.dispose();
+    expect(mock.getState().closed).toBe(true);
+    expect(audio.playFootstep("walk")).toBe(false);
+  });
+});

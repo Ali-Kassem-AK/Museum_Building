@@ -3,6 +3,7 @@ import { applyLocaleToDocument, t } from "@our-museum/ui";
 import { useAppStore } from "./store.js";
 import { SpikeA } from "./spikes/SpikeA.js";
 import { SpikeB } from "./spikes/SpikeB.js";
+import { WalkDemo } from "./walk/WalkDemo.js";
 
 export function App() {
   const locale = useAppStore((s) => s.locale);
@@ -17,7 +18,7 @@ export function App() {
   useEffect(() => {
     const onHash = () => {
       const h = window.location.hash.replace(/^#\/?/, "");
-      if (h === "spike-a" || h === "spike-b") setView(h);
+      if (h === "walk" || h === "spike-a" || h === "spike-b") setView(h);
       else setView("home");
     };
     window.addEventListener("hashchange", onHash);
@@ -44,6 +45,17 @@ export function App() {
         </button>
 
         <nav className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setView("walk")}
+            className="rounded-full px-3 text-xs sm:text-sm font-semibold"
+            style={{
+              background: view === "walk" ? "var(--om-primary)" : "var(--om-surface-soft)",
+              color: "var(--om-ink)",
+            }}
+          >
+            {t(locale, "nav.walk")}
+          </button>
           <button
             type="button"
             onClick={() => setView("spike-a")}
@@ -82,6 +94,7 @@ export function App() {
       </header>
 
       <main className="flex-1">
+        {view === "walk" && <WalkDemo />}
         {view === "spike-a" && <SpikeA />}
         {view === "spike-b" && <SpikeB />}
         {view === "home" && (
@@ -97,6 +110,27 @@ export function App() {
                 {t(locale, "home.subtitle")}
               </p>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setView("walk")}
+              className="w-full text-start rounded-3xl p-6 mb-4 transition-transform active:scale-[0.98]"
+              style={{
+                background: "var(--om-surface)",
+                border: "2px solid var(--om-primary)",
+                boxShadow: "var(--om-shadow-soft)",
+              }}
+            >
+              <div className="text-2xl mb-2" aria-hidden="true">
+                🚶‍♀️🏛️
+              </div>
+              <div className="font-bold text-base mb-1">
+                {t(locale, "home.walkCardTitle")}
+              </div>
+              <p className="text-sm m-0" style={{ color: "var(--om-ink-muted)" }}>
+                {t(locale, "home.walkCardDesc")}
+              </p>
+            </button>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <button

@@ -2,12 +2,12 @@ import { create } from "zustand";
 import type { Locale } from "@our-museum/shared";
 import { applyLocaleToDocument } from "@our-museum/ui";
 
-export type ViewMode = "home" | "spike-a" | "spike-b";
+export type ViewMode = "home" | "walk" | "spike-a" | "spike-b";
 
 function readInitialView(): ViewMode {
   if (typeof window === "undefined") return "home";
   const h = window.location.hash.replace(/^#\/?/, "");
-  if (h === "spike-a" || h === "spike-b") return h;
+  if (h === "walk" || h === "spike-a" || h === "spike-b") return h;
   return "home";
 }
 
