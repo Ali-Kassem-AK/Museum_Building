@@ -1,0 +1,26 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "our-museum-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "MUSEUM_DB",
+      "database_name": "our-museum-db",
+      "database_id": "805df0fc-6ea4-4963-967e-a2b068cd744d"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "MUSEUM_MEDIA_KV",
+      "id": "e2cfcc31530f4c6991aab3305c91c7c8"
+    }
+  ],
+  "triggers": {
+    "crons": ["0 */6 * * *"]
+  },
+  "vars": {
+    "CORS_ORIGINS": "https://aliiis-museum-web.static.hf.space,https://aliiis-museum-web.hf.space,http://localhost:5173,http://localhost:7860,http://127.0.0.1:5173,http://127.0.0.1:7860"
+  }
+}

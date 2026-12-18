@@ -510,6 +510,9 @@ export function WalkDemo() {
     });
     walkStateRef.current = snap;
     setCameraMode("first");
+    if (walkSession?.initialCharacter) {
+      setCharacterBase(walkSession.initialCharacter);
+    }
     setLookCloser(null);
     setNearbyVideo(null);
   }, [activeSpawn.x, activeSpawn.z, activeSpawn.yawRad, walkSession]);

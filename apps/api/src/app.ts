@@ -1,12 +1,37 @@
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
 import { SchemaVersionSchema } from "@our-museum/shared";
+import { generateId } from "./core/crypto.js";
+import {
+  MemoryMuseumRepository,
+  MemoryPrivateObjectStore,
+  type MuseumRepository,
+  type PrivateObjectStore,
+} from "./core/ports.js";
+import { MuseumApiService } from "./core/service.js";
 
 const DEFAULT_ORIGINS = [
   "https://aliiis-museum-web.static.hf.space",
   "https://aliiis-museum-web.hf.space",
   "http://localhost:5173",
   "http://localhost:7860",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:7860",
+];
+
+const BINARY_CONTENT_TYPES = [
+  "application/octet-stream",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "video/mp4",
+  "video/webm",
+  "audio/webm",
+  "audio/ogg",
+  "audio/mp4",
+  "audio/mpeg",
+  "audio/wav",
+  "text/plain",
 ];
 
 export function parseAllowedOrigins(raw = process.env.CORS_ORIGINS): string[] {
@@ -17,10 +42,55 @@ export function parseAllowedOrigins(raw = process.env.CORS_ORIGINS): string[] {
     .filter((s) => s.length > 0 && s !== "*");
 }
 
-export async function buildApp(): Promise<FastifyInstance> {
+export interface BuildAppOptions {
+  repo?: MuseumRepository;
+  objects?: PrivateObjectStore;
+  signingSecret?: string;
+  nowFn?: () => number;
+  allowedOrigins?: string[];
+  publicBaseUrl?: string;
+}
+
+function getRequestBaseUrl(req: FastifyRequest, override?: string): string {
+  if (override) return override.replace(/\/+$/, "");
+  const proto = (req.headers["x-forwarded-proto"] as string | undefined) ?? req.protocol ?? "http";
+  const host = req.headers.host ?? "localhost:7860";
+  return `${proto}://${host}`;
+}
+
+export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyInstance> {
   const startedAt = Date.now();
-  const app = Fastify({ logger: process.env.NODE_ENV !== "test" });
-  const allowedOrigins = parseAllowedOrigins();
+  const repo = options.repo ?? new MemoryMuseumRepository();
+  const objects = options.objects ?? new MemoryPrivateObjectStore();
+  const signingSecret =
+    options.signingSecret ??
+    process.env.API_SIGNING_SECRET ??
+    `dev_${generateId("secret", 24)}`;
+
+  const service = new MuseumApiService({
+    repo,
+    objects,
+    signingSecret,
+    ...(options.nowFn ? { nowFn: options.nowFn } : {}),
+  });
+
+  const app = Fastify({
+    // Redact authorization & token headers if logging is enabled; never log bodies or tokens
+    logger:
+      process.env.NODE_ENV === "test"
+        ? false
+        : {
+            redact: [
+              "req.headers.authorization",
+              "req.headers['x-upload-token']",
+              "req.headers['x-media-token']",
+              "req.headers['x-share-token']",
+            ],
+          },
+    bodyLimit: 25 * 1024 * 1024, // 25 MiB
+  });
+
+  const allowedOrigins = options.allowedOrigins ?? parseAllowedOrigins();
 
   await app.register(cors, {
     origin: (origin, cb) => {
@@ -31,10 +101,30 @@ export async function buildApp(): Promise<FastifyInstance> {
       cb(null, false);
     },
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: [
+      "Authorization",
+      "Content-Type",
+      "X-Upload-Token",
+      "X-Media-Token",
+    ],
+    exposedHeaders: ["Retry-After", "Content-Type"],
+    credentials: false,
   });
+
+  // Accept raw binary payloads for signed media upload validation
+  for (const ct of BINARY_CONTENT_TYPES) {
+    app.addContentTypeParser(ct, { parseAs: "buffer" }, (_req, body, done) => {
+      done(null, body);
+    });
+  }
 
   app.addHook("onSend", async (_req, reply, payload) => {
     reply.header("X-Robots-Tag", "noindex, nofollow");
+    reply.header("Referrer-Policy", "no-referrer");
+    reply.header("X-Content-Type-Options", "nosniff");
+    if (!reply.getHeader("Cache-Control")) {
+      reply.header("Cache-Control", "no-store");
+    }
     return payload;
   });
 
@@ -47,11 +137,171 @@ export async function buildApp(): Promise<FastifyInstance> {
     return {
       ok: true,
       service: "museum-api",
-      version: "0.1.0",
+      version: "0.2.0",
       contractVersion: SchemaVersionSchema.parse("1.0.0"),
       uptimeSec: Math.round((Date.now() - startedAt) / 100) / 10,
+      phase: 5,
     };
   });
+
+  // ── Creator (Owner) Routes ──────────────────────────────────────────────────
+  app.post("/api/museums", async (req, reply) => {
+    const res = await service.createMuseum(req.body, req.ip || "local");
+    if (res.headers) {
+      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+    }
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.get<{ Params: { museumId: string } }>("/api/museums/:museumId", async (req, reply) => {
+    const res = await service.getOwnerMuseum(
+      req.params.museumId,
+      req.headers.authorization,
+      getRequestBaseUrl(req, options.publicBaseUrl),
+    );
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.put<{ Params: { museumId: string } }>("/api/museums/:museumId", async (req, reply) => {
+    const res = await service.updateMuseum(
+      req.params.museumId,
+      req.headers.authorization,
+      req.body,
+    );
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.delete<{ Params: { museumId: string } }>("/api/museums/:museumId", async (req, reply) => {
+    const res = await service.deleteMuseum(req.params.museumId, req.headers.authorization);
+    return reply.code(res.status).send(res.body);
+  });
+
+  // ── Signed Media Upload & Lifecycle Routes ──────────────────────────────────
+  app.post<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId/media/upload-url",
+    async (req, reply) => {
+      const res = await service.requestUploadUrl(
+        req.params.museumId,
+        req.headers.authorization,
+        req.body,
+        req.ip || "local",
+        getRequestBaseUrl(req, options.publicBaseUrl),
+      );
+      if (res.headers) {
+        for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+      }
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.put<{ Params: { uploadId: string } }>("/api/media/upload/:uploadId", async (req, reply) => {
+    const rawBuf = Buffer.isBuffer(req.body)
+      ? new Uint8Array(req.body.buffer, req.body.byteOffset, req.body.byteLength)
+      : new Uint8Array(0);
+    const token =
+      (req.headers["x-upload-token"] as string | undefined) ?? undefined;
+    const declaredMime = req.headers["content-type"]?.split(";")[0]?.trim();
+    const res = await service.handleSignedUpload(
+      req.params.uploadId,
+      token,
+      rawBuf,
+      declaredMime,
+      req.ip || "local",
+    );
+    if (res.headers) {
+      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+    }
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.post<{ Params: { museumId: string; mediaId: string } }>(
+    "/api/museums/:museumId/media/:mediaId/finalize",
+    async (req, reply) => {
+      const res = await service.finalizeMedia(
+        req.params.museumId,
+        req.params.mediaId,
+        req.headers.authorization,
+        req.body,
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.delete<{ Params: { museumId: string; mediaId: string } }>(
+    "/api/museums/:museumId/media/:mediaId",
+    async (req, reply) => {
+      const res = await service.deleteMedia(
+        req.params.museumId,
+        req.params.mediaId,
+        req.headers.authorization,
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  // ── Share Link Management (Owner) ───────────────────────────────────────────
+  app.post<{ Params: { museumId: string } }>("/api/museums/:museumId/share", async (req, reply) => {
+    const res = await service.upsertShareLink(
+      req.params.museumId,
+      req.headers.authorization,
+      req.body,
+      req.ip || "local",
+    );
+    if (res.headers) {
+      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+    }
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.post<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId/share/revoke",
+    async (req, reply) => {
+      const res = await service.revokeShareLink(req.params.museumId, req.headers.authorization);
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  // ── Guest Read-Only Share Routes (tokens sent in POST body, never URL/query) ─
+  app.post("/api/share/inspect", async (req, reply) => {
+    const res = await service.inspectShare(req.body, req.ip || "local");
+    if (res.headers) {
+      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+    }
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.post("/api/share/unlock", async (req, reply) => {
+    const res = await service.unlockShare(
+      req.body,
+      req.ip || "local",
+      getRequestBaseUrl(req, options.publicBaseUrl),
+    );
+    if (res.headers) {
+      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+    }
+    return reply.code(res.status).send(res.body);
+  });
+
+  // ── Private Signed Media Download Route (header-authorized) ─────────────────
+  app.get<{ Params: { objectKey: string } }>(
+    "/api/media/object/:objectKey",
+    async (req, reply) => {
+      const token = (req.headers["x-media-token"] as string | undefined) ?? undefined;
+      const res = await service.downloadSignedMedia(
+        req.params.objectKey,
+        token,
+        req.ip || "local",
+      );
+      if (res.headers) {
+        for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+      }
+      if (res.status !== 200 || !res.bytes) {
+        return reply.code(res.status).send(res.errorBody);
+      }
+      reply.type(res.mimeType ?? "application/octet-stream");
+      return reply.code(200).send(Buffer.from(res.bytes));
+    },
+  );
 
   return app;
 }

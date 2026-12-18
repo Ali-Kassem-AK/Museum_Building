@@ -168,3 +168,20 @@ Log every decision with date, reason, and alternatives. Newest at the bottom.
 - **Why:** Eliminates async upload race conditions, orphaned IndexedDB Blobs, silent Undo media loss, misleading persistence claims in restricted browsers, and unhandled storage rejections without adding dependencies or changing schemas.
 - **Alternatives:** Deleting Blobs immediately on artwork removal (rejected: breaks Undo media restoration), or silently swallowing storage errors (rejected: misleads creators into thinking unsaved edits are safe across reloads).
 - **Impact:** Hardens Phase 4 local editing reliability while keeping the `CreatorStorageAdapter` seam intact for Phase 5 remote persistence.
+
+### D24 — Phase 5 Zero-Cost Backend, Private Media Storage & Security Architecture (2026-12-19)
+- **Decision:** Deploy the Phase 5 Museum API & Private Media backend on **Cloudflare Workers Free + Cloudflare D1 Free (SQLite) + Private Cloudflare Workers KV** (`apps/api-edge` → `https://our-museum-api.our-museum-realtime-edge.workers.dev`), sharing a pure Web-Standard core (`apps/api/src/core/`) with Fastify `apps/api` and maintaining binary sanitization parity in FastAPI `apps/media`.
+  1. **Verified $0/month, Zero-Card Limits:**
+     - Workers Free: `100,000 req/day`, `10 ms CPU/req`, `128 MB RAM`.
+     - D1 Free (`our-museum-db`, WEUR): `5 GB` storage (`500 MB/DB`), `5M` row reads/day, `100k` row writes/day.
+     - Private Workers KV (`MUSEUM_MEDIA_KV`): `1 GB` storage, `25 MiB` max object size (`24 MiB` app limit for videos), `100k` reads/day, `1k` writes/day, `1k` deletes/day — **zero public HTTP endpoint** (accessible exclusively through the authenticated Worker binding).
+     - Hard free-tier caps; **no payment card on file and no automatic overages**.
+  2. **Why Alternatives Were Rejected:**
+     - **Cloudflare R2:** Account check returned `code 10042` ("Please enable R2 through the Cloudflare Dashboard"), which requires completing checkout with a credit card — rejected under the strict `$0 / no card` policy.
+     - **Hugging Face Docker Spaces:** Requires HF PRO (`$9/mo`) on this account; free disks are also ephemeral (prohibited for user media).
+  3. **Security & Privacy Choices:**
+     - **Owner vs Guest separation:** 256-bit owner capability token (`om_own_<64 hex>`, stored only as SHA-256 hash in D1 and kept privately in creator's on-device `CreatorStorageAdapter`, sent via `Authorization: Bearer`) vs 160-bit read-only guest share token (`om_sh_<40 hex>`, `>= 128` bits, placed strictly in the URL fragment `#visit/<token>` and sent in `POST` bodies — never in query strings or logged URLs).
+     - **Signed upload & download tokens:** 5-minute HMAC-SHA256 signed tokens sent via `X-Upload-Token` / `X-Media-Token` headers; downloads re-verify active non-revoked/non-deleted museum state on every request.
+     - **Server-side validation & EXIF stripping:** Binary magic-byte inspection, image dimension parsing (`<= 8192px`), and server-side EXIF/GPS/XMP/IPTC/comment stripping for JPEG, PNG, and WebP (`exifStripped: true, metadataSanitized: true`). Raw MP4/WebM videos without ffmpeg re-muxing are **honestly reported** as `exifStripped: false, metadataSanitized: false` (never falsified; Phase 4 `mediaProcessor.ts` also corrected).
+     - **Passcode & abuse protections:** PBKDF2-SHA256 (`10,000` iterations + 16-byte random salt, staying comfortably inside Workers Free 10 ms CPU) combined with strict `5 attempts / 15 min` rate-limit lockout per IP+share, plus per-IP rate limits on creation, uploads, sharing, and media downloads; explicit CORS allow-list, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store`.
+- **Impact:** Delivers a genuinely live, private, end-to-end `$0/month` Creator → Guest museum backend today without breaking the `$0 / no card` rule, while preserving clean `MuseumRepository` and `PrivateObjectStore` ports so R2/S3/Postgres can be swapped in later with zero frontend or domain-logic rewrites.

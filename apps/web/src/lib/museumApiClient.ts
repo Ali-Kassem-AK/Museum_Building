@@ -1,0 +1,851 @@
+import {
+  MuseumSchema,
+  type Locale,
+  type Museum,
+} from "@our-museum/shared";
+import {
+  buildMuseumArtworksFromDraft,
+  type CreatorDraft,
+} from "../creator/creatorDraft.js";
+import type { ArtworkMediaResolver } from "../creator/localMediaResolver.js";
+import type {
+  CreatorStorageAdapter,
+  MediaBlobVariantKey,
+} from "../creator/storageAdapter.js";
+import { getThemePackById } from "../creator/themeCatalog.js";
+
+/**
+ * Phase 5 Museum API client, signed-URL upload orchestrator, wake-up health monitor,
+ * and remote signed-media `ArtworkMediaResolver`.
+ *
+ * Security & privacy invariants:
+ * - Share tokens live strictly in URL fragments (`#visit/<token>`) and are sent in POST bodies,
+ *   never in HTTP query strings or logged URLs.
+ * - Owner tokens live strictly on the creator's device (`CreatorStorageAdapter`) and are sent in
+ *   `Authorization: Bearer <ownerToken>` headers, never in URLs.
+ * - Private media downloads use `X-Media-Token` headers over short-lived (5-minute) HMAC tokens.
+ * - Never exposes raw status codes or stack traces to end users.
+ */
+
+export const REMOTE_PUBLISH_STATE_ID = "creator-remote-publish-v1";
+
+export interface RemotePublishRecord {
+  museumId: string;
+  ownerToken: string;
+  shareUrl: string;
+  passcodeRequired: boolean;
+  expiresAt: string | null;
+  active: boolean;
+  publishedAt: string;
+}
+
+export interface SignedMediaDescriptor {
+  url: string;
+  token: string;
+  expiresAt: string;
+  mimeType: string;
+  sizeBytes: number;
+  width?: number;
+  height?: number;
+  exifStripped: boolean;
+  metadataSanitized: boolean;
+}
+
+export type SignedMediaMap = Record<
+  string,
+  Partial<Record<MediaBlobVariantKey, SignedMediaDescriptor>>
+>;
+
+export type ShareInspectResult =
+  | {
+      status: "ok" | "passcode_required";
+      passcodeRequired: boolean;
+      expiresAt: string | null;
+      preview: {
+        title: { en?: string; ar?: string };
+        themeId: string;
+        language: Locale;
+        recipientName?: string;
+      };
+    }
+  | { status: "invalid" | "expired" | "revoked" | "offline" };
+
+export type ShareUnlockResult =
+  | {
+      ok: true;
+      museum: Museum;
+      mediaUrls: SignedMediaMap;
+      expiresAt: string | null;
+    }
+  | {
+      ok: false;
+      code:
+        | "WRONG_PASSCODE"
+        | "PASSCODE_REQUIRED"
+        | "PASSCODE_RATE_LIMITED"
+        | "SHARE_INVALID"
+        | "SHARE_EXPIRED"
+        | "SHARE_REVOKED"
+        | "OFFLINE";
+      remainingAttempts?: number;
+      retryAfterSec?: number;
+    };
+
+export class MuseumApiError extends Error {
+  public readonly code: string;
+  public readonly status: number;
+
+  constructor(code: string, message: string, status = 0) {
+    super(message);
+    this.name = "MuseumApiError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/**
+ * Checks backend `/health` with warm exponential backoff (for sleeping free services or cold starts).
+ */
+export async function wakeBackendWithBackoff(
+  apiBaseUrl: string,
+  options: {
+    maxAttempts?: number;
+    signal?: AbortSignal;
+    onAttempt?: (attempt: number) => void;
+  } = {},
+): Promise<boolean> {
+  const maxAttempts = options.maxAttempts ?? 4;
+  const delaysMs = [600, 1200, 2400, 4000];
+  const healthUrl = `${apiBaseUrl.replace(/\/+$/, "")}/health`;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (options.signal?.aborted) return false;
+    options.onAttempt?.(attempt);
+    try {
+      const res = await fetch(healthUrl, {
+        method: "GET",
+        signal: options.signal,
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { ok?: boolean };
+        if (data?.ok) return true;
+      }
+    } catch {
+      if (options.signal?.aborted) return false;
+    }
+    if (attempt < maxAttempts) {
+      try {
+        await sleep(delaysMs[attempt - 1] ?? 3000, options.signal);
+      } catch {
+        return false;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Converts a local Phase 4 `CreatorDraft` into a schema-validated `@our-museum/shared` `Museum` document.
+ */
+export function buildMuseumDocumentFromDraft(
+  draft: CreatorDraft,
+  locale: Locale,
+  museumId = "mus_draft_pending",
+): Museum {
+  if (!draft.layout) {
+    throw new MuseumApiError("NO_LAYOUT", "Museum layout is not ready yet.");
+  }
+
+  const theme = getThemePackById(draft.themeId);
+  const artworks = buildMuseumArtworksFromDraft(draft);
+  const assignedArtworkIds = new Set(artworks.map((a) => a.id));
+
+  const audioNotes: NonNullable<Museum["audioNotes"]> = [];
+  for (const note of Object.values(draft.voiceNotes)) {
+    if (assignedArtworkIds.has(note.artworkId)) {
+      audioNotes.push({
+        id: note.id,
+        artworkId: note.artworkId,
+        mediaId: note.mediaId,
+        durationSec: Math.min(60, Math.max(0, note.durationSec)),
+      });
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const titleTrimmed = draft.title.trim();
+  const titleObj =
+    titleTrimmed.length > 0
+      ? locale === "ar"
+        ? { ar: titleTrimmed }
+        : { en: titleTrimmed }
+      : { en: "Our Museum", ar: "متحفنا" };
+
+  const candidate: Museum = {
+    schemaVersion: "1.0.0",
+    id: museumId,
+    meta: {
+      title: titleObj,
+      ...(draft.purposeText.trim() ? { purposeText: draft.purposeText.trim().slice(0, 2000) } : {}),
+      language: locale,
+      createdAt: draft.updatedAt || nowIso,
+      updatedAt: nowIso,
+      revision: 1,
+    },
+    theme: {
+      themeId: theme.themeId,
+      version: theme.version,
+    },
+    characters: {
+      host: { base: "male" },
+      guest: { base: "female" },
+    },
+    layout: draft.layout,
+    artworks,
+    wallTexts: [],
+    ...(audioNotes.length > 0 ? { audioNotes } : {}),
+    settings: {
+      defaultView: "first",
+      allowGuestbook: true,
+    },
+  };
+
+  return MuseumSchema.parse(candidate);
+}
+
+/**
+ * Builds the private fragment-based share URL (`<origin><pathname>#visit/<token>`).
+ */
+export function buildGuestShareUrl(shareToken: string, locationOrigin?: string, locationPath?: string): string {
+  const origin =
+    locationOrigin ??
+    (typeof window !== "undefined" ? window.location.origin : "https://aliiis-museum-web.static.hf.space");
+  const pathname =
+    locationPath ??
+    (typeof window !== "undefined" ? window.location.pathname : "/");
+  const normalizedPath = pathname.endsWith("/") ? pathname : `${pathname}`;
+  return `${origin}${normalizedPath}#visit/${encodeURIComponent(shareToken)}`;
+}
+
+async function apiJson<T>(
+  url: string,
+  init: RequestInit,
+): Promise<{ status: number; data: T }> {
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, cache: "no-store" });
+  } catch {
+    throw new MuseumApiError("OFFLINE", "Could not reach the museum backend.", 0);
+  }
+  const text = await res.text();
+  let parsed: unknown = {};
+  if (text.trim()) {
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = {};
+    }
+  }
+  return { status: res.status, data: parsed as T };
+}
+
+export interface PublishMuseumParams {
+  apiBaseUrl: string;
+  draft: CreatorDraft;
+  locale: Locale;
+  storage: CreatorStorageAdapter;
+  existingPublish?: RemotePublishRecord | null;
+  passcode?: string | null;
+  expiresInHours?: number | null;
+  onProgress?: (done: number, total: number) => void;
+  signal?: AbortSignal;
+}
+
+/**
+ * End-to-end Creator publish pipeline:
+ * 1. Validates & creates (or updates) remote Museum document via owner capability token.
+ * 2. Uploads every placed artwork's processed variants (`thumb`/`large` or `poster`/`video`) and
+ *    attached voice notes (`voice`) from local `CreatorStorageAdapter` via single-use signed URLs.
+ * 3. Finalizes every media item server-side so all private objects are verified ready.
+ * 4. Creates/updates the 160-bit guest share link with optional passcode & expiry.
+ * 5. Persists owner publish credentials privately on-device inside `CreatorStorageAdapter`.
+ */
+export async function publishCreatorMuseum(
+  params: PublishMuseumParams,
+): Promise<RemotePublishRecord> {
+  const {
+    apiBaseUrl,
+    draft,
+    locale,
+    storage,
+    existingPublish,
+    passcode,
+    expiresInHours,
+    onProgress,
+    signal,
+  } = params;
+  const cleanBase = apiBaseUrl.replace(/\/+$/, "");
+
+  const museumDoc = buildMuseumDocumentFromDraft(
+    draft,
+    locale,
+    existingPublish?.museumId ?? "mus_new",
+  );
+
+  // Build exact upload plan for all placed artworks + attached voice notes
+  interface UploadTask {
+    mediaId: string;
+    variants: Array<{ variant: MediaBlobVariantKey; blob: Blob }>;
+  }
+  const uploadTasks: UploadTask[] = [];
+  for (const art of museumDoc.artworks) {
+    const variants: Array<{ variant: MediaBlobVariantKey; blob: Blob }> = [];
+    if (art.media.kind === "image") {
+      const thumb = await storage.getMediaBlob(art.media.mediaId, "thumb");
+      const large = await storage.getMediaBlob(art.media.mediaId, "large");
+      if (thumb) variants.push({ variant: "thumb", blob: thumb });
+      if (large) variants.push({ variant: "large", blob: large });
+    } else {
+      const poster = await storage.getMediaBlob(art.media.mediaId, "poster");
+      const video = await storage.getMediaBlob(art.media.mediaId, "video");
+      if (poster) variants.push({ variant: "poster", blob: poster });
+      if (video) variants.push({ variant: "video", blob: video });
+    }
+    if (variants.length > 0) {
+      uploadTasks.push({ mediaId: art.media.mediaId, variants });
+    }
+  }
+  for (const note of museumDoc.audioNotes ?? []) {
+    const voice = await storage.getMediaBlob(note.mediaId, "voice");
+    if (voice) {
+      uploadTasks.push({
+        mediaId: note.mediaId,
+        variants: [{ variant: "voice", blob: voice }],
+      });
+    }
+  }
+
+  const totalSteps =
+    2 + uploadTasks.reduce((sum, t) => sum + t.variants.length, 0) + uploadTasks.length;
+  let completedSteps = 0;
+  const report = () => {
+    completedSteps += 1;
+    onProgress?.(completedSteps, totalSteps);
+  };
+
+  // Step 1: Create or update remote museum
+  let museumId = existingPublish?.museumId ?? "";
+  let ownerToken = existingPublish?.ownerToken ?? "";
+
+  if (museumId && ownerToken) {
+    const upd = await apiJson<{ ok: boolean; code?: string; message?: string }>(
+      `${cleanBase}/api/museums/${encodeURIComponent(museumId)}`,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${ownerToken}`,
+        },
+        body: JSON.stringify(museumDoc),
+        signal,
+      },
+    );
+    if (upd.status === 404 || upd.status === 401 || upd.status === 403) {
+      // Previous remote museum was deleted or rotated; create a fresh one cleanly
+      museumId = "";
+      ownerToken = "";
+    } else if (upd.status >= 400 || !upd.data.ok) {
+      throw new MuseumApiError(
+        upd.data.code ?? "SAVE_FAILED",
+        upd.data.message ?? "Could not save museum.",
+        upd.status,
+      );
+    }
+  }
+
+  if (!museumId || !ownerToken) {
+    const created = await apiJson<{
+      ok: boolean;
+      museumId?: string;
+      ownerToken?: string;
+      code?: string;
+      message?: string;
+    }>(`${cleanBase}/api/museums`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(museumDoc),
+      signal,
+    });
+    if (created.status >= 400 || !created.data.ok || !created.data.museumId || !created.data.ownerToken) {
+      throw new MuseumApiError(
+        created.data.code ?? "CREATE_FAILED",
+        created.data.message ?? "Could not create museum.",
+        created.status,
+      );
+    }
+    museumId = created.data.museumId;
+    ownerToken = created.data.ownerToken;
+  }
+  report();
+
+  // Step 2: Upload every processed media variant through signed URLs & finalize
+  for (const task of uploadTasks) {
+    if (signal?.aborted) {
+      throw new MuseumApiError("CANCELLED", "Upload cancelled.");
+    }
+    const uploadedIds: string[] = [];
+
+    for (const item of task.variants) {
+      const mimeType = item.blob.type || "application/octet-stream";
+      const reqUrl = await apiJson<{
+        ok: boolean;
+        uploadId?: string;
+        uploadUrl?: string;
+        uploadToken?: string;
+        code?: string;
+        message?: string;
+      }>(`${cleanBase}/api/museums/${encodeURIComponent(museumId)}/media/upload-url`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${ownerToken}`,
+        },
+        body: JSON.stringify({
+          mediaId: task.mediaId,
+          variant: item.variant,
+          mimeType,
+          sizeBytes: item.blob.size,
+        }),
+        signal,
+      });
+
+      if (
+        reqUrl.status >= 400 ||
+        !reqUrl.data.ok ||
+        !reqUrl.data.uploadId ||
+        !reqUrl.data.uploadUrl ||
+        !reqUrl.data.uploadToken
+      ) {
+        throw new MuseumApiError(
+          reqUrl.data.code ?? "UPLOAD_URL_FAILED",
+          reqUrl.data.message ?? "Could not start media upload.",
+          reqUrl.status,
+        );
+      }
+
+      const bytes = await item.blob.arrayBuffer();
+      const putRes = await apiJson<{ ok: boolean; code?: string; message?: string }>(
+        reqUrl.data.uploadUrl,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": mimeType,
+            "X-Upload-Token": reqUrl.data.uploadToken,
+          },
+          body: bytes,
+          signal,
+        },
+      );
+      if (putRes.status >= 400 || !putRes.data.ok) {
+        throw new MuseumApiError(
+          putRes.data.code ?? "MEDIA_UPLOAD_FAILED",
+          putRes.data.message ?? "Could not upload media file.",
+          putRes.status,
+        );
+      }
+      uploadedIds.push(reqUrl.data.uploadId);
+      report();
+    }
+
+    const finRes = await apiJson<{ ok: boolean; code?: string; message?: string }>(
+      `${cleanBase}/api/museums/${encodeURIComponent(museumId)}/media/${encodeURIComponent(task.mediaId)}/finalize`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${ownerToken}`,
+        },
+        body: JSON.stringify({ uploadIds: uploadedIds }),
+        signal,
+      },
+    );
+    if (finRes.status >= 400 || !finRes.data.ok) {
+      throw new MuseumApiError(
+        finRes.data.code ?? "MEDIA_FINALIZE_FAILED",
+        finRes.data.message ?? "Could not verify uploaded media.",
+        finRes.status,
+      );
+    }
+    report();
+  }
+
+  // Step 3: Create/update share link ONLY after museum and all media succeeded
+  const shareRes = await apiJson<{
+    ok: boolean;
+    shareToken?: string;
+    passcodeRequired?: boolean;
+    expiresAt?: string | null;
+    code?: string;
+    message?: string;
+  }>(`${cleanBase}/api/museums/${encodeURIComponent(museumId)}/share`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${ownerToken}`,
+    },
+    body: JSON.stringify({
+      passcode: passcode && passcode.trim().length > 0 ? passcode.trim() : null,
+      expiresInHours: expiresInHours ?? null,
+    }),
+    signal,
+  });
+
+  if (shareRes.status >= 400 || !shareRes.data.ok || !shareRes.data.shareToken) {
+    throw new MuseumApiError(
+      shareRes.data.code ?? "SHARE_FAILED",
+      shareRes.data.message ?? "Could not create share link.",
+      shareRes.status,
+    );
+  }
+  report();
+
+  const record: RemotePublishRecord = {
+    museumId,
+    ownerToken,
+    shareUrl: buildGuestShareUrl(shareRes.data.shareToken),
+    passcodeRequired: Boolean(shareRes.data.passcodeRequired),
+    expiresAt: shareRes.data.expiresAt ?? null,
+    active: true,
+    publishedAt: new Date().toISOString(),
+  };
+
+  // Persist owner capability privately on creator's device (never in URLs)
+  try {
+    await storage.saveDraft(REMOTE_PUBLISH_STATE_ID, record);
+  } catch {
+    // Non-fatal: return record so UI still displays the active link
+  }
+
+  return record;
+}
+
+export async function stopSharingRemoteMuseum(
+  apiBaseUrl: string,
+  publish: RemotePublishRecord,
+  storage: CreatorStorageAdapter,
+): Promise<RemotePublishRecord> {
+  const cleanBase = apiBaseUrl.replace(/\/+$/, "");
+  const res = await apiJson<{ ok: boolean; code?: string; message?: string }>(
+    `${cleanBase}/api/museums/${encodeURIComponent(publish.museumId)}/share/revoke`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${publish.ownerToken}`,
+      },
+    },
+  );
+  if (res.status >= 400 || !res.data.ok) {
+    throw new MuseumApiError(
+      res.data.code ?? "REVOKE_FAILED",
+      res.data.message ?? "Could not stop sharing.",
+      res.status,
+    );
+  }
+  const updated: RemotePublishRecord = { ...publish, active: false };
+  try {
+    await storage.saveDraft(REMOTE_PUBLISH_STATE_ID, updated);
+  } catch {
+    // Ignore local persistence errors
+  }
+  return updated;
+}
+
+export async function deleteRemoteMuseumEverything(
+  apiBaseUrl: string,
+  publish: RemotePublishRecord,
+  storage: CreatorStorageAdapter,
+): Promise<void> {
+  const cleanBase = apiBaseUrl.replace(/\/+$/, "");
+  const res = await apiJson<{ ok: boolean; code?: string; message?: string }>(
+    `${cleanBase}/api/museums/${encodeURIComponent(publish.museumId)}`,
+    {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${publish.ownerToken}`,
+      },
+    },
+  );
+  if (res.status >= 400 && res.status !== 404) {
+    throw new MuseumApiError(
+      res.data.code ?? "DELETE_FAILED",
+      res.data.message ?? "Could not delete remote museum.",
+      res.status,
+    );
+  }
+  try {
+    await storage.deleteDraft(REMOTE_PUBLISH_STATE_ID);
+  } catch {
+    // Ignore local cleanup errors
+  }
+}
+
+export async function inspectGuestShareLink(
+  apiBaseUrl: string,
+  shareToken: string,
+  signal?: AbortSignal,
+): Promise<ShareInspectResult> {
+  const cleanBase = apiBaseUrl.replace(/\/+$/, "");
+  try {
+    const res = await apiJson<{
+      ok: boolean;
+      status?: "ok" | "passcode_required" | "invalid" | "expired" | "revoked";
+      passcodeRequired?: boolean;
+      expiresAt?: string | null;
+      preview?: {
+        title: { en?: string; ar?: string };
+        themeId: string;
+        language: Locale;
+        recipientName?: string;
+      };
+    }>(`${cleanBase}/api/share/inspect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ shareToken }),
+      signal,
+    });
+    if (res.status === 200 && res.data.ok && res.data.preview) {
+      return {
+        status: res.data.passcodeRequired ? "passcode_required" : "ok",
+        passcodeRequired: Boolean(res.data.passcodeRequired),
+        expiresAt: res.data.expiresAt ?? null,
+        preview: res.data.preview,
+      };
+    }
+    if (res.data.status === "expired") return { status: "expired" };
+    if (res.data.status === "revoked") return { status: "revoked" };
+    return { status: "invalid" };
+  } catch {
+    return { status: "offline" };
+  }
+}
+
+export async function unlockGuestShareLink(
+  apiBaseUrl: string,
+  shareToken: string,
+  passcode?: string,
+  signal?: AbortSignal,
+): Promise<ShareUnlockResult> {
+  const cleanBase = apiBaseUrl.replace(/\/+$/, "");
+  try {
+    const res = await apiJson<{
+      ok: boolean;
+      museum?: unknown;
+      mediaUrls?: SignedMediaMap;
+      expiresAt?: string | null;
+      code?: string;
+      remainingAttempts?: number;
+      retryAfterSec?: number;
+    }>(`${cleanBase}/api/share/unlock`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        shareToken,
+        ...(passcode !== undefined ? { passcode } : {}),
+      }),
+      signal,
+    });
+
+    if (res.status === 200 && res.data.ok && res.data.museum) {
+      const parsed = MuseumSchema.safeParse(res.data.museum);
+      if (!parsed.success) {
+        return { ok: false, code: "SHARE_INVALID" };
+      }
+      return {
+        ok: true,
+        museum: parsed.data,
+        mediaUrls: res.data.mediaUrls ?? {},
+        expiresAt: res.data.expiresAt ?? null,
+      };
+    }
+
+    const code = res.data.code;
+    if (
+      code === "WRONG_PASSCODE" ||
+      code === "PASSCODE_REQUIRED" ||
+      code === "PASSCODE_RATE_LIMITED" ||
+      code === "SHARE_INVALID" ||
+      code === "SHARE_EXPIRED" ||
+      code === "SHARE_REVOKED"
+    ) {
+      return {
+        ok: false,
+        code,
+        remainingAttempts: res.data.remainingAttempts,
+        retryAfterSec: res.data.retryAfterSec,
+      };
+    }
+    return { ok: false, code: "SHARE_INVALID" };
+  } catch {
+    return { ok: false, code: "OFFLINE" };
+  }
+}
+
+function blobToCanvas(blob: Blob, signal?: AbortSignal): Promise<HTMLCanvasElement | null> {
+  if (typeof document === "undefined" || signal?.aborted) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    const cleanup = () => {
+      signal?.removeEventListener("abort", onAbort);
+      URL.revokeObjectURL(url);
+    };
+    const onAbort = () => {
+      cleanup();
+      resolve(null);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    img.onload = () => {
+      cleanup();
+      if (signal?.aborted) {
+        resolve(null);
+        return;
+      }
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, w);
+      canvas.height = Math.max(1, h);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(null);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas);
+    };
+    img.onerror = () => {
+      cleanup();
+      resolve(null);
+    };
+    img.src = url;
+  });
+}
+
+/**
+ * Remote signed-URL `ArtworkMediaResolver` for Phase 5 Guest 3D walkthroughs.
+ * Fetches private media via `X-Media-Token` headers (never exposing tokens in URLs) and
+ * refreshes short-lived 5-minute signed descriptors seamlessly if a guest walks longer than 4.5 min.
+ */
+export function createRemoteMuseumMediaResolver(params: {
+  initialMediaUrls: SignedMediaMap;
+  voiceMediaByNoteId?: Readonly<Record<string, string>>;
+  refreshMediaUrls?: () => Promise<SignedMediaMap | null>;
+}): ArtworkMediaResolver {
+  let activeMap: SignedMediaMap = params.initialMediaUrls;
+  let refreshInFlight: Promise<SignedMediaMap | null> | null = null;
+
+  async function resolveDescriptor(
+    mediaId: string,
+    variant: MediaBlobVariantKey,
+  ): Promise<SignedMediaDescriptor | null> {
+    let desc = activeMap[mediaId]?.[variant] ?? null;
+    if (desc) {
+      const expMs = Date.parse(desc.expiresAt);
+      if (Number.isFinite(expMs) && expMs - Date.now() < 30_000 && params.refreshMediaUrls) {
+        if (!refreshInFlight) {
+          refreshInFlight = params
+            .refreshMediaUrls()
+            .then((next) => {
+              if (next) activeMap = next;
+              return next;
+            })
+            .finally(() => {
+              refreshInFlight = null;
+            });
+        }
+        await refreshInFlight;
+        desc = activeMap[mediaId]?.[variant] ?? desc;
+      }
+    }
+    return desc;
+  }
+
+  async function fetchSignedBlob(
+    mediaId: string,
+    variant: MediaBlobVariantKey,
+    signal?: AbortSignal,
+  ): Promise<Blob | null> {
+    const desc = await resolveDescriptor(mediaId, variant);
+    if (!desc || signal?.aborted) return null;
+    try {
+      const res = await fetch(desc.url, {
+        method: "GET",
+        headers: { "X-Media-Token": desc.token },
+        signal,
+      });
+      if (!res.ok) return null;
+      return await res.blob();
+    } catch {
+      return null;
+    }
+  }
+
+  return {
+    async loadImageCanvas(artwork, tier, signal) {
+      const primary: MediaBlobVariantKey =
+        tier === "full1k" ? "large" : tier === "poster" ? "poster" : "thumb";
+      let blob = await fetchSignedBlob(artwork.media.mediaId, primary, signal);
+      if (!blob && primary !== "thumb") {
+        blob = await fetchSignedBlob(artwork.media.mediaId, "thumb", signal);
+      }
+      if (!blob || signal?.aborted) return null;
+      return blobToCanvas(blob, signal);
+    },
+
+    async loadPreviewUrl(artwork, signal) {
+      const primary: MediaBlobVariantKey = artwork.media.kind === "video" ? "poster" : "large";
+      let blob = await fetchSignedBlob(artwork.media.mediaId, primary, signal);
+      if (!blob) {
+        blob = await fetchSignedBlob(artwork.media.mediaId, "thumb", signal);
+      }
+      if (!blob || signal?.aborted) return null;
+      return URL.createObjectURL(blob);
+    },
+
+    async loadVideoUrl(artwork, signal) {
+      const blob = await fetchSignedBlob(artwork.media.mediaId, "video", signal);
+      if (!blob || signal?.aborted) return null;
+      return URL.createObjectURL(blob);
+    },
+
+    async loadVoiceNoteUrl(artwork) {
+      if (!artwork.audioNoteId || !params.voiceMediaByNoteId) return null;
+      const voiceMediaId = params.voiceMediaByNoteId[artwork.audioNoteId];
+      if (!voiceMediaId) return null;
+      const blob = await fetchSignedBlob(voiceMediaId, "voice");
+      if (!blob) return null;
+      return URL.createObjectURL(blob);
+    },
+  };
+}

@@ -1,0 +1,1200 @@
+import { z } from "zod";
+import {
+  IdSchema,
+  MuseumSchema,
+  type Museum,
+} from "@our-museum/shared";
+import {
+  constantTimeEqual,
+  generateId,
+  generateObjectKey,
+  generateOwnerToken,
+  generateShareToken,
+  hashPasscode,
+  sha256Hex,
+  signTokenPayload,
+  verifyPasscode,
+  verifyTokenPayload,
+} from "./crypto.js";
+import {
+  VARIANT_MAX_BYTES,
+  validateAndSanitizeMediaBytes,
+  type MediaVariantName,
+} from "./mediaSanitizer.js";
+import type {
+  MediaObjectRecord,
+  MuseumRecord,
+  MuseumRepository,
+  PrivateObjectStore,
+  ShareLinkRecord,
+} from "./ports.js";
+
+/**
+ * Core Phase 5 Museum API service (framework-agnostic, zero-logging of secrets/tokens).
+ *
+ * Security & privacy design:
+ * - Strict `@our-museum/shared` `MuseumSchema` + cross-reference validation on every write.
+ * - Complete separation of Creator owner capability (`Authorization: Bearer <ownerToken>`)
+ *   and Guest read-only share access (`shareToken` in URL fragment -> POST body/headers).
+ * - Guest tokens NEVER grant write, upload, share-management, or delete permission.
+ * - Signed single-use upload URLs (5 min TTL) + server-side magic-byte, dimension, and
+ *   EXIF/GPS stripping; short-lived signed download URLs (5 min TTL) verified against
+ *   active non-revoked/non-deleted museums on every download.
+ * - Server-enforced optional passcode (PBKDF2-SHA256), expiry, revocation, delete-everything,
+ *   and per-operation rate limits.
+ */
+
+export const UPLOAD_URL_TTL_MS = 5 * 60 * 1000; // 5 minutes
+export const DOWNLOAD_URL_TTL_MS = 5 * 60 * 1000; // 5 minutes
+export const PASSCODE_MAX_ATTEMPTS = 5;
+export const PASSCODE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+
+const UploadUrlRequestSchema = z
+  .object({
+    mediaId: IdSchema,
+    variant: z.enum(["thumb", "large", "poster", "video", "voice"]),
+    mimeType: z.string().min(3).max(100),
+    sizeBytes: z.number().int().min(1).max(24 * 1024 * 1024),
+  })
+  .strict();
+
+const FinalizeMediaSchema = z
+  .object({
+    uploadIds: z.array(IdSchema).min(1).max(6).optional(),
+  })
+  .strict();
+
+const ShareConfigSchema = z
+  .object({
+    passcode: z.string().min(4).max(64).nullable().optional(),
+    expiresInHours: z.number().min(0.01).max(24 * 365).nullable().optional(),
+    rotateToken: z.boolean().optional(),
+  })
+  .strict();
+
+const ShareInspectSchema = z
+  .object({
+    shareToken: z.string().min(16).max(128),
+  })
+  .strict();
+
+const ShareUnlockSchema = z
+  .object({
+    shareToken: z.string().min(16).max(128),
+    passcode: z.string().max(64).optional(),
+  })
+  .strict();
+
+export interface ServiceResponse<T = unknown> {
+  status: number;
+  body: T;
+  headers?: Record<string, string>;
+}
+
+export interface BinaryDownloadResponse {
+  status: number;
+  bytes?: Uint8Array;
+  mimeType?: string;
+  errorBody?: { ok: false; code: string; message: string };
+  headers?: Record<string, string>;
+}
+
+export interface SignedDownloadDescriptor {
+  url: string;
+  token: string;
+  expiresAt: string;
+  mimeType: string;
+  sizeBytes: number;
+  width?: number;
+  height?: number;
+  exifStripped: boolean;
+  metadataSanitized: boolean;
+}
+
+interface UploadTokenPayload {
+  kind: "upload";
+  uploadId: string;
+  museumId: string;
+  objectKey: string;
+  variant: MediaVariantName;
+  exp: number;
+}
+
+interface DownloadTokenPayload {
+  kind: "download";
+  museumId: string;
+  objectKey: string;
+  scope: "owner" | "guest";
+  shareId?: string;
+  exp: number;
+}
+
+export interface MuseumApiServiceConfig {
+  repo: MuseumRepository;
+  objects: PrivateObjectStore;
+  signingSecret: string;
+  nowFn?: () => number;
+}
+
+export function extractBearerToken(authHeader: string | null | undefined): string | null {
+  if (!authHeader) return null;
+  const trimmed = authHeader.trim();
+  if (!trimmed.toLowerCase().startsWith("bearer ")) return null;
+  const token = trimmed.slice(7).trim();
+  return token.length >= 16 ? token : null;
+}
+
+function normalizeBaseUrl(baseUrl: string): string {
+  return baseUrl.replace(/\/+$/, "");
+}
+
+function checkMuseumInternalReferences(museum: Museum): string[] {
+  const errors: string[] = [];
+  const slotIds = new Set(museum.layout.slots.map((s) => s.id));
+  const artIds = new Set<string>();
+  const usedSlots = new Set<string>();
+
+  for (const art of museum.artworks) {
+    if (artIds.has(art.id)) errors.push(`artworks: duplicate id ${art.id}`);
+    artIds.add(art.id);
+    if (!slotIds.has(art.slotId)) {
+      errors.push(`artworks.${art.id}: unknown slotId ${art.slotId}`);
+    }
+    if (usedSlots.has(art.slotId)) {
+      errors.push(`artworks.${art.id}: duplicate slot assignment ${art.slotId}`);
+    }
+    usedSlots.add(art.slotId);
+  }
+  for (const note of museum.audioNotes ?? []) {
+    if (!artIds.has(note.artworkId)) {
+      errors.push(`audioNotes.${note.id}: unknown artworkId ${note.artworkId}`);
+    }
+  }
+  return errors;
+}
+
+function validateMuseumDoc(raw: unknown):
+  | { ok: true; museum: Museum }
+  | { ok: false; code: "INVALID_MUSEUM_SCHEMA"; message: string; issues: string[] } {
+  const parsed = MuseumSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.slice(0, 8).map((i) => `${i.path.join(".")}: ${i.message}`);
+    return {
+      ok: false,
+      code: "INVALID_MUSEUM_SCHEMA",
+      message: "Museum document failed schema validation.",
+      issues,
+    };
+  }
+  const refErrors = checkMuseumInternalReferences(parsed.data);
+  if (refErrors.length > 0) {
+    return {
+      ok: false,
+      code: "INVALID_MUSEUM_SCHEMA",
+      message: "Museum document failed cross-reference validation.",
+      issues: refErrors.slice(0, 8),
+    };
+  }
+  return { ok: true, museum: parsed.data };
+}
+
+export class MuseumApiService {
+  private readonly repo: MuseumRepository;
+  private readonly objects: PrivateObjectStore;
+  private readonly signingSecret: string;
+  private readonly nowFn: () => number;
+
+  constructor(config: MuseumApiServiceConfig) {
+    this.repo = config.repo;
+    this.objects = config.objects;
+    this.signingSecret = config.signingSecret;
+    this.nowFn = config.nowFn ?? (() => Date.now());
+  }
+
+  private async verifyOwner(
+    museumId: string,
+    authHeader: string | null | undefined,
+  ): Promise<
+    | { ok: true; record: MuseumRecord }
+    | { ok: false; response: ServiceResponse }
+  > {
+    const token = extractBearerToken(authHeader);
+    if (!token || !token.startsWith("om_own_")) {
+      return {
+        ok: false,
+        response: {
+          status: 401,
+          body: { ok: false, code: "UNAUTHORIZED", message: "Owner authorization required." },
+        },
+      };
+    }
+    const record = await this.repo.getMuseum(museumId);
+    if (!record) {
+      return {
+        ok: false,
+        response: {
+          status: 404,
+          body: { ok: false, code: "MUSEUM_NOT_FOUND", message: "Museum not found." },
+        },
+      };
+    }
+    const providedHash = await sha256Hex(token);
+    if (!constantTimeEqual(providedHash, record.ownerTokenHash)) {
+      return {
+        ok: false,
+        response: {
+          status: 403,
+          body: { ok: false, code: "FORBIDDEN", message: "Invalid owner authorization." },
+        },
+      };
+    }
+    return { ok: true, record };
+  }
+
+  /**
+   * Sweeps expired unfinalized uploads (pending/uploaded past TTL) from both metadata & object store.
+   */
+  public async cleanupExpiredUploads(): Promise<number> {
+    const expiredKeys = await this.repo.deleteExpiredUnfinalizedUploads(this.nowFn());
+    if (expiredKeys.length > 0) {
+      await this.objects.deleteObjects(expiredKeys);
+    }
+    return expiredKeys.length;
+  }
+
+  /**
+   * POST /api/museums — Create a new remote museum and issue an owner capability token.
+   */
+  public async createMuseum(
+    rawBody: unknown,
+    clientIp: string,
+  ): Promise<ServiceResponse> {
+    const rl = await this.repo.consumeRateLimit(
+      `create:${clientIp}`,
+      25,
+      60 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: { ok: false, code: "RATE_LIMITED", message: "Too many museum creations. Please wait." },
+      };
+    }
+
+    const validated = validateMuseumDoc(rawBody);
+    if (!validated.ok) {
+      return {
+        status: 400,
+        body: { ok: false, code: validated.code, message: validated.message, issues: validated.issues },
+      };
+    }
+
+    const museumId = generateId("mus", 12);
+    const ownerToken = generateOwnerToken();
+    const ownerTokenHash = await sha256Hex(ownerToken);
+    const nowIso = new Date(this.nowFn()).toISOString();
+
+    const doc: Museum = {
+      ...validated.museum,
+      id: museumId,
+      meta: {
+        ...validated.museum.meta,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        revision: 1,
+      },
+    };
+
+    await this.repo.createMuseum({
+      id: museumId,
+      ownerTokenHash,
+      document: doc,
+      revision: 1,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+
+    return {
+      status: 201,
+      body: {
+        ok: true,
+        museumId,
+        ownerToken,
+        revision: 1,
+        createdAt: nowIso,
+      },
+    };
+  }
+
+  /**
+   * GET /api/museums/:museumId — Owner-authenticated museum read with share summary & signed media URLs.
+   */
+  public async getOwnerMuseum(
+    museumId: string,
+    authHeader: string | null | undefined,
+    baseUrl: string,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+
+    const share = await this.repo.getShareLinkByMuseumId(museumId);
+    const mediaUrls = await this.buildSignedMediaMap(museumId, "owner", undefined, baseUrl);
+    const nowMs = this.nowFn();
+    const shareActive = Boolean(
+      share &&
+        !share.revokedAt &&
+        (!share.expiresAt || Date.parse(share.expiresAt) > nowMs),
+    );
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        museum: auth.record.document,
+        revision: auth.record.revision,
+        mediaUrls,
+        share: share
+          ? {
+              active: shareActive,
+              passcodeRequired: Boolean(share.passcodeHash),
+              expiresAt: share.expiresAt,
+              revokedAt: share.revokedAt,
+            }
+          : null,
+      },
+    };
+  }
+
+  /**
+   * PUT /api/museums/:museumId — Owner-authenticated save/update of museum document.
+   */
+  public async updateMuseum(
+    museumId: string,
+    authHeader: string | null | undefined,
+    rawBody: unknown,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+
+    const validated = validateMuseumDoc(rawBody);
+    if (!validated.ok) {
+      return {
+        status: 400,
+        body: { ok: false, code: validated.code, message: validated.message, issues: validated.issues },
+      };
+    }
+
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const nextRevision = auth.record.revision + 1;
+    const doc: Museum = {
+      ...validated.museum,
+      id: museumId,
+      meta: {
+        ...validated.museum.meta,
+        createdAt: auth.record.createdAt,
+        updatedAt: nowIso,
+        revision: nextRevision,
+      },
+    };
+
+    await this.repo.updateMuseum({
+      ...auth.record,
+      document: doc,
+      revision: nextRevision,
+      updatedAt: nowIso,
+    });
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        museumId,
+        revision: nextRevision,
+        updatedAt: nowIso,
+      },
+    };
+  }
+
+  /**
+   * DELETE /api/museums/:museumId — Delete Everything (metadata, share links, AND all private media objects).
+   */
+  public async deleteMuseum(
+    museumId: string,
+    authHeader: string | null | undefined,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+
+    const { deletedObjectKeys } = await this.repo.deleteMuseumCascade(museumId);
+    if (deletedObjectKeys.length > 0) {
+      await this.objects.deleteObjects(deletedObjectKeys);
+    }
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        museumId,
+        deletedObjectsCount: deletedObjectKeys.length,
+      },
+    };
+  }
+
+  /**
+   * POST /api/museums/:museumId/media/upload-url — Issue a short-lived signed single-use upload URL.
+   */
+  public async requestUploadUrl(
+    museumId: string,
+    authHeader: string | null | undefined,
+    rawBody: unknown,
+    clientIp: string,
+    baseUrl: string,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+
+    const rl = await this.repo.consumeRateLimit(
+      `upload_url:${clientIp}`,
+      300,
+      15 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: { ok: false, code: "RATE_LIMITED", message: "Upload rate limit reached. Please retry shortly." },
+      };
+    }
+
+    const parsed = UploadUrlRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return {
+        status: 400,
+        body: {
+          ok: false,
+          code: "INVALID_UPLOAD_REQUEST",
+          message: "Invalid upload URL request.",
+        },
+      };
+    }
+
+    const { mediaId, variant, mimeType, sizeBytes } = parsed.data;
+    const maxBytes = VARIANT_MAX_BYTES[variant];
+    if (sizeBytes > maxBytes) {
+      return {
+        status: 413,
+        body: {
+          ok: false,
+          code: "FILE_TOO_LARGE",
+          message: `File exceeds limit for ${variant} (${Math.round(maxBytes / (1024 * 1024))} MiB).`,
+        },
+      };
+    }
+
+    // Opportunistically clean up abandoned incomplete uploads
+    await this.cleanupExpiredUploads();
+
+    const nowMs = this.nowFn();
+    const expiresAtMs = nowMs + UPLOAD_URL_TTL_MS;
+    const uploadId = generateId("upl", 12);
+    const objectKey = generateObjectKey(museumId, variant);
+
+    await this.repo.createMediaObject({
+      uploadId,
+      museumId,
+      mediaId,
+      variant,
+      objectKey,
+      status: "pending",
+      mimeType,
+      sizeBytes,
+      exifStripped: false,
+      metadataSanitized: false,
+      createdAt: new Date(nowMs).toISOString(),
+      expiresAtMs,
+    });
+
+    const uploadToken = await signTokenPayload(this.signingSecret, {
+      kind: "upload",
+      uploadId,
+      museumId,
+      objectKey,
+      variant,
+      exp: expiresAtMs,
+    } satisfies UploadTokenPayload);
+
+    return {
+      status: 201,
+      body: {
+        ok: true,
+        uploadId,
+        objectKey,
+        uploadUrl: `${normalizeBaseUrl(baseUrl)}/api/media/upload/${encodeURIComponent(uploadId)}`,
+        uploadToken,
+        expiresAt: new Date(expiresAtMs).toISOString(),
+        maxBytes,
+      },
+    };
+  }
+
+  /**
+   * PUT /api/media/upload/:uploadId — Signed single-use upload with server-side validation & EXIF stripping.
+   */
+  public async handleSignedUpload(
+    uploadId: string,
+    uploadToken: string | null | undefined,
+    rawBytes: Uint8Array,
+    declaredMime: string | undefined,
+    clientIp: string,
+  ): Promise<ServiceResponse> {
+    const rl = await this.repo.consumeRateLimit(
+      `upload_put:${clientIp}`,
+      300,
+      15 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: { ok: false, code: "RATE_LIMITED", message: "Too many uploads. Please wait." },
+      };
+    }
+
+    if (!uploadToken) {
+      return {
+        status: 401,
+        body: { ok: false, code: "MISSING_UPLOAD_TOKEN", message: "Signed upload token required." },
+      };
+    }
+
+    const verified = await verifyTokenPayload<UploadTokenPayload>(
+      this.signingSecret,
+      uploadToken,
+      this.nowFn(),
+    );
+    if (!verified.ok) {
+      return {
+        status: verified.reason === "expired" ? 410 : 403,
+        body: {
+          ok: false,
+          code: verified.reason === "expired" ? "UPLOAD_URL_EXPIRED" : "INVALID_UPLOAD_TOKEN",
+          message:
+            verified.reason === "expired"
+              ? "Signed upload URL has expired."
+              : "Invalid signed upload token.",
+        },
+      };
+    }
+
+    const payload = verified.payload;
+    if (payload.kind !== "upload" || payload.uploadId !== uploadId) {
+      return {
+        status: 403,
+        body: { ok: false, code: "INVALID_UPLOAD_TOKEN", message: "Upload token mismatch." },
+      };
+    }
+
+    const rec = await this.repo.getMediaObjectByUploadId(uploadId);
+    if (!rec || rec.museumId !== payload.museumId || rec.objectKey !== payload.objectKey) {
+      return {
+        status: 404,
+        body: { ok: false, code: "UPLOAD_NOT_FOUND", message: "Upload session not found." },
+      };
+    }
+    if (rec.status !== "pending") {
+      return {
+        status: 409,
+        body: { ok: false, code: "UPLOAD_ALREADY_USED", message: "Signed upload URL was already used." },
+      };
+    }
+    if (rec.expiresAtMs <= this.nowFn()) {
+      await this.cleanupExpiredUploads();
+      return {
+        status: 410,
+        body: { ok: false, code: "UPLOAD_URL_EXPIRED", message: "Upload session expired." },
+      };
+    }
+
+    // Server-side binary magic check, dimension check, and EXIF/GPS stripping
+    const sanitized = await validateAndSanitizeMediaBytes(
+      rawBytes,
+      rec.variant,
+      declaredMime ?? rec.mimeType,
+    );
+    if (!sanitized.ok) {
+      return {
+        status: sanitized.code === "FILE_TOO_LARGE" ? 413 : 400,
+        body: { ok: false, code: sanitized.code, message: sanitized.message },
+      };
+    }
+
+    await this.objects.putObject(rec.objectKey, sanitized.bytes, sanitized.mimeType);
+
+    const updated: MediaObjectRecord = {
+      ...rec,
+      status: "uploaded",
+      mimeType: sanitized.mimeType,
+      sizeBytes: sanitized.sizeBytes,
+      width: sanitized.width,
+      height: sanitized.height,
+      sha256: sanitized.sha256,
+      exifStripped: sanitized.exifStripped,
+      metadataSanitized: sanitized.metadataSanitized,
+    };
+    await this.repo.updateMediaObject(updated);
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        uploadId: updated.uploadId,
+        mediaId: updated.mediaId,
+        variant: updated.variant,
+        mimeType: updated.mimeType,
+        sizeBytes: updated.sizeBytes,
+        width: updated.width,
+        height: updated.height,
+        sha256: updated.sha256,
+        exifStripped: updated.exifStripped,
+        metadataSanitized: updated.metadataSanitized,
+      },
+    };
+  }
+
+  /**
+   * POST /api/museums/:museumId/media/:mediaId/finalize — Verify uploaded variants exist & mark ready.
+   */
+  public async finalizeMedia(
+    museumId: string,
+    mediaId: string,
+    authHeader: string | null | undefined,
+    rawBody: unknown,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+
+    const parsed = FinalizeMediaSchema.safeParse(rawBody ?? {});
+    if (!parsed.success) {
+      return {
+        status: 400,
+        body: { ok: false, code: "INVALID_REQUEST", message: "Invalid finalize payload." },
+      };
+    }
+
+    const candidates = await this.repo.listMediaObjectsForMediaId(museumId, mediaId);
+    const targetIds = parsed.data.uploadIds ? new Set(parsed.data.uploadIds) : null;
+    const toFinalize = candidates.filter(
+      (c) => (c.status === "uploaded" || c.status === "ready") && (!targetIds || targetIds.has(c.uploadId)),
+    );
+
+    if (toFinalize.length === 0) {
+      return {
+        status: 400,
+        body: {
+          ok: false,
+          code: "MEDIA_NOT_UPLOADED",
+          message: "No uploaded variants found to finalize.",
+        },
+      };
+    }
+
+    // Verify every object genuinely exists in private object storage before marking ready
+    const finalized: MediaObjectRecord[] = [];
+    for (const item of toFinalize) {
+      const stored = await this.objects.getObject(item.objectKey);
+      if (!stored) {
+        return {
+          status: 400,
+          body: {
+            ok: false,
+            code: "MEDIA_OBJECT_MISSING",
+            message: `Uploaded object missing in private storage for variant ${item.variant}.`,
+          },
+        };
+      }
+      const next: MediaObjectRecord = { ...item, status: "ready" };
+      await this.repo.updateMediaObject(next);
+      finalized.push(next);
+    }
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        mediaId,
+        variants: finalized.map((f) => ({
+          variant: f.variant,
+          mimeType: f.mimeType,
+          sizeBytes: f.sizeBytes,
+          width: f.width,
+          height: f.height,
+          exifStripped: f.exifStripped,
+          metadataSanitized: f.metadataSanitized,
+        })),
+      },
+    };
+  }
+
+  /**
+   * DELETE /api/museums/:museumId/media/:mediaId — Delete an individual media item & its private objects.
+   */
+  public async deleteMedia(
+    museumId: string,
+    mediaId: string,
+    authHeader: string | null | undefined,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+
+    const deletedKeys = await this.repo.deleteMediaObjectsByMediaId(museumId, mediaId);
+    if (deletedKeys.length > 0) {
+      await this.objects.deleteObjects(deletedKeys);
+    }
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        mediaId,
+        deletedObjectsCount: deletedKeys.length,
+      },
+    };
+  }
+
+  /**
+   * POST /api/museums/:museumId/share — Create or rotate a 160-bit guest share link with optional passcode/expiry.
+   */
+  public async upsertShareLink(
+    museumId: string,
+    authHeader: string | null | undefined,
+    rawBody: unknown,
+    clientIp: string,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+
+    const rl = await this.repo.consumeRateLimit(
+      `share_create:${clientIp}`,
+      30,
+      15 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: { ok: false, code: "RATE_LIMITED", message: "Too many share link updates. Please wait." },
+      };
+    }
+
+    const parsed = ShareConfigSchema.safeParse(rawBody ?? {});
+    if (!parsed.success) {
+      return {
+        status: 400,
+        body: {
+          ok: false,
+          code: "INVALID_SHARE_CONFIG",
+          message: "Passcode must be 4–64 characters and expiry must be valid.",
+        },
+      };
+    }
+
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
+    const shareToken = generateShareToken();
+    const shareTokenHash = await sha256Hex(shareToken);
+    const passcodeHash =
+      parsed.data.passcode && parsed.data.passcode.trim().length > 0
+        ? await hashPasscode(parsed.data.passcode.trim())
+        : null;
+    const expiresAt =
+      typeof parsed.data.expiresInHours === "number"
+        ? new Date(nowMs + parsed.data.expiresInHours * 3600 * 1000).toISOString()
+        : null;
+
+    const shareRecord: ShareLinkRecord = {
+      id: generateId("shr", 10),
+      museumId,
+      shareTokenHash,
+      passcodeHash,
+      expiresAt,
+      revokedAt: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    await this.repo.upsertShareLink(shareRecord);
+
+    // Reflect passcode/expiry metadata on the saved museum access object cleanly
+    const updatedDoc: Museum = {
+      ...auth.record.document,
+      access: {
+        passcodeRequired: Boolean(passcodeHash),
+        ...(expiresAt ? { expiresAt } : {}),
+      },
+      meta: {
+        ...auth.record.document.meta,
+        updatedAt: nowIso,
+      },
+    };
+    await this.repo.updateMuseum({
+      ...auth.record,
+      document: updatedDoc,
+      updatedAt: nowIso,
+    });
+
+    return {
+      status: 201,
+      body: {
+        ok: true,
+        shareToken,
+        passcodeRequired: Boolean(passcodeHash),
+        expiresAt,
+        active: true,
+      },
+    };
+  }
+
+  /**
+   * POST /api/museums/:museumId/share/revoke — Stop Sharing immediately.
+   */
+  public async revokeShareLink(
+    museumId: string,
+    authHeader: string | null | undefined,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const revoked = await this.repo.revokeShareLink(museumId, nowIso);
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        revoked,
+        revokedAt: revoked ? nowIso : null,
+      },
+    };
+  }
+
+  /**
+   * POST /api/share/inspect — Guest token inspection (never leaks artworks/media before passcode unlock).
+   */
+  public async inspectShare(rawBody: unknown, clientIp: string): Promise<ServiceResponse> {
+    const rl = await this.repo.consumeRateLimit(
+      `share_inspect:${clientIp}`,
+      90,
+      15 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: { ok: false, code: "RATE_LIMITED", message: "Too many requests. Please wait." },
+      };
+    }
+
+    const parsed = ShareInspectSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return { status: 404, body: { ok: false, status: "invalid", code: "SHARE_INVALID" } };
+    }
+
+    const tokenHash = await sha256Hex(parsed.data.shareToken);
+    const share = await this.repo.getShareLinkByTokenHash(tokenHash);
+    if (!share) {
+      return { status: 404, body: { ok: false, status: "invalid", code: "SHARE_INVALID" } };
+    }
+    if (share.revokedAt) {
+      return { status: 410, body: { ok: false, status: "revoked", code: "SHARE_REVOKED" } };
+    }
+    if (share.expiresAt && Date.parse(share.expiresAt) <= this.nowFn()) {
+      return { status: 410, body: { ok: false, status: "expired", code: "SHARE_EXPIRED" } };
+    }
+
+    const museumRec = await this.repo.getMuseum(share.museumId);
+    if (!museumRec) {
+      return { status: 404, body: { ok: false, status: "invalid", code: "SHARE_INVALID" } };
+    }
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        status: share.passcodeHash ? "passcode_required" : "ok",
+        passcodeRequired: Boolean(share.passcodeHash),
+        expiresAt: share.expiresAt,
+        preview: {
+          title: museumRec.document.meta.title,
+          themeId: museumRec.document.theme.themeId,
+          language: museumRec.document.meta.language,
+          recipientName: museumRec.document.meta.recipientName,
+        },
+      },
+    };
+  }
+
+  /**
+   * POST /api/share/unlock — Guest museum load + short-lived signed media descriptors.
+   */
+  public async unlockShare(
+    rawBody: unknown,
+    clientIp: string,
+    baseUrl: string,
+  ): Promise<ServiceResponse> {
+    const rl = await this.repo.consumeRateLimit(
+      `share_unlock:${clientIp}`,
+      60,
+      15 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: { ok: false, code: "RATE_LIMITED", message: "Too many requests. Please wait." },
+      };
+    }
+
+    const parsed = ShareUnlockSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return { status: 404, body: { ok: false, code: "SHARE_INVALID", message: "Invalid museum link." } };
+    }
+
+    const tokenHash = await sha256Hex(parsed.data.shareToken);
+    const share = await this.repo.getShareLinkByTokenHash(tokenHash);
+    if (!share) {
+      return { status: 404, body: { ok: false, code: "SHARE_INVALID", message: "Invalid museum link." } };
+    }
+    if (share.revokedAt) {
+      return { status: 410, body: { ok: false, code: "SHARE_REVOKED", message: "Sharing was stopped by the creator." } };
+    }
+    if (share.expiresAt && Date.parse(share.expiresAt) <= this.nowFn()) {
+      return { status: 410, body: { ok: false, code: "SHARE_EXPIRED", message: "This museum link has expired." } };
+    }
+
+    if (share.passcodeHash) {
+      const passBucket = `passcode:${share.id}:${clientIp}`;
+      const preCheck = await this.repo.checkRateLimit(
+        passBucket,
+        PASSCODE_MAX_ATTEMPTS,
+        this.nowFn(),
+      );
+      if (preCheck.blocked) {
+        return {
+          status: 429,
+          headers: { "Retry-After": String(preCheck.retryAfterSec) },
+          body: {
+            ok: false,
+            code: "PASSCODE_RATE_LIMITED",
+            message: "Too many wrong passcode attempts. Please wait before trying again.",
+            retryAfterSec: preCheck.retryAfterSec,
+          },
+        };
+      }
+      const provided = parsed.data.passcode?.trim() ?? "";
+      if (!provided) {
+        return {
+          status: 401,
+          body: { ok: false, code: "PASSCODE_REQUIRED", message: "Passcode required." },
+        };
+      }
+      const passOk = await verifyPasscode(provided, share.passcodeHash);
+      if (!passOk) {
+        const failRl = await this.repo.consumeRateLimit(
+          passBucket,
+          PASSCODE_MAX_ATTEMPTS,
+          PASSCODE_WINDOW_MS,
+          this.nowFn(),
+        );
+        if (!failRl.allowed || failRl.remaining === 0) {
+          return {
+            status: 429,
+            headers: { "Retry-After": String(failRl.retryAfterSec) },
+            body: {
+              ok: false,
+              code: "PASSCODE_RATE_LIMITED",
+              message: "Too many wrong passcode attempts. Please wait before trying again.",
+              retryAfterSec: failRl.retryAfterSec,
+            },
+          };
+        }
+        return {
+          status: 401,
+          body: {
+            ok: false,
+            code: "WRONG_PASSCODE",
+            message: "That passcode doesn't match.",
+            remainingAttempts: failRl.remaining,
+          },
+        };
+      }
+      await this.repo.resetRateLimit(passBucket);
+    }
+
+    const museumRec = await this.repo.getMuseum(share.museumId);
+    if (!museumRec) {
+      return { status: 404, body: { ok: false, code: "SHARE_INVALID", message: "Museum not found." } };
+    }
+
+    const mediaUrls = await this.buildSignedMediaMap(share.museumId, "guest", share.id, baseUrl);
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        museum: museumRec.document,
+        mediaUrls,
+        expiresAt: share.expiresAt,
+      },
+    };
+  }
+
+  /**
+   * GET /api/media/object/:objectKey — Private signed media download (header-first authorization).
+   * Always checks HMAC signature, expiry, AND that the museum/share is still active!
+   */
+  public async downloadSignedMedia(
+    objectKey: string,
+    mediaToken: string | null | undefined,
+    clientIp: string,
+  ): Promise<BinaryDownloadResponse> {
+    const rl = await this.repo.consumeRateLimit(
+      `media_dl:${clientIp}`,
+      600,
+      5 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        errorBody: { ok: false, code: "RATE_LIMITED", message: "Too many media requests." },
+      };
+    }
+
+    if (!mediaToken) {
+      return {
+        status: 401,
+        errorBody: { ok: false, code: "UNAUTHORIZED", message: "Signed media token required." },
+      };
+    }
+
+    const verified = await verifyTokenPayload<DownloadTokenPayload>(
+      this.signingSecret,
+      mediaToken,
+      this.nowFn(),
+    );
+    if (!verified.ok) {
+      return {
+        status: verified.reason === "expired" ? 410 : 403,
+        errorBody: {
+          ok: false,
+          code: verified.reason === "expired" ? "MEDIA_URL_EXPIRED" : "INVALID_MEDIA_TOKEN",
+          message:
+            verified.reason === "expired"
+              ? "Signed media URL has expired."
+              : "Invalid signed media token.",
+        },
+      };
+    }
+
+    const payload = verified.payload;
+    if (payload.kind !== "download" || payload.objectKey !== objectKey) {
+      return {
+        status: 403,
+        errorBody: { ok: false, code: "INVALID_MEDIA_TOKEN", message: "Signed media key mismatch." },
+      };
+    }
+
+    // Re-verify museum exists AND (for guest scope) share link has not been revoked or expired
+    const museum = await this.repo.getMuseum(payload.museumId);
+    if (!museum) {
+      return {
+        status: 404,
+        errorBody: { ok: false, code: "MEDIA_NOT_FOUND", message: "Media not found." },
+      };
+    }
+    if (payload.scope === "guest") {
+      const share = await this.repo.getShareLinkByMuseumId(payload.museumId);
+      if (
+        !share ||
+        share.id !== payload.shareId ||
+        share.revokedAt ||
+        (share.expiresAt && Date.parse(share.expiresAt) <= this.nowFn())
+      ) {
+        return {
+          status: 410,
+          errorBody: { ok: false, code: "SHARE_REVOKED", message: "Museum access is no longer active." },
+        };
+      }
+    }
+
+    const meta = await this.repo.getMediaObjectByKey(objectKey);
+    if (!meta || meta.museumId !== payload.museumId || meta.status !== "ready") {
+      return {
+        status: 404,
+        errorBody: { ok: false, code: "MEDIA_NOT_FOUND", message: "Media not found." },
+      };
+    }
+
+    const stored = await this.objects.getObject(objectKey);
+    if (!stored) {
+      return {
+        status: 404,
+        errorBody: { ok: false, code: "MEDIA_NOT_FOUND", message: "Media object missing." },
+      };
+    }
+
+    return {
+      status: 200,
+      bytes: stored.bytes,
+      mimeType: stored.mimeType,
+      headers: {
+        "Cache-Control": "private, max-age=240, no-transform",
+      },
+    };
+  }
+
+  private async buildSignedMediaMap(
+    museumId: string,
+    scope: "owner" | "guest",
+    shareId: string | undefined,
+    baseUrl: string,
+  ): Promise<Record<string, Partial<Record<MediaVariantName, SignedDownloadDescriptor>>>> {
+    const items = await this.repo.listMediaObjectsForMuseum(museumId);
+    const nowMs = this.nowFn();
+    const exp = nowMs + DOWNLOAD_URL_TTL_MS;
+    const expiresAt = new Date(exp).toISOString();
+    const cleanBase = normalizeBaseUrl(baseUrl);
+
+    const out: Record<string, Partial<Record<MediaVariantName, SignedDownloadDescriptor>>> = {};
+    for (const item of items) {
+      if (item.status !== "ready") continue;
+      const token = await signTokenPayload(this.signingSecret, {
+        kind: "download",
+        museumId,
+        objectKey: item.objectKey,
+        scope,
+        ...(shareId ? { shareId } : {}),
+        exp,
+      } satisfies DownloadTokenPayload);
+
+      const entry = (out[item.mediaId] ??= {});
+      entry[item.variant] = {
+        url: `${cleanBase}/api/media/object/${encodeURIComponent(item.objectKey)}`,
+        token,
+        expiresAt,
+        mimeType: item.mimeType,
+        sizeBytes: item.sizeBytes,
+        ...(item.width !== undefined ? { width: item.width } : {}),
+        ...(item.height !== undefined ? { height: item.height } : {}),
+        exifStripped: item.exifStripped,
+        metadataSanitized: item.metadataSanitized,
+      };
+    }
+    return out;
+  }
+}

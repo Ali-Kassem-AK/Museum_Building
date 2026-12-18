@@ -615,7 +615,8 @@ export async function processVideoFile(
       durationSec: duration,
       primaryBlob: file,
       thumbBlob,
-      exifStripped: true,
+      // Only the generated JPEG poster is EXIF-stripped; raw video containers are not re-muxed client-side
+      exifStripped: false,
       originalBytes: file.size,
       processedBytes: file.size + thumbBlob.size,
     };

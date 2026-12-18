@@ -85,6 +85,18 @@ export function parseHashRoute(hash: string): string {
 }
 
 /**
+ * Extracts the private guest share token from a fragment route (`#visit/<token>`).
+ * Keeping the share token strictly in the URL fragment prevents it from appearing in HTTP
+ * requests or static-host access logs.
+ */
+export function parseVisitTokenFromHash(hash: string): string | null {
+  const route = parseHashRoute(hash);
+  if (!route.startsWith("visit/")) return null;
+  const token = decodeURIComponent(route.slice("visit/".length)).trim();
+  return token.length >= 16 ? token : null;
+}
+
+/**
  * Computes comfortable responsive third-person framing for short landscape phones vs desktop
  * without breaking wall/ceiling spring-arm collision bounds.
  */

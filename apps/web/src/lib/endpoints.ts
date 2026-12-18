@@ -62,6 +62,34 @@ export function getRealtimeEndpoints(): RealtimeEndpoints | null {
   return normalizeRealtimeEndpoints(configured, hostname);
 }
 
+/**
+ * Normalizes the Phase 5 Museum API base URL.
+ * Uses `VITE_API_URL` in production; falls back to `http://localhost:8788` only on localhost.
+ */
+export function normalizeApiBaseUrl(
+  rawUrl: string | undefined,
+  hostname?: string,
+): string | null {
+  const trimmed = rawUrl?.trim();
+  if (trimmed && trimmed.length > 0) {
+    const cleaned = trimmed.replace(/\/+$/, "");
+    if (cleaned.startsWith("https://") || cleaned.startsWith("http://")) {
+      return cleaned;
+    }
+    return `https://${cleaned}`;
+  }
+  if (hostname === "localhost" || hostname === "127.0.0.1") {
+    return "http://127.0.0.1:8788";
+  }
+  return null;
+}
+
+export function getApiBaseUrl(): string | null {
+  const configured = import.meta.env.VITE_API_URL as string | undefined;
+  const hostname = typeof window !== "undefined" ? window.location.hostname : undefined;
+  return normalizeApiBaseUrl(configured, hostname);
+}
+
 export function percentile(values: readonly number[], p: number): number {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);

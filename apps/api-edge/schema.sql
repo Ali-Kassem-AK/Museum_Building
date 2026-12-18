@@ -1,0 +1,51 @@
+-- Phase 5 D1 (SQLite) relational schema for Our Museum API (Free tier, $0/mo, no credit card)
+
+CREATE TABLE IF NOT EXISTS museums (
+  id TEXT PRIMARY KEY,
+  owner_token_hash TEXT NOT NULL,
+  document_json TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS media_objects (
+  upload_id TEXT PRIMARY KEY,
+  museum_id TEXT NOT NULL,
+  media_id TEXT NOT NULL,
+  variant TEXT NOT NULL,
+  object_key TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  width INTEGER,
+  height INTEGER,
+  sha256 TEXT,
+  exif_stripped INTEGER NOT NULL DEFAULT 0,
+  metadata_sanitized INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  expires_at_ms INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_media_museum ON media_objects (museum_id);
+CREATE INDEX IF NOT EXISTS idx_media_museum_media ON media_objects (museum_id, media_id);
+CREATE INDEX IF NOT EXISTS idx_media_status_exp ON media_objects (status, expires_at_ms);
+
+CREATE TABLE IF NOT EXISTS share_links (
+  id TEXT PRIMARY KEY,
+  museum_id TEXT NOT NULL UNIQUE,
+  share_token_hash TEXT NOT NULL UNIQUE,
+  passcode_hash TEXT,
+  expires_at TEXT,
+  revoked_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_share_token_hash ON share_links (share_token_hash);
+
+CREATE TABLE IF NOT EXISTS rate_limits (
+  bucket_key TEXT PRIMARY KEY,
+  count INTEGER NOT NULL,
+  reset_at_ms INTEGER NOT NULL
+);

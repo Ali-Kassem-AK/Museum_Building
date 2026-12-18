@@ -1,16 +1,20 @@
-name: Deploy Phase 0 (HF Static Web + Cloudflare Workers Realtime)
+name: Deploy (HF Static Web + Cloudflare Workers Realtime & API)
 
 on:
   workflow_dispatch:
     inputs:
       realtime_url:
-        description: "Cloudflare Workers HTTPS/WSS URL (overrides VITE_REALTIME_URL repo variable)"
+        description: "Cloudflare Workers Realtime URL (overrides VITE_REALTIME_URL repo variable)"
+        required: false
+        type: string
+      api_url:
+        description: "Cloudflare Workers Phase 5 API URL (overrides VITE_API_URL repo variable)"
         required: false
         type: string
 
 jobs:
-  deploy-realtime-edge:
-    name: Deploy our-museum-realtime (Cloudflare Workers Free + DO)
+  deploy-cloudflare-workers:
+    name: Deploy Cloudflare Workers Free (realtime-edge & api-edge)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +29,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build:packages
 
-      - name: Deploy Worker via Wrangler
+      - name: Deploy Realtime & Phase 5 API Workers via Wrangler
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -36,10 +40,11 @@ jobs:
             exit 0
           fi
           pnpm --filter @our-museum/realtime-edge exec wrangler deploy
+          pnpm --filter @our-museum/api-edge exec wrangler deploy
 
   deploy-web-static:
     name: Deploy museum-web (HF Static Space)
-    needs: [deploy-realtime-edge]
+    needs: [deploy-cloudflare-workers]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -60,6 +65,7 @@ jobs:
       - name: Build workspace packages and static frontend
         env:
           VITE_REALTIME_URL: ${{ inputs.realtime_url || vars.VITE_REALTIME_URL }}
+          VITE_API_URL: ${{ inputs.api_url || vars.VITE_API_URL }}
         run: |
           pnpm run build:packages
           pnpm --filter @our-museum/web build

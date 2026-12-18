@@ -6,9 +6,12 @@ import { SpikeB } from "./spikes/SpikeB.js";
 import { WalkDemo } from "./walk/WalkDemo.js";
 import { InstallBanner } from "./components/InstallBanner.js";
 
-// Code-split Creator Wizard so Home/Walk/Spike initial chunk stays light
+// Code-split Creator Wizard & Guest Visit Flow so Home/Walk/Spike initial chunk stays light
 const CreatorWizard = lazy(() =>
   import("./creator/components/CreatorWizard.js").then((m) => ({ default: m.CreatorWizard })),
+);
+const GuestVisitView = lazy(() =>
+  import("./guest/GuestVisitView.js").then((m) => ({ default: m.GuestVisitView })),
 );
 
 // Strictly dev-only: Vite replaces import.meta.env.DEV with false in production builds,
@@ -133,6 +136,17 @@ export function App() {
             }
           >
             <CreatorWizard />
+          </Suspense>
+        )}
+        {view === "visit" && (
+          <Suspense
+            fallback={
+              <div className="p-10 text-center text-sm font-semibold" style={{ color: "var(--om-ink-muted)" }}>
+                {t(locale, "guest.wakingTitle")}
+              </div>
+            }
+          >
+            <GuestVisitView />
           </Suspense>
         )}
         {view === "walk" && <WalkDemo />}

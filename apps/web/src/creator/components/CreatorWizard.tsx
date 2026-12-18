@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "@our-museum/ui";
 import { useAppStore } from "../../store.js";
+import { getApiBaseUrl } from "../../lib/endpoints.js";
+import {
+  REMOTE_PUBLISH_STATE_ID,
+  deleteRemoteMuseumEverything,
+  publishCreatorMuseum,
+  stopSharingRemoteMuseum,
+  wakeBackendWithBackoff,
+  type RemotePublishRecord,
+} from "../../lib/museumApiClient.js";
 import { resolveHostSpawn } from "../../walk/generatedLayoutMeshData.js";
 import {
   applyAutoArrangePreview,
@@ -49,7 +58,7 @@ import {
 import type { RecordedVoiceResult } from "../voiceRecorder.js";
 import { MascotGuide } from "./MascotGuide.js";
 import { StepArrange } from "./StepArrange.js";
-import { StepPreview } from "./StepPreview.js";
+import { StepPreview, type PublishPhaseState } from "./StepPreview.js";
 import { StepPurpose } from "./StepPurpose.js";
 import { StepSize } from "./StepSize.js";
 import { StepTheme } from "./StepTheme.js";
@@ -104,6 +113,9 @@ export function CreatorWizard() {
   const [duplicateSkippedCount, setDuplicateSkippedCount] = useState(0);
   const [thumbUrls, setThumbUrls] = useState<Record<string, string>>({});
   const [voiceUrls, setVoiceUrls] = useState<Record<string, string>>({});
+  const [remotePublish, setRemotePublish] = useState<RemotePublishRecord | null>(null);
+  const [publishState, setPublishState] = useState<PublishPhaseState>({ status: "idle" });
+  const apiBaseUrl = useMemo(() => getApiBaseUrl(), []);
 
   const uploadSessionRef = useRef<UploadSessionCoordinator>(new UploadSessionCoordinator());
   const didHydrateFallbackRef = useRef(false);
@@ -164,8 +176,15 @@ export function CreatorWizard() {
           setResumableDraft(parsed);
           setEditorState(nextState);
         }
-        syncPersistenceIndicator(true);
-        setHydrated(true);
+        return storage.loadDraft<RemotePublishRecord>(REMOTE_PUBLISH_STATE_ID).then((pub) => {
+          if (!cancelled && pub && typeof pub.museumId === "string" && typeof pub.ownerToken === "string") {
+            setRemotePublish(pub);
+          }
+          if (!cancelled) {
+            syncPersistenceIndicator(true);
+            setHydrated(true);
+          }
+        });
       })
       .catch((err) => {
         if (cancelled) return;
@@ -529,6 +548,8 @@ export function CreatorWizard() {
     setSelectedArtworkId(null);
     setUploadQueue([]);
     setDuplicateSkippedCount(0);
+    setRemotePublish(null);
+    setPublishState({ status: "idle" });
 
     const fresh = createInitialCreatorDraft(202640 + Math.floor(Date.now() % 10000));
     const nextState = getController().replaceDraft(fresh, {
@@ -752,6 +773,79 @@ export function CreatorWizard() {
     },
     [enterCreatorPreview, sizeValidation, storage, syncPersistenceIndicator],
   );
+
+  // Phase 5: Save & Publish museum + processed private media to backend and obtain real share link
+  const handlePublishShare = useCallback(
+    async (options: { passcode: string | null; expiresInHours: number | null }) => {
+      if (!apiBaseUrl) {
+        setPublishState({ status: "error", messageKey: "share.errNoApi" });
+        return;
+      }
+      if (options.passcode && options.passcode.trim().length > 0 && options.passcode.trim().length < 4) {
+        setPublishState({ status: "error", messageKey: "share.errPasscodeShort" });
+        return;
+      }
+      const latestDraft = getController().draft;
+      const activeLayout = sizeValidation.ok ? sizeValidation.layout : latestDraft.layout;
+      if (!activeLayout) return;
+
+      const publishDraft: CreatorDraft = {
+        ...latestDraft,
+        layout: activeLayout,
+        artworks: reconcileArtworksWithLayout(latestDraft.artworks, activeLayout),
+      };
+
+      setPublishState({ status: "waking" });
+      const awake = await wakeBackendWithBackoff(apiBaseUrl, { maxAttempts: 4 });
+      if (!awake) {
+        setPublishState({ status: "error", messageKey: "share.errGeneric" });
+        return;
+      }
+
+      setPublishState({ status: "publishing", done: 0, total: 1 });
+      try {
+        const record = await publishCreatorMuseum({
+          apiBaseUrl,
+          draft: publishDraft,
+          locale,
+          storage,
+          existingPublish: remotePublish,
+          passcode: options.passcode,
+          expiresInHours: options.expiresInHours,
+          onProgress: (done, total) => {
+            setPublishState({ status: "publishing", done, total });
+          },
+        });
+        setRemotePublish(record);
+        setPublishState({ status: "idle" });
+      } catch {
+        setPublishState({ status: "error", messageKey: "share.errGeneric" });
+      }
+    },
+    [apiBaseUrl, locale, remotePublish, sizeValidation, storage],
+  );
+
+  const handleStopSharing = useCallback(async () => {
+    if (!apiBaseUrl || !remotePublish) return;
+    try {
+      const updated = await stopSharingRemoteMuseum(apiBaseUrl, remotePublish, storage);
+      setRemotePublish(updated);
+      setPublishState({ status: "stopped" });
+    } catch {
+      setPublishState({ status: "error", messageKey: "share.errGeneric" });
+    }
+  }, [apiBaseUrl, remotePublish, storage]);
+
+  const handleDeleteEverything = useCallback(async () => {
+    if (!apiBaseUrl || !remotePublish) return;
+    try {
+      await deleteRemoteMuseumEverything(apiBaseUrl, remotePublish, storage);
+      setRemotePublish(null);
+      setPublishState({ status: "deleted" });
+    } catch {
+      setPublishState({ status: "error", messageKey: "share.errGeneric" });
+    }
+  }, [apiBaseUrl, remotePublish, storage]);
 
   const stepIndex = CREATOR_STEP_ORDER.indexOf(draft.currentStep);
   const canGoNext =
@@ -1120,6 +1214,12 @@ export function CreatorWizard() {
             layout={activeLayout}
             usingMemoryFallback={usingMemoryFallback}
             onWalkIn3D={() => void handleWalkIn3D()}
+            apiAvailable={Boolean(apiBaseUrl)}
+            remotePublish={remotePublish}
+            publishState={publishState}
+            onPublishShare={(opts) => void handlePublishShare(opts)}
+            onStopSharing={() => void handleStopSharing()}
+            onDeleteEverything={() => void handleDeleteEverything()}
           />
         )}
       </section>

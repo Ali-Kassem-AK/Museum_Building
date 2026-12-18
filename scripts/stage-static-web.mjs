@@ -33,7 +33,7 @@ pinned: false
 
 # Our Museum — Static Web Frontend
 
-Zero-cost Phase 0 Hugging Face Static Space serving the compiled Vite + React + React Three Fiber web client (Spike A & Spike B).
+Zero-cost Hugging Face Static Space serving the compiled Vite + React + React Three Fiber web client (walking, creator wizard, private share-link guest flow, and diagnostics).
 `;
 
 writeFileSync(join(outDir, "README.md"), staticReadme, "utf8");
