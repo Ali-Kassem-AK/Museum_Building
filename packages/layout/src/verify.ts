@@ -12,6 +12,8 @@ const PLAYER_HEIGHT = 1.75;
 
 export interface ReachabilityReport {
   allRoomsReachable: boolean;
+  allRoomsPhysicallyReachable: boolean;
+  physicallyUnreachableRoomIds: string[];
   maxHopsFromLobby: number;
   roomHops: Record<string, number>;
   hostSpawnReachable: boolean;
@@ -299,7 +301,33 @@ export function verifyLayoutReachability(layout: MuseumLayout): ReachabilityRepo
   const guestSpawnReachable =
     guestIdx >= 0 && walkable[guestIdx] === 1 && Number.isFinite(dist[guestIdx]!);
 
-  // 4. Check every slot's 1.5m viewing standing point and record true max walking path
+  // 4. Verify every room is physically reachable on the 0.2m capsule-dilated occupancy grid
+  const physicallyUnreachableRoomIds: string[] = [];
+  for (let i = 0; i < layout.rooms.length; i += 1) {
+    const r = layout.rooms[i]!;
+    const rb = roomBoxes[i]!;
+    const gx0 = Math.max(0, toGridX(rb.x0 + radius));
+    const gx1 = Math.min(cols - 1, toGridX(rb.x1 - radius));
+    const gz0 = Math.max(0, toGridZ(rb.z0 + radius));
+    const gz1 = Math.min(rows - 1, toGridZ(rb.z1 - radius));
+    let roomReached = false;
+    for (let gz = gz0; gz <= gz1 && !roomReached; gz += 1) {
+      const rowOff = gz * cols;
+      for (let gx = gx0; gx <= gx1; gx += 1) {
+        const idx = rowOff + gx;
+        if (walkable[idx] === 1 && Number.isFinite(dist[idx]!)) {
+          roomReached = true;
+          break;
+        }
+      }
+    }
+    if (!roomReached) {
+      physicallyUnreachableRoomIds.push(r.id);
+    }
+  }
+  const allRoomsPhysicallyReachable = physicallyUnreachableRoomIds.length === 0;
+
+  // 5. Check every slot's 1.5m viewing standing point and record true max walking path
   const unreachableSlotIds: string[] = [];
   let trueWalkPathM = 0;
 
@@ -328,6 +356,8 @@ export function verifyLayoutReachability(layout: MuseumLayout): ReachabilityRepo
 
   return {
     allRoomsReachable,
+    allRoomsPhysicallyReachable,
+    physicallyUnreachableRoomIds,
     maxHopsFromLobby,
     roomHops,
     hostSpawnReachable,
@@ -385,6 +415,7 @@ export function computeLayoutStats(
     trueWalkPathM: reach.trueWalkPathM,
     salonEnabled,
     allRoomsReachable: reach.allRoomsReachable,
+    allRoomsPhysicallyReachable: reach.allRoomsPhysicallyReachable,
     allSlotsReachable: reach.allSlotsReachable,
   };
 }

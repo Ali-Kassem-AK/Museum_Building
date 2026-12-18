@@ -1,7 +1,9 @@
 {
   "25_photos": {
-    "sha256": "a93340fefb6affc5689e27721ed921ab6613d41016ccc450deec4db7be6ddccb",
-    "rooms": 8,
+    "sha256": "15f6bb9d2d539607baa0c870f378b8db373f0ad5795ac75a8c910c86c0322e88",
+    "tier": "small",
+    "shape": "loop",
+    "rooms": 7,
     "slots": 31,
     "slotsByKind": {
       "image": 25,
@@ -9,16 +11,18 @@
       "text": 6,
       "any": 0
     },
-    "floorAreaM2": 609.04,
-    "totalWallLengthM": 182.2,
-    "colliderCount": 52,
-    "maxHopsFromLobby": 4,
-    "trueWalkPathM": 36.308,
-    "jsonBytes": 17598
+    "floorAreaM2": 398.88,
+    "totalWallLengthM": 140.4,
+    "colliderCount": 48,
+    "maxHopsFromLobby": 3,
+    "trueWalkPathM": 29.425,
+    "jsonBytes": 16606
   },
   "25_photos_5_videos": {
-    "sha256": "2cb1d55b617b00dc650e8933b4a0f352f4e2bbf403861caa4af6f7d9de4b664a",
-    "rooms": 9,
+    "sha256": "0cc8b359b11aa7c79ab7eff29b6618940fc32292b53e80a0b23976ae4174d7ae",
+    "tier": "multi",
+    "shape": "loop",
+    "rooms": 7,
     "slots": 37,
     "slotsByKind": {
       "image": 25,
@@ -26,16 +30,18 @@
       "text": 6,
       "any": 0
     },
-    "floorAreaM2": 691.36,
-    "totalWallLengthM": 207.6,
-    "colliderCount": 59,
-    "maxHopsFromLobby": 4,
-    "trueWalkPathM": 37.35,
-    "jsonBytes": 20171
+    "floorAreaM2": 509.92,
+    "totalWallLengthM": 162.4,
+    "colliderCount": 48,
+    "maxHopsFromLobby": 3,
+    "trueWalkPathM": 26.785,
+    "jsonBytes": 17506
   },
   "80_photos": {
-    "sha256": "d85199fe499953bbada0932134e3b50bf6cc2ff536dfe2f6f9ccbd6a3cdd2196",
-    "rooms": 11,
+    "sha256": "c47dc0e1b892b77d4df2a408008ab5c36811af3f7c1310ee4460f4f5b1fbafbb",
+    "tier": "multi",
+    "shape": "loop",
+    "rooms": 6,
     "slots": 91,
     "slotsByKind": {
       "image": 80,
@@ -43,16 +49,37 @@
       "text": 11,
       "any": 0
     },
-    "floorAreaM2": 1367.6,
-    "totalWallLengthM": 336,
-    "colliderCount": 75,
-    "maxHopsFromLobby": 5,
-    "trueWalkPathM": 59.173,
-    "jsonBytes": 32465
+    "floorAreaM2": 1360.72,
+    "totalWallLengthM": 237.2,
+    "colliderCount": 40,
+    "maxHopsFromLobby": 3,
+    "trueWalkPathM": 48.418,
+    "jsonBytes": 24240
+  },
+  "200_photos": {
+    "sha256": "17d69d0862e9d4bae1c32c9918330d95673f940475c6f18ab52e78306f81e122",
+    "tier": "wings",
+    "shape": "loop",
+    "rooms": 9,
+    "slots": 223,
+    "slotsByKind": {
+      "image": 200,
+      "video": 0,
+      "text": 23,
+      "any": 0
+    },
+    "floorAreaM2": 1625.2,
+    "totalWallLengthM": 311.6,
+    "colliderCount": 61,
+    "maxHopsFromLobby": 4,
+    "trueWalkPathM": 61.044,
+    "jsonBytes": 50829
   },
   "250_photos": {
-    "sha256": "5e5cc003bfd04ed65eccdec2d54221c8837f4ff24c69b151e3ec7d2e3d364ff6",
-    "rooms": 12,
+    "sha256": "686792e2e92784c11698d298712d2702f3440841b4205ad879daaf0798c27982",
+    "tier": "campus",
+    "shape": "hubSpoke",
+    "rooms": 10,
     "slots": 278,
     "slotsByKind": {
       "image": 250,
@@ -60,16 +87,18 @@
       "text": 28,
       "any": 0
     },
-    "floorAreaM2": 2394.88,
-    "totalWallLengthM": 467.8,
-    "colliderCount": 81,
-    "maxHopsFromLobby": 5,
-    "trueWalkPathM": 74.196,
-    "jsonBytes": 64599
+    "floorAreaM2": 1890.88,
+    "totalWallLengthM": 389.8,
+    "colliderCount": 66,
+    "maxHopsFromLobby": 3,
+    "trueWalkPathM": 52.633,
+    "jsonBytes": 61082
   },
   "500_photos": {
-    "sha256": "fe7bac3106e2ddc7883707d3016d92003a57c7a2f941737b410daa217b02d2fd",
-    "rooms": 21,
+    "sha256": "cb53a8bf4ec6a711e01fdf4e1f809fe2add067505d522be3fcd3eb65850ec40e",
+    "tier": "campus",
+    "shape": "loop",
+    "rooms": 17,
     "slots": 553,
     "slotsByKind": {
       "image": 500,
@@ -77,11 +106,30 @@
       "text": 53,
       "any": 0
     },
-    "floorAreaM2": 4662.88,
-    "totalWallLengthM": 751.8,
-    "colliderCount": 127,
-    "maxHopsFromLobby": 6,
-    "trueWalkPathM": 88.529,
-    "jsonBytes": 121099
+    "floorAreaM2": 3654.88,
+    "totalWallLengthM": 618.8,
+    "colliderCount": 106,
+    "maxHopsFromLobby": 5,
+    "trueWalkPathM": 74.832,
+    "jsonBytes": 116284
+  },
+  "500_photos_30_videos": {
+    "sha256": "17f2675bd105d8786f99c5686bc53c594308176b9f2dfabef6365e3ac6c0c736",
+    "tier": "campus",
+    "shape": "loop",
+    "rooms": 19,
+    "slots": 587,
+    "slotsByKind": {
+      "image": 500,
+      "video": 31,
+      "text": 56,
+      "any": 0
+    },
+    "floorAreaM2": 4038.88,
+    "totalWallLengthM": 700.8,
+    "colliderCount": 124,
+    "maxHopsFromLobby": 5,
+    "trueWalkPathM": 75.032,
+    "jsonBytes": 125849
   }
 }

@@ -243,14 +243,23 @@ export function layoutToSvg(layout: MuseumLayout, options?: LayoutSvgOptions): s
         if (fz > rz1) rz1 = fz;
       }
       const cx = tx((rx0 + rx1) / 2);
-      const cy = tz((rz0 + rz1) / 2);
+      const hasCenterFeature =
+        r.kind === "lobby" ||
+        props.some(
+          (p) =>
+            p.position[0] > rx0 &&
+            p.position[0] < rx1 &&
+            p.position[2] > rz0 &&
+            p.position[2] < rz1,
+        );
+      const cy = tz((rz0 + rz1) / 2) - (hasCenterFeature ? 14 : 0);
       const pixelW = (rx1 - rx0) * scale;
       const fontSize = Math.max(8, Math.min(12, pixelW / 9));
       lines.push(
-        `<text x="${fmt(cx)}" y="${fmt(cy - 2)}" font-size="${fmt(fontSize)}" font-weight="600" fill="#3a2c35" opacity="0.88">${escXml(r.name.en ?? r.name.ar ?? r.id)}</text>`,
+        `<text x="${fmt(cx)}" y="${fmt(cy - 2)}" font-size="${fmt(fontSize)}" font-weight="600" fill="#3a2c35" paint-order="stroke" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" opacity="0.94">${escXml(r.name.en ?? r.name.ar ?? r.id)}</text>`,
       );
       lines.push(
-        `<text x="${fmt(cx)}" y="${fmt(cy + fontSize + 1)}" font-size="${fmt(Math.max(7, fontSize - 2))}" fill="#6e5a67" opacity="0.8">${fmt(rx1 - rx0)}×${fmt(rz1 - rz0)}m</text>`,
+        `<text x="${fmt(cx)}" y="${fmt(cy + fontSize + 1)}" font-size="${fmt(Math.max(7, fontSize - 2))}" fill="#6e5a67" paint-order="stroke" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round" opacity="0.9">${fmt(rx1 - rx0)}×${fmt(rz1 - rz0)}m</text>`,
       );
     }
     lines.push(`</g>`);

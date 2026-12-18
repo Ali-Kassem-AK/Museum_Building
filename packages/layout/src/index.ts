@@ -92,7 +92,7 @@ export function generateLayoutWithStats(
           doors,
           norm,
           prefs,
-          shape,
+          program.shape,
           seed,
           options,
         );
@@ -163,6 +163,7 @@ export function generateLayoutWithStats(
         const reach = verifyLayoutReachability(geom.layout);
         if (
           !reach.allRoomsReachable ||
+          !reach.allRoomsPhysicallyReachable ||
           !reach.hostSpawnReachable ||
           !reach.guestSpawnReachable ||
           !reach.allSlotsReachable
@@ -170,7 +171,7 @@ export function generateLayoutWithStats(
           failures.push({
             shape,
             salonRows: program.salonRows,
-            reason: `reachability failed (rooms=${reach.allRoomsReachable}, host=${reach.hostSpawnReachable}, guest=${reach.guestSpawnReachable}, unreachableSlots=${reach.unreachableSlotIds.length})`,
+            reason: `reachability failed (graphRooms=${reach.allRoomsReachable}, physicalRooms=${reach.allRoomsPhysicallyReachable}, host=${reach.hostSpawnReachable}, guest=${reach.guestSpawnReachable}, unreachableSlots=${reach.unreachableSlotIds.length})`,
             hops: reach.maxHopsFromLobby,
             walkDistM: reach.trueWalkPathM,
           });
@@ -206,6 +207,7 @@ export function generateLayoutWithStats(
     `Cannot generate a feasible ${norm.tier} museum layout within caps (max ${norm.maxHopsCap} hops, ${norm.maxWalkDistCapM} m true walk path) for ${norm.photoCount} photos, ${norm.videoCount} videos, ${norm.textWallCount} text walls, spacing=${prefs.wallSpacingPerArtwork}m, roomHeight=${prefs.roomHeight}m.${last ? ` Last attempt (${last.shape}): ${last.reason}.` : ""}`,
     {
       tier: norm.tier,
+      mediaItemCount: norm.mediaItemCount,
       totalRequiredSlots: norm.totalRequiredSlots,
       maxHopsCap: norm.maxHopsCap,
       maxWalkDistCapM: norm.maxWalkDistCapM,

@@ -74,6 +74,8 @@ export interface NormalizedInputs {
   videosEnabled: boolean;
   videoCount: number;
   textWallCount: number;
+  /** photoCount + videoCount — strictly controls tier classification and hop/walk caps */
+  mediaItemCount: number;
   /** Required dedicated slots: images + videos (+ cinemaScreen) + textWalls + 3 special text slots */
   requiredImageSlots: number;
   requiredVideoSlots: number;
@@ -137,6 +139,7 @@ export interface LayoutStats {
   trueWalkPathM: number;
   salonEnabled: boolean;
   allRoomsReachable: boolean;
+  allRoomsPhysicallyReachable: boolean;
   allSlotsReachable: boolean;
 }
 

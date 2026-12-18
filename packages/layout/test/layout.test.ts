@@ -8,6 +8,7 @@ import {
   LayoutSchema,
   validateMuseumWithTheme,
   type LayoutShape,
+  type LayoutTier,
   type MuseumCollider,
   type MuseumDocument,
   type MuseumLayout,
@@ -26,6 +27,7 @@ import {
   generateLayout,
   generateLayoutWithStats,
   layoutToSvg,
+  validateAndNormalizeInputs,
   verifyLayoutReachability,
   type LayoutGeneratorInputs,
   type ThemeLayoutPreferences,
@@ -43,6 +45,14 @@ const EPS = 1e-3;
 
 function sha256(str: string): string {
   return createHash("sha256").update(str, "utf8").digest("hex");
+}
+
+function expectedTierForMediaCount(mediaItemCount: number): LayoutTier {
+  if (mediaItemCount <= 8) return "cozy";
+  if (mediaItemCount <= 25) return "small";
+  if (mediaItemCount <= 80) return "multi";
+  if (mediaItemCount <= 200) return "wings";
+  return "campus";
 }
 
 function wrapInMuseumDoc(layout: MuseumLayout): MuseumDocument {
@@ -155,7 +165,7 @@ function colliderTo3dAabb(c: MuseumCollider): ReturnType<typeof slotTo3dAabb> {
 }
 
 /**
- * Exhaustive geometric, schema, reachability, salon, and tour-order invariant suite
+ * Exhaustive geometric, schema, reachability, salon, and walking-tour invariant suite
  * asserted on every generated layout.
  */
 function assertLayoutInvariants(layout: MuseumLayout, prefs: ThemeLayoutPreferences): void {
@@ -165,7 +175,12 @@ function assertLayoutInvariants(layout: MuseumLayout, prefs: ThemeLayoutPreferen
   const cross = validateMuseumWithTheme(doc, theme);
   expect(cross.ok, cross.ok ? "" : `validateMuseumWithTheme errors: ${cross.errors.join("; ")}`).toBe(true);
 
-  // 2. Pairwise room footprints do not overlap
+  // 2. Tier strictly matches mediaItemCount = photoCount + videoCount
+  const { photoCount, videosEnabled, videoCount, textWallCount } = layout.generation.inputs;
+  const mediaItemCount = photoCount + videoCount;
+  expect(layout.generation.tier).toBe(expectedTierForMediaCount(mediaItemCount));
+
+  // 3. Pairwise room footprints do not overlap
   const roomBounds = new Map<string, ReturnType<typeof getRoomBounds>>();
   for (const r of layout.rooms) {
     roomBounds.set(r.id, getRoomBounds(r));
@@ -179,12 +194,13 @@ function assertLayoutInvariants(layout: MuseumLayout, prefs: ThemeLayoutPreferen
         b.x0 < a.x1 - EPS &&
         a.z0 < b.z1 - EPS &&
         b.z0 < a.z1 - EPS;
-      expect(overlaps, `Rooms ${layout.rooms[i]!.id} and ${layout.rooms[j]!.id} overlap`).toBe(false);
+      if (overlaps) {
+        expect.fail(`Rooms ${layout.rooms[i]!.id} and ${layout.rooms[j]!.id} overlap`);
+      }
     }
   }
 
-  // 3. Dedicated slots by kind + special slots + cinema rule
-  const { photoCount, videosEnabled, videoCount, textWallCount } = layout.generation.inputs;
+  // 4. Dedicated slots by kind + special slots + cinema rule
   const imgSlots = layout.slots.filter((s) => s.kind === "image");
   const vidSlots = layout.slots.filter((s) => s.kind === "video");
   const txtSlots = layout.slots.filter((s) => s.kind === "text");
@@ -197,6 +213,7 @@ function assertLayoutInvariants(layout: MuseumLayout, prefs: ThemeLayoutPreferen
   expect(layout.slots.some((s) => s.special === "message")).toBe(true);
 
   const roomById = new Map(layout.rooms.map((r) => [r.id, r]));
+  const roomIndexById = new Map(layout.rooms.map((r, idx) => [r.id, idx]));
   if (videosEnabled && videoCount > 0) {
     expect(layout.rooms.some((r) => r.kind === "cinema")).toBe(true);
     expect(layout.slots.some((s) => s.special === "cinemaScreen")).toBe(true);
@@ -207,16 +224,43 @@ function assertLayoutInvariants(layout: MuseumLayout, prefs: ThemeLayoutPreferen
     expect(layout.rooms.some((r) => r.kind === "cinema")).toBe(false);
   }
 
-  // 4. Walking-tour ordering (Condition 4): welcome first, message last, rooms monotonically ordered
+  // 5. Monotonic walking-tour room order (Condition 4):
+  // lobby -> hall -> galleries (in path order) -> cinema -> nooks -> final message wall
   expect(layout.slots[0]?.special).toBe("welcome");
   expect(layout.slots[layout.slots.length - 1]?.special).toBe("message");
+  const tourKindRank: Record<string, number> = {
+    lobby: 0,
+    hall: 1,
+    gallery: 2,
+    corridor: 2,
+    cinema: 3,
+    nook: 4,
+  };
+  let prevKindRank = -1;
+  let prevRoomIdx = -1;
+  // All slots before the final message wall must follow monotonic room tour order
+  for (let i = 0; i < layout.slots.length - 1; i += 1) {
+    const s = layout.slots[i]!;
+    const room = roomById.get(s.roomId)!;
+    const rank = tourKindRank[room.kind] ?? 2;
+    const roomIdx = roomIndexById.get(s.roomId)!;
+    expect(
+      rank,
+      `Slot ${s.id} (${room.id}/${room.kind}) regressed behind previous tour stage`,
+    ).toBeGreaterThanOrEqual(prevKindRank);
+    expect(
+      roomIdx,
+      `Slot ${s.id} (${room.id}) broke monotonic walking-tour room order (prev room idx ${prevRoomIdx}, got ${roomIdx})`,
+    ).toBeGreaterThanOrEqual(prevRoomIdx);
+    prevKindRank = rank;
+    prevRoomIdx = roomIdx;
+  }
 
-  // 5. Full 3D rectangle slot-vs-slot non-overlap + salon vertical clearances (Condition 3)
+  // 6. Full 3D rectangle slot-vs-slot non-overlap + salon vertical clearances (Condition 3)
   const slotBoxes = layout.slots.map(slotTo3dAabb);
   for (let i = 0; i < layout.slots.length; i += 1) {
     const si = layout.slots[i]!;
     const bi = slotBoxes[i]!;
-    // Floor/ceiling bounds
     expect(bi.minY).toBeGreaterThanOrEqual(0.45 - EPS);
     expect(bi.maxY).toBeLessThanOrEqual(prefs.roomHeight - 0.25 + EPS);
 
@@ -233,20 +277,23 @@ function assertLayoutInvariants(layout: MuseumLayout, prefs: ThemeLayoutPreferen
         expect.fail(`3D overlap between slots ${si.id} and ${sj.id}`);
       }
 
-      // Verify salon vertical row gap >= 0.10m when sharing same (x, z) wall column
+      // Verify salon vertical row gap >= 0.10m, row heights, floor & ceiling clearances when sharing a wall column
       if (
         si.roomId === sj.roomId &&
         Math.hypot(si.position[0] - sj.position[0], si.position[2] - sj.position[2]) < 0.1
       ) {
-        const gap = Math.max(bi.minY - bj.maxY, bj.minY - bi.maxY);
-        if (gap < 0.1 - EPS) {
-          expect.fail(`Salon row gap ${gap}m < 0.10m between ${si.id} and ${sj.id}`);
-        }
+        const lower = bi.minY < bj.minY ? { s: si, b: bi } : { s: sj, b: bj };
+        const upper = bi.minY < bj.minY ? { s: sj, b: bj } : { s: si, b: bi };
+        expect(lower.s.maxHeight).toBeLessThanOrEqual(0.9 + EPS);
+        expect(upper.s.maxHeight).toBeLessThanOrEqual(0.9 + EPS);
+        expect(lower.b.minY).toBeGreaterThanOrEqual(0.45 - EPS);
+        expect(upper.b.minY - lower.b.maxY).toBeGreaterThanOrEqual(0.1 - EPS);
+        expect(prefs.roomHeight - upper.b.maxY).toBeGreaterThanOrEqual(0.8 - EPS);
       }
     }
   }
 
-  // 6. Slots face room interior, stay >= 0.8m from room corners, >= 0.4m from doors, clear of colliders
+  // 7. Slots face room interior, stay >= 0.8m from room corners, >= 0.4m from doors, clear of colliders
   const blockingColliderBoxes = layout.colliders
     .filter((c) => c.center[1] - c.size[1] * 0.5 < 1.75)
     .map((c) => ({ id: c.id, box: colliderTo3dAabb(c) }));
@@ -306,20 +353,23 @@ function assertLayoutInvariants(layout: MuseumLayout, prefs: ThemeLayoutPreferen
     }
   }
 
-  // 7. Reachability, occupancy-grid 0.34m flood fill, and tier caps (Condition 2)
+  // 8. Door-graph reachability + physical 0.34m occupancy-grid room/spawn/slot reachability + strict mediaItemCount caps
   const reach = verifyLayoutReachability(layout);
   expect(reach.allRoomsReachable).toBe(true);
+  expect(
+    reach.allRoomsPhysicallyReachable,
+    `Physically unreachable rooms: ${reach.physicallyUnreachableRoomIds.join(",")}`,
+  ).toBe(true);
   expect(reach.hostSpawnReachable).toBe(true);
   expect(reach.guestSpawnReachable).toBe(true);
   expect(reach.allSlotsReachable, `Unreachable slots: ${reach.unreachableSlotIds.join(",")}`).toBe(true);
 
-  const isCampus = layout.generation.tier === "campus";
-  expect(reach.maxHopsFromLobby).toBeLessThanOrEqual(isCampus ? CAMPUS_MAX_HOPS : STANDARD_MAX_HOPS);
-  expect(reach.trueWalkPathM).toBeLessThanOrEqual(
-    isCampus ? CAMPUS_MAX_WALK_DIST_M : STANDARD_MAX_WALK_DIST_M,
-  );
+  const expectedMaxHops = mediaItemCount > 200 ? CAMPUS_MAX_HOPS : STANDARD_MAX_HOPS;
+  const expectedMaxWalkM = mediaItemCount > 200 ? CAMPUS_MAX_WALK_DIST_M : STANDARD_MAX_WALK_DIST_M;
+  expect(reach.maxHopsFromLobby).toBeLessThanOrEqual(expectedMaxHops);
+  expect(reach.trueWalkPathM).toBeLessThanOrEqual(expectedMaxWalkM);
 
-  // 8. Minimap bounds contain every room, wall, door, slot, and spawn
+  // 9. Minimap bounds contain every room and spawn
   const [mmMinX, mmMinZ] = layout.minimap.bounds.min;
   const [mmMaxX, mmMaxZ] = layout.minimap.bounds.max;
   for (const r of layout.rooms) {
@@ -339,6 +389,135 @@ function assertLayoutInvariants(layout: MuseumLayout, prefs: ThemeLayoutPreferen
 }
 
 describe("@our-museum/layout — Phase 2 Step A", () => {
+  describe("strict media-item tier & cap boundaries", () => {
+    const photoOnlyBoundaries: Array<{
+      mediaCount: number;
+      expectedTier: LayoutTier;
+      expectedHopsCap: number;
+      expectedWalkCap: number;
+    }> = [
+      { mediaCount: 0, expectedTier: "cozy", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { mediaCount: 1, expectedTier: "cozy", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { mediaCount: 8, expectedTier: "cozy", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { mediaCount: 9, expectedTier: "small", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { mediaCount: 25, expectedTier: "small", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { mediaCount: 26, expectedTier: "multi", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { mediaCount: 80, expectedTier: "multi", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { mediaCount: 81, expectedTier: "wings", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { mediaCount: 199, expectedTier: "wings", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { mediaCount: 200, expectedTier: "wings", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { mediaCount: 201, expectedTier: "campus", expectedHopsCap: 6, expectedWalkCap: 140 },
+      { mediaCount: 500, expectedTier: "campus", expectedHopsCap: 6, expectedWalkCap: 140 },
+    ];
+
+    it.each(photoOnlyBoundaries)(
+      "enforces exact tier=$expectedTier and cap=$expectedHopsCap/$expectedWalkCap at $mediaCount photos",
+      ({ mediaCount, expectedTier, expectedHopsCap, expectedWalkCap }) => {
+        const inputs: LayoutGeneratorInputs = {
+          photoCount: mediaCount,
+          videosEnabled: false,
+          videoCount: 0,
+        };
+        const norm = validateAndNormalizeInputs(inputs);
+        expect(norm.mediaItemCount).toBe(mediaCount);
+        expect(norm.tier).toBe(expectedTier);
+        expect(norm.maxHopsCap).toBe(expectedHopsCap);
+        expect(norm.maxWalkDistCapM).toBe(expectedWalkCap);
+
+        const { layout, stats } = generateLayoutWithStats(inputs, defaultPrefs, 1000 + mediaCount, {
+          benchPropId: "prop_bench",
+        });
+        assertLayoutInvariants(layout, defaultPrefs);
+        expect(layout.generation.tier).toBe(expectedTier);
+        expect(stats.maxHopsFromLobby).toBeLessThanOrEqual(expectedHopsCap);
+        expect(stats.trueWalkPathM).toBeLessThanOrEqual(expectedWalkCap);
+        expect(stats.allRoomsPhysicallyReachable).toBe(true);
+        if (mediaCount === 0) {
+          expect(layout.rooms.some((r) => r.kind === "lobby")).toBe(true);
+          expect(layout.rooms.some((r) => r.kind === "nook")).toBe(true);
+        }
+      },
+    );
+
+    const mixedBoundaries: Array<{
+      photoCount: number;
+      videoCount: number;
+      expectedTier: LayoutTier;
+      expectedHopsCap: number;
+      expectedWalkCap: number;
+    }> = [
+      { photoCount: 6, videoCount: 2, expectedTier: "cozy", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { photoCount: 6, videoCount: 3, expectedTier: "small", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { photoCount: 20, videoCount: 5, expectedTier: "small", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { photoCount: 21, videoCount: 5, expectedTier: "multi", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { photoCount: 75, videoCount: 5, expectedTier: "multi", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { photoCount: 76, videoCount: 5, expectedTier: "wings", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { photoCount: 180, videoCount: 20, expectedTier: "wings", expectedHopsCap: 5, expectedWalkCap: 90 },
+      { photoCount: 181, videoCount: 20, expectedTier: "campus", expectedHopsCap: 6, expectedWalkCap: 140 },
+    ];
+
+    it.each(mixedBoundaries)(
+      "uses photoCount($photoCount)+videoCount($videoCount) for tier=$expectedTier ($expectedHopsCap/$expectedWalkCap)",
+      ({ photoCount, videoCount, expectedTier, expectedHopsCap, expectedWalkCap }) => {
+        const inputs: LayoutGeneratorInputs = {
+          photoCount,
+          videosEnabled: true,
+          videoCount,
+        };
+        const norm = validateAndNormalizeInputs(inputs);
+        expect(norm.mediaItemCount).toBe(photoCount + videoCount);
+        expect(norm.tier).toBe(expectedTier);
+        expect(norm.maxHopsCap).toBe(expectedHopsCap);
+        expect(norm.maxWalkDistCapM).toBe(expectedWalkCap);
+
+        const { layout, stats } = generateLayoutWithStats(
+          inputs,
+          defaultPrefs,
+          `mix-${photoCount}-${videoCount}`,
+          { benchPropId: "prop_bench" },
+        );
+        assertLayoutInvariants(layout, defaultPrefs);
+        expect(layout.generation.tier).toBe(expectedTier);
+        expect(stats.maxHopsFromLobby).toBeLessThanOrEqual(expectedHopsCap);
+        expect(stats.trueWalkPathM).toBeLessThanOrEqual(expectedWalkCap);
+      },
+    );
+
+    it("never lets generated text or structural slots alter tier or caps", () => {
+      // 8 photos with 0 vs 30 text walls must BOTH remain cozy with 5/90 limits
+      const a = generateLayoutWithStats(
+        { photoCount: 8, videosEnabled: false, videoCount: 0, textWallCount: 0 },
+        defaultPrefs,
+        777,
+      );
+      const b = generateLayoutWithStats(
+        { photoCount: 8, videosEnabled: false, videoCount: 0, textWallCount: 30 },
+        defaultPrefs,
+        777,
+      );
+      expect(a.layout.generation.tier).toBe("cozy");
+      expect(b.layout.generation.tier).toBe("cozy");
+      expect(b.layout.slots.length).toBeGreaterThanOrEqual(8 + 30 + 3);
+      expect(b.stats.maxHopsFromLobby).toBeLessThanOrEqual(5);
+      expect(b.stats.trueWalkPathM).toBeLessThanOrEqual(90);
+      assertLayoutInvariants(a.layout, defaultPrefs);
+      assertLayoutInvariants(b.layout, defaultPrefs);
+
+      // 200 photos (223 total slots!) MUST remain wings with strict 5/90 caps
+      const w200 = generateLayoutWithStats(
+        { photoCount: 200, videosEnabled: false, videoCount: 0 },
+        defaultPrefs,
+        2026200,
+        { benchPropId: "prop_bench" },
+      );
+      expect(w200.layout.generation.tier).toBe("wings");
+      expect(w200.layout.slots.length).toBe(223);
+      expect(w200.stats.maxHopsFromLobby).toBeLessThanOrEqual(5);
+      expect(w200.stats.trueWalkPathM).toBeLessThanOrEqual(90);
+      assertLayoutInvariants(w200.layout, defaultPrefs);
+    });
+  });
+
   describe("golden snapshots & determinism (Condition 7)", () => {
     it("matches full-JSON golden snapshot for 3-photo cozy museum", () => {
       const layout = generateLayout(
@@ -358,17 +537,21 @@ describe("@our-museum/layout — Phase 2 Step A", () => {
       expect(serialized).toBe(readFileSync(goldenPath, "utf8").replace(/\r\n/g, "\n"));
     });
 
-    it("matches sha256 + stats summary golden digests for 25, 80, 250, 500 photos and 5-video variant", () => {
+    it("matches sha256 + stats golden digests for 25, 25+5v, 80, 200, 250, 500, and 500+30v", () => {
       const cases: Array<{ key: string; inputs: LayoutGeneratorInputs; seed: number }> = [
         { key: "25_photos", inputs: { photoCount: 25, videosEnabled: false, videoCount: 0 }, seed: 202625 },
         { key: "25_photos_5_videos", inputs: { photoCount: 25, videosEnabled: true, videoCount: 5 }, seed: 2026255 },
         { key: "80_photos", inputs: { photoCount: 80, videosEnabled: false, videoCount: 0 }, seed: 202680 },
+        { key: "200_photos", inputs: { photoCount: 200, videosEnabled: false, videoCount: 0 }, seed: 2026200 },
         { key: "250_photos", inputs: { photoCount: 250, videosEnabled: false, videoCount: 0 }, seed: 2026250 },
         { key: "500_photos", inputs: { photoCount: 500, videosEnabled: false, videoCount: 0 }, seed: 2026500 },
+        { key: "500_photos_30_videos", inputs: { photoCount: 500, videosEnabled: true, videoCount: 30 }, seed: 2026530 },
       ];
 
       const actual: Record<string, {
         sha256: string;
+        tier: LayoutTier;
+        shape: string;
         rooms: number;
         slots: number;
         slotsByKind: { image: number; video: number; text: number; any: number };
@@ -388,6 +571,8 @@ describe("@our-museum/layout — Phase 2 Step A", () => {
         const json = JSON.stringify(layout);
         actual[c.key] = {
           sha256: sha256(json),
+          tier: stats.tier,
+          shape: stats.shape,
           rooms: stats.roomCount,
           slots: stats.slotCount,
           slotsByKind: stats.slotsByKind,
@@ -415,7 +600,6 @@ describe("@our-museum/layout — Phase 2 Step A", () => {
       const run2 = JSON.stringify(generateLayout(inputs, defaultPrefs, "love-seed-42", { benchPropId: "prop_bench" }));
       expect(run1).toBe(run2);
 
-      // Cross-process determinism check via fresh Node process
       const distEntry = resolve(__dirname, "../dist/index.js");
       const childScript = `
         import { generateLayout } from ${JSON.stringify(`file:///${distEntry.replace(/\\/g, "/")}`)};
@@ -438,23 +622,79 @@ describe("@our-museum/layout — Phase 2 Step A", () => {
     });
   });
 
-  describe("edge cases, bench prop condition & typed errors (Conditions 8 & 10)", () => {
-    it.each([0, 1, 8, 9, 25, 26, 80, 81, 200, 201, 500])(
-      "generates valid layout for edge photoCount=%i",
-      (photoCount) => {
-        const layout = generateLayout(
-          { photoCount, videosEnabled: false, videoCount: 0 },
-          defaultPrefs,
-          1000 + photoCount,
-          { benchPropId: "prop_bench" },
-        );
-        assertLayoutInvariants(layout, defaultPrefs);
-        if (photoCount === 0) {
-          expect(layout.rooms.some((r) => r.kind === "lobby")).toBe(true);
-          expect(layout.rooms.some((r) => r.kind === "nook")).toBe(true);
+  describe("geometry guarantees: shared walls, salon 3D rows, bench props & errors", () => {
+    it("places slots on BOTH faces of shared walls with opposite inward normals", () => {
+      const layout = generateLayout(
+        { photoCount: 80, videosEnabled: false, videoCount: 0 },
+        defaultPrefs,
+        202680,
+        { benchPropId: "prop_bench" },
+      );
+      assertLayoutInvariants(layout, defaultPrefs);
+
+      const sharedWallIds = new Set(
+        layout.walls.filter((w) => w.roomIds.length === 2).map((w) => w.id),
+      );
+      expect(sharedWallIds.size).toBeGreaterThan(0);
+
+      let dualFaceWallCount = 0;
+      for (const wallId of sharedWallIds) {
+        const wallSlots = layout.slots.filter((s) => s.wallId === wallId);
+        const roomsOnWall = [...new Set(wallSlots.map((s) => s.roomId))];
+        if (roomsOnWall.length === 2) {
+          dualFaceWallCount += 1;
+          const slotA = wallSlots.find((s) => s.roomId === roomsOnWall[0])!;
+          const slotB = wallSlots.find((s) => s.roomId === roomsOnWall[1])!;
+          const radA = slotA.rotationY * DEG_TO_RAD;
+          const radB = slotB.rotationY * DEG_TO_RAD;
+          const dot = Math.sin(radA) * Math.sin(radB) + Math.cos(radA) * Math.cos(radB);
+          expect(dot).toBeCloseTo(-1, 5);
         }
-      },
-    );
+      }
+      expect(dualFaceWallCount).toBeGreaterThan(0);
+    });
+
+    it("enforces salon row 0 & row 1 3D clearances for roomHeight >= 3.2 and disables salon below 3.2", () => {
+      // Salon active at roomHeight = 3.2 (exact threshold)
+      const prefs32: ThemeLayoutPreferences = { ...defaultPrefs, roomHeight: 3.2 };
+      const salonLayout = generateLayout(
+        { photoCount: 250, videosEnabled: false, videoCount: 0 },
+        prefs32,
+        2026250,
+        { benchPropId: "prop_bench" },
+      );
+      assertLayoutInvariants(salonLayout, prefs32);
+      const row1Slots = salonLayout.slots.filter((s) => s.row === 1);
+      expect(row1Slots.length).toBeGreaterThan(0);
+      for (const upper of row1Slots) {
+        const partner = salonLayout.slots.find(
+          (s) =>
+            s.row === 0 &&
+            s.roomId === upper.roomId &&
+            Math.hypot(s.position[0] - upper.position[0], s.position[2] - upper.position[2]) < 0.05,
+        );
+        expect(partner).toBeDefined();
+        const bLow = slotTo3dAabb(partner!);
+        const bHigh = slotTo3dAabb(upper);
+        expect(aabb3dOverlaps(bLow, bHigh)).toBe(false);
+        expect(partner!.maxHeight).toBeLessThanOrEqual(0.9 + EPS);
+        expect(upper.maxHeight).toBeLessThanOrEqual(0.9 + EPS);
+        expect(bLow.minY).toBeGreaterThanOrEqual(0.45 - EPS);
+        expect(bHigh.minY - bLow.maxY).toBeGreaterThanOrEqual(0.1 - EPS);
+        expect(prefs32.roomHeight - bHigh.maxY).toBeGreaterThanOrEqual(0.8 - EPS);
+      }
+
+      // Salon MUST NOT activate below 3.2m (e.g. 3.1m) even when salonMode=true is requested
+      const prefs31: ThemeLayoutPreferences = { ...defaultPrefs, roomHeight: 3.1 };
+      const lowCeiling = generateLayout(
+        { photoCount: 250, videosEnabled: false, videoCount: 0 },
+        prefs31,
+        2026250,
+        { salonMode: true, benchPropId: "prop_bench" },
+      );
+      assertLayoutInvariants(lowCeiling, prefs31);
+      expect(lowCeiling.slots.some((s) => s.row === 1)).toBe(false);
+    });
 
     it.each([1, 5, 30])("generates valid cinema rooms for videoCount=%i", (videoCount) => {
       const layout = generateLayout(
@@ -519,24 +759,66 @@ describe("@our-museum/layout — Phase 2 Step A", () => {
     });
   });
 
-  describe("property sweep, 500+30 feasibility & infeasible combinations (Conditions 2 & 3)", () => {
-    it("verifies 500 photos + 30 videos campus feasibility and performance (< 200ms)", () => {
-      const t0 = performance.now();
-      const { layout, stats } = generateLayoutWithStats(
-        { photoCount: 500, videosEnabled: true, videoCount: 30 },
-        defaultPrefs,
-        900530,
-        { benchPropId: "prop_bench" },
-      );
-      const elapsedMs = performance.now() - t0;
-      assertLayoutInvariants(layout, defaultPrefs);
+  describe("500+30 feasibility matrix & full property sweep", () => {
+    const matrix500x30: Array<{
+      spacing: number;
+      roomHeight: number;
+      expected: "FEASIBLE" | "LAYOUT_INFEASIBLE";
+    }> = [
+      { spacing: 1.5, roomHeight: 2.5, expected: "FEASIBLE" },
+      { spacing: 1.5, roomHeight: 3.6, expected: "FEASIBLE" },
+      { spacing: 1.5, roomHeight: 12, expected: "FEASIBLE" },
+      { spacing: 2.4, roomHeight: 2.5, expected: "FEASIBLE" },
+      { spacing: 2.4, roomHeight: 3.6, expected: "FEASIBLE" },
+      { spacing: 2.4, roomHeight: 12, expected: "FEASIBLE" },
+      { spacing: 4.0, roomHeight: 2.5, expected: "LAYOUT_INFEASIBLE" },
+      { spacing: 4.0, roomHeight: 3.6, expected: "FEASIBLE" },
+      { spacing: 4.0, roomHeight: 12, expected: "FEASIBLE" },
+    ];
 
-      expect(elapsedMs).toBeLessThan(200);
-      expect(stats.maxHopsFromLobby).toBeLessThanOrEqual(CAMPUS_MAX_HOPS);
-      expect(stats.trueWalkPathM).toBeLessThanOrEqual(CAMPUS_MAX_WALK_DIST_M);
-    });
+    it.each(matrix500x30)(
+      "500 photos + 30 videos matrix: spacing=$spacing m, roomHeight=$roomHeight m => $expected",
+      ({ spacing, roomHeight, expected }) => {
+        const prefs: ThemeLayoutPreferences = {
+          ...defaultPrefs,
+          wallSpacingPerArtwork: spacing,
+          roomHeight,
+        };
+        const seed = `matrix-500-30-${spacing}-${roomHeight}`;
+        const inputs: LayoutGeneratorInputs = {
+          photoCount: 500,
+          videosEnabled: true,
+          videoCount: 30,
+        };
 
-    it("sweeps spacing (1.5, 2.4, 4.0), roomHeight (2.5, 3.6, 12), all shapes, and 500-item cases", () => {
+        if (expected === "LAYOUT_INFEASIBLE") {
+          try {
+            generateLayoutWithStats(inputs, prefs, seed, { benchPropId: "prop_bench" });
+            expect.fail("Expected LAYOUT_INFEASIBLE");
+          } catch (err) {
+            expect(err).toBeInstanceOf(LayoutGenerationError);
+            expect((err as LayoutGenerationError).code).toBe("LAYOUT_INFEASIBLE");
+          }
+          return;
+        }
+
+        const t0 = performance.now();
+        const { layout, stats } = generateLayoutWithStats(inputs, prefs, seed, {
+          benchPropId: "prop_bench",
+        });
+        const elapsedMs = performance.now() - t0;
+        assertLayoutInvariants(layout, prefs);
+        expect(stats.tier).toBe("campus");
+        expect(stats.maxHopsFromLobby).toBeLessThanOrEqual(CAMPUS_MAX_HOPS);
+        expect(stats.trueWalkPathM).toBeLessThanOrEqual(CAMPUS_MAX_WALK_DIST_M);
+        expect(stats.allRoomsPhysicallyReachable).toBe(true);
+        if (spacing === 2.4 && roomHeight === 3.6) {
+          expect(elapsedMs).toBeLessThan(200);
+        }
+      },
+    );
+
+    it("sweeps all 7 shapes and spacing/height extremes across representative counts", () => {
       const allShapes: LayoutShape[] = [
         "single",
         "corridor",
@@ -546,20 +828,16 @@ describe("@our-museum/layout — Phase 2 Step A", () => {
         "rotunda",
         "spiral",
       ];
-      const spacings = [1.5, 2.4, 4.0];
-      const heights = [2.5, 3.6, 12];
       const counts: LayoutGeneratorInputs[] = [
         { photoCount: 3, videosEnabled: false, videoCount: 0 },
         { photoCount: 25, videosEnabled: false, videoCount: 0 },
         { photoCount: 80, videosEnabled: true, videoCount: 5 },
+        { photoCount: 200, videosEnabled: false, videoCount: 0 },
         { photoCount: 250, videosEnabled: false, videoCount: 0 },
         { photoCount: 500, videosEnabled: false, videoCount: 0 },
       ];
 
       let feasibleCount = 0;
-      const infeasibleCases: string[] = [];
-
-      // Sweep every shape across representative sizes
       for (const shape of allShapes) {
         const prefs: ThemeLayoutPreferences = {
           ...defaultPrefs,
@@ -574,9 +852,9 @@ describe("@our-museum/layout — Phase 2 Step A", () => {
         }
       }
 
-      // Sweep extreme spacing x height x count grid (records infeasible cases cleanly)
-      for (const spacing of spacings) {
-        for (const roomHeight of heights) {
+      // Extreme spacing x height combinations across smaller tiers + 500 photos (0 videos)
+      for (const spacing of [1.5, 4.0]) {
+        for (const roomHeight of [2.5, 12]) {
           const prefs: ThemeLayoutPreferences = {
             ...defaultPrefs,
             wallSpacingPerArtwork: spacing,
@@ -584,66 +862,33 @@ describe("@our-museum/layout — Phase 2 Step A", () => {
             preferredShapes: ["hubSpoke", "grid"],
           };
           for (const inputs of counts) {
-            let generated: MuseumLayout | null = null;
-            try {
-              generated = generateLayoutWithStats(
+            const expectInfeasible =
+              inputs.photoCount === 500 && spacing === 4.0 && roomHeight === 2.5;
+            if (expectInfeasible) {
+              try {
+                generateLayoutWithStats(inputs, prefs, `ext-${spacing}-${roomHeight}-${inputs.photoCount}`, {
+                  benchPropId: "prop_bench",
+                });
+                expect.fail("Expected LAYOUT_INFEASIBLE for 500 photos at spacing=4.0, height=2.5");
+              } catch (err) {
+                expect(err).toBeInstanceOf(LayoutGenerationError);
+                expect((err as LayoutGenerationError).code).toBe("LAYOUT_INFEASIBLE");
+              }
+            } else {
+              const { layout } = generateLayoutWithStats(
                 inputs,
                 prefs,
-                `sweep-${spacing}-${roomHeight}-${inputs.photoCount}`,
+                `ext-${spacing}-${roomHeight}-${inputs.photoCount}`,
                 { benchPropId: "prop_bench" },
-              ).layout;
-            } catch (err) {
-              expect(err).toBeInstanceOf(LayoutGenerationError);
-              expect((err as LayoutGenerationError).code).toBe("LAYOUT_INFEASIBLE");
-              infeasibleCases.push(
-                `photos=${inputs.photoCount},vid=${inputs.videoCount},spacing=${spacing},height=${roomHeight}`,
               );
-            }
-            if (generated) {
-              assertLayoutInvariants(generated, prefs);
+              assertLayoutInvariants(layout, prefs);
               feasibleCount += 1;
             }
           }
         }
       }
 
-      // Also test 500 photos + 30 videos across extreme spacing/height
-      for (const [spacing, roomHeight] of [
-        [1.5, 2.5],
-        [2.4, 2.5],
-        [2.4, 3.6],
-        [4.0, 2.5],
-        [4.0, 3.6],
-        [4.0, 12],
-      ] as const) {
-        const prefs: ThemeLayoutPreferences = {
-          ...defaultPrefs,
-          wallSpacingPerArtwork: spacing,
-          roomHeight,
-          preferredShapes: ["hubSpoke", "grid"],
-        };
-        let generated: MuseumLayout | null = null;
-        try {
-          generated = generateLayoutWithStats(
-            { photoCount: 500, videosEnabled: true, videoCount: 30 },
-            prefs,
-            `campus530-${spacing}-${roomHeight}`,
-            { benchPropId: "prop_bench" },
-          ).layout;
-        } catch (err) {
-          expect(err).toBeInstanceOf(LayoutGenerationError);
-          expect((err as LayoutGenerationError).code).toBe("LAYOUT_INFEASIBLE");
-          infeasibleCases.push(`photos=500,vid=30,spacing=${spacing},height=${roomHeight}`);
-        }
-        if (generated) {
-          assertLayoutInvariants(generated, prefs);
-          feasibleCount += 1;
-        }
-      }
-
-      expect(feasibleCount).toBeGreaterThan(60);
-      // Extreme dense single-row wide spacing (500 photos, spacing=4.0, height=2.5) must be rejected as infeasible
-      expect(infeasibleCases.length).toBeGreaterThan(0);
+      expect(feasibleCount).toBe(65);
     }, 30_000);
   });
 

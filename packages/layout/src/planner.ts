@@ -103,25 +103,28 @@ export function validateAndNormalizeInputs(inputs: LayoutGeneratorInputs): Norma
   }
 
   // Condition 1: welcome, message, and guestbook slots are ALWAYS generated in addition to textWallCount
+  const mediaItemCount = photoCount + videoCount;
   const requiredImageSlots = Math.max(1, photoCount); // At least 1 mainHall featured image slot
   const requiredVideoSlots = videosEnabled && videoCount > 0 ? videoCount + 1 : 0; // videoCount + cinemaScreen
   const requiredTextSlots = textWallCount + 3; // textWallCount + welcome + message + guestbook
   const totalRequiredSlots = requiredImageSlots + requiredVideoSlots + requiredTextSlots;
 
-  // Condition 1: Tier uses total slot count
+  // Tier and hop/walk-distance caps depend STRICTLY on mediaItemCount = photoCount + videoCount
+  // (never on auto-generated text walls, welcome/message/guestbook, or cinemaScreen slots)
   let tier: LayoutTier;
-  if (totalRequiredSlots <= 8) tier = "cozy";
-  else if (totalRequiredSlots <= 25) tier = "small";
-  else if (totalRequiredSlots <= 80) tier = "multi";
-  else if (totalRequiredSlots <= 200) tier = "wings";
+  if (mediaItemCount <= 8) tier = "cozy";
+  else if (mediaItemCount <= 25) tier = "small";
+  else if (mediaItemCount <= 80) tier = "multi";
+  else if (mediaItemCount <= 200) tier = "wings";
   else tier = "campus";
 
-  const isCampus = totalRequiredSlots > 200;
+  const isCampus = mediaItemCount > 200;
   return {
     photoCount,
     videosEnabled,
     videoCount,
     textWallCount,
+    mediaItemCount,
     requiredImageSlots,
     requiredVideoSlots,
     requiredTextSlots,
@@ -207,11 +210,17 @@ export function estimateRoomSlotCapacity(
   salonRows: 1 | 2,
 ): number {
   // Each wall loses 2 * CORNER_CLEARANCE; each door consumes DOOR_WIDTH + 2 * SLOT_DOOR_MARGIN
+  const slotW = Math.min(1.5, Math.max(0.95, spacing * 0.58));
   const segPerSide = (len: number, doorsOnSide: number): number => {
     const usable = len - 2 * CORNER_CLEARANCE - doorsOnSide * (DOOR_WIDTH + 2 * SLOT_DOOR_MARGIN);
-    if (usable < 0.8) return 0;
-    // Account for door splitting a wall into 2 sub-segments (slight integer floor loss)
-    return Math.max(0, Math.floor((usable + 0.35) / spacing) - (doorsOnSide > 0 ? 1 : 0));
+    if (usable < slotW) return 0;
+    if (doorsOnSide === 0) {
+      return 1 + Math.floor((usable - slotW) / spacing);
+    }
+    // Centered door splits wall into 2 equal sub-segments
+    const subLen = usable / (doorsOnSide + 1);
+    if (subLen < slotW) return 0;
+    return (doorsOnSide + 1) * (1 + Math.floor((subLen - slotW) / spacing));
   };
 
   // Distribute doors roughly across walls for conservative capacity planning
@@ -297,22 +306,24 @@ export function planRoomProgram(
     }
   }
 
-  // Cozy tier (<= 8 total slots): merged lobby+mainHall + cozy nook (+ optional cinema)
-  if (norm.tier === "cozy") {
-    const nonVideoNeeded = norm.requiredImageSlots + norm.requiredTextSlots;
-    let lobbyW = clamp(snapGrid(Math.max(minDim, 6.6 + norm.totalRequiredSlots * 0.25)), 6.4, 12.0);
-    let lobbyD = clamp(snapGrid(Math.max(minDim, 5.4 + norm.totalRequiredSlots * 0.2)), 5.4, 10.0);
+  // Cozy tier (0-8 media items): merged lobby+mainHall + cozy nook (+ optional cinema)
+  // If user supplies an unusually large manual textWallCount on a cozy museum (>20 non-video slots),
+  // fall through to multi-room expansion while preserving tier="cozy" and standard 5/90 caps.
+  const nonVideoSlotsNeeded = norm.requiredImageSlots + norm.requiredTextSlots;
+  if (norm.tier === "cozy" && nonVideoSlotsNeeded <= 20) {
+    let lobbyW = clamp(snapGrid(Math.max(minDim, 6.6 + norm.totalRequiredSlots * 0.25)), 6.4, 14.0);
+    let lobbyD = clamp(snapGrid(Math.max(minDim, 5.4 + norm.totalRequiredSlots * 0.2)), 5.4, 12.0);
     const nookW = Math.max(5.0, minDim);
     const nookD = Math.max(4.6, minDim);
     // Ensure cozy merged lobby + nook comfortably fit all slots even at spacing = 4.0m
     while (
       estimateRoomSlotCapacity(lobbyW, lobbyD, 1 + cinemaCount, spacing, 1) +
         estimateRoomSlotCapacity(nookW, nookD, 1, spacing, 1) <
-        nonVideoNeeded + 1 &&
-      lobbyW < 14.0
+        nonVideoSlotsNeeded + 2 &&
+      lobbyW < 18.0
     ) {
-      lobbyW = snapGrid(lobbyW + 1.2);
-      lobbyD = snapGrid(Math.min(12.0, lobbyD + 0.8));
+      lobbyW = snapGrid(Math.min(18.0, lobbyW + 1.4));
+      lobbyD = snapGrid(Math.min(14.0, lobbyD + 1.0));
     }
     return {
       shape: shape === "single" ? "single" : "corridor",
@@ -329,17 +340,16 @@ export function planRoomProgram(
     };
   }
 
-  // Non-cozy tiers: separate Lobby + Main Hall + Galleries + Nook(s) + optional Cinema(s)
-  const nonVideoSlotsNeeded = norm.requiredImageSlots + norm.requiredTextSlots;
+  // Non-cozy tiers (or cozy with large manual textWallCount): Lobby + Main Hall + Galleries + Nook(s) + optional Cinema(s)
 
-  // Scale room footprint smoothly with tier (up to 18m on a side for wings/campus)
+  // Scale room footprint smoothly with tier (up to 18m on a side for large wings/campus)
   let lobbySize: [number, number];
   let hallSize: [number, number];
   let gallerySize: [number, number];
   let nookSize: [number, number];
   let nookCount = 1;
 
-  if (norm.tier === "small") {
+  if (norm.tier === "cozy" || norm.tier === "small") {
     lobbySize = [6.0, 5.2];
     hallSize = [8.4, 6.8];
     gallerySize = [8.4, 6.4];
@@ -351,12 +361,18 @@ export function planRoomProgram(
     nookSize = [5.6, 5.0];
   } else if (norm.tier === "wings") {
     lobbySize = [7.6, 5.8];
-    hallSize = [14.0, 11.2];
-    gallerySize = [14.0, 10.4];
+    if (nonVideoSlotsNeeded > 160) {
+      // High end of wings (e.g. 150-200 media items): scale up to 18m to keep within standard 5 hops / 90m cap
+      hallSize = salonRows === 1 ? [18.0, 18.0] : [18.0, 14.0];
+      gallerySize = salonRows === 1 ? [18.0, 18.0] : [18.0, 14.0];
+    } else {
+      hallSize = [14.0, 11.2];
+      gallerySize = [14.0, 10.4];
+    }
     nookSize = [6.4, 5.4];
     nookCount = 2;
   } else {
-    // campus (> 200 total slots): scale up to 18m on a side to keep hop count & walking distance low
+    // campus (201+ media items): scale up to 18m on a side to keep hop count & walking distance low
     lobbySize = [8.0, 6.0];
     hallSize = salonRows === 1 ? [18.0, 18.0] : [18.0, 14.0];
     gallerySize = salonRows === 1 ? [18.0, 18.0] : [18.0, 14.0];
@@ -421,7 +437,7 @@ export function planRoomProgram(
   }
 
   return {
-    shape,
+    shape: shape === "single" ? "corridor" : shape,
     salonRows,
     mergedCozyLobby: false,
     galleryCount,

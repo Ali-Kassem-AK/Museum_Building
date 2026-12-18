@@ -72,10 +72,10 @@
 <text x="598.682" y="560.245" text-anchor="middle" font-size="8" font-weight="700" fill="#ffffff">G</text>
 </g>
 <g id="room-labels" text-anchor="middle" pointer-events="none">
-<text x="550" y="533.409" font-size="12" font-weight="600" fill="#3a2c35" opacity="0.88">Welcome Gallery</text>
-<text x="550" y="548.409" font-size="10" fill="#6e5a67" opacity="0.8">8.8×7m</text>
-<text x="555.409" y="219.682" font-size="12" font-weight="600" fill="#3a2c35" opacity="0.88">Rest Nook</text>
-<text x="555.409" y="234.682" font-size="10" fill="#6e5a67" opacity="0.8">5×4.6m</text>
+<text x="550" y="519.409" font-size="12" font-weight="600" fill="#3a2c35" paint-order="stroke" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" opacity="0.94">Welcome Gallery</text>
+<text x="550" y="534.409" font-size="10" fill="#6e5a67" paint-order="stroke" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round" opacity="0.9">8.8×7m</text>
+<text x="555.409" y="219.682" font-size="12" font-weight="600" fill="#3a2c35" paint-order="stroke" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" opacity="0.94">Rest Nook</text>
+<text x="555.409" y="234.682" font-size="10" fill="#6e5a67" paint-order="stroke" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round" opacity="0.9">5×4.6m</text>
 </g>
 <rect x="0" y="772" width="1100" height="48" fill="#ffffff" stroke="#eadfe5" stroke-width="1"/>
 <rect x="20" y="783" width="10" height="10" rx="2" fill="#e11d6b"/>
