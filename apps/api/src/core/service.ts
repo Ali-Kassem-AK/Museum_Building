@@ -99,6 +99,17 @@ export interface BinaryDownloadResponse {
   headers?: Record<string, string>;
 }
 
+export type PreAuthorizeUploadResult =
+  | {
+      ok: true;
+      record: MediaObjectRecord;
+      maxBytes: number;
+    }
+  | {
+      ok: false;
+      response: ServiceResponse;
+    };
+
 export interface SignedDownloadDescriptor {
   url: string;
   token: string;
@@ -196,6 +207,31 @@ function validateMuseumDoc(raw: unknown):
     };
   }
   return { ok: true, museum: parsed.data };
+}
+
+function requiredVariantsForMuseum(museum: Museum): Map<string, Set<MediaVariantName>> {
+  const required = new Map<string, Set<MediaVariantName>>();
+  const add = (mediaId: string, variant: MediaVariantName) => {
+    let set = required.get(mediaId);
+    if (!set) {
+      set = new Set<MediaVariantName>();
+      required.set(mediaId, set);
+    }
+    set.add(variant);
+  };
+  for (const art of museum.artworks) {
+    if (art.media.kind === "image") {
+      add(art.media.mediaId, "thumb");
+      add(art.media.mediaId, "large");
+    } else {
+      add(art.media.mediaId, "poster");
+      add(art.media.mediaId, "video");
+    }
+  }
+  for (const note of museum.audioNotes ?? []) {
+    add(note.mediaId, "voice");
+  }
+  return required;
 }
 
 export class MuseumApiService {
@@ -368,7 +404,81 @@ export class MuseumApiService {
   }
 
   /**
-   * PUT /api/museums/:museumId — Owner-authenticated save/update of museum document.
+   * Verifies that every artwork & audioNote referenced by `museum` has all required `ready`
+   * variants in private storage before committing a live update or creating/rotating a share link.
+   */
+  private async checkReferencedMediaReady(
+    museumId: string,
+    museum: Museum,
+  ): Promise<{ ok: true; objects: MediaObjectRecord[] } | { ok: false; missing: string[] }> {
+    const required = requiredVariantsForMuseum(museum);
+    const objects = await this.repo.listMediaObjectsForMuseum(museumId);
+    if (required.size === 0) {
+      return { ok: true, objects };
+    }
+    const readyByMedia = new Map<string, Set<MediaVariantName>>();
+    for (const obj of objects) {
+      if (obj.status !== "ready") continue;
+      let set = readyByMedia.get(obj.mediaId);
+      if (!set) {
+        set = new Set<MediaVariantName>();
+        readyByMedia.set(obj.mediaId, set);
+      }
+      set.add(obj.variant);
+    }
+
+    const missing: string[] = [];
+    for (const [mediaId, reqVariants] of required.entries()) {
+      const readySet = readyByMedia.get(mediaId);
+      for (const variant of reqVariants) {
+        if (!readySet?.has(variant)) {
+          missing.push(`${mediaId}:${variant}`);
+        }
+      }
+    }
+    if (missing.length > 0) {
+      return { ok: false, missing };
+    }
+    return { ok: true, objects };
+  }
+
+  /**
+   * Prunes `ready` remote media objects that are no longer referenced by the committed museum
+   * document, as well as older superseded `ready` duplicates for the same `(mediaId, variant)`.
+   */
+  private async pruneObsoleteReadyMedia(
+    museumId: string,
+    committedDoc: Museum,
+  ): Promise<number> {
+    const required = requiredVariantsForMuseum(committedDoc);
+    const allObjects = await this.repo.listMediaObjectsForMuseum(museumId);
+    const readyObjects = allObjects.filter((o) => o.status === "ready");
+    if (readyObjects.length === 0) return 0;
+
+    // Pick the single newest `ready` record for each active (mediaId, variant)
+    const newestKept = new Map<string, MediaObjectRecord>();
+    for (const obj of readyObjects) {
+      const reqVariants = required.get(obj.mediaId);
+      if (!reqVariants || !reqVariants.has(obj.variant)) continue;
+      const pairKey = `${obj.mediaId}\0${obj.variant}`;
+      const existing = newestKept.get(pairKey);
+      if (!existing || obj.createdAt >= existing.createdAt) {
+        newestKept.set(pairKey, obj);
+      }
+    }
+    const keptUploadIds = new Set(Array.from(newestKept.values(), (o) => o.uploadId));
+    const obsolete = readyObjects.filter((o) => !keptUploadIds.has(o.uploadId));
+    if (obsolete.length === 0) return 0;
+
+    await this.repo.deleteMediaObjectsByUploadIds(obsolete.map((o) => o.uploadId));
+    await this.objects.deleteObjects(obsolete.map((o) => o.objectKey));
+    return obsolete.length;
+  }
+
+  /**
+   * PUT /api/museums/:museumId — Owner-authenticated atomic save/update of museum document.
+   * Refuses to overwrite the museum if referenced media variants are not yet `ready`, and
+   * prunes obsolete/superseded remote media objects after committing the new revision.
    */
   public async updateMuseum(
     museumId: string,
@@ -383,6 +493,19 @@ export class MuseumApiService {
       return {
         status: 400,
         body: { ok: false, code: validated.code, message: validated.message, issues: validated.issues },
+      };
+    }
+
+    const readiness = await this.checkReferencedMediaReady(museumId, validated.museum);
+    if (!readiness.ok) {
+      return {
+        status: 400,
+        body: {
+          ok: false,
+          code: "MEDIA_NOT_READY",
+          message: "All referenced artwork and audio media variants must be uploaded and finalized before publishing.",
+          missing: readiness.missing.slice(0, 20),
+        },
       };
     }
 
@@ -406,6 +529,8 @@ export class MuseumApiService {
       updatedAt: nowIso,
     });
 
+    const prunedMediaCount = await this.pruneObsoleteReadyMedia(museumId, doc);
+
     return {
       status: 200,
       body: {
@@ -413,6 +538,7 @@ export class MuseumApiService {
         museumId,
         revision: nextRevision,
         updatedAt: nowIso,
+        prunedMediaCount,
       },
     };
   }
@@ -541,15 +667,14 @@ export class MuseumApiService {
   }
 
   /**
-   * PUT /api/media/upload/:uploadId — Signed single-use upload with server-side validation & EXIF stripping.
+   * Pre-authorizes a signed single-use upload BEFORE reading any request body bytes.
+   * Rejects missing/invalid/expired/reused tokens and enforces rate limits early.
    */
-  public async handleSignedUpload(
+  public async preAuthorizeUpload(
     uploadId: string,
     uploadToken: string | null | undefined,
-    rawBytes: Uint8Array,
-    declaredMime: string | undefined,
     clientIp: string,
-  ): Promise<ServiceResponse> {
+  ): Promise<PreAuthorizeUploadResult> {
     const rl = await this.repo.consumeRateLimit(
       `upload_put:${clientIp}`,
       300,
@@ -558,16 +683,22 @@ export class MuseumApiService {
     );
     if (!rl.allowed) {
       return {
-        status: 429,
-        headers: { "Retry-After": String(rl.retryAfterSec) },
-        body: { ok: false, code: "RATE_LIMITED", message: "Too many uploads. Please wait." },
+        ok: false,
+        response: {
+          status: 429,
+          headers: { "Retry-After": String(rl.retryAfterSec) },
+          body: { ok: false, code: "RATE_LIMITED", message: "Too many uploads. Please wait." },
+        },
       };
     }
 
     if (!uploadToken) {
       return {
-        status: 401,
-        body: { ok: false, code: "MISSING_UPLOAD_TOKEN", message: "Signed upload token required." },
+        ok: false,
+        response: {
+          status: 401,
+          body: { ok: false, code: "MISSING_UPLOAD_TOKEN", message: "Signed upload token required." },
+        },
       };
     }
 
@@ -578,14 +709,17 @@ export class MuseumApiService {
     );
     if (!verified.ok) {
       return {
-        status: verified.reason === "expired" ? 410 : 403,
-        body: {
-          ok: false,
-          code: verified.reason === "expired" ? "UPLOAD_URL_EXPIRED" : "INVALID_UPLOAD_TOKEN",
-          message:
-            verified.reason === "expired"
-              ? "Signed upload URL has expired."
-              : "Invalid signed upload token.",
+        ok: false,
+        response: {
+          status: verified.reason === "expired" ? 410 : 403,
+          body: {
+            ok: false,
+            code: verified.reason === "expired" ? "UPLOAD_URL_EXPIRED" : "INVALID_UPLOAD_TOKEN",
+            message:
+              verified.reason === "expired"
+                ? "Signed upload URL has expired."
+                : "Invalid signed upload token.",
+          },
         },
       };
     }
@@ -593,32 +727,60 @@ export class MuseumApiService {
     const payload = verified.payload;
     if (payload.kind !== "upload" || payload.uploadId !== uploadId) {
       return {
-        status: 403,
-        body: { ok: false, code: "INVALID_UPLOAD_TOKEN", message: "Upload token mismatch." },
+        ok: false,
+        response: {
+          status: 403,
+          body: { ok: false, code: "INVALID_UPLOAD_TOKEN", message: "Upload token mismatch." },
+        },
       };
     }
 
     const rec = await this.repo.getMediaObjectByUploadId(uploadId);
     if (!rec || rec.museumId !== payload.museumId || rec.objectKey !== payload.objectKey) {
       return {
-        status: 404,
-        body: { ok: false, code: "UPLOAD_NOT_FOUND", message: "Upload session not found." },
+        ok: false,
+        response: {
+          status: 404,
+          body: { ok: false, code: "UPLOAD_NOT_FOUND", message: "Upload session not found." },
+        },
       };
     }
     if (rec.status !== "pending") {
       return {
-        status: 409,
-        body: { ok: false, code: "UPLOAD_ALREADY_USED", message: "Signed upload URL was already used." },
+        ok: false,
+        response: {
+          status: 409,
+          body: { ok: false, code: "UPLOAD_ALREADY_USED", message: "Signed upload URL was already used." },
+        },
       };
     }
     if (rec.expiresAtMs <= this.nowFn()) {
       await this.cleanupExpiredUploads();
       return {
-        status: 410,
-        body: { ok: false, code: "UPLOAD_URL_EXPIRED", message: "Upload session expired." },
+        ok: false,
+        response: {
+          status: 410,
+          body: { ok: false, code: "UPLOAD_URL_EXPIRED", message: "Upload session expired." },
+        },
       };
     }
 
+    return {
+      ok: true,
+      record: rec,
+      maxBytes: VARIANT_MAX_BYTES[rec.variant],
+    };
+  }
+
+  /**
+   * Completes a pre-authorized upload by validating/sanitizing the buffered payload and writing
+   * it into private object storage.
+   */
+  public async completeAuthorizedUpload(
+    rec: MediaObjectRecord,
+    rawBytes: Uint8Array,
+    declaredMime: string | undefined,
+  ): Promise<ServiceResponse> {
     // Server-side binary magic check, dimension check, and EXIF/GPS stripping
     const sanitized = await validateAndSanitizeMediaBytes(
       rawBytes,
@@ -663,6 +825,21 @@ export class MuseumApiService {
         metadataSanitized: updated.metadataSanitized,
       },
     };
+  }
+
+  /**
+   * PUT /api/media/upload/:uploadId — Signed single-use upload with server-side validation & EXIF stripping.
+   */
+  public async handleSignedUpload(
+    uploadId: string,
+    uploadToken: string | null | undefined,
+    rawBytes: Uint8Array,
+    declaredMime: string | undefined,
+    clientIp: string,
+  ): Promise<ServiceResponse> {
+    const auth = await this.preAuthorizeUpload(uploadId, uploadToken, clientIp);
+    if (!auth.ok) return auth.response;
+    return this.completeAuthorizedUpload(auth.record, rawBytes, declaredMime);
   }
 
   /**
@@ -798,6 +975,20 @@ export class MuseumApiService {
           ok: false,
           code: "INVALID_SHARE_CONFIG",
           message: "Passcode must be 4–64 characters and expiry must be valid.",
+        },
+      };
+    }
+
+    // Refuse to create/rotate a guest share link while referenced media is missing or unfinalized
+    const readiness = await this.checkReferencedMediaReady(museumId, auth.record.document);
+    if (!readiness.ok) {
+      return {
+        status: 400,
+        body: {
+          ok: false,
+          code: "MEDIA_NOT_READY",
+          message: "Museum media is not ready to share yet.",
+          missing: readiness.missing.slice(0, 20),
         },
       };
     }
@@ -977,24 +1168,6 @@ export class MuseumApiService {
     }
 
     if (share.passcodeHash) {
-      const passBucket = `passcode:${share.id}:${clientIp}`;
-      const preCheck = await this.repo.checkRateLimit(
-        passBucket,
-        PASSCODE_MAX_ATTEMPTS,
-        this.nowFn(),
-      );
-      if (preCheck.blocked) {
-        return {
-          status: 429,
-          headers: { "Retry-After": String(preCheck.retryAfterSec) },
-          body: {
-            ok: false,
-            code: "PASSCODE_RATE_LIMITED",
-            message: "Too many wrong passcode attempts. Please wait before trying again.",
-            retryAfterSec: preCheck.retryAfterSec,
-          },
-        };
-      }
       const provided = parsed.data.passcode?.trim() ?? "";
       if (!provided) {
         return {
@@ -1002,23 +1175,38 @@ export class MuseumApiService {
           body: { ok: false, code: "PASSCODE_REQUIRED", message: "Passcode required." },
         };
       }
+      // Atomically consume an attempt BEFORE verifying the passcode so parallel brute-force
+      // bursts can never exceed PASSCODE_MAX_ATTEMPTS even under simultaneous requests.
+      const passBucket = `passcode:${share.id}:${clientIp}`;
+      const attemptRl = await this.repo.consumeRateLimit(
+        passBucket,
+        PASSCODE_MAX_ATTEMPTS,
+        PASSCODE_WINDOW_MS,
+        this.nowFn(),
+      );
+      if (!attemptRl.allowed) {
+        return {
+          status: 429,
+          headers: { "Retry-After": String(attemptRl.retryAfterSec) },
+          body: {
+            ok: false,
+            code: "PASSCODE_RATE_LIMITED",
+            message: "Too many wrong passcode attempts. Please wait before trying again.",
+            retryAfterSec: attemptRl.retryAfterSec,
+          },
+        };
+      }
       const passOk = await verifyPasscode(provided, share.passcodeHash);
       if (!passOk) {
-        const failRl = await this.repo.consumeRateLimit(
-          passBucket,
-          PASSCODE_MAX_ATTEMPTS,
-          PASSCODE_WINDOW_MS,
-          this.nowFn(),
-        );
-        if (!failRl.allowed || failRl.remaining === 0) {
+        if (attemptRl.remaining === 0) {
           return {
             status: 429,
-            headers: { "Retry-After": String(failRl.retryAfterSec) },
+            headers: { "Retry-After": String(attemptRl.retryAfterSec) },
             body: {
               ok: false,
               code: "PASSCODE_RATE_LIMITED",
               message: "Too many wrong passcode attempts. Please wait before trying again.",
-              retryAfterSec: failRl.retryAfterSec,
+              retryAfterSec: attemptRl.retryAfterSec,
             },
           };
         }
@@ -1028,7 +1216,7 @@ export class MuseumApiService {
             ok: false,
             code: "WRONG_PASSCODE",
             message: "That passcode doesn't match.",
-            remainingAttempts: failRl.remaining,
+            remainingAttempts: attemptRl.remaining,
           },
         };
       }
@@ -1170,8 +1358,10 @@ export class MuseumApiService {
     const expiresAt = new Date(exp).toISOString();
     const cleanBase = normalizeBaseUrl(baseUrl);
 
+    // Prefer newest ready object per (mediaId, variant) deterministically
+    const sorted = [...items].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const out: Record<string, Partial<Record<MediaVariantName, SignedDownloadDescriptor>>> = {};
-    for (const item of items) {
+    for (const item of sorted) {
       if (item.status !== "ready") continue;
       const token = await signTokenPayload(this.signingSecret, {
         kind: "download",

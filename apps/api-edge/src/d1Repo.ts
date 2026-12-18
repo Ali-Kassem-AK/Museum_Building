@@ -297,21 +297,42 @@ export class D1MuseumRepository implements MuseumRepository {
     return keys;
   }
 
-  public async deleteExpiredUnfinalizedUploads(nowMs: number): Promise<string[]> {
-    const res = await this.db
-      .prepare(
-        `SELECT object_key FROM media_objects WHERE status != 'ready' AND expires_at_ms <= ?1 LIMIT 100`,
-      )
-      .bind(nowMs)
-      .all<{ object_key: string }>();
-    const keys = (res.results ?? []).map((r) => r.object_key);
-    if (keys.length > 0) {
+  public async deleteMediaObjectsByUploadIds(uploadIds: string[]): Promise<void> {
+    if (uploadIds.length === 0) return;
+    // Chunk IN (...) clauses safely below SQLite parameter limits
+    const CHUNK = 50;
+    for (let i = 0; i < uploadIds.length; i += CHUNK) {
+      const slice = uploadIds.slice(i, i + CHUNK);
+      const placeholders = slice.map((_, idx) => `?${idx + 1}`).join(", ");
       await this.db
-        .prepare(`DELETE FROM media_objects WHERE status != 'ready' AND expires_at_ms <= ?1`)
-        .bind(nowMs)
+        .prepare(`DELETE FROM media_objects WHERE upload_id IN (${placeholders})`)
+        .bind(...slice)
         .run();
     }
-    return keys;
+  }
+
+  public async deleteExpiredUnfinalizedUploads(
+    nowMs: number,
+    batchSize = 100,
+  ): Promise<string[]> {
+    const limit = Math.max(1, Math.min(200, Math.floor(batchSize)));
+    const res = await this.db
+      .prepare(
+        `SELECT upload_id, object_key
+         FROM media_objects
+         WHERE status != 'ready' AND expires_at_ms <= ?1
+         ORDER BY expires_at_ms ASC
+         LIMIT ?2`,
+      )
+      .bind(nowMs, limit)
+      .all<{ upload_id: string; object_key: string }>();
+
+    const rows = res.results ?? [];
+    if (rows.length === 0) return [];
+
+    // Delete ONLY the exact rows whose object keys are returned for private KV deletion
+    await this.deleteMediaObjectsByUploadIds(rows.map((r) => r.upload_id));
+    return rows.map((r) => r.object_key);
   }
 
   public async upsertShareLink(record: ShareLinkRecord): Promise<void> {
@@ -365,52 +386,46 @@ export class D1MuseumRepository implements MuseumRepository {
     return (res.meta?.changes ?? 0) > 0;
   }
 
+  /**
+   * Single-statement atomic rate limiter using SQLite UPSERT + RETURNING.
+   * Eliminates SELECT-then-UPDATE races under concurrent requests:
+   * - If the window expired (`reset_at_ms <= nowMs`), resets `count = 1` atomically.
+   * - Otherwise increments `count` atomically up to `limit + 1`.
+   * - Only calls receiving returned `count <= limit` are allowed.
+   */
   public async consumeRateLimit(
     bucketKey: string,
     limit: number,
     windowMs: number,
     nowMs: number,
   ): Promise<{ allowed: boolean; remaining: number; retryAfterSec: number }> {
+    const nextReset = nowMs + windowMs;
     const row = await this.db
-      .prepare(`SELECT * FROM rate_limits WHERE bucket_key = ?1`)
-      .bind(bucketKey)
-      .first<RateLimitRow>();
+      .prepare(
+        `INSERT INTO rate_limits (bucket_key, count, reset_at_ms)
+         VALUES (?1, 1, ?2)
+         ON CONFLICT(bucket_key) DO UPDATE SET
+           count = CASE
+             WHEN rate_limits.reset_at_ms <= ?3 THEN 1
+             WHEN rate_limits.count <= ?4 THEN rate_limits.count + 1
+             ELSE rate_limits.count
+           END,
+           reset_at_ms = CASE
+             WHEN rate_limits.reset_at_ms <= ?3 THEN ?2
+             ELSE rate_limits.reset_at_ms
+           END
+         RETURNING count, reset_at_ms`,
+      )
+      .bind(bucketKey, nextReset, nowMs, limit)
+      .first<{ count: number; reset_at_ms: number }>();
 
-    if (!row || row.reset_at_ms <= nowMs) {
-      const nextReset = nowMs + windowMs;
-      await this.db
-        .prepare(
-          `INSERT INTO rate_limits (bucket_key, count, reset_at_ms)
-           VALUES (?1, 1, ?2)
-           ON CONFLICT(bucket_key) DO UPDATE SET count = 1, reset_at_ms = ?2`,
-        )
-        .bind(bucketKey, nextReset)
-        .run();
-      return {
-        allowed: true,
-        remaining: Math.max(0, limit - 1),
-        retryAfterSec: Math.ceil(windowMs / 1000),
-      };
-    }
-
-    if (row.count >= limit) {
-      return {
-        allowed: false,
-        remaining: 0,
-        retryAfterSec: Math.max(1, Math.ceil((row.reset_at_ms - nowMs) / 1000)),
-      };
-    }
-
-    const nextCount = row.count + 1;
-    await this.db
-      .prepare(`UPDATE rate_limits SET count = ?2 WHERE bucket_key = ?1`)
-      .bind(bucketKey, nextCount)
-      .run();
-
+    const count = row?.count ?? limit + 1;
+    const resetAtMs = row?.reset_at_ms ?? nextReset;
+    const allowed = count <= limit;
     return {
-      allowed: true,
-      remaining: Math.max(0, limit - nextCount),
-      retryAfterSec: Math.max(1, Math.ceil((row.reset_at_ms - nowMs) / 1000)),
+      allowed,
+      remaining: allowed ? Math.max(0, limit - count) : 0,
+      retryAfterSec: Math.max(1, Math.ceil((resetAtMs - nowMs) / 1000)),
     };
   }
 

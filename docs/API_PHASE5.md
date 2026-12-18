@@ -11,14 +11,19 @@ All responses set `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referr
 ### Owner Endpoints (`Authorization: Bearer <ownerToken>`)
 - `POST /api/museums` — Create museum (`MuseumSchema` + cross-ref validated); issues 256-bit `ownerToken`.
 - `GET /api/museums/:museumId` — Load saved museum, share summary, and signed media map.
-- `PUT /api/museums/:museumId` — Save/update `MuseumSchema` document.
+- `PUT /api/museums/:museumId` — Atomic save/update of `MuseumSchema` document (`<= 2 MiB`); verifies all referenced artwork/voice-note variants are `ready` (`400 MEDIA_NOT_READY` otherwise) and prunes obsolete/superseded remote media objects after commit.
 - `DELETE /api/museums/:museumId` — **Delete Everything**: removes museum metadata, share links, and all private media objects.
-- `POST /api/museums/:museumId/media/upload-url` — Issue single-use 5-min signed upload URL (`X-Upload-Token`) with unpredictable object key (`obj_...`); sweeps expired unfinalized uploads.
-- `PUT /api/media/upload/:uploadId` — Verify signed `X-Upload-Token`, inspect magic bytes & image dimensions, strip EXIF/GPS/XMP/IPTC/comments on JPEG/PNG/WebP (raw videos honestly flagged `metadataSanitized: false`), store privately.
+- `POST /api/museums/:museumId/media/upload-url` — Issue single-use 5-min signed upload URL (`X-Upload-Token`) with unpredictable object key (`obj_...`); sweeps a bounded exact batch of expired unfinalized uploads.
+- `PUT /api/media/upload/:uploadId` — Pre-authorizes signed `X-Upload-Token` BEFORE reading the request stream, enforces per-variant streaming byte caps (defeating missing/spoofed `Content-Length`), inspects magic bytes & image dimensions, strips EXIF/GPS/XMP/IPTC/comments on JPEG/PNG/WebP (raw videos honestly flagged `metadataSanitized: false`), and stores privately.
 - `POST /api/museums/:museumId/media/:mediaId/finalize` — Verify uploaded objects exist in private store & mark `ready`.
 - `DELETE /api/museums/:museumId/media/:mediaId` — Delete single media item and its private objects.
-- `POST /api/museums/:museumId/share` — Create/rotate 160-bit guest share token with optional PBKDF2-SHA256 passcode & optional expiry.
+- `POST /api/museums/:museumId/share` — Verifies referenced media is `ready`, then creates/rotates 160-bit guest share token with optional PBKDF2-SHA256 passcode & optional expiry.
 - `POST /api/museums/:museumId/share/revoke` — **Stop Sharing**: immediately revokes guest share access & signed media downloads.
+
+## Media-Processing Responsibilities (Honest Boundary)
+- **Browser client (`apps/web/src/creator/mediaProcessor.ts`):** Generates 256px thumbnails, 1K compressed image variants, video poster frames, BlurHash strings, and dominant color metadata before upload.
+- **Server / Edge Worker (`apps/api/src/core/mediaSanitizer.ts`, `apps/api-edge`, and FastAPI `apps/media/app.py`):** Verifies binary magic bytes, validates image dimensions (`<= 8192px`), strips EXIF/GPS/XMP/IPTC/comment metadata from JPEG, PNG, and WebP payloads, computes SHA-256 hashes, enforces streaming byte caps, and stores objects in private non-public KV storage. Raw MP4/WebM videos are NOT transcoded or re-muxed server-side today and are honestly marked `exifStripped: false, metadataSanitized: false`.
+- **Deferred:** Server-side thumbnail/BlurHash generation, KTX2/Basis transcoding, and server-side video metadata stripping/transcoding await a `$0`-compatible container/ffmpeg runtime.
 
 ### Guest Endpoints (Read-Only; share token kept in `#visit/<token>` fragment & sent in `POST` body)
 - `POST /api/share/inspect` — Returns `{ status: "ok" | "passcode_required" | "invalid" | "expired" | "revoked", preview }` without leaking artworks/media before passcode unlock.

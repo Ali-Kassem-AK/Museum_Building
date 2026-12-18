@@ -277,17 +277,25 @@ export interface PublishMuseumParams {
   passcode?: string | null;
   expiresInHours?: number | null;
   onProgress?: (done: number, total: number) => void;
+  onRecoverySaved?: (record: RemotePublishRecord) => void;
   signal?: AbortSignal;
 }
 
 /**
- * End-to-end Creator publish pipeline:
- * 1. Validates & creates (or updates) remote Museum document via owner capability token.
- * 2. Uploads every placed artwork's processed variants (`thumb`/`large` or `poster`/`video`) and
- *    attached voice notes (`voice`) from local `CreatorStorageAdapter` via single-use signed URLs.
- * 3. Finalizes every media item server-side so all private objects are verified ready.
- * 4. Creates/updates the 160-bit guest share link with optional passcode & expiry.
- * 5. Persists owner publish credentials privately on-device inside `CreatorStorageAdapter`.
+ * End-to-end atomic Creator publish pipeline:
+ * 1. Pre-flight check: verifies durable device storage is available (never silently publishes
+ *    without a recoverable owner key) AND verifies EVERY placed artwork and voice note has all
+ *    required local media Blobs (`thumb`+`large`, `poster`+`video`, `voice`) before any network call.
+ * 2. Acquires or verifies the remote museum container:
+ *    - If first publish, creates an empty staging container (`artworks: []`) and IMMEDIATELY persists
+ *      `{ museumId, ownerToken }` to `storage` (cleaning up the empty container if saving fails).
+ *    - If republishing an existing museum, verifies owner access with `GET` WITHOUT modifying the
+ *      live museum document yet so guests never see a partially uploaded museum!
+ * 3. Uploads & finalizes every required media variant through single-use signed URLs.
+ * 4. Atomically commits the full `Museum` document via `PUT /api/museums/:id` (server verifies all
+ *    referenced media is `ready` and prunes obsolete/superseded remote objects).
+ * 5. Creates/updates the 160-bit guest share link ONLY after step 4 succeeds.
+ * 6. Persists the updated share record privately on-device inside `CreatorStorageAdapter`.
  */
 export async function publishCreatorMuseum(
   params: PublishMuseumParams,
@@ -301,9 +309,19 @@ export async function publishCreatorMuseum(
     passcode,
     expiresInHours,
     onProgress,
+    onRecoverySaved,
     signal,
   } = params;
   const cleanBase = apiBaseUrl.replace(/\/+$/, "");
+
+  // Step 0A: Refuse silent unrecoverable publication when durable local storage is unavailable
+  if (storage.persistenceMode === "memory-fallback") {
+    throw new MuseumApiError(
+      "RECOVERY_STORAGE_UNAVAILABLE",
+      "Durable local storage is required to safely persist private museum owner credentials.",
+      0,
+    );
+  }
 
   const museumDoc = buildMuseumDocumentFromDraft(
     draft,
@@ -311,32 +329,50 @@ export async function publishCreatorMuseum(
     existingPublish?.museumId ?? "mus_new",
   );
 
-  // Build exact upload plan for all placed artworks + attached voice notes
+  // Step 0B: Strict pre-flight check — EVERY artwork & voice note MUST have ALL required local Blobs!
   interface UploadTask {
     mediaId: string;
     variants: Array<{ variant: MediaBlobVariantKey; blob: Blob }>;
   }
   const uploadTasks: UploadTask[] = [];
+  const missingMedia: string[] = [];
+
   for (const art of museumDoc.artworks) {
-    const variants: Array<{ variant: MediaBlobVariantKey; blob: Blob }> = [];
     if (art.media.kind === "image") {
       const thumb = await storage.getMediaBlob(art.media.mediaId, "thumb");
       const large = await storage.getMediaBlob(art.media.mediaId, "large");
-      if (thumb) variants.push({ variant: "thumb", blob: thumb });
-      if (large) variants.push({ variant: "large", blob: large });
+      if (!thumb || thumb.size === 0) missingMedia.push(`${art.media.mediaId}:thumb`);
+      if (!large || large.size === 0) missingMedia.push(`${art.media.mediaId}:large`);
+      if (thumb && thumb.size > 0 && large && large.size > 0) {
+        uploadTasks.push({
+          mediaId: art.media.mediaId,
+          variants: [
+            { variant: "thumb", blob: thumb },
+            { variant: "large", blob: large },
+          ],
+        });
+      }
     } else {
       const poster = await storage.getMediaBlob(art.media.mediaId, "poster");
       const video = await storage.getMediaBlob(art.media.mediaId, "video");
-      if (poster) variants.push({ variant: "poster", blob: poster });
-      if (video) variants.push({ variant: "video", blob: video });
-    }
-    if (variants.length > 0) {
-      uploadTasks.push({ mediaId: art.media.mediaId, variants });
+      if (!poster || poster.size === 0) missingMedia.push(`${art.media.mediaId}:poster`);
+      if (!video || video.size === 0) missingMedia.push(`${art.media.mediaId}:video`);
+      if (poster && poster.size > 0 && video && video.size > 0) {
+        uploadTasks.push({
+          mediaId: art.media.mediaId,
+          variants: [
+            { variant: "poster", blob: poster },
+            { variant: "video", blob: video },
+          ],
+        });
+      }
     }
   }
   for (const note of museumDoc.audioNotes ?? []) {
     const voice = await storage.getMediaBlob(note.mediaId, "voice");
-    if (voice) {
+    if (!voice || voice.size === 0) {
+      missingMedia.push(`${note.mediaId}:voice`);
+    } else {
       uploadTasks.push({
         mediaId: note.mediaId,
         variants: [{ variant: "voice", blob: voice }],
@@ -344,45 +380,57 @@ export async function publishCreatorMuseum(
     }
   }
 
+  if (missingMedia.length > 0) {
+    throw new MuseumApiError(
+      "MISSING_LOCAL_MEDIA",
+      `Required local media variants are missing before publish: ${missingMedia.join(", ")}`,
+      0,
+    );
+  }
+
   const totalSteps =
-    2 + uploadTasks.reduce((sum, t) => sum + t.variants.length, 0) + uploadTasks.length;
+    3 + uploadTasks.reduce((sum, t) => sum + t.variants.length, 0) + uploadTasks.length;
   let completedSteps = 0;
   const report = () => {
     completedSteps += 1;
     onProgress?.(completedSteps, totalSteps);
   };
 
-  // Step 1: Create or update remote museum
+  // Step 1: Verify existing remote museum (read-only GET!) OR create an empty staging container
   let museumId = existingPublish?.museumId ?? "";
   let ownerToken = existingPublish?.ownerToken ?? "";
 
   if (museumId && ownerToken) {
-    const upd = await apiJson<{ ok: boolean; code?: string; message?: string }>(
+    const check = await apiJson<{ ok: boolean; code?: string; message?: string }>(
       `${cleanBase}/api/museums/${encodeURIComponent(museumId)}`,
       {
-        method: "PUT",
+        method: "GET",
         headers: {
-          "Content-Type": "application/json",
           Authorization: `Bearer ${ownerToken}`,
         },
-        body: JSON.stringify(museumDoc),
         signal,
       },
     );
-    if (upd.status === 404 || upd.status === 401 || upd.status === 403) {
-      // Previous remote museum was deleted or rotated; create a fresh one cleanly
+    if (check.status === 404 || check.status === 401 || check.status === 403) {
+      // Previous remote museum was deleted or credentials rotated; create a fresh container cleanly
       museumId = "";
       ownerToken = "";
-    } else if (upd.status >= 400 || !upd.data.ok) {
+    } else if (check.status >= 400 || !check.data.ok) {
       throw new MuseumApiError(
-        upd.data.code ?? "SAVE_FAILED",
-        upd.data.message ?? "Could not save museum.",
-        upd.status,
+        check.data.code ?? "VERIFY_FAILED",
+        check.data.message ?? "Could not reach existing museum.",
+        check.status,
       );
     }
   }
 
   if (!museumId || !ownerToken) {
+    // Create an empty staging museum container (no artworks yet, no share link yet)
+    const stagingDoc: Museum = {
+      ...museumDoc,
+      artworks: [],
+      audioNotes: undefined,
+    };
     const created = await apiJson<{
       ok: boolean;
       museumId?: string;
@@ -392,10 +440,15 @@ export async function publishCreatorMuseum(
     }>(`${cleanBase}/api/museums`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(museumDoc),
+      body: JSON.stringify(stagingDoc),
       signal,
     });
-    if (created.status >= 400 || !created.data.ok || !created.data.museumId || !created.data.ownerToken) {
+    if (
+      created.status >= 400 ||
+      !created.data.ok ||
+      !created.data.museumId ||
+      !created.data.ownerToken
+    ) {
       throw new MuseumApiError(
         created.data.code ?? "CREATE_FAILED",
         created.data.message ?? "Could not create museum.",
@@ -404,10 +457,41 @@ export async function publishCreatorMuseum(
     }
     museumId = created.data.museumId;
     ownerToken = created.data.ownerToken;
+
+    // Persist owner recovery credentials IMMEDIATELY before starting any media upload!
+    const recoveryRecord: RemotePublishRecord = {
+      museumId,
+      ownerToken,
+      shareUrl: "",
+      passcodeRequired: false,
+      expiresAt: null,
+      active: false,
+      publishedAt: new Date().toISOString(),
+    };
+    try {
+      await storage.saveDraft(REMOTE_PUBLISH_STATE_ID, recoveryRecord);
+    } catch {
+      // Best-effort cleanup of empty staging container so zero orphan remains remotely
+      try {
+        await fetch(`${cleanBase}/api/museums/${encodeURIComponent(museumId)}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${ownerToken}` },
+          cache: "no-store",
+        });
+      } catch {
+        // Ignore cleanup failure
+      }
+      throw new MuseumApiError(
+        "RECOVERY_SAVE_FAILED",
+        "Could not persist private owner recovery credentials on this device.",
+        0,
+      );
+    }
+    onRecoverySaved?.(recoveryRecord);
   }
   report();
 
-  // Step 2: Upload every processed media variant through signed URLs & finalize
+  // Step 2: Upload & finalize EVERY processed media variant BEFORE touching the live museum document
   for (const task of uploadTasks) {
     if (signal?.aborted) {
       throw new MuseumApiError("CANCELLED", "Upload cancelled.");
@@ -498,7 +582,31 @@ export async function publishCreatorMuseum(
     report();
   }
 
-  // Step 3: Create/update share link ONLY after museum and all media succeeded
+  // Step 3: Atomically commit the full museum document ONLY AFTER every media item is finalized ready!
+  // The server verifies every referenced media variant is ready and prunes obsolete remote media.
+  const finalMuseumDoc: Museum = { ...museumDoc, id: museumId };
+  const commitRes = await apiJson<{ ok: boolean; code?: string; message?: string }>(
+    `${cleanBase}/api/museums/${encodeURIComponent(museumId)}`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify(finalMuseumDoc),
+      signal,
+    },
+  );
+  if (commitRes.status >= 400 || !commitRes.data.ok) {
+    throw new MuseumApiError(
+      commitRes.data.code ?? "SAVE_FAILED",
+      commitRes.data.message ?? "Could not commit museum document.",
+      commitRes.status,
+    );
+  }
+  report();
+
+  // Step 4: Create/update share link ONLY AFTER museum document & all media objects are verified ready
   const shareRes = await apiJson<{
     ok: boolean;
     shareToken?: string;
@@ -538,11 +646,11 @@ export async function publishCreatorMuseum(
     publishedAt: new Date().toISOString(),
   };
 
-  // Persist owner capability privately on creator's device (never in URLs)
+  // Update persisted owner capability & active share URL privately on creator's device
   try {
     await storage.saveDraft(REMOTE_PUBLISH_STATE_ID, record);
   } catch {
-    // Non-fatal: return record so UI still displays the active link
+    // Recovery credentials (`museumId` + `ownerToken`) were already durably saved before uploads.
   }
 
   return record;

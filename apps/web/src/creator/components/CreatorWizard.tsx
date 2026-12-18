@@ -3,6 +3,7 @@ import { t } from "@our-museum/ui";
 import { useAppStore } from "../../store.js";
 import { getApiBaseUrl } from "../../lib/endpoints.js";
 import {
+  MuseumApiError,
   REMOTE_PUBLISH_STATE_ID,
   deleteRemoteMuseumEverything,
   publishCreatorMuseum,
@@ -115,6 +116,7 @@ export function CreatorWizard() {
   const [voiceUrls, setVoiceUrls] = useState<Record<string, string>>({});
   const [remotePublish, setRemotePublish] = useState<RemotePublishRecord | null>(null);
   const [publishState, setPublishState] = useState<PublishPhaseState>({ status: "idle" });
+  const [confirmStartFreshRemote, setConfirmStartFreshRemote] = useState(false);
   const apiBaseUrl = useMemo(() => getApiBaseUrl(), []);
 
   const uploadSessionRef = useRef<UploadSessionCoordinator>(new UploadSessionCoordinator());
@@ -539,35 +541,44 @@ export function CreatorWizard() {
     setUploadQueue((prev) => prev.filter((q) => q.queueId !== queueId));
   }, []);
 
-  // Start Fresh: synchronously advance upload session + abort all in-flight uploads BEFORE clearing storage
-  const handleStartFresh = useCallback(async () => {
-    uploadSessionRef.current.advanceSession();
-    didHydrateFallbackRef.current = false;
-    setResumableDraft(null);
-    setPreviewSaveWarning(false);
-    setSelectedArtworkId(null);
-    setUploadQueue([]);
-    setDuplicateSkippedCount(0);
-    setRemotePublish(null);
-    setPublishState({ status: "idle" });
+  // Start Fresh: require explicit confirmation if local recovery credentials for a cloud museum exist;
+  // then synchronously advance upload session + abort all in-flight uploads BEFORE clearing storage.
+  const handleStartFresh = useCallback(
+    async (confirmedRemoteClear = false) => {
+      if (remotePublish && !confirmedRemoteClear) {
+        setConfirmStartFreshRemote(true);
+        return;
+      }
+      setConfirmStartFreshRemote(false);
+      uploadSessionRef.current.advanceSession();
+      didHydrateFallbackRef.current = false;
+      setResumableDraft(null);
+      setPreviewSaveWarning(false);
+      setSelectedArtworkId(null);
+      setUploadQueue([]);
+      setDuplicateSkippedCount(0);
+      setRemotePublish(null);
+      setPublishState({ status: "idle" });
 
-    const fresh = createInitialCreatorDraft(202640 + Math.floor(Date.now() % 10000));
-    const nextState = getController().replaceDraft(fresh, {
-      clearHistory: true,
-      resetTrackedMedia: true,
-    });
-    setEditorState(nextState);
+      const fresh = createInitialCreatorDraft(202640 + Math.floor(Date.now() % 10000));
+      const nextState = getController().replaceDraft(fresh, {
+        clearHistory: true,
+        resetTrackedMedia: true,
+      });
+      setEditorState(nextState);
 
-    try {
-      await storage.clearAll();
-      await storage.saveDraft(ACTIVE_CREATOR_DRAFT_ID, fresh);
-      syncPersistenceIndicator(true);
-    } catch (err) {
-      const classified = classifyStorageError(err, "WRITE_FAILED");
-      setUsingMemoryFallback(storage.persistenceMode === "memory-fallback");
-      setSaveStatus(errorCodeToSaveStatus(classified.code));
-    }
-  }, [storage, syncPersistenceIndicator]);
+      try {
+        await storage.clearAll();
+        await storage.saveDraft(ACTIVE_CREATOR_DRAFT_ID, fresh);
+        syncPersistenceIndicator(true);
+      } catch (err) {
+        const classified = classifyStorageError(err, "WRITE_FAILED");
+        setUsingMemoryFallback(storage.persistenceMode === "memory-fallback");
+        setSaveStatus(errorCodeToSaveStatus(classified.code));
+      }
+    },
+    [remotePublish, storage, syncPersistenceIndicator],
+  );
 
   const handleAssignToSlot = useCallback(
     (artworkId: string, slotId: string): boolean => {
@@ -815,10 +826,27 @@ export function CreatorWizard() {
           onProgress: (done, total) => {
             setPublishState({ status: "publishing", done, total });
           },
+          onRecoverySaved: (partial) => {
+            setRemotePublish(partial);
+          },
         });
         setRemotePublish(record);
         setPublishState({ status: "idle" });
-      } catch {
+      } catch (err) {
+        if (err instanceof MuseumApiError) {
+          if (err.code === "MISSING_LOCAL_MEDIA") {
+            setPublishState({ status: "error", messageKey: "share.errMissingMedia" });
+            return;
+          }
+          if (err.code === "RECOVERY_SAVE_FAILED") {
+            setPublishState({ status: "error", messageKey: "share.errRecoveryFailed" });
+            return;
+          }
+          if (err.code === "RECOVERY_STORAGE_UNAVAILABLE") {
+            setPublishState({ status: "error", messageKey: "share.errStorageRequired" });
+            return;
+          }
+        }
         setPublishState({ status: "error", messageKey: "share.errGeneric" });
       }
     },
@@ -943,6 +971,43 @@ export function CreatorWizard() {
               {t(locale, "creator.previewContinueAnyway")}
             </button>
           )}
+        </div>
+      )}
+
+      {/* Explicit confirmation before discarding local owner recovery credentials for a cloud museum */}
+      {confirmStartFreshRemote && (
+        <div
+          role="alertdialog"
+          data-testid="start-fresh-remote-confirm"
+          className="rounded-3xl p-4 flex flex-col gap-2.5"
+          style={{
+            background: "#fff1f2",
+            border: "1px solid #fda4af",
+            color: "#9f1239",
+          }}
+        >
+          <strong className="text-sm">{t(locale, "creator.startFreshRemoteTitle")}</strong>
+          <p className="text-xs sm:text-sm m-0">{t(locale, "creator.startFreshRemoteBody")}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="start-fresh-remote-confirm-yes"
+              onClick={() => void handleStartFresh(true)}
+              className="min-h-[42px] rounded-full px-4 text-xs sm:text-sm font-bold text-white"
+              style={{ background: "#be123c" }}
+            >
+              {t(locale, "creator.startFreshRemoteConfirm")}
+            </button>
+            <button
+              type="button"
+              data-testid="start-fresh-remote-confirm-cancel"
+              onClick={() => setConfirmStartFreshRemote(false)}
+              className="min-h-[42px] rounded-full px-4 text-xs sm:text-sm font-bold border bg-white"
+              style={{ borderColor: "#fda4af", color: "#9f1239" }}
+            >
+              {t(locale, "creator.startFreshRemoteCancel")}
+            </button>
+          </div>
         </div>
       )}
 

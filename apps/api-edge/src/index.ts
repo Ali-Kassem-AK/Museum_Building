@@ -71,13 +71,116 @@ function jsonResponse(
   return new Response(JSON.stringify(body), { status, headers });
 }
 
-async function readJsonBody(request: Request): Promise<unknown> {
-  const text = await request.text();
-  if (!text.trim()) return {};
+export const MAX_MUSEUM_JSON_BYTES = 2 * 1024 * 1024; // 2 MiB (accommodates 500-photo campus layouts)
+export const MAX_CONTROL_JSON_BYTES = 64 * 1024; // 64 KiB for share/upload-url/finalize control payloads
+
+export type BodyReadResult =
+  | { ok: true; bytes: Uint8Array }
+  | { ok: false; status: number; code: string; message: string };
+
+/**
+ * Reads a Request body with strict byte-cap protection against BOTH oversized Content-Length
+ * headers AND missing/spoofed Content-Length streams. Cancels the stream immediately on overflow.
+ */
+export async function readBinaryBodyWithLimit(
+  request: Request,
+  maxBytes: number,
+): Promise<BodyReadResult> {
+  const rawLen = request.headers.get("Content-Length");
+  if (rawLen !== null) {
+    if (!/^\d+$/.test(rawLen.trim())) {
+      try {
+        await request.body?.cancel();
+      } catch {
+        // Ignore stream cancellation error
+      }
+      return {
+        ok: false,
+        status: 400,
+        code: "INVALID_CONTENT_LENGTH",
+        message: "Invalid Content-Length header.",
+      };
+    }
+    const declaredBytes = Number(rawLen.trim());
+    if (!Number.isSafeInteger(declaredBytes) || declaredBytes > maxBytes) {
+      try {
+        await request.body?.cancel();
+      } catch {
+        // Ignore stream cancellation error
+      }
+      return {
+        ok: false,
+        status: 413,
+        code: "PAYLOAD_TOO_LARGE",
+        message: `Request body exceeds maximum allowed size (${maxBytes} bytes).`,
+      };
+    }
+  }
+
+  if (!request.body) {
+    return { ok: true, bytes: new Uint8Array(0) };
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
   try {
-    return JSON.parse(text);
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return {
+          ok: false,
+          status: 413,
+          code: "PAYLOAD_TOO_LARGE",
+          message: `Request body exceeds maximum allowed size (${maxBytes} bytes).`,
+        };
+      }
+      chunks.push(value);
+    }
   } catch {
-    return null;
+    try {
+      await reader.cancel();
+    } catch {
+      // Ignore cancel error
+    }
+    return {
+      ok: false,
+      status: 400,
+      code: "BODY_READ_FAILED",
+      message: "Request upload stream was interrupted.",
+    };
+  }
+
+  if (chunks.length === 0) return { ok: true, bytes: new Uint8Array(0) };
+  if (chunks.length === 1) return { ok: true, bytes: chunks[0]! };
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, bytes: merged };
+}
+
+type JsonReadResult =
+  | { ok: true; value: unknown }
+  | { ok: false; status: number; code: string; message: string };
+
+async function readJsonBodyWithLimit(request: Request, maxBytes: number): Promise<JsonReadResult> {
+  const raw = await readBinaryBodyWithLimit(request, maxBytes);
+  if (!raw.ok) return raw;
+  if (raw.bytes.byteLength === 0) return { ok: true, value: {} };
+  const text = new TextDecoder().decode(raw.bytes);
+  if (!text.trim()) return { ok: true, value: {} };
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    return { ok: false, status: 400, code: "INVALID_JSON", message: "Malformed JSON." };
   }
 }
 
@@ -155,48 +258,75 @@ export default {
 
     // POST /api/museums
     if (method === "POST" && path === "/api/museums") {
-      const body = await readJsonBody(request);
-      if (body === null) {
-        return jsonResponse(400, { ok: false, code: "INVALID_JSON", message: "Malformed JSON." }, baseHeaders);
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_MUSEUM_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
       }
-      const res = await service.createMuseum(body, clientIp);
+      const res = await service.createMuseum(bodyRes.value, clientIp);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
     // POST /api/share/inspect
     if (method === "POST" && path === "/api/share/inspect") {
-      const body = await readJsonBody(request);
-      if (body === null) {
-        return jsonResponse(400, { ok: false, code: "INVALID_JSON", message: "Malformed JSON." }, baseHeaders);
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
       }
-      const res = await service.inspectShare(body, clientIp);
+      const res = await service.inspectShare(bodyRes.value, clientIp);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
     // POST /api/share/unlock
     if (method === "POST" && path === "/api/share/unlock") {
-      const body = await readJsonBody(request);
-      if (body === null) {
-        return jsonResponse(400, { ok: false, code: "INVALID_JSON", message: "Malformed JSON." }, baseHeaders);
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
       }
-      const res = await service.unlockShare(body, clientIp, baseUrl);
+      const res = await service.unlockShare(bodyRes.value, clientIp, baseUrl);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
     // PUT /api/media/upload/:uploadId
+    // SECURITY: Always pre-authorize signed upload token BEFORE reading any request body bytes,
+    // and enforce per-variant streaming byte limits even when Content-Length is missing or spoofed.
     const uploadMatch = /^\/api\/media\/upload\/([^/]+)$/.exec(path);
     if (method === "PUT" && uploadMatch) {
       const uploadId = decodeURIComponent(uploadMatch[1]!);
       const uploadToken = request.headers.get("X-Upload-Token");
       const declaredMime = request.headers.get("Content-Type")?.split(";")[0]?.trim();
-      const rawBytes = new Uint8Array(await request.arrayBuffer());
-      const res = await service.handleSignedUpload(
-        uploadId,
-        uploadToken,
-        rawBytes,
-        declaredMime,
-        clientIp,
-      );
+
+      const auth = await service.preAuthorizeUpload(uploadId, uploadToken, clientIp);
+      if (!auth.ok) {
+        try {
+          await request.body?.cancel();
+        } catch {
+          // Ignore stream cancel error
+        }
+        return jsonResponse(auth.response.status, auth.response.body, baseHeaders, auth.response.headers);
+      }
+
+      const bodyRes = await readBinaryBodyWithLimit(request, auth.maxBytes);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
+      }
+
+      const res = await service.completeAuthorizedUpload(auth.record, bodyRes.bytes, declaredMime);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
@@ -226,11 +356,15 @@ export default {
         return jsonResponse(res.status, res.body, baseHeaders, res.headers);
       }
       if (method === "PUT") {
-        const body = await readJsonBody(request);
-        if (body === null) {
-          return jsonResponse(400, { ok: false, code: "INVALID_JSON", message: "Malformed JSON." }, baseHeaders);
+        const bodyRes = await readJsonBodyWithLimit(request, MAX_MUSEUM_JSON_BYTES);
+        if (!bodyRes.ok) {
+          return jsonResponse(
+            bodyRes.status,
+            { ok: false, code: bodyRes.code, message: bodyRes.message },
+            baseHeaders,
+          );
         }
-        const res = await service.updateMuseum(museumId, authHeader, body);
+        const res = await service.updateMuseum(museumId, authHeader, bodyRes.value);
         return jsonResponse(res.status, res.body, baseHeaders, res.headers);
       }
       if (method === "DELETE") {
@@ -243,11 +377,15 @@ export default {
     const uploadUrlMatch = /^\/api\/museums\/([^/]+)\/media\/upload-url$/.exec(path);
     if (method === "POST" && uploadUrlMatch) {
       const museumId = decodeURIComponent(uploadUrlMatch[1]!);
-      const body = await readJsonBody(request);
-      if (body === null) {
-        return jsonResponse(400, { ok: false, code: "INVALID_JSON", message: "Malformed JSON." }, baseHeaders);
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
       }
-      const res = await service.requestUploadUrl(museumId, authHeader, body, clientIp, baseUrl);
+      const res = await service.requestUploadUrl(museumId, authHeader, bodyRes.value, clientIp, baseUrl);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
@@ -256,11 +394,15 @@ export default {
     if (method === "POST" && finalizeMatch) {
       const museumId = decodeURIComponent(finalizeMatch[1]!);
       const mediaId = decodeURIComponent(finalizeMatch[2]!);
-      const body = await readJsonBody(request);
-      if (body === null) {
-        return jsonResponse(400, { ok: false, code: "INVALID_JSON", message: "Malformed JSON." }, baseHeaders);
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
       }
-      const res = await service.finalizeMedia(museumId, mediaId, authHeader, body);
+      const res = await service.finalizeMedia(museumId, mediaId, authHeader, bodyRes.value);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
@@ -277,11 +419,15 @@ export default {
     const shareMatch = /^\/api\/museums\/([^/]+)\/share$/.exec(path);
     if (method === "POST" && shareMatch) {
       const museumId = decodeURIComponent(shareMatch[1]!);
-      const body = await readJsonBody(request);
-      if (body === null) {
-        return jsonResponse(400, { ok: false, code: "INVALID_JSON", message: "Malformed JSON." }, baseHeaders);
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
       }
-      const res = await service.upsertShareLink(museumId, authHeader, body, clientIp);
+      const res = await service.upsertShareLink(museumId, authHeader, bodyRes.value, clientIp);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 

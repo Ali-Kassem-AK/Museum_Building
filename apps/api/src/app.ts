@@ -145,7 +145,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   });
 
   // ── Creator (Owner) Routes ──────────────────────────────────────────────────
-  app.post("/api/museums", async (req, reply) => {
+  const MAX_MUSEUM_JSON_BYTES = 2 * 1024 * 1024;
+  const MAX_CONTROL_JSON_BYTES = 64 * 1024;
+
+  app.post("/api/museums", { bodyLimit: MAX_MUSEUM_JSON_BYTES }, async (req, reply) => {
     const res = await service.createMuseum(req.body, req.ip || "local");
     if (res.headers) {
       for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
@@ -162,14 +165,18 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     return reply.code(res.status).send(res.body);
   });
 
-  app.put<{ Params: { museumId: string } }>("/api/museums/:museumId", async (req, reply) => {
-    const res = await service.updateMuseum(
-      req.params.museumId,
-      req.headers.authorization,
-      req.body,
-    );
-    return reply.code(res.status).send(res.body);
-  });
+  app.put<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId",
+    { bodyLimit: MAX_MUSEUM_JSON_BYTES },
+    async (req, reply) => {
+      const res = await service.updateMuseum(
+        req.params.museumId,
+        req.headers.authorization,
+        req.body,
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
 
   app.delete<{ Params: { museumId: string } }>("/api/museums/:museumId", async (req, reply) => {
     const res = await service.deleteMuseum(req.params.museumId, req.headers.authorization);
@@ -179,6 +186,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   // ── Signed Media Upload & Lifecycle Routes ──────────────────────────────────
   app.post<{ Params: { museumId: string } }>(
     "/api/museums/:museumId/media/upload-url",
+    { bodyLimit: MAX_CONTROL_JSON_BYTES },
     async (req, reply) => {
       const res = await service.requestUploadUrl(
         req.params.museumId,
@@ -216,6 +224,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   app.post<{ Params: { museumId: string; mediaId: string } }>(
     "/api/museums/:museumId/media/:mediaId/finalize",
+    { bodyLimit: MAX_CONTROL_JSON_BYTES },
     async (req, reply) => {
       const res = await service.finalizeMedia(
         req.params.museumId,
@@ -240,18 +249,22 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   );
 
   // ── Share Link Management (Owner) ───────────────────────────────────────────
-  app.post<{ Params: { museumId: string } }>("/api/museums/:museumId/share", async (req, reply) => {
-    const res = await service.upsertShareLink(
-      req.params.museumId,
-      req.headers.authorization,
-      req.body,
-      req.ip || "local",
-    );
-    if (res.headers) {
-      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-    }
-    return reply.code(res.status).send(res.body);
-  });
+  app.post<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId/share",
+    { bodyLimit: MAX_CONTROL_JSON_BYTES },
+    async (req, reply) => {
+      const res = await service.upsertShareLink(
+        req.params.museumId,
+        req.headers.authorization,
+        req.body,
+        req.ip || "local",
+      );
+      if (res.headers) {
+        for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+      }
+      return reply.code(res.status).send(res.body);
+    },
+  );
 
   app.post<{ Params: { museumId: string } }>(
     "/api/museums/:museumId/share/revoke",
@@ -262,7 +275,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   );
 
   // ── Guest Read-Only Share Routes (tokens sent in POST body, never URL/query) ─
-  app.post("/api/share/inspect", async (req, reply) => {
+  app.post("/api/share/inspect", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
     const res = await service.inspectShare(req.body, req.ip || "local");
     if (res.headers) {
       for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
@@ -270,7 +283,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     return reply.code(res.status).send(res.body);
   });
 
-  app.post("/api/share/unlock", async (req, reply) => {
+  app.post("/api/share/unlock", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
     const res = await service.unlockShare(
       req.body,
       req.ip || "local",

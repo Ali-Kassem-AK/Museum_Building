@@ -93,10 +93,12 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     expect(listAttempt.statusCode).toBe(404);
 
     const museum = loadFixtureMuseum();
+    // Create an empty staging museum container first, then update it cleanly
+    const emptyMuseum = { ...museum, artworks: [], audioNotes: [] };
     const created = await app.inject({
       method: "POST",
       url: "/api/museums",
-      payload: museum,
+      payload: emptyMuseum,
     });
     expect(created.statusCode).toBe(201);
     expect(created.headers["x-robots-tag"]).toBe("noindex, nofollow");
@@ -111,15 +113,25 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     const unauthUpdate = await app.inject({
       method: "PUT",
       url: `/api/museums/${museumId}`,
-      payload: museum,
+      payload: emptyMuseum,
     });
     expect(unauthUpdate.statusCode).toBe(401);
+
+    // Updating with artworks whose media has NOT been uploaded/finalized must be rejected (400 MEDIA_NOT_READY)
+    const missingMediaUpdate = await app.inject({
+      method: "PUT",
+      url: `/api/museums/${museumId}`,
+      headers: { Authorization: `Bearer ${ownerToken}` },
+      payload: museum,
+    });
+    expect(missingMediaUpdate.statusCode).toBe(400);
+    expect(missingMediaUpdate.json().code).toBe("MEDIA_NOT_READY");
 
     const updated = await app.inject({
       method: "PUT",
       url: `/api/museums/${museumId}`,
       headers: { Authorization: `Bearer ${ownerToken}` },
-      payload: museum,
+      payload: emptyMuseum,
     });
     expect(updated.statusCode).toBe(200);
     expect(updated.json().revision).toBe(2);
@@ -281,11 +293,42 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     });
 
     const museum = loadFixtureMuseum();
-    const created = await app.inject({ method: "POST", url: "/api/museums", payload: museum });
+    const firstArt = (museum.artworks as Array<Record<string, unknown>>)[0]!;
+    const singleArtworkMuseum = {
+      ...museum,
+      artworks: [
+        {
+          ...firstArt,
+          id: "art_shared_1",
+          audioNoteId: undefined,
+          media: {
+            ...(firstArt.media as Record<string, unknown>),
+            mediaId: "m_shared",
+          },
+        },
+      ],
+      audioNotes: [],
+    };
+    const stagingMuseum = { ...singleArtworkMuseum, artworks: [], audioNotes: [] };
+    const created = await app.inject({ method: "POST", url: "/api/museums", payload: stagingMuseum });
     const { museumId, ownerToken } = created.json();
 
-    // Upload and finalize one real photo
+    // Upload and finalize BOTH required variants (thumb + large) for m_shared
     const jpeg = makeJpegWithExif(400, 300);
+    const upReqThumb = await app.inject({
+      method: "POST",
+      url: `/api/museums/${museumId}/media/upload-url`,
+      headers: { Authorization: `Bearer ${ownerToken}` },
+      payload: { mediaId: "m_shared", variant: "thumb", mimeType: "image/jpeg", sizeBytes: jpeg.length },
+    });
+    const thumbUp = upReqThumb.json();
+    await app.inject({
+      method: "PUT",
+      url: `/api/media/upload/${thumbUp.uploadId}`,
+      headers: { "Content-Type": "image/jpeg", "X-Upload-Token": thumbUp.uploadToken },
+      payload: Buffer.from(jpeg),
+    });
+
     const upReq = await app.inject({
       method: "POST",
       url: `/api/museums/${museumId}/media/upload-url`,
@@ -303,8 +346,17 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
       method: "POST",
       url: `/api/museums/${museumId}/media/m_shared/finalize`,
       headers: { Authorization: `Bearer ${ownerToken}` },
-      payload: { uploadIds: [uploadId] },
+      payload: { uploadIds: [thumbUp.uploadId, uploadId] },
     });
+
+    // Commit museum referencing m_shared now that both variants are ready
+    const commitRes = await app.inject({
+      method: "PUT",
+      url: `/api/museums/${museumId}`,
+      headers: { Authorization: `Bearer ${ownerToken}` },
+      payload: singleArtworkMuseum,
+    });
+    expect(commitRes.statusCode).toBe(200);
 
     // Create passcode-protected share link expiring in 2 hours
     const shareRes = await app.inject({
@@ -440,7 +492,7 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
       headers: { Authorization: `Bearer ${ownerToken}` },
     });
     expect(del.statusCode).toBe(200);
-    expect(del.json().deletedObjectsCount).toBe(1);
+    expect(del.json().deletedObjectsCount).toBe(2);
     expect(objects.listKeys()).toHaveLength(0);
     expect(await repo.getMuseum(museumId)).toBeNull();
 
@@ -474,6 +526,110 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
       },
     });
     expect(blocked.headers["access-control-allow-origin"]).toBeUndefined();
+
+    await app.close();
+  });
+
+  it("prunes obsolete remote media objects atomically when artworks are replaced on republish", async () => {
+    const repo = new MemoryMuseumRepository();
+    const objects = new MemoryPrivateObjectStore();
+    const app = await buildApp({
+      repo,
+      objects,
+      signingSecret: "test-secret-prune-0123456789",
+    });
+
+    const base = loadFixtureMuseum();
+    const templateArt = (base.artworks as Array<Record<string, unknown>>)[0]!;
+    const makeDocWithMedia = (mediaId: string) => ({
+      ...base,
+      artworks: [
+        {
+          ...templateArt,
+          id: `art_${mediaId}`,
+          audioNoteId: undefined,
+          media: {
+            ...(templateArt.media as Record<string, unknown>),
+            mediaId,
+          },
+        },
+      ],
+      audioNotes: [],
+    });
+
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/museums",
+      payload: { ...base, artworks: [], audioNotes: [] },
+    });
+    const { museumId, ownerToken } = created.json();
+    const jpeg = makeJpegWithExif(320, 240);
+
+    const uploadPair = async (mediaId: string): Promise<string[]> => {
+      const keys: string[] = [];
+      const uploadIds: string[] = [];
+      for (const variant of ["thumb", "large"] as const) {
+        const req = await app.inject({
+          method: "POST",
+          url: `/api/museums/${museumId}/media/upload-url`,
+          headers: { Authorization: `Bearer ${ownerToken}` },
+          payload: { mediaId, variant, mimeType: "image/jpeg", sizeBytes: jpeg.length },
+        });
+        const data = req.json();
+        keys.push(data.objectKey);
+        uploadIds.push(data.uploadId);
+        await app.inject({
+          method: "PUT",
+          url: `/api/media/upload/${data.uploadId}`,
+          headers: { "Content-Type": "image/jpeg", "X-Upload-Token": data.uploadToken },
+          payload: Buffer.from(jpeg),
+        });
+      }
+      await app.inject({
+        method: "POST",
+        url: `/api/museums/${museumId}/media/${mediaId}/finalize`,
+        headers: { Authorization: `Bearer ${ownerToken}` },
+        payload: { uploadIds },
+      });
+      return keys;
+    };
+
+    const keysA = await uploadPair("m_old_a");
+    const putA = await app.inject({
+      method: "PUT",
+      url: `/api/museums/${museumId}`,
+      headers: { Authorization: `Bearer ${ownerToken}` },
+      payload: makeDocWithMedia("m_old_a"),
+    });
+    expect(putA.statusCode).toBe(200);
+    expect(objects.listKeys()).toHaveLength(2);
+
+    // Attempting to overwrite with m_new_b BEFORE m_new_b is uploaded fails and leaves m_old_a intact
+    const prematurePut = await app.inject({
+      method: "PUT",
+      url: `/api/museums/${museumId}`,
+      headers: { Authorization: `Bearer ${ownerToken}` },
+      payload: makeDocWithMedia("m_new_b"),
+    });
+    expect(prematurePut.statusCode).toBe(400);
+    expect(prematurePut.json().code).toBe("MEDIA_NOT_READY");
+    expect((await repo.getMuseum(museumId))?.document.artworks[0]?.media.mediaId).toBe("m_old_a");
+
+    // Now upload & finalize m_new_b, then commit -> obsolete keysA are pruned automatically!
+    const keysB = await uploadPair("m_new_b");
+    const putB = await app.inject({
+      method: "PUT",
+      url: `/api/museums/${museumId}`,
+      headers: { Authorization: `Bearer ${ownerToken}` },
+      payload: makeDocWithMedia("m_new_b"),
+    });
+    expect(putB.statusCode).toBe(200);
+    expect(putB.json().prunedMediaCount).toBe(2);
+
+    const remainingKeys = objects.listKeys();
+    expect(remainingKeys).toHaveLength(2);
+    for (const k of keysA) expect(remainingKeys).not.toContain(k);
+    for (const k of keysB) expect(remainingKeys).toContain(k);
 
     await app.close();
   });

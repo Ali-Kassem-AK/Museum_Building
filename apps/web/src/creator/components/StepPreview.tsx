@@ -10,7 +10,16 @@ export type PublishPhaseState =
   | { status: "idle" }
   | { status: "waking" }
   | { status: "publishing"; done: number; total: number }
-  | { status: "error"; messageKey: "share.errGeneric" | "share.errNoApi" | "share.errPasscodeShort" }
+  | {
+      status: "error";
+      messageKey:
+        | "share.errGeneric"
+        | "share.errMissingMedia"
+        | "share.errRecoveryFailed"
+        | "share.errStorageRequired"
+        | "share.errNoApi"
+        | "share.errPasscodeShort";
+    }
   | { status: "stopped" }
   | { status: "deleted" };
 

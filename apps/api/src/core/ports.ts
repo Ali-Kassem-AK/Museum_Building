@@ -73,7 +73,8 @@ export interface MuseumRepository {
   listMediaObjectsForMediaId(museumId: string, mediaId: string): Promise<MediaObjectRecord[]>;
   updateMediaObject(record: MediaObjectRecord): Promise<void>;
   deleteMediaObjectsByMediaId(museumId: string, mediaId: string): Promise<string[]>;
-  deleteExpiredUnfinalizedUploads(nowMs: number): Promise<string[]>;
+  deleteMediaObjectsByUploadIds(uploadIds: string[]): Promise<void>;
+  deleteExpiredUnfinalizedUploads(nowMs: number, batchSize?: number): Promise<string[]>;
 
   upsertShareLink(record: ShareLinkRecord): Promise<void>;
   getShareLinkByMuseumId(museumId: string): Promise<ShareLinkRecord | null>;
@@ -208,13 +209,28 @@ export class MemoryMuseumRepository implements MuseumRepository {
     return keys;
   }
 
-  public async deleteExpiredUnfinalizedUploads(nowMs: number): Promise<string[]> {
-    const keys: string[] = [];
-    for (const [uploadId, m] of Array.from(this.mediaByUploadId.entries())) {
+  public async deleteMediaObjectsByUploadIds(uploadIds: string[]): Promise<void> {
+    for (const id of uploadIds) {
+      this.mediaByUploadId.delete(id);
+    }
+  }
+
+  public async deleteExpiredUnfinalizedUploads(
+    nowMs: number,
+    batchSize = 100,
+  ): Promise<string[]> {
+    const expired: MediaObjectRecord[] = [];
+    for (const m of this.mediaByUploadId.values()) {
       if (m.status !== "ready" && m.expiresAtMs <= nowMs) {
-        keys.push(m.objectKey);
-        this.mediaByUploadId.delete(uploadId);
+        expired.push(m);
       }
+    }
+    expired.sort((a, b) => a.expiresAtMs - b.expiresAtMs);
+    const batch = expired.slice(0, Math.max(1, batchSize));
+    const keys: string[] = [];
+    for (const item of batch) {
+      keys.push(item.objectKey);
+      this.mediaByUploadId.delete(item.uploadId);
     }
     return keys;
   }
