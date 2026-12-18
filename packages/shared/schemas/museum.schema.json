@@ -154,7 +154,8 @@
             "textWallCount": { "type": "integer", "minimum": 0, "maximum": 200 }
           },
           "allOf": [
-            { "if": { "properties": { "videosEnabled": { "const": false } } }, "then": { "properties": { "videoCount": { "const": 0 } } } }
+            { "if": { "properties": { "videosEnabled": { "const": false } } }, "then": { "properties": { "videoCount": { "const": 0 } } } },
+            { "if": { "properties": { "videosEnabled": { "const": true } } }, "then": { "properties": { "videoCount": { "type": "integer", "minimum": 1 } } } }
           ]
         },
         "tier": { "enum": ["cozy", "small", "multi", "wings", "campus"] },

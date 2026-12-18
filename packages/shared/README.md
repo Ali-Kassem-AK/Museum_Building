@@ -19,12 +19,14 @@ The starting contract for "Our Museum". Drop these folders into the repo at `pac
 - Text is `{ "en": "...", "ar": "..." }` (at least one language).
 
 ## Rules JSON Schema can't express (the validator checks them; mirror them in zod)
-1. All ids unique within their list; every `roomId` / `wallId` / `slotId` / `artworkId` reference exists.
+1. All ids unique within their list (rooms, walls, doors, connectors, colliders, slots, placed props, spawn points, artworks, wall texts, guestbook entries, audio notes, and theme assets/frames/props); every `roomId` / `wallId` / `slotId` / `artworkId` / `fromRoomId` / `toRoomId` / `propId` reference exists.
 2. One item per slot. Image/video artworks only in `image` / `video` / `any` slots; wall texts only in `text` / `any` slots.
-3. `artwork.frameStyleId` and every kit/frame/prop/audio asset must exist in the loaded theme.
-4. Slots >= photos + videos + text walls from `generation.inputs`.
-5. At least one lobby, a host and a guest spawn point; a cinema room if videos are enabled.
-6. Guestbook entries only on a slot with `special: "guestbook"`.
+3. `artwork.frameStyleId`, every theme asset reference (`kit.*`, `frames`, `props`, `audio.music/ambient/footsteps`, `previewAssetId`, `lighting.lightmapAssetId`, `skybox.assetId`), and `settings.music.trackId` / `settings.ambientId` must exist in the loaded theme.
+4. `artwork.audioNoteId` <-> `audioNote.artworkId` must link bidirectionally.
+5. `wallTexts.length <= generation.inputs.textWallCount`, photos <= `photoCount`, videos <= `videoCount`, and total slots >= `photoCount + videoCount + textWallCount`.
+6. At least one lobby, a host and a guest spawn point; a cinema room if videos are enabled (`videosEnabled: true` requires `videoCount >= 1`).
+7. Guestbook entries only on a slot with `special: "guestbook"`.
+8. Theme `lighting.fog.far > lighting.fog.near`, and `theme.frames` must have exactly one frame with `default: true`.
 
 ## Not covered yet (next tasks for the agent)
 - `textStyles` schema (wall-text styles such as golden_engraved, neon, flower_wreath) — the example uses style ids that don't have a definition file yet.
