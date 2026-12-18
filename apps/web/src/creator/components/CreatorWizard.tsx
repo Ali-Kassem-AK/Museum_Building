@@ -25,12 +25,12 @@ import {
   saveDraftBeforePreview,
   saveVoiceNoteTransactional,
 } from "../creatorPersistence.js";
-import { BoundedHistory } from "../history.js";
-import { createLocalDraftMediaResolver } from "../localMediaResolver.js";
 import {
-  collectDraftMediaIds,
-  garbageCollectUnreachableMedia,
-} from "../mediaGc.js";
+  CreatorDraftController,
+  type DraftControllerState,
+} from "../draftController.js";
+import { createLocalDraftMediaResolver } from "../localMediaResolver.js";
+import { garbageCollectUnreachableMedia } from "../mediaGc.js";
 import {
   computeFileFingerprint,
   processMediaFile,
@@ -79,7 +79,17 @@ export function CreatorWizard() {
   const consumeCreatorDraftFallback = useAppStore((s) => s.consumeCreatorDraftFallback);
   const storage = useMemo(() => getCreatorStorage(), []);
 
-  const [draft, setDraft] = useState<CreatorDraft>(() => createInitialCreatorDraft());
+  const controllerRef = useRef<CreatorDraftController | null>(null);
+  if (controllerRef.current === null) {
+    controllerRef.current = new CreatorDraftController(createInitialCreatorDraft(), 40);
+  }
+  const getController = (): CreatorDraftController => controllerRef.current!;
+
+  const [editorState, setEditorState] = useState<DraftControllerState>(() =>
+    getController().getState(),
+  );
+  const draft = editorState.draft;
+
   const [resumableDraft, setResumableDraft] = useState<CreatorDraft | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>(() =>
@@ -94,19 +104,12 @@ export function CreatorWizard() {
   const [duplicateSkippedCount, setDuplicateSkippedCount] = useState(0);
   const [thumbUrls, setThumbUrls] = useState<Record<string, string>>({});
   const [voiceUrls, setVoiceUrls] = useState<Record<string, string>>({});
-  const [, setHistoryTick] = useState(0);
 
-  const historyRef = useRef<BoundedHistory<CreatorDraft>>(new BoundedHistory(40));
   const uploadSessionRef = useRef<UploadSessionCoordinator>(new UploadSessionCoordinator());
-  const trackedMediaIdsRef = useRef<Set<string>>(new Set());
-  const pendingFingerprintsRef = useRef<Set<string>>(new Set());
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
+  const didHydrateFallbackRef = useRef(false);
 
   const thumbUrlsRef = useRef<Record<string, string>>({});
   const voiceUrlsRef = useRef<Record<string, string>>({});
-  thumbUrlsRef.current = thumbUrls;
-  voiceUrlsRef.current = voiceUrls;
 
   const syncPersistenceIndicator = useCallback(
     (onSuccess = true) => {
@@ -119,29 +122,31 @@ export function CreatorWizard() {
     [storage],
   );
 
-  // Run reference-aware media GC safely (never deletes Blobs reachable via current draft or Undo/Redo)
+  // Run reference-aware media GC safely outside any React state updater
   const scheduleMediaGc = useCallback(
     (nextDraft: CreatorDraft) => {
-      const snapshots = historyRef.current.getAllSnapshots();
+      const controller = getController();
       void garbageCollectUnreachableMedia(
         storage,
-        trackedMediaIdsRef.current,
+        controller.trackedMediaIds,
         nextDraft,
-        snapshots,
+        controller.getHistorySnapshots(),
       );
     },
     [storage],
   );
 
-  // Hydrate unfinished draft from storage on mount (honestly reflecting IndexedDB fallback if open fails)
+  // Hydrate unfinished draft from storage on mount (StrictMode-safe fallback consumption)
   useEffect(() => {
     let cancelled = false;
+    if (didHydrateFallbackRef.current) {
+      return;
+    }
     const inMemoryFallback = consumeCreatorDraftFallback();
     if (inMemoryFallback) {
-      for (const id of collectDraftMediaIds(inMemoryFallback)) {
-        trackedMediaIdsRef.current.add(id);
-      }
-      setDraft(inMemoryFallback);
+      didHydrateFallbackRef.current = true;
+      const nextState = getController().replaceDraft(inMemoryFallback);
+      setEditorState(nextState);
       setPreviewSaveWarning(true);
       setUsingMemoryFallback(storage.persistenceMode === "memory-fallback");
       setSaveStatus("error");
@@ -155,11 +160,9 @@ export function CreatorWizard() {
         if (cancelled) return;
         const parsed = sanitizeLoadedDraft(raw);
         if (parsed && hasMeaningfulSavedProgress(parsed)) {
-          for (const id of collectDraftMediaIds(parsed)) {
-            trackedMediaIdsRef.current.add(id);
-          }
+          const nextState = getController().replaceDraft(parsed);
           setResumableDraft(parsed);
-          setDraft(parsed);
+          setEditorState(nextState);
         }
         syncPersistenceIndicator(true);
         setHydrated(true);
@@ -176,20 +179,25 @@ export function CreatorWizard() {
     };
   }, [consumeCreatorDraftFallback, storage, syncPersistenceIndicator]);
 
-  // Load thumbnail & voice ObjectURLs cleanly for any artworks in draft; revoke unused URLs
+  // Load thumbnail & voice ObjectURLs cleanly for any artworks in draft; revoke unused URLs outside updaters
   useEffect(() => {
     let cancelled = false;
     const neededMediaIds = new Set(draft.artworks.map((a) => a.mediaId));
 
+    const revokedThumbIds: string[] = [];
     for (const [mId, url] of Object.entries(thumbUrlsRef.current)) {
       if (!neededMediaIds.has(mId)) {
         URL.revokeObjectURL(url);
-        setThumbUrls((prev) => {
-          const next = { ...prev };
-          delete next[mId];
-          return next;
-        });
+        delete thumbUrlsRef.current[mId];
+        revokedThumbIds.push(mId);
       }
+    }
+    if (revokedThumbIds.length > 0) {
+      setThumbUrls((prev) => {
+        const next = { ...prev };
+        for (const mId of revokedThumbIds) delete next[mId];
+        return next;
+      });
     }
 
     for (const art of draft.artworks) {
@@ -202,13 +210,7 @@ export function CreatorWizard() {
           if (thumbUrlsRef.current[art.mediaId]) return;
           const url = URL.createObjectURL(blob);
           thumbUrlsRef.current[art.mediaId] = url;
-          setThumbUrls((prev) => {
-            if (prev[art.mediaId] && prev[art.mediaId] !== url) {
-              URL.revokeObjectURL(url);
-              return prev;
-            }
-            return { ...prev, [art.mediaId]: url };
-          });
+          setThumbUrls((prev) => ({ ...prev, [art.mediaId]: url }));
         })
         .catch(() => {
           // Non-fatal: fallback card swatch remains displayed
@@ -216,15 +218,20 @@ export function CreatorWizard() {
     }
 
     const neededVoiceIds = new Set(Object.values(draft.voiceNotes).map((v) => v.mediaId));
+    const revokedVoiceIds: string[] = [];
     for (const [vId, url] of Object.entries(voiceUrlsRef.current)) {
       if (!neededVoiceIds.has(vId)) {
         URL.revokeObjectURL(url);
-        setVoiceUrls((prev) => {
-          const next = { ...prev };
-          delete next[vId];
-          return next;
-        });
+        delete voiceUrlsRef.current[vId];
+        revokedVoiceIds.push(vId);
       }
+    }
+    if (revokedVoiceIds.length > 0) {
+      setVoiceUrls((prev) => {
+        const next = { ...prev };
+        for (const vId of revokedVoiceIds) delete next[vId];
+        return next;
+      });
     }
     for (const vn of Object.values(draft.voiceNotes)) {
       if (voiceUrlsRef.current[vn.mediaId]) continue;
@@ -235,13 +242,7 @@ export function CreatorWizard() {
           if (voiceUrlsRef.current[vn.mediaId]) return;
           const url = URL.createObjectURL(blob);
           voiceUrlsRef.current[vn.mediaId] = url;
-          setVoiceUrls((prev) => {
-            if (prev[vn.mediaId] && prev[vn.mediaId] !== url) {
-              URL.revokeObjectURL(url);
-              return prev;
-            }
-            return { ...prev, [vn.mediaId]: url };
-          });
+          setVoiceUrls((prev) => ({ ...prev, [vn.mediaId]: url }));
         })
         .catch(() => {
           // Non-fatal
@@ -253,7 +254,7 @@ export function CreatorWizard() {
     };
   }, [draft.artworks, draft.voiceNotes, storage]);
 
-  // Revoke ALL ObjectURLs and abort any active upload jobs on unmount
+  // Revoke ALL ObjectURLs and abort any active upload jobs on unmount (and clear URL refs for StrictMode remounts)
   useEffect(() => {
     const coordinator = uploadSessionRef.current;
     return () => {
@@ -261,9 +262,11 @@ export function CreatorWizard() {
       for (const url of Object.values(thumbUrlsRef.current)) {
         URL.revokeObjectURL(url);
       }
+      thumbUrlsRef.current = {};
       for (const url of Object.values(voiceUrlsRef.current)) {
         URL.revokeObjectURL(url);
       }
+      voiceUrlsRef.current = {};
     };
   }, []);
 
@@ -286,26 +289,13 @@ export function CreatorWizard() {
     ],
   );
 
-  // Keep draft.layout synchronized with current valid layout & reconcile slot assignments safely
+  // Keep draft.layout synchronized with current valid layout & reconcile slot assignments idempotently
   useEffect(() => {
     if (!sizeValidation.ok) return;
-    const nextLayout = sizeValidation.layout;
-    setDraft((prev) => {
-      if (
-        prev.layout &&
-        JSON.stringify(prev.layout.generation) === JSON.stringify(nextLayout.generation) &&
-        prev.layout.rooms.length === nextLayout.rooms.length &&
-        prev.layout.slots.length === nextLayout.slots.length
-      ) {
-        return prev;
-      }
-      const reconciled = reconcileArtworksWithLayout(prev.artworks, nextLayout);
-      return {
-        ...prev,
-        layout: nextLayout,
-        artworks: reconciled,
-      };
-    });
+    const res = getController().syncLayout(sizeValidation.layout);
+    if (res.changed) {
+      setEditorState(res.state);
+    }
   }, [sizeValidation]);
 
   // Debounced autosave to local storage whenever draft changes after hydration
@@ -328,39 +318,38 @@ export function CreatorWizard() {
     return () => window.clearTimeout(timer);
   }, [draft, hydrated, storage, syncPersistenceIndicator]);
 
-  // Helper committing a meaningful undoable edit onto bounded history + running reference-aware GC
+  // Pure synchronous non-undoable draft update (keeps controller.draft strictly synchronized)
+  const applyNonUndoableDraft = useCallback((updater: (prev: CreatorDraft) => CreatorDraft) => {
+    const res = getController().updateNonUndoable(updater);
+    if (res.changed) {
+      setEditorState(res.state);
+    }
+  }, []);
+
+  // StrictMode-safe undoable edit: executes history mutation & GC OUTSIDE React state updaters
   const commitUndoableDraft = useCallback(
     (label: string, updater: (prev: CreatorDraft) => CreatorDraft) => {
-      setDraft((prev) => {
-        const next = updater(prev);
-        if (next === prev) return prev;
-        historyRef.current.push(prev, label);
-        setHistoryTick((n) => n + 1);
-        scheduleMediaGc(next);
-        return next;
-      });
+      const res = getController().commitUndoable(label, updater);
+      if (!res.changed) return false;
+      setEditorState(res.state);
+      scheduleMediaGc(res.state.draft);
+      return true;
     },
     [scheduleMediaGc],
   );
 
   const handleUndo = useCallback(() => {
-    setDraft((prev) => {
-      const restored = historyRef.current.undo(prev);
-      if (!restored) return prev;
-      setHistoryTick((n) => n + 1);
-      scheduleMediaGc(restored.snapshot);
-      return restored.snapshot;
-    });
+    const res = getController().undo();
+    if (!res.changed) return;
+    setEditorState(res.state);
+    scheduleMediaGc(res.state.draft);
   }, [scheduleMediaGc]);
 
   const handleRedo = useCallback(() => {
-    setDraft((prev) => {
-      const restored = historyRef.current.redo(prev);
-      if (!restored) return prev;
-      setHistoryTick((n) => n + 1);
-      scheduleMediaGc(restored.snapshot);
-      return restored.snapshot;
-    });
+    const res = getController().redo();
+    if (!res.changed) return;
+    setEditorState(res.state);
+    scheduleMediaGc(res.state.draft);
   }, [scheduleMediaGc]);
 
   // Keyboard shortcuts for Undo / Redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y)
@@ -402,38 +391,19 @@ export function CreatorWizard() {
           artworkId: `ca_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
         }),
         getDefaultFrameId: () => {
-          const theme = getThemePackById(draftRef.current.themeId);
+          const theme = getThemePackById(getController().draft.themeId);
           return theme.frames.find((f) => f.default)?.id ?? "frame_wood_thin";
         },
-        getNextOrder: () => draftRef.current.artworks.length,
+        getNextOrder: () => getController().draft.artworks.length,
         commitArtwork: (newRecord: CreatorArtworkRecord, sessionGen: number): UploadCommitOutcome => {
-          if (!coordinator.isGenerationActive(sessionGen)) {
-            return "obsolete";
+          const res = getController().commitUploadedArtwork(newRecord, () =>
+            coordinator.isGenerationActive(sessionGen),
+          );
+          if (res.outcome === "committed") {
+            setEditorState(res.state);
+            scheduleMediaGc(res.state.draft);
           }
-          if (
-            draftRef.current.artworks.some((a) => a.fingerprint === newRecord.fingerprint) ||
-            pendingFingerprintsRef.current.has(newRecord.fingerprint)
-          ) {
-            return "duplicate";
-          }
-          pendingFingerprintsRef.current.add(newRecord.fingerprint);
-          trackedMediaIdsRef.current.add(newRecord.mediaId);
-          commitUndoableDraft("add-media", (prev) => {
-            pendingFingerprintsRef.current.delete(newRecord.fingerprint);
-            if (prev.artworks.some((a) => a.fingerprint === newRecord.fingerprint)) {
-              return prev;
-            }
-            const combined = [...prev.artworks, newRecord];
-            const artworks = prev.layout
-              ? reconcileArtworksWithLayout(combined, prev.layout)
-              : combined;
-            return {
-              ...prev,
-              artworks,
-              updatedAt: new Date().toISOString(),
-            };
-          });
-          return "committed";
+          return res.outcome;
         },
       });
 
@@ -464,7 +434,7 @@ export function CreatorWizard() {
         );
       }
     },
-    [commitUndoableDraft, storage, syncPersistenceIndicator],
+    [scheduleMediaGc, storage, syncPersistenceIndicator],
   );
 
   // Add selected files with duplicate detection & bounded concurrency so large batches stay responsive
@@ -472,7 +442,7 @@ export function CreatorWizard() {
     (incoming: FileList | File[]) => {
       const files = Array.from(incoming);
       const knownFingerprints = new Set<string>(
-        draftRef.current.artworks.map((a) => a.fingerprint),
+        getController().draft.artworks.map((a) => a.fingerprint),
       );
       let dupes = 0;
       const toProcess: UploadQueueItem[] = [];
@@ -553,18 +523,19 @@ export function CreatorWizard() {
   // Start Fresh: synchronously advance upload session + abort all in-flight uploads BEFORE clearing storage
   const handleStartFresh = useCallback(async () => {
     uploadSessionRef.current.advanceSession();
+    didHydrateFallbackRef.current = false;
     setResumableDraft(null);
     setPreviewSaveWarning(false);
     setSelectedArtworkId(null);
     setUploadQueue([]);
     setDuplicateSkippedCount(0);
-    historyRef.current.clear();
-    trackedMediaIdsRef.current.clear();
-    pendingFingerprintsRef.current.clear();
-    setHistoryTick((n) => n + 1);
 
     const fresh = createInitialCreatorDraft(202640 + Math.floor(Date.now() % 10000));
-    setDraft(fresh);
+    const nextState = getController().replaceDraft(fresh, {
+      clearHistory: true,
+      resetTrackedMedia: true,
+    });
+    setEditorState(nextState);
 
     try {
       await storage.clearAll();
@@ -579,13 +550,13 @@ export function CreatorWizard() {
 
   const handleAssignToSlot = useCallback(
     (artworkId: string, slotId: string): boolean => {
-      let ok = false;
+      const res = assignArtworkToSlot(getController().draft, artworkId, slotId);
+      if (!res.ok) return false;
       commitUndoableDraft("assign-slot", (prev) => {
-        const res = assignArtworkToSlot(prev, artworkId, slotId);
-        ok = res.ok;
-        return res.ok ? res.draft : prev;
+        const nextRes = assignArtworkToSlot(prev, artworkId, slotId);
+        return nextRes.ok ? nextRes.draft : prev;
       });
-      return ok;
+      return true;
     },
     [commitUndoableDraft],
   );
@@ -616,31 +587,41 @@ export function CreatorWizard() {
 
   const handleChangeFrameStyle = useCallback(
     (artworkId: string, frameStyleId: string) => {
-      commitUndoableDraft("frame-style", (prev) => ({
-        ...prev,
-        artworks: prev.artworks.map((a) =>
-          a.id === artworkId ? { ...a, frameStyleId } : a,
-        ),
-        updatedAt: new Date().toISOString(),
-      }));
+      commitUndoableDraft("frame-style", (prev) => {
+        const current = prev.artworks.find((a) => a.id === artworkId);
+        if (!current || current.frameStyleId === frameStyleId) return prev;
+        return {
+          ...prev,
+          artworks: prev.artworks.map((a) =>
+            a.id === artworkId ? { ...a, frameStyleId } : a,
+          ),
+          updatedAt: new Date().toISOString(),
+        };
+      });
     },
     [commitUndoableDraft],
   );
 
   const handleChangeCaption = useCallback(
     (artworkId: string, captionText: string) => {
-      commitUndoableDraft("caption", (prev) => ({
-        ...prev,
-        artworks: prev.artworks.map((a) => {
-          if (a.id !== artworkId) return a;
-          const nextCaption =
-            locale === "ar"
-              ? { ...a.caption, ar: captionText }
-              : { ...a.caption, en: captionText };
-          return { ...a, caption: nextCaption };
-        }),
-        updatedAt: new Date().toISOString(),
-      }));
+      commitUndoableDraft("caption", (prev) => {
+        const current = prev.artworks.find((a) => a.id === artworkId);
+        if (!current) return prev;
+        const prevText = (locale === "ar" ? current.caption?.ar : current.caption?.en) ?? "";
+        if (prevText === captionText) return prev;
+        return {
+          ...prev,
+          artworks: prev.artworks.map((a) => {
+            if (a.id !== artworkId) return a;
+            const nextCaption =
+              locale === "ar"
+                ? { ...a.caption, ar: captionText }
+                : { ...a.caption, en: captionText };
+            return { ...a, caption: nextCaption };
+          }),
+          updatedAt: new Date().toISOString(),
+        };
+      });
     },
     [commitUndoableDraft, locale],
   );
@@ -676,7 +657,7 @@ export function CreatorWizard() {
         return false;
       }
 
-      trackedMediaIdsRef.current.add(outcome.note.mediaId);
+      getController().trackMediaId(outcome.note.mediaId);
       commitUndoableDraft("voice-note", (prev) => ({
         ...prev,
         artworks: prev.artworks.map((a) =>
@@ -717,12 +698,17 @@ export function CreatorWizard() {
   // Safe async 3D preview entry: catches draft save errors honestly, never pretends save succeeded
   const handleWalkIn3D = useCallback(
     async (allowUnsaved = false) => {
-      const activeLayout = sizeValidation.ok ? sizeValidation.layout : draft.layout;
+      const latestDraft = getController().draft;
+      const activeLayout = sizeValidation.ok ? sizeValidation.layout : latestDraft.layout;
       if (!activeLayout) return;
 
       let saveFailed = false;
       if (!allowUnsaved) {
-        const saveOutcome = await saveDraftBeforePreview(storage, ACTIVE_CREATOR_DRAFT_ID, draft);
+        const saveOutcome = await saveDraftBeforePreview(
+          storage,
+          ACTIVE_CREATOR_DRAFT_ID,
+          latestDraft,
+        );
         if (saveOutcome.ok) {
           setPreviewSaveWarning(false);
           syncPersistenceIndicator(true);
@@ -738,15 +724,15 @@ export function CreatorWizard() {
       }
 
       const reconciledDraft: CreatorDraft = {
-        ...draft,
+        ...latestDraft,
         layout: activeLayout,
-        artworks: reconcileArtworksWithLayout(draft.artworks, activeLayout),
+        artworks: reconcileArtworksWithLayout(latestDraft.artworks, activeLayout),
       };
       const museumArtworks = buildMuseumArtworksFromDraft(reconciledDraft);
       const spawn = resolveHostSpawn(activeLayout);
-      const theme = getThemePackById(draft.themeId);
+      const theme = getThemePackById(latestDraft.themeId);
       const voiceMediaByNoteId: Record<string, string> = {};
-      for (const [noteId, rec] of Object.entries(draft.voiceNotes)) {
+      for (const [noteId, rec] of Object.entries(latestDraft.voiceNotes)) {
         voiceMediaByNoteId[noteId] = rec.mediaId;
       }
       const mediaResolver = createLocalDraftMediaResolver(storage, voiceMediaByNoteId);
@@ -756,7 +742,7 @@ export function CreatorWizard() {
         { x: spawn.x, z: spawn.z, yawRad: spawn.yawRad },
         {
           artworks: museumArtworks,
-          themeId: draft.themeId,
+          themeId: latestDraft.themeId,
           themeFrames: theme.frames,
           spotlightColor: theme.lighting.artworkSpot.color,
           mediaResolver,
@@ -764,7 +750,7 @@ export function CreatorWizard() {
         },
       );
     },
-    [draft, enterCreatorPreview, sizeValidation, storage, syncPersistenceIndicator],
+    [enterCreatorPreview, sizeValidation, storage, syncPersistenceIndicator],
   );
 
   const stepIndex = CREATOR_STEP_ORDER.indexOf(draft.currentStep);
@@ -777,7 +763,11 @@ export function CreatorWizard() {
 
   const goToStep = (nextStep: CreatorStepId) => {
     setResumableDraft(null);
-    setDraft((prev) => ({ ...prev, currentStep: nextStep, updatedAt: new Date().toISOString() }));
+    applyNonUndoableDraft((prev) =>
+      prev.currentStep === nextStep
+        ? prev
+        : { ...prev, currentStep: nextStep, updatedAt: new Date().toISOString() },
+    );
   };
 
   const activeLayout = sizeValidation.ok ? sizeValidation.layout : draft.layout;
@@ -810,6 +800,8 @@ export function CreatorWizard() {
   return (
     <div
       data-testid="creator-wizard"
+      data-undo-count={editorState.undoCount}
+      data-redo-count={editorState.redoCount}
       dir={locale === "ar" ? "rtl" : "ltr"}
       className="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col gap-4"
     >
@@ -1006,10 +998,18 @@ export function CreatorWizard() {
             purposeText={draft.purposeText}
             title={draft.title}
             onChangePurpose={(val) =>
-              setDraft((prev) => ({ ...prev, purposeText: val, updatedAt: new Date().toISOString() }))
+              applyNonUndoableDraft((prev) => ({
+                ...prev,
+                purposeText: val,
+                updatedAt: new Date().toISOString(),
+              }))
             }
             onChangeTitle={(val) =>
-              setDraft((prev) => ({ ...prev, title: val, updatedAt: new Date().toISOString() }))
+              applyNonUndoableDraft((prev) => ({
+                ...prev,
+                title: val,
+                updatedAt: new Date().toISOString(),
+              }))
             }
           />
         )}
@@ -1022,14 +1022,14 @@ export function CreatorWizard() {
             videoCountInput={draft.videoCountInput}
             validation={sizeValidation}
             onChangePhotoCount={(val) =>
-              setDraft((prev) => ({
+              applyNonUndoableDraft((prev) => ({
                 ...prev,
                 photoCountInput: val,
                 updatedAt: new Date().toISOString(),
               }))
             }
             onToggleVideos={(enabled) =>
-              setDraft((prev) => {
+              applyNonUndoableDraft((prev) => {
                 const cur = Number(prev.videoCountInput);
                 const nextVideoCount = enabled
                   ? Number.isFinite(cur) && cur >= 1
@@ -1045,7 +1045,7 @@ export function CreatorWizard() {
               })
             }
             onChangeVideoCount={(val) =>
-              setDraft((prev) => ({
+              applyNonUndoableDraft((prev) => ({
                 ...prev,
                 videoCountInput: val,
                 updatedAt: new Date().toISOString(),
@@ -1060,11 +1060,15 @@ export function CreatorWizard() {
             purposeText={draft.purposeText}
             selectedThemeId={draft.themeId}
             onSelectTheme={(themeId) =>
-              commitUndoableDraft("select-theme", (prev) => ({
-                ...prev,
-                themeId,
-                updatedAt: new Date().toISOString(),
-              }))
+              commitUndoableDraft("select-theme", (prev) =>
+                prev.themeId === themeId
+                  ? prev
+                  : {
+                      ...prev,
+                      themeId,
+                      updatedAt: new Date().toISOString(),
+                    },
+              )
             }
           />
         )}
@@ -1092,8 +1096,8 @@ export function CreatorWizard() {
             thumbUrls={thumbUrls}
             voiceUrls={voiceUrls}
             selectedArtworkId={selectedArtworkId}
-            canUndo={historyRef.current.canUndo}
-            canRedo={historyRef.current.canRedo}
+            canUndo={editorState.canUndo}
+            canRedo={editorState.canRedo}
             onSelectArtwork={setSelectedArtworkId}
             onAssignToSlot={handleAssignToSlot}
             onMoveToTray={handleMoveToTray}

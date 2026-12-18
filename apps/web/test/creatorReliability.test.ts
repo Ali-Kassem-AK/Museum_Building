@@ -2,12 +2,17 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { t } from "@our-museum/ui";
-import { removeArtworkFromDraft } from "../src/creator/arrangeEngine.js";
+import {
+  assignArtworkToSlot,
+  removeArtworkFromDraft,
+  unassignArtworkFromSlot,
+} from "../src/creator/arrangeEngine.js";
 import {
   createInitialCreatorDraft,
   type CreatorArtworkRecord,
   type CreatorDraft,
 } from "../src/creator/creatorDraft.js";
+import { CreatorDraftController } from "../src/creator/draftController.js";
 import {
   saveDraftBeforePreview,
   saveVoiceNoteTransactional,
@@ -756,5 +761,156 @@ describe("Phase 4 Reliability — 4. Voice-note and preview persistence failures
       expect(en.length).toBeGreaterThan(5);
       expect(ar.length).toBeGreaterThan(5);
     }
+  });
+});
+
+describe("Phase 4 Reliability — 5. React StrictMode-safe CreatorDraftController", () => {
+  it("creates exactly 1 history entry per action and moves exactly 1 entry per Undo/Redo across upload, arrangement, frame, and caption edits", () => {
+    const initial = createInitialCreatorDraft(6006);
+    const layoutRes = validateAndGenerateDraftLayout("6", false, "0", "grand-gallery", initial.seed);
+    expect(layoutRes.ok).toBe(true);
+    if (!layoutRes.ok) return;
+
+    const controller = new CreatorDraftController(initial, 40);
+    expect(controller.syncLayout(layoutRes.layout).changed).toBe(true);
+    // Idempotent second sync (as under StrictMode double-effect) produces zero change & zero history
+    expect(controller.syncLayout(layoutRes.layout).changed).toBe(false);
+    expect(controller.getState().undoCount).toBe(0);
+
+    // 1. One upload on Step 4 -> undoCount = 1; synchronous duplicate in same tick is rejected with zero extra history
+    controller.updateNonUndoable((prev) => ({ ...prev, currentStep: "upload" }));
+    const art1 = makeArtworkRecord("ca_s1", "cm_s1", 0);
+    const uploadRes = controller.commitUploadedArtwork(art1, () => true);
+    expect(uploadRes.outcome).toBe("committed");
+    expect(uploadRes.state.undoCount).toBe(1);
+    expect(uploadRes.state.draft.artworks).toHaveLength(1);
+    const initialSlot = uploadRes.state.draft.artworks[0]!.slotId;
+    expect(initialSlot).not.toBeNull();
+
+    // Navigating to Step 5 Arrange and undoing an upload from Step 4 keeps the user on Step 5
+    controller.updateNonUndoable((prev) => ({ ...prev, currentStep: "arrange" }));
+    expect(controller.undo().changed).toBe(true);
+    expect(controller.draft.currentStep).toBe("arrange");
+    expect(controller.draft.artworks).toHaveLength(0);
+    expect(controller.redo().changed).toBe(true);
+    expect(controller.draft.currentStep).toBe("arrange");
+    expect(controller.draft.artworks).toHaveLength(1);
+
+    const dupRes = controller.commitUploadedArtwork(
+      { ...art1, id: "ca_s1_dup", mediaId: "cm_s1_dup" },
+      () => true,
+    );
+    expect(dupRes.outcome).toBe("duplicate");
+    expect(controller.getState().undoCount).toBe(1);
+
+    // 2. Non-undoable title edit updates controller.draft synchronously so subsequent upload preserves it
+    controller.updateNonUndoable((prev) => ({ ...prev, title: "Updated Title Before Async Upload" }));
+    const art2 = makeArtworkRecord("ca_s2", "cm_s2", 1);
+    const upload2Res = controller.commitUploadedArtwork(art2, () => true);
+    expect(upload2Res.outcome).toBe("committed");
+    expect(upload2Res.state.draft.title).toBe("Updated Title Before Async Upload");
+    expect(upload2Res.state.undoCount).toBe(2);
+
+    // 3. One arrangement operation (move ca_s1 to tray) -> undoCount = 3
+    controller.commitUndoable("unassign-slot", (prev) => unassignArtworkFromSlot(prev, "ca_s1"));
+    expect(controller.getState().undoCount).toBe(3);
+    expect(controller.draft.artworks.find((a) => a.id === "ca_s1")?.slotId).toBeNull();
+
+    // 4. One frame style change -> undoCount = 4
+    const prevFrame = controller.draft.artworks.find((a) => a.id === "ca_s1")!.frameStyleId;
+    controller.commitUndoable("frame-style", (prev) => ({
+      ...prev,
+      artworks: prev.artworks.map((a) =>
+        a.id === "ca_s1" ? { ...a, frameStyleId: "frame_gold_ornate" } : a,
+      ),
+    }));
+    expect(controller.getState().undoCount).toBe(4);
+
+    // 5. One caption edit -> undoCount = 5
+    controller.commitUndoable("caption", (prev) => ({
+      ...prev,
+      artworks: prev.artworks.map((a) =>
+        a.id === "ca_s1" ? { ...a, caption: { en: "StrictMode sunset" } } : a,
+      ),
+    }));
+    expect(controller.getState().undoCount).toBe(5);
+    expect(controller.getState().redoCount).toBe(0);
+
+    // Undo 1 -> restores previous caption ONLY (undoCount = 4, redoCount = 1)
+    expect(controller.undo().changed).toBe(true);
+    expect(controller.getState().undoCount).toBe(4);
+    expect(controller.getState().redoCount).toBe(1);
+    expect(controller.draft.artworks.find((a) => a.id === "ca_s1")?.caption?.en).toBeUndefined();
+    expect(controller.draft.artworks.find((a) => a.id === "ca_s1")?.frameStyleId).toBe("frame_gold_ornate");
+
+    // Redo 1 -> restores exact caption (undoCount = 5, redoCount = 0)
+    expect(controller.redo().changed).toBe(true);
+    expect(controller.getState().undoCount).toBe(5);
+    expect(controller.getState().redoCount).toBe(0);
+    expect(controller.draft.artworks.find((a) => a.id === "ca_s1")?.caption?.en).toBe("StrictMode sunset");
+
+    // Undo caption -> Undo frame -> Undo arrangement -> Undo upload2 -> Undo upload1 (1 step each!)
+    controller.undo();
+    expect(controller.getState().undoCount).toBe(4);
+    controller.undo();
+    expect(controller.getState().undoCount).toBe(3);
+    expect(controller.draft.artworks.find((a) => a.id === "ca_s1")?.frameStyleId).toBe(prevFrame);
+    controller.undo();
+    expect(controller.getState().undoCount).toBe(2);
+    expect(controller.draft.artworks.find((a) => a.id === "ca_s1")?.slotId).toBe(initialSlot);
+    controller.undo();
+    expect(controller.getState().undoCount).toBe(1);
+    expect(controller.draft.artworks).toHaveLength(1);
+    controller.undo();
+    expect(controller.getState().undoCount).toBe(0);
+    expect(controller.draft.artworks).toHaveLength(0);
+  });
+
+  it("reclaims redo-branch media Blobs via GC after Undo + new edit invalidates redo history", async () => {
+    const storage = new MemoryCreatorStorage();
+    const initial = createInitialCreatorDraft(6007);
+    const layoutRes = validateAndGenerateDraftLayout("6", false, "0", "grand-gallery", initial.seed);
+    expect(layoutRes.ok).toBe(true);
+    if (!layoutRes.ok) return;
+
+    const controller = new CreatorDraftController(initial, 40);
+    controller.syncLayout(layoutRes.layout);
+
+    await storage.putMediaBlob("cm_keep", "thumb", new Blob(["keep"]));
+    await storage.putMediaBlob("cm_discard", "thumb", new Blob(["discard"]));
+
+    controller.commitUploadedArtwork(makeArtworkRecord("ca_keep", "cm_keep", 0), () => true);
+    controller.commitUploadedArtwork(makeArtworkRecord("ca_discard", "cm_discard", 1), () => true);
+
+    // Undo second upload -> ca_discard sits in redo stack; GC MUST retain cm_discard
+    controller.undo();
+    expect(
+      await garbageCollectUnreachableMedia(
+        storage,
+        controller.trackedMediaIds,
+        controller.draft,
+        controller.getHistorySnapshots(),
+      ),
+    ).toEqual([]);
+    expect(await storage.getMediaBlob("cm_discard", "thumb")).not.toBeNull();
+
+    // Perform a new arrangement edit -> invalidates redo branch -> GC deletes cm_discard immediately
+    const openSlot = layoutRes.layout.slots.find(
+      (s) => s.kind === "image" && s.id !== controller.draft.artworks[0]?.slotId,
+    )!;
+    controller.commitUndoable("assign-slot", (prev) => {
+      const res = assignArtworkToSlot(prev, "ca_keep", openSlot.id);
+      return res.ok ? res.draft : prev;
+    });
+
+    const deleted = await garbageCollectUnreachableMedia(
+      storage,
+      controller.trackedMediaIds,
+      controller.draft,
+      controller.getHistorySnapshots(),
+    );
+    expect(deleted).toEqual(["cm_discard"]);
+    expect(await storage.getMediaBlob("cm_discard", "thumb")).toBeNull();
+    expect(await storage.getMediaBlob("cm_keep", "thumb")).not.toBeNull();
   });
 });
