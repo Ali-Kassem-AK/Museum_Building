@@ -22,9 +22,23 @@ export interface RoomContextLike {
   getWebSockets(tag?: string): WebSocket[];
 }
 
-interface DisconnectedSnapshot {
-  attachment: PlayerAttachment;
-  disconnectedAt: number;
+export interface SqlCursorLike<T = Record<string, unknown>> {
+  toArray(): T[];
+}
+
+export interface RoomSqlStorageLike {
+  exec<T = Record<string, unknown>>(query: string, ...bindings: unknown[]): SqlCursorLike<T>;
+}
+
+interface DisconnectedRow {
+  player_id: string;
+  room_code: string;
+  role: string;
+  color: string;
+  x: number;
+  z: number;
+  rot_y: number;
+  disconnected_at: number;
 }
 
 export function toPublicPlayer(att: PlayerAttachment): PublicPlayerState {
@@ -71,21 +85,91 @@ function safeSend(ws: WebSocket, msg: ServerMessage): void {
 }
 
 /**
- * Pure room controller designed for Cloudflare Durable Objects with Hibernatable WebSockets.
- * Active player state is ALWAYS reconstructed from ctx.getWebSockets() + deserializeAttachment(),
- * so Durable Object hibernation/eviction preserves live players with zero SQLite writes.
+ * Room controller for Cloudflare SQLite-backed Durable Objects with Hibernatable WebSockets.
+ *
+ * Persistence model:
+ * - Active player state lives strictly in WebSocket attachments (`serializeAttachment`), so
+ *   ordinary movement updates and RTT pings perform ZERO SQLite reads or writes.
+ * - On unexpected disconnect, a single snapshot row is persisted in SQLite (`disconnected_players`)
+ *   so reconnect restoration survives complete Durable Object eviction/hibernation for up to 60s.
+ * - Snapshot rows are deleted immediately after successful restoration or pruned once expired.
  */
 export class MuseumRoomController {
-  private readonly recentDisconnects = new Map<string, DisconnectedSnapshot>();
+  private tableInitialized = false;
 
-  constructor(private readonly ctx: RoomContextLike) {}
+  constructor(
+    private readonly ctx: RoomContextLike,
+    private readonly sql: RoomSqlStorageLike,
+    private readonly nowFn: () => number = () => Date.now(),
+  ) {}
 
-  private pruneRecentDisconnects(now: number): void {
-    for (const [id, entry] of this.recentDisconnects) {
-      if (now - entry.disconnectedAt > RECONNECT_GRACE_MS) {
-        this.recentDisconnects.delete(id);
-      }
+  private ensureTable(): void {
+    if (this.tableInitialized) return;
+    this.sql.exec(
+      `CREATE TABLE IF NOT EXISTS disconnected_players (
+        player_id TEXT PRIMARY KEY,
+        room_code TEXT NOT NULL,
+        role TEXT NOT NULL,
+        color TEXT NOT NULL,
+        x REAL NOT NULL,
+        z REAL NOT NULL,
+        rot_y REAL NOT NULL,
+        disconnected_at INTEGER NOT NULL
+      )`,
+    );
+    this.tableInitialized = true;
+  }
+
+  private pruneExpiredSnapshots(now: number): void {
+    this.ensureTable();
+    const cutoff = now - RECONNECT_GRACE_MS;
+    this.sql.exec("DELETE FROM disconnected_players WHERE disconnected_at < ?", cutoff);
+  }
+
+  private loadDisconnectSnapshot(
+    playerId: string,
+    roomCode: string,
+    now: number,
+  ): DisconnectedRow | null {
+    this.pruneExpiredSnapshots(now);
+    const rows = this.sql
+      .exec<DisconnectedRow>(
+        `SELECT player_id, room_code, role, color, x, z, rot_y, disconnected_at
+         FROM disconnected_players
+         WHERE player_id = ? AND room_code = ?`,
+        playerId,
+        roomCode,
+      )
+      .toArray();
+    const row = rows[0];
+    if (!row) return null;
+    if (now - row.disconnected_at > RECONNECT_GRACE_MS) {
+      this.deleteDisconnectSnapshot(playerId);
+      return null;
     }
+    return row;
+  }
+
+  private saveDisconnectSnapshot(att: PlayerAttachment, now: number): void {
+    this.pruneExpiredSnapshots(now);
+    this.sql.exec(
+      `INSERT OR REPLACE INTO disconnected_players
+       (player_id, room_code, role, color, x, z, rot_y, disconnected_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      att.playerId,
+      att.roomCode,
+      att.role,
+      att.color,
+      att.x,
+      att.z,
+      att.rotY,
+      now,
+    );
+  }
+
+  private deleteDisconnectSnapshot(playerId: string): void {
+    this.ensureTable();
+    this.sql.exec("DELETE FROM disconnected_players WHERE player_id = ?", playerId);
   }
 
   private getActiveEntries(): Array<{ ws: WebSocket; att: PlayerAttachment }> {
@@ -123,9 +207,7 @@ export class MuseumRoomController {
     const requestedId =
       parsedPlayerId && parsedPlayerId.success ? parsedPlayerId.data : crypto.randomUUID();
 
-    const now = Date.now();
-    this.pruneRecentDisconnects(now);
-
+    const now = this.nowFn();
     const active = this.getActiveEntries();
     const existingSameId = active.find((e) => e.att.playerId === requestedId);
     const otherActive = active.filter((e) => e.att.playerId !== requestedId);
@@ -144,33 +226,38 @@ export class MuseumRoomController {
       return new Response(null, { status: 101, webSocket: client });
     }
 
-    // Determine restored state (same playerId replacing stale socket OR recent reconnect)
+    // Determine restored state (duplicate/stale socket replacement OR SQLite snapshot after eviction)
     let attachment: PlayerAttachment;
     let restored = false;
 
     if (existingSameId) {
-      attachment = { ...existingSameId.att, roomCode };
+      attachment = { ...existingSameId.att, roomCode, lastMoveAt: 0 };
       restored = true;
       try {
         existingSameId.ws.close(1000, "replaced_by_reconnect");
       } catch {
         // Ignore already-closed stale socket
       }
+      this.deleteDisconnectSnapshot(requestedId);
     } else {
-      const recent = this.recentDisconnects.get(requestedId);
-      if (recent && recent.attachment.roomCode === roomCode) {
-        this.recentDisconnects.delete(requestedId);
-        // Ensure role doesn't collide if another player took it while away
+      const snapshot = this.loadDisconnectSnapshot(requestedId, roomCode, now);
+      if (snapshot) {
+        this.deleteDisconnectSnapshot(requestedId);
         const takenRoles = new Set(otherActive.map((e) => e.att.role));
-        const role: "host" | "guest" = takenRoles.has(recent.attachment.role)
+        const savedRole: "host" | "guest" = snapshot.role === "host" ? "host" : "guest";
+        const role: "host" | "guest" = takenRoles.has(savedRole)
           ? takenRoles.has("host")
             ? "guest"
             : "host"
-          : recent.attachment.role;
+          : savedRole;
         attachment = {
-          ...recent.attachment,
+          roomCode,
+          playerId: requestedId,
           role,
           color: role === "host" ? "#6C9BD2" : "#E86A8A",
+          x: snapshot.x,
+          z: snapshot.z,
+          rotY: snapshot.rot_y,
           lastMoveAt: 0,
         };
         restored = true;
@@ -208,7 +295,6 @@ export class MuseumRoomController {
       players: allPlayers,
     });
 
-    // Notify existing peer(s)
     const stateMsg: ServerMessage = { type: "state", roomCode, players: allPlayers };
     for (const { ws } of otherActive) {
       safeSend(ws, stateMsg);
@@ -217,6 +303,10 @@ export class MuseumRoomController {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  /**
+   * Handles incoming messages. Performs ZERO SQLite reads or writes — active movement state
+   * is updated strictly on the hibernatable WebSocket attachment.
+   */
   handleMessage(ws: WebSocket, rawMessage: string | ArrayBuffer): void {
     const att = readAttachment(ws);
     if (!att) return;
@@ -257,13 +347,12 @@ export class MuseumRoomController {
       safeSend(ws, {
         type: "rtt_pong",
         t: msg.t,
-        serverTime: Date.now(),
+        serverTime: this.nowFn(),
       });
       return;
     }
 
-    // Position update — rate-limited to ~15 Hz, persisted ONLY in WebSocket attachment (0 SQLite writes)
-    const now = Date.now();
+    const now = this.nowFn();
     if (now - att.lastMoveAt < MIN_MOVE_INTERVAL_MS) {
       return;
     }
@@ -281,18 +370,23 @@ export class MuseumRoomController {
 
   handleClose(ws: WebSocket, code = 1000, reason = ""): void {
     const att = readAttachment(ws);
-    if (att && reason !== "replaced_by_reconnect") {
-      this.recentDisconnects.set(att.playerId, {
-        attachment: att,
-        disconnectedAt: Date.now(),
-      });
+    if (att) {
+      if (reason === "client_leave") {
+        // Explicit user leave — do not restore stale state later
+        this.deleteDisconnectSnapshot(att.playerId);
+      } else if (reason !== "replaced_by_reconnect") {
+        // Unexpected disconnect — persist one snapshot row in SQLite for 60s grace period
+        this.saveDisconnectSnapshot(att, this.nowFn());
+      }
     }
+
     try {
       ws.close(code, reason);
     } catch {
       // Already closed
     }
-    if (att) {
+
+    if (att && reason !== "replaced_by_reconnect") {
       const remaining = this.getActiveEntries().filter((e) => e.ws !== ws);
       const players = remaining.map((e) => toPublicPlayer(e.att));
       const stateMsg: ServerMessage = { type: "state", roomCode: att.roomCode, players };

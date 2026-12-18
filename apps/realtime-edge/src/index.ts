@@ -3,10 +3,11 @@ import { SchemaVersionSchema } from "@our-museum/shared";
 import {
   RoomCodeSchema,
   buildCorsHeaders,
-  isOriginAllowed,
+  isHttpOriginAllowed,
+  isWebSocketOriginAllowed,
   parseAllowedOrigins,
 } from "./protocol.js";
-import { MuseumRoomController } from "./room.js";
+import { MuseumRoomController, type RoomSqlStorageLike } from "./room.js";
 
 export interface Env {
   MUSEUM_ROOMS: DurableObjectNamespace;
@@ -18,7 +19,10 @@ export class MuseumRoom extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.controller = new MuseumRoomController(ctx);
+    this.controller = new MuseumRoomController(
+      ctx,
+      ctx.storage.sql as unknown as RoomSqlStorageLike,
+    );
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -57,7 +61,7 @@ export default {
     const corsHeaders = buildCorsHeaders(origin, allowedOrigins);
 
     if (request.method === "OPTIONS") {
-      if (!isOriginAllowed(origin, allowedOrigins)) {
+      if (!isHttpOriginAllowed(origin, allowedOrigins)) {
         return new Response(null, { status: 403, headers: { "X-Robots-Tag": "noindex, nofollow" } });
       }
       return new Response(null, { status: 204, headers: corsHeaders });
@@ -90,7 +94,7 @@ export default {
     }
 
     if (url.pathname === "/ws") {
-      if (!isOriginAllowed(origin, allowedOrigins)) {
+      if (!isWebSocketOriginAllowed(origin, allowedOrigins)) {
         return new Response(JSON.stringify({ ok: false, error: "origin_not_allowed" }), {
           status: 403,
           headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },

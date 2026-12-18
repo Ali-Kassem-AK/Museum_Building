@@ -101,10 +101,36 @@ export function parseAllowedOrigins(raw?: string): string[] {
     .filter((s) => s.length > 0 && s !== "*");
 }
 
-export function isOriginAllowed(origin: string | null, allowedOrigins: readonly string[]): boolean {
-  if (!origin) return true; // Non-browser clients / health checks without Origin header
+/**
+ * Validates HTTP requests (such as GET /health and OPTIONS).
+ * Allows requests without an Origin header (e.g., health probes) and exact allow-listed origins.
+ */
+export function isHttpOriginAllowed(
+  origin: string | null,
+  allowedOrigins: readonly string[],
+): boolean {
+  if (!origin) return true;
   return allowedOrigins.includes(origin);
 }
+
+/**
+ * Validates browser WebSocket upgrade requests (/ws).
+ * Rejects BOTH missing Origin headers and unapproved Origin headers (HTTP 403).
+ *
+ * SECURITY NOTE: Origin validation is NOT authentication — a custom non-browser client can
+ * spoof an Origin header. This Phase 0 realtime Worker is a public testing prototype, not a
+ * secured private museum (signed room tokens arrive in Phase 5/6).
+ */
+export function isWebSocketOriginAllowed(
+  origin: string | null,
+  allowedOrigins: readonly string[],
+): boolean {
+  if (!origin) return false;
+  return allowedOrigins.includes(origin);
+}
+
+/** @deprecated Prefer isWebSocketOriginAllowed for /ws and isHttpOriginAllowed for HTTP */
+export const isOriginAllowed = isWebSocketOriginAllowed;
 
 export function buildCorsHeaders(
   origin: string | null,

@@ -26,11 +26,12 @@ Both Hugging Face Docker Spaces (requires HF PRO \$9/mo) and Render (required a 
   `https://our-museum-realtime.our-museum-realtime-edge.workers.dev`
 - **Not deployed in Phase 0:** `apps/realtime` (Colyseus local reference), `apps/api`, `apps/ai`, and `apps/media` remain tested in CI.
 
-## 3. Cloudflare Workers Free Quotas & Limitations (Not Unlimited)
-- **Workers Free:** 100,000 requests/day, 10 ms CPU/request, 128 MB RAM/isolate (resets 00:00 UTC).
-- **Durable Objects Free (SQLite backend only):** 100,000 requests/day, 13,000 GB-s duration/day, 50M SQL rows read/day, 100,000 SQL rows written/day, 5 GB stored data.
+## 3. Cloudflare Workers Free Quotas, Guardrails & Security Note (Not Unlimited)
+- **Workers Free:** **100,000 requests/day**, **10 ms CPU/request**, **128 MB RAM/isolate** (resets 00:00 UTC).
+- **Durable Objects Free (SQLite backend only):** **100,000 requests/day** (incoming WebSocket messages counted at the documented **20:1 ratio**; outgoing messages not billed), **13,000 GB-seconds/day** duration, **5 million SQLite row reads/day**, **100,000 SQLite row writes/day**, **5 GB SQLite storage**.
 - **When exceeded:** Hard error until 00:00 UTC reset — **no automatic overages or billing** on the Free plan.
-- **Quota protections:** Zero SQLite writes on movement (state persisted only in WebSocket attachments across hibernation), 15 Hz cap with transmission only while moving, 2s RTT ping interval, and zero media/artwork bytes sent through realtime.
+- **Quota protections:** **Zero SQLite writes during ordinary movement updates** (active player positions stay in WebSocket attachments via `ctx.acceptWebSocket` + `serializeAttachment`; SQLite stores only a single disconnect snapshot on unexpected drop, deleted upon restore or expired after 60s), 15 Hz cap with transmission only while moving, 2s RTT ping interval, and zero media/artwork bytes sent through realtime.
+- **Phase 0 prototype security boundary:** WebSocket upgrades (`/ws`) require an approved `Origin` header (missing or unapproved `Origin` returns `403`). **Origin validation is NOT authentication** — a custom non-browser client can spoof `Origin`. This Phase 0 realtime deployment is a **public testing prototype**, not a secured private museum (signed token auth arrives in Phase 5/6).
 - **HF Static Space notes:** `/health.json` serves `application/json`; HF overrides `robots.txt` (`Allow: /`), so `<meta name="robots" content="noindex, nofollow" />` in `index.html` provides page-level noindex.
 
 ## 4. Environment Variables
