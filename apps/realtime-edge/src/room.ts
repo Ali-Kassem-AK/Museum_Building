@@ -6,6 +6,7 @@ import {
   PlayerIdSchema,
   RECONNECT_GRACE_MS,
   RoomCodeSchema,
+  STALE_SOCKET_TIMEOUT_MS,
   type PlayerAttachment,
   type PublicPlayerState,
   type ServerMessage,
@@ -75,6 +76,12 @@ function readAttachment(ws: WebSocket): PlayerAttachment | null {
         z: att.z,
         rotY: typeof att.rotY === "number" ? att.rotY : 0,
         lastMoveAt: typeof att.lastMoveAt === "number" ? att.lastMoveAt : 0,
+        lastSeenAt:
+          typeof att.lastSeenAt === "number"
+            ? att.lastSeenAt
+            : typeof att.lastMoveAt === "number"
+              ? att.lastMoveAt
+              : 0,
         lastSeq: typeof att.lastSeq === "number" ? att.lastSeq : 0,
         moveTokens:
           typeof att.moveTokens === "number" && Number.isFinite(att.moveTokens)
@@ -226,7 +233,24 @@ export class MuseumRoomController {
     const now = this.nowFn();
     const active = this.getActiveEntries();
     const existingSameId = active.find((e) => e.att.playerId === requestedId);
-    const otherActive = active.filter((e) => e.att.playerId !== requestedId);
+    let otherActive = active.filter((e) => e.att.playerId !== requestedId);
+
+    // If the room appears full, evict any stale zombie sockets (live clients ping every 2s)
+    if (otherActive.length >= MAX_PLAYERS) {
+      const stillAlive: typeof otherActive = [];
+      for (const entry of otherActive) {
+        if (now - entry.att.lastSeenAt > STALE_SOCKET_TIMEOUT_MS) {
+          try {
+            entry.ws.close(1001, "stale_timeout");
+          } catch {
+            // Ignore already-closed zombie socket
+          }
+        } else {
+          stillAlive.push(entry);
+        }
+      }
+      otherActive = stillAlive;
+    }
 
     const [client, server] = createPair();
 
@@ -251,6 +275,7 @@ export class MuseumRoomController {
         ...existingSameId.att,
         roomCode,
         lastMoveAt: 0,
+        lastSeenAt: now,
         lastSeq: 0,
         moveTokens: MOVE_BURST_CAPACITY,
       };
@@ -281,6 +306,7 @@ export class MuseumRoomController {
           z: snapshot.z,
           rotY: snapshot.rot_y,
           lastMoveAt: 0,
+          lastSeenAt: now,
           lastSeq: 0,
           moveTokens: MOVE_BURST_CAPACITY,
         };
@@ -297,6 +323,7 @@ export class MuseumRoomController {
           z: 0,
           rotY: 0,
           lastMoveAt: 0,
+          lastSeenAt: now,
           lastSeq: 0,
           moveTokens: MOVE_BURST_CAPACITY,
         };
@@ -375,11 +402,13 @@ export class MuseumRoomController {
     }
 
     const msg = parsed.data;
+    const now = this.nowFn();
     if (msg.type === "rtt_ping") {
+      writeAttachment(ws, { ...att, lastSeenAt: now });
       safeSend(ws, {
         type: "rtt_pong",
         t: msg.t,
-        serverTime: this.nowFn(),
+        serverTime: now,
       });
       return;
     }
@@ -389,7 +418,6 @@ export class MuseumRoomController {
       return;
     }
 
-    const now = this.nowFn();
     const elapsedMs = att.lastMoveAt > 0 ? Math.max(0, now - att.lastMoveAt) : 1000;
     const refilledTokens = Math.min(
       MOVE_BURST_CAPACITY,
@@ -405,6 +433,7 @@ export class MuseumRoomController {
       z: msg.z,
       rotY: msg.rotY ?? att.rotY,
       lastMoveAt: now,
+      lastSeenAt: now,
       lastSeq: msg.seq !== undefined ? msg.seq : att.lastSeq,
       moveTokens: refilledTokens - 1,
     };

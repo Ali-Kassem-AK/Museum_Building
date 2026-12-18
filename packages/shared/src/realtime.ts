@@ -5,6 +5,7 @@ export const REALTIME_MIN_MOVE_INTERVAL_MS = 55; // ~15-18 Hz sustained movement
 export const REALTIME_MOVE_RATE_LIMIT_HZ = 18;
 export const REALTIME_MOVE_BURST_CAPACITY = 3; // Absorbs jittered 15 Hz packet clumping without dropping valid moves
 export const REALTIME_RECONNECT_GRACE_MS = 60_000;
+export const REALTIME_STALE_SOCKET_TIMEOUT_MS = 20_000; // Live clients ping every 2s; >20s silent sockets are zombies
 
 export const REALTIME_ROOM_BOUNDS = {
   minX: -6.2,

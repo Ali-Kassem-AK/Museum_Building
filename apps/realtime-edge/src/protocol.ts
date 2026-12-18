@@ -4,6 +4,7 @@ import {
   REALTIME_MOVE_BURST_CAPACITY,
   REALTIME_MOVE_RATE_LIMIT_HZ,
   REALTIME_RECONNECT_GRACE_MS,
+  REALTIME_STALE_SOCKET_TIMEOUT_MS,
   RealtimeIncomingMessageSchema,
   RealtimeMoveMessageSchema,
   RealtimePlayerIdSchema,
@@ -20,6 +21,7 @@ export const MIN_MOVE_INTERVAL_MS = REALTIME_MIN_MOVE_INTERVAL_MS;
 export const MOVE_RATE_LIMIT_HZ = REALTIME_MOVE_RATE_LIMIT_HZ;
 export const MOVE_BURST_CAPACITY = REALTIME_MOVE_BURST_CAPACITY;
 export const RECONNECT_GRACE_MS = REALTIME_RECONNECT_GRACE_MS;
+export const STALE_SOCKET_TIMEOUT_MS = REALTIME_STALE_SOCKET_TIMEOUT_MS;
 
 export const RoomCodeSchema = RealtimeRoomCodeSchema;
 export const PlayerIdSchema = RealtimePlayerIdSchema;
@@ -40,6 +42,7 @@ export interface PlayerAttachment {
   z: number;
   rotY: number;
   lastMoveAt: number;
+  lastSeenAt: number;
   lastSeq: number;
   moveTokens: number;
 }

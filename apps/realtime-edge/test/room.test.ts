@@ -497,4 +497,31 @@ describe("apps/realtime-edge MuseumRoomController (SQLite + Hibernation)", () =>
     expect(acceptedDuringFlood).toBeLessThan(15);
     expect(sql.writeCount).toBe(0);
   });
+
+  it("evicts stale silent zombie sockets (>20s without ping/move) when room is full, while keeping active pinged players protected", () => {
+    const ctx = new MockDurableObjectContext();
+    const sql = new RealSqliteRoomStorage();
+    let now = 7_000_000;
+    const room = new MuseumRoomController(ctx, sql, () => now);
+
+    const p1 = connectClient(room, "love-1", "alice");
+    const p2 = connectClient(room, "love-1", "bob");
+
+    // Advance 10s, p1 pings so p1 is alive, p2 also pings -> 3rd player must still be rejected
+    now += 10_000;
+    room.handleMessage(p1 as unknown as WebSocket, JSON.stringify({ type: "rtt_ping", t: 1 }));
+    room.handleMessage(p2 as unknown as WebSocket, JSON.stringify({ type: "rtt_ping", t: 2 }));
+    const p3Blocked = connectClient(room, "love-1", "charlie");
+    expect(p3Blocked.closeCode).toBe(4001);
+
+    // Advance 25s with ZERO pings from both p1 and p2 (simulating abruptly closed tabs)
+    now += 25_000;
+    const p3Fresh = connectClient(room, "love-1", "charlie");
+    expect(p1.closed).toBe(true);
+    expect(p1.closeReason).toBe("stale_timeout");
+    expect(p2.closed).toBe(true);
+    expect(p2.closeReason).toBe("stale_timeout");
+    expect(p3Fresh.closed).toBe(false);
+    expect(p3Fresh.sent[0]).toMatchObject({ type: "welcome", selfId: "charlie", role: "host" });
+  });
 });

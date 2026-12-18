@@ -676,7 +676,21 @@ export function SpikeB() {
 
   useEffect(() => {
     mountedRef.current = true;
+    const onPageHide = () => {
+      intentionalLeaveRef.current = true;
+      const existing = socketRef.current;
+      socketRef.current = null;
+      if (existing && existing.readyState === WebSocket.OPEN) {
+        try {
+          existing.close(1000, "client_leave");
+        } catch {
+          // Ignore already-closed socket
+        }
+      }
+    };
+    window.addEventListener("pagehide", onPageHide);
     return () => {
+      window.removeEventListener("pagehide", onPageHide);
       mountedRef.current = false;
       intentionalLeaveRef.current = true;
       cleanupSocket();
