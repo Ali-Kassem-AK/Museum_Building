@@ -37,7 +37,7 @@ Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
 - [x] Reachability check (every room graph + physically reachable, max walking distance cap on 0.2 m capsule-dilated grid)
 - [x] Soft cap + friendly typed error codes (`INVALID_INPUT`, `INVALID_VIDEO_CONFIG`, `TOO_MANY_ITEMS`, `LAYOUT_INFEASIBLE`)
 - [x] Property tests: no overlaps (including 3D slot rectangles), all reachable, deterministic per seed (in-process & cross-process), slots >= items, real Phase 1 collision door/spawn passability, SVG + PNG previews in `docs/layout-previews/`
-- [x] Debug top-down viewer (dev-only `#layout-debug`) *(Step B complete, verified in dev + production bundle isolation; awaiting supervisor review before Step C)*
+- [~] Debug top-down viewer (dev-only `#layout-debug`) *(Step B corrections pushed: minimap renders all doors with matching count assertion, deferred `spiral` removed from shape selector; awaiting supervisor closure before Step C)*
 - [ ] Optional 3D "Walk it" integration into Phase 1 scene *(Step C — locked pending Step B acceptance)*
 - **Done when:** 3, 25, 80, 250 photos each generate valid, sensible museums; same seed = same output. *(Step A accepted; Step B & Step C pending)*
 

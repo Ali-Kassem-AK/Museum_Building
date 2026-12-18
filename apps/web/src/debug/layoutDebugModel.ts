@@ -80,6 +80,44 @@ export const DEBUG_THEME_PROFILES: readonly DebugThemeProfile[] = [
   },
 ];
 
+export type DebugShapeOverride = "theme" | Exclude<LayoutShape, "spiral">;
+
+export const DEBUG_SHAPE_OPTIONS: readonly { value: DebugShapeOverride; label: string }[] = [
+  { value: "theme", label: "Theme default" },
+  { value: "single", label: "single" },
+  { value: "corridor", label: "corridor" },
+  { value: "loop", label: "loop" },
+  { value: "hubSpoke", label: "hubSpoke" },
+  { value: "grid", label: "grid" },
+  { value: "rotunda", label: "rotunda (→ hubSpoke)" },
+];
+
+export interface MinimapDoorSegment {
+  id: string;
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+}
+
+/**
+ * Computes exact world XZ line segments for every door in layout.doors so the minimap
+ * renders all actual doors 1:1 with layout.doors.
+ */
+export function buildMinimapDoorSegments(layout: MuseumLayout): MinimapDoorSegment[] {
+  return layout.doors.map((d) => {
+    const halfW = d.width * 0.5;
+    const isVertWall = d.rotationY === 90 || d.rotationY === 270;
+    return {
+      id: d.id,
+      x1: isVertWall ? d.position[0] : d.position[0] - halfW,
+      z1: isVertWall ? d.position[2] - halfW : d.position[2],
+      x2: isVertWall ? d.position[0] : d.position[0] + halfW,
+      z2: isVertWall ? d.position[2] + halfW : d.position[2],
+    };
+  });
+}
+
 export type SalonDebugChoice = "auto" | "on" | "off";
 
 export interface LayoutDebugFormState {
@@ -90,7 +128,7 @@ export interface LayoutDebugFormState {
   textWallCount: string;
   seed: string;
   themeId: string;
-  shapeOverride: "theme" | LayoutShape;
+  shapeOverride: DebugShapeOverride;
   wallSpacing: string;
   roomHeight: string;
   salonMode: SalonDebugChoice;

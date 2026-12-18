@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 import { LayoutSchema } from "@our-museum/shared";
 import { resolveViewFromHash } from "../src/store";
 import {
+  DEBUG_SHAPE_OPTIONS,
   DEBUG_THEME_PROFILES,
   INITIAL_DEBUG_FORM_STATE,
   buildLayoutExportFilename,
+  buildMinimapDoorSegments,
   runLayoutDebugGeneration,
   type LayoutDebugFormState,
 } from "../src/debug/layoutDebugModel";
@@ -75,8 +77,34 @@ describe("Phase 2 Step B — #layout-debug model & dev-only isolation", () => {
       expect(res1.svg).toContain('id="slots"');
       expect(res1.svg).toContain('id="colliders"');
       expect(res1.svg).toContain('id="room-labels"');
+
+      // Minimap door segments must match layout.doors 1:1
+      const doorSegs = buildMinimapDoorSegments(res1.layout);
+      expect(doorSegs).toHaveLength(res1.layout.doors.length);
+      const [mmMinX, mmMinZ] = res1.layout.minimap.bounds.min;
+      const [mmMaxX, mmMaxZ] = res1.layout.minimap.bounds.max;
+      for (let i = 0; i < doorSegs.length; i += 1) {
+        const seg = doorSegs[i]!;
+        const door = res1.layout.doors[i]!;
+        expect(seg.id).toBe(door.id);
+        expect(Math.hypot(seg.x2 - seg.x1, seg.z2 - seg.z1)).toBeCloseTo(door.width, 4);
+        expect(seg.x1).toBeGreaterThanOrEqual(mmMinX);
+        expect(seg.x2).toBeLessThanOrEqual(mmMaxX);
+        expect(seg.z1).toBeGreaterThanOrEqual(mmMinZ);
+        expect(seg.z2).toBeLessThanOrEqual(mmMaxZ);
+      }
     },
   );
+
+  it("excludes deferred spiral shape from DEBUG_SHAPE_OPTIONS", () => {
+    const values = DEBUG_SHAPE_OPTIONS.map((o) => o.value);
+    expect(values).not.toContain("spiral");
+    expect(values).toContain("single");
+    expect(values).toContain("corridor");
+    expect(values).toContain("loop");
+    expect(values).toContain("hubSpoke");
+    expect(values).toContain("grid");
+  });
 
   it("maps layer and bench toggles 1:1 to layoutToSvg and generateLayoutWithStats options", () => {
     const resOff = runLayoutDebugGeneration({

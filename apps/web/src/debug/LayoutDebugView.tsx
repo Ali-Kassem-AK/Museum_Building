@@ -1,26 +1,18 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { LayoutShape, MuseumLayout } from "@our-museum/shared";
+import type { MuseumLayout } from "@our-museum/shared";
 import { useAppStore } from "../store.js";
 import {
+  DEBUG_SHAPE_OPTIONS,
   DEBUG_THEME_PROFILES,
   INITIAL_DEBUG_FORM_STATE,
   buildLayoutExportFilename,
+  buildMinimapDoorSegments,
   getDebugThemeProfile,
   runLayoutDebugGeneration,
+  type DebugShapeOverride,
   type LayoutDebugFormState,
   type SalonDebugChoice,
 } from "./layoutDebugModel.js";
-
-const SHAPE_OPTIONS: Array<{ value: "theme" | LayoutShape; label: string }> = [
-  { value: "theme", label: "Theme default" },
-  { value: "single", label: "single" },
-  { value: "corridor", label: "corridor" },
-  { value: "loop", label: "loop" },
-  { value: "hubSpoke", label: "hubSpoke" },
-  { value: "grid", label: "grid" },
-  { value: "rotunda", label: "rotunda (→ hubSpoke)" },
-  { value: "spiral", label: "spiral (→ loop)" },
-];
 
 function MinimapInset({ layout }: { layout: MuseumLayout }) {
   const [minX, minZ] = layout.minimap.bounds.min;
@@ -35,6 +27,7 @@ function MinimapInset({ layout }: { layout: MuseumLayout }) {
   const offY = pad + (h - pad * 2 - worldH * scale) / 2;
   const tx = (x: number) => offX + (x - minX) * scale;
   const tz = (z: number) => offY + (maxZ - z) * scale;
+  const doorSegments = buildMinimapDoorSegments(layout);
 
   return (
     <div
@@ -91,6 +84,21 @@ function MinimapInset({ layout }: { layout: MuseumLayout }) {
             />
           );
         })}
+        <g data-testid="minimap-doors">
+          {doorSegments.map((d) => (
+            <line
+              key={d.id}
+              data-testid="minimap-door"
+              x1={tx(d.x1).toFixed(1)}
+              y1={tz(d.z1).toFixed(1)}
+              x2={tx(d.x2).toFixed(1)}
+              y2={tz(d.z2).toFixed(1)}
+              stroke="#f59e0b"
+              strokeWidth={Math.max(1.8, Math.min(3.2, 0.3 * scale))}
+              strokeLinecap="round"
+            />
+          ))}
+        </g>
         {layout.spawnPoints.map((sp) => (
           <circle
             key={sp.id}
@@ -423,11 +431,11 @@ export function LayoutDebugView() {
               <select
                 data-testid="select-shape"
                 value={form.shapeOverride}
-                onChange={(e) => updateField("shapeOverride", e.target.value as "theme" | LayoutShape)}
+                onChange={(e) => updateField("shapeOverride", e.target.value as DebugShapeOverride)}
                 className="min-h-[44px] rounded-xl px-3 text-xs sm:text-sm border"
                 style={{ borderColor: "var(--om-border-soft)", background: "#ffffff" }}
               >
-                {SHAPE_OPTIONS.map((opt) => (
+                {DEBUG_SHAPE_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
