@@ -1,46 +1,49 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type MutableRefObject, type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import {
+  type RealtimePlayerSnapshot,
+  type RealtimeServerMessage,
+} from "@our-museum/shared";
 import { t } from "@our-museum/ui";
 import { useAppStore } from "../store.js";
 import { copyText } from "../lib/clipboard.js";
 import { average, getRealtimeEndpoints, percentile } from "../lib/endpoints.js";
+import {
+  LocalMovementController,
+  MovementDiagnostics,
+  MovementInputController,
+  RemotePlayerInterpolator,
+  formatSpikeBReport,
+  type MoveDirection,
+} from "./movementEngine.js";
 
-interface PlayerSnapshot {
+interface PlayerRosterEntry {
   id: string;
-  x: number;
-  z: number;
-  rotY: number;
   role: string;
   color: string;
 }
 
 type ConnStatus = "idle" | "waking" | "connecting" | "connected" | "reconnecting" | "error";
 
-type EdgeServerMessage =
-  | {
-      type: "welcome";
+declare global {
+  interface Window {
+    __SPIKE_B_DIAGNOSTICS__?: () => {
+      status: ConnStatus;
       roomCode: string;
-      selfId: string;
-      role: string;
-      restored: boolean;
-      players: PlayerSnapshot[];
-    }
-  | {
-      type: "state";
-      roomCode: string;
-      players: PlayerSnapshot[];
-    }
-  | {
-      type: "rtt_pong";
-      t: number;
-      serverTime: number;
-    }
-  | {
-      type: "error";
-      code: string;
-      message: string;
+      selfId: string | null;
+      visitorsCount: number;
+      localPose: { x: number; z: number; rotY: number };
+      localSeq: { seq: number; lastAckSeq: number; pendingCount: number };
+      remotePoses: Record<string, { x: number; z: number; rotY: number; interpDelayMs: number }>;
+      rtt: { last: number; avg: number; p95: number; samples: number };
+      reconnects: number;
+      serverErrorCount: number;
+      diagnostics: ReturnType<MovementDiagnostics["getSummary"]>;
+      report: string;
     };
+  }
+}
 
 function getStablePlayerId(): string {
   try {
@@ -54,49 +57,174 @@ function getStablePlayerId(): string {
   }
 }
 
-function AvatarMesh({ target, isSelf }: { target: PlayerSnapshot; isSelf: boolean }) {
-  const groupRef = useRef<THREE.Group>(null);
-  const posRef = useRef(new THREE.Vector3(target.x, 0, target.z));
+function hasRosterChanged(
+  prev: readonly PlayerRosterEntry[],
+  next: readonly RealtimePlayerSnapshot[],
+): boolean {
+  if (prev.length !== next.length) return true;
+  for (let i = 0; i < prev.length; i += 1) {
+    const a = prev[i];
+    const b = next[i];
+    if (!a || !b || a.id !== b.id || a.role !== b.role || a.color !== b.color) {
+      return true;
+    }
+  }
+  return false;
+}
 
-  useFrame((_state, delta) => {
-    const g = groupRef.current;
-    if (!g) return;
-    const alpha = isSelf ? 1 : Math.min(1, delta * 12);
-    posRef.current.x = THREE.MathUtils.lerp(posRef.current.x, target.x, alpha);
-    posRef.current.z = THREE.MathUtils.lerp(posRef.current.z, target.z, alpha);
-    g.position.set(posRef.current.x, 0, posRef.current.z);
-  });
-
+function AvatarVisual({ color, isSelf }: { color: string; isSelf: boolean }) {
   return (
-    <group ref={groupRef} position={[target.x, 0, target.z]}>
+    <>
       <mesh position={[0, 0.7, 0]}>
         <capsuleGeometry args={[0.28, 0.7, 8, 16]} />
-        <meshStandardMaterial color={target.color} roughness={0.45} />
+        <meshStandardMaterial color={color} roughness={0.45} />
       </mesh>
       <mesh position={[0, 1.48, 0]}>
         <sphereGeometry args={[0.24, 16, 16]} />
         <meshStandardMaterial color="#FFE0CC" roughness={0.5} />
       </mesh>
+      {/* Subtle eyes on +Z front so character facing direction is clearly visible */}
+      <mesh position={[-0.08, 1.5, 0.21]}>
+        <sphereGeometry args={[0.032, 8, 8]} />
+        <meshBasicMaterial color="#3A2A2D" />
+      </mesh>
+      <mesh position={[0.08, 1.5, 0.21]}>
+        <sphereGeometry args={[0.032, 8, 8]} />
+        <meshBasicMaterial color="#3A2A2D" />
+      </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
         <ringGeometry args={[0.35, 0.48, 24]} />
         <meshBasicMaterial color={isSelf ? "#E86A8A" : "#6C9BD2"} />
       </mesh>
+    </>
+  );
+}
+
+function SelfAvatarMesh({
+  color,
+  localControllerRef,
+  inputRef,
+  socketRef,
+  diagnosticsRef,
+}: {
+  color: string;
+  localControllerRef: MutableRefObject<LocalMovementController>;
+  inputRef: MutableRefObject<MovementInputController>;
+  socketRef: MutableRefObject<WebSocket | null>;
+  diagnosticsRef: MutableRefObject<MovementDiagnostics>;
+}) {
+  const groupRef = useRef<THREE.Group>(null);
+
+  useFrame((_state, delta) => {
+    const nowMs = performance.now();
+    const controller = localControllerRef.current;
+
+    // 1. Continuous per-frame local prediction (frame-rate independent, zero React state updates)
+    const stepResult = controller.step(delta, inputRef.current.getState(), nowMs);
+    diagnosticsRef.current.recordLocalStep(stepResult);
+
+    // 2. Throttled ~15 Hz network snapshot (only while moving, using latest predicted position)
+    const ws = socketRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      const movePacket = controller.maybeCreateMovePacket(nowMs);
+      if (movePacket) {
+        ws.send(JSON.stringify(movePacket));
+        diagnosticsRef.current.recordNetworkMoveSent();
+      }
+    }
+
+    // 3. Apply rendered local pose directly to Three.js mesh in the same frame
+    const g = groupRef.current;
+    if (g) {
+      const pose = controller.getRenderPose();
+      g.position.set(pose.x, 0, pose.z);
+      g.rotation.y = THREE.MathUtils.degToRad(pose.rotY);
+    }
+  });
+
+  const initial = localControllerRef.current.getRenderPose();
+  return (
+    <group
+      ref={groupRef}
+      position={[initial.x, 0, initial.z]}
+      rotation={[0, THREE.MathUtils.degToRad(initial.rotY), 0]}
+    >
+      <AvatarVisual color={color} isSelf={true} />
     </group>
   );
 }
 
-function SharedRoomScene({
-  players,
-  selfId,
+function RemoteAvatarMesh({
+  playerId,
+  color,
+  remoteInterpolatorsRef,
 }: {
-  players: PlayerSnapshot[];
+  playerId: string;
+  color: string;
+  remoteInterpolatorsRef: MutableRefObject<Map<string, RemotePlayerInterpolator>>;
+}) {
+  const groupRef = useRef<THREE.Group>(null);
+
+  useFrame((_state, delta) => {
+    const g = groupRef.current;
+    const interp = remoteInterpolatorsRef.current.get(playerId);
+    if (!g || !interp) return;
+    const pose = interp.sample(delta, performance.now());
+    g.position.set(pose.x, 0, pose.z);
+    g.rotation.y = THREE.MathUtils.degToRad(pose.rotY);
+  });
+
+  const initial = remoteInterpolatorsRef.current.get(playerId)?.getRenderPose() ?? {
+    x: 0,
+    z: 0,
+    rotY: 0,
+  };
+  return (
+    <group
+      ref={groupRef}
+      position={[initial.x, 0, initial.z]}
+      rotation={[0, THREE.MathUtils.degToRad(initial.rotY), 0]}
+    >
+      <AvatarVisual color={color} isSelf={false} />
+    </group>
+  );
+}
+
+function FrameTelemetryTracker({
+  diagnosticsRef,
+}: {
+  diagnosticsRef: MutableRefObject<MovementDiagnostics>;
+}) {
+  useFrame(() => {
+    diagnosticsRef.current.recordFrame(performance.now());
+  });
+  return null;
+}
+
+function SharedRoomScene({
+  roster,
+  selfId,
+  localControllerRef,
+  remoteInterpolatorsRef,
+  inputRef,
+  socketRef,
+  diagnosticsRef,
+}: {
+  roster: PlayerRosterEntry[];
   selfId: string | null;
+  localControllerRef: MutableRefObject<LocalMovementController>;
+  remoteInterpolatorsRef: MutableRefObject<Map<string, RemotePlayerInterpolator>>;
+  inputRef: MutableRefObject<MovementInputController>;
+  socketRef: MutableRefObject<WebSocket | null>;
+  diagnosticsRef: MutableRefObject<MovementDiagnostics>;
 }) {
   return (
     <>
       <color attach="background" args={["#FFEFF4"]} />
       <ambientLight intensity={0.9} color="#FFF4F7" />
       <directionalLight position={[5, 9, 6]} intensity={0.9} color="#FFF6E8" />
+
+      <FrameTelemetryTracker diagnosticsRef={diagnosticsRef} />
 
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
         <planeGeometry args={[14, 10]} />
@@ -121,9 +249,25 @@ function SharedRoomScene({
         <meshStandardMaterial color="#FFF4F7" />
       </mesh>
 
-      {players.map((p) => (
-        <AvatarMesh key={p.id} target={p} isSelf={p.id === selfId} />
-      ))}
+      {roster.map((p) =>
+        p.id === selfId ? (
+          <SelfAvatarMesh
+            key={p.id}
+            color={p.color}
+            localControllerRef={localControllerRef}
+            inputRef={inputRef}
+            socketRef={socketRef}
+            diagnosticsRef={diagnosticsRef}
+          />
+        ) : (
+          <RemoteAvatarMesh
+            key={p.id}
+            playerId={p.id}
+            color={p.color}
+            remoteInterpolatorsRef={remoteInterpolatorsRef}
+          />
+        ),
+      )}
     </>
   );
 }
@@ -134,7 +278,7 @@ export function SpikeB() {
   const [status, setStatus] = useState<ConnStatus>("idle");
   const [wakeElapsedSec, setWakeElapsedSec] = useState(0);
   const [friendlyError, setFriendlyError] = useState<string | null>(null);
-  const [players, setPlayers] = useState<PlayerSnapshot[]>([]);
+  const [roster, setRoster] = useState<PlayerRosterEntry[]>([]);
   const [selfId, setSelfId] = useState<string | null>(null);
   const [rttLast, setRttLast] = useState<number>(0);
   const [rttAvg, setRttAvg] = useState<number>(0);
@@ -146,22 +290,75 @@ export function SpikeB() {
   const playerIdRef = useRef<string>(getStablePlayerId());
   const intentionalLeaveRef = useRef(false);
   const mountedRef = useRef(true);
-  const selfPosRef = useRef({ x: 0, z: 0, rotY: 0 });
-  const keysRef = useRef({ up: false, down: false, left: false, right: false });
+  const localControllerRef = useRef<LocalMovementController>(new LocalMovementController());
+  const remoteInterpolatorsRef = useRef<Map<string, RemotePlayerInterpolator>>(new Map());
+  const inputRef = useRef<MovementInputController>(new MovementInputController());
+  const diagnosticsRef = useRef<MovementDiagnostics>(new MovementDiagnostics());
   const rttSamplesRef = useRef<number[]>([]);
   const connectedAtRef = useRef<number | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptRef = useRef(0);
+  const serverErrorCountRef = useRef(0);
+
+  // Refs mirroring latest values for zero-stale diagnostics / report generation
+  const statusRef = useRef<ConnStatus>(status);
+  const roomCodeRef = useRef<string>(roomCode);
+  const selfIdRef = useRef<string | null>(selfId);
+  const rosterCountRef = useRef<number>(roster.length);
+  const rttLastRef = useRef<number>(rttLast);
+  const rttAvgRef = useRef<number>(rttAvg);
+  const rttP95Ref = useRef<number>(rttP95);
+  const reconnectsRef = useRef<number>(reconnects);
+
+  statusRef.current = status;
+  roomCodeRef.current = roomCode;
+  selfIdRef.current = selfId;
+  rosterCountRef.current = roster.length;
+  rttLastRef.current = rttLast;
+  rttAvgRef.current = rttAvg;
+  rttP95Ref.current = rttP95;
+  reconnectsRef.current = reconnects;
 
   const endpoints = getRealtimeEndpoints();
   const wsUrl = endpoints?.wsUrl ?? null;
   const healthUrl = endpoints?.healthUrl ?? null;
+
+  const syncRemoteInterpolators = useCallback(
+    (
+      players: readonly RealtimePlayerSnapshot[],
+      myId: string,
+      nowMs: number,
+      isWelcome: boolean,
+    ) => {
+      const activeRemoteIds = new Set<string>();
+      for (const p of players) {
+        if (p.id === myId) continue;
+        activeRemoteIds.add(p.id);
+        const existing = remoteInterpolatorsRef.current.get(p.id);
+        if (!existing || isWelcome) {
+          remoteInterpolatorsRef.current.set(p.id, new RemotePlayerInterpolator(p, nowMs));
+        } else {
+          const accepted = existing.pushSnapshot(p, nowMs);
+          if (accepted) {
+            diagnosticsRef.current.recordRemoteStateReceived(nowMs);
+          }
+        }
+      }
+      for (const id of remoteInterpolatorsRef.current.keys()) {
+        if (!activeRemoteIds.has(id)) {
+          remoteInterpolatorsRef.current.delete(id);
+        }
+      }
+    },
+    [],
+  );
 
   const cleanupSocket = useCallback(() => {
     if (reconnectTimerRef.current !== null) {
       window.clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = null;
     }
+    inputRef.current.clearAll();
     const existing = socketRef.current;
     socketRef.current = null;
     if (existing) {
@@ -171,8 +368,9 @@ export function SpikeB() {
         // Ignore already-closed socket
       }
     }
+    remoteInterpolatorsRef.current.clear();
     setSelfId(null);
-    setPlayers([]);
+    setRoster([]);
   }, []);
 
   const checkServerHealth = useCallback(async (): Promise<boolean> => {
@@ -232,6 +430,15 @@ export function SpikeB() {
 
       if (!isReconnect) {
         reconnectAttemptRef.current = 0;
+        connectedAtRef.current = null;
+        rttSamplesRef.current = [];
+        serverErrorCountRef.current = 0;
+        diagnosticsRef.current.reset();
+        setRttLast(0);
+        setRttAvg(0);
+        setRttP95(0);
+        setReconnects(0);
+
         const healthy = await checkServerHealth();
         if (!mountedRef.current || intentionalLeaveRef.current) return;
         if (!healthy) {
@@ -258,27 +465,52 @@ export function SpikeB() {
 
       ws.onmessage = (event) => {
         if (!mountedRef.current || typeof event.data !== "string") return;
-        let msg: EdgeServerMessage;
+        let msg: RealtimeServerMessage;
         try {
-          msg = JSON.parse(event.data) as EdgeServerMessage;
+          msg = JSON.parse(event.data) as RealtimeServerMessage;
         } catch {
           return;
         }
 
+        const nowMs = performance.now();
+
         if (msg.type === "welcome") {
           setStatus("connected");
           setSelfId(msg.selfId);
-          setPlayers(msg.players);
+          selfIdRef.current = msg.selfId;
+
           const me = msg.players.find((p) => p.id === msg.selfId);
           if (me) {
-            selfPosRef.current = { x: me.x, z: me.z, rotY: me.rotY };
+            // Welcome (initial join or reconnect) initializes/restores authoritative local position
+            localControllerRef.current.initializeFromWelcome(me);
           }
+
+          syncRemoteInterpolators(msg.players, msg.selfId, nowMs, true);
+          setRoster(msg.players.map((p) => ({ id: p.id, role: p.role, color: p.color })));
+
           // Fire an initial RTT ping immediately
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: "rtt_ping", t: performance.now() }));
           }
         } else if (msg.type === "state") {
-          setPlayers(msg.players);
+          const myId = selfIdRef.current ?? playerIdRef.current;
+
+          // 1. Reconcile local player strictly via sequence acks (never overwrite with stale echo)
+          const serverSelf = msg.players.find((p) => p.id === myId);
+          if (serverSelf) {
+            const reconcile = localControllerRef.current.reconcileServerState(serverSelf, nowMs);
+            diagnosticsRef.current.recordReconcile(reconcile);
+          }
+
+          // 2. Push remote player snapshots into their smooth interpolators
+          syncRemoteInterpolators(msg.players, myId, nowMs, false);
+
+          // 3. Only trigger React state update when room membership (join/leave) actually changes
+          setRoster((prev) =>
+            hasRosterChanged(prev, msg.players)
+              ? msg.players.map((p) => ({ id: p.id, role: p.role, color: p.color }))
+              : prev,
+          );
         } else if (msg.type === "rtt_pong") {
           const rtt = Math.max(1, Math.round(performance.now() - msg.t));
           rttSamplesRef.current.push(rtt);
@@ -286,10 +518,13 @@ export function SpikeB() {
           setRttLast(rtt);
           setRttAvg(Math.round(average(rttSamplesRef.current)));
           setRttP95(Math.round(percentile(rttSamplesRef.current, 95)));
-        } else if (msg.type === "error" && msg.code === "room_full") {
-          rejectedAsFull = true;
-          setStatus("error");
-          setFriendlyError(t(locale, "spikeB.roomFull"));
+        } else if (msg.type === "error") {
+          serverErrorCountRef.current += 1;
+          if (msg.code === "room_full") {
+            rejectedAsFull = true;
+            setStatus("error");
+            setFriendlyError(t(locale, "spikeB.roomFull"));
+          }
         }
       };
 
@@ -299,6 +534,7 @@ export function SpikeB() {
 
       ws.onclose = (ev) => {
         if (socketRef.current === ws) socketRef.current = null;
+        inputRef.current.clearAll();
         if (!mountedRef.current) return;
 
         if (rejectedAsFull || ev.code === 4001) {
@@ -326,32 +562,11 @@ export function SpikeB() {
         }
       };
     },
-    [checkServerHealth, locale, wsUrl],
+    [checkServerHealth, locale, syncRemoteInterpolators, wsUrl],
   );
 
-  // Movement loop (15 Hz max, only transmits while moving to preserve free-tier quota) + 2s RTT ping
+  // Periodic 2s RTT ping (preserves Cloudflare Free quota)
   useEffect(() => {
-    const moveTimer = window.setInterval(() => {
-      const ws = socketRef.current;
-      if (!ws || ws.readyState !== WebSocket.OPEN) return;
-      const k = keysRef.current;
-      const dx = (k.right ? 1 : 0) - (k.left ? 1 : 0);
-      const dz = (k.down ? 1 : 0) - (k.up ? 1 : 0);
-      if (dx === 0 && dz === 0) return;
-
-      const step = 0.22;
-      const nextX = Math.max(-6.2, Math.min(6.2, selfPosRef.current.x + dx * step));
-      const nextZ = Math.max(-4.2, Math.min(4.2, selfPosRef.current.z + dz * step));
-      const rotY = Math.atan2(dx, dz) * (180 / Math.PI);
-      selfPosRef.current = { x: nextX, z: nextZ, rotY };
-      ws.send(JSON.stringify({ type: "move", x: nextX, z: nextZ, rotY }));
-
-      const myId = playerIdRef.current;
-      setPlayers((prev) =>
-        prev.map((p) => (p.id === myId ? { ...p, x: nextX, z: nextZ, rotY } : p)),
-      );
-    }, 66);
-
     const pingTimer = window.setInterval(() => {
       const ws = socketRef.current;
       if (ws && ws.readyState === WebSocket.OPEN) {
@@ -360,28 +575,104 @@ export function SpikeB() {
     }, 2000);
 
     return () => {
-      window.clearInterval(moveTimer);
       window.clearInterval(pingTimer);
     };
   }, []);
 
+  // Keyboard listeners + blur/visibility safety guards to prevent stuck movement
   useEffect(() => {
-    const setKey = (key: string, down: boolean) => {
-      const k = key.toLowerCase();
-      if (k === "w" || k === "arrowup") keysRef.current.up = down;
-      if (k === "s" || k === "arrowdown") keysRef.current.down = down;
-      if (k === "a" || k === "arrowleft") keysRef.current.left = down;
-      if (k === "d" || k === "arrowright") keysRef.current.right = down;
+    const isTypingInField = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable;
     };
-    const onDown = (e: KeyboardEvent) => setKey(e.key, true);
-    const onUp = (e: KeyboardEvent) => setKey(e.key, false);
+
+    const onDown = (e: KeyboardEvent) => {
+      if (isTypingInField(e.target)) return;
+      inputRef.current.setKey(e.key, true);
+    };
+    const onUp = (e: KeyboardEvent) => {
+      inputRef.current.setKey(e.key, false);
+    };
+    const onBlur = () => {
+      inputRef.current.clearAll();
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        inputRef.current.clearAll();
+      }
+    };
+
     window.addEventListener("keydown", onDown);
     window.addEventListener("keyup", onUp);
+    window.addEventListener("blur", onBlur);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
+
+  const buildReport = useCallback(() => {
+    const durationSec = connectedAtRef.current
+      ? Math.round((Date.now() - connectedAtRef.current) / 1000)
+      : 0;
+    return formatSpikeBReport({
+      wsUrl,
+      roomCode: roomCodeRef.current,
+      visitorsCount: rosterCountRef.current,
+      status: statusRef.current,
+      durationSec,
+      rttLast: rttLastRef.current,
+      rttAvg: rttAvgRef.current,
+      rttP95: rttP95Ref.current,
+      rttSampleCount: rttSamplesRef.current.length,
+      reconnects: reconnectsRef.current,
+      diagnostics: diagnosticsRef.current.getSummary(),
+      userAgent: navigator.userAgent,
+    });
+  }, [wsUrl]);
+
+  // Expose read-only telemetry snapshot for automated verification
+  useEffect(() => {
+    window.__SPIKE_B_DIAGNOSTICS__ = () => {
+      const remotePoses: Record<
+        string,
+        { x: number; z: number; rotY: number; interpDelayMs: number }
+      > = {};
+      for (const [id, interp] of remoteInterpolatorsRef.current.entries()) {
+        const pose = interp.getRenderPose();
+        remotePoses[id] = {
+          ...pose,
+          interpDelayMs: Math.round(interp.getInterpDelayMs()),
+        };
+      }
+      return {
+        status: statusRef.current,
+        roomCode: roomCodeRef.current,
+        selfId: selfIdRef.current,
+        visitorsCount: rosterCountRef.current,
+        localPose: localControllerRef.current.getRenderPose(),
+        localSeq: localControllerRef.current.getSequenceState(),
+        remotePoses,
+        rtt: {
+          last: rttLastRef.current,
+          avg: rttAvgRef.current,
+          p95: rttP95Ref.current,
+          samples: rttSamplesRef.current.length,
+        },
+        reconnects: reconnectsRef.current,
+        serverErrorCount: serverErrorCountRef.current,
+        diagnostics: diagnosticsRef.current.getSummary(),
+        report: buildReport(),
+      };
+    };
+    return () => {
+      delete window.__SPIKE_B_DIAGNOSTICS__;
+    };
+  }, [buildReport]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -399,44 +690,68 @@ export function SpikeB() {
   };
 
   const handleCopy = async () => {
-    const durationSec = connectedAtRef.current
-      ? Math.round((Date.now() - connectedAtRef.current) / 1000)
-      : 0;
-    const report = [
-      "Our Museum — Spike B (Cloudflare Durable Objects Realtime) Results",
-      `Server: ${wsUrl ?? "not configured"}`,
-      `Room code: ${roomCode} | Visitors seen: ${players.length}/2`,
-      `Status: ${status} | Connected for: ${durationSec}s`,
-      `RTT: last=${rttLast} ms, avg=${rttAvg} ms, p95=${rttP95} ms (${rttSamplesRef.current.length} pings)`,
-      `Reconnects: ${reconnects}`,
-      `UserAgent: ${navigator.userAgent}`,
-    ].join("\n");
-    const ok = await copyText(report);
+    const ok = await copyText(buildReport());
     if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
   };
 
-  const holdButton = (dir: "up" | "down" | "left" | "right") => ({
-    onPointerDown: () => {
-      keysRef.current[dir] = true;
-    },
-    onPointerUp: () => {
-      keysRef.current[dir] = false;
-    },
-    onPointerLeave: () => {
-      keysRef.current[dir] = false;
-    },
-    onPointerCancel: () => {
-      keysRef.current[dir] = false;
-    },
-  });
+  // Pointer-capture touch/mouse hold handlers: finger drifting outside button never interrupts movement
+  const holdButton = (dir: MoveDirection) => {
+    const releasePointer = (e: PointerEvent<HTMLButtonElement>) => {
+      inputRef.current.pointerUp(e.pointerId);
+      try {
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore if pointer was already released by browser
+      }
+    };
+
+    return {
+      onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
+        e.preventDefault();
+        try {
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Graceful fallback if synthetic pointer event cannot be captured
+        }
+        inputRef.current.pointerDown(e.pointerId, dir);
+      },
+      onPointerUp: releasePointer,
+      onPointerCancel: (e: PointerEvent<HTMLButtonElement>) => {
+        inputRef.current.pointerCancel(e.pointerId);
+        try {
+          if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // Ignore already-released pointer
+        }
+      },
+      onLostPointerCapture: (e: PointerEvent<HTMLButtonElement>) => {
+        inputRef.current.pointerCancel(e.pointerId);
+      },
+      onContextMenu: (e: { preventDefault: () => void }) => {
+        e.preventDefault();
+      },
+    };
+  };
 
   return (
     <div className="relative h-[calc(100vh-64px)] w-full overflow-hidden">
       <Canvas dpr={[1, 2]} camera={{ position: [0, 8.5, 9.5], fov: 50 }}>
-        <SharedRoomScene players={players} selfId={selfId} />
+        <SharedRoomScene
+          roster={roster}
+          selfId={selfId}
+          localControllerRef={localControllerRef}
+          remoteInterpolatorsRef={remoteInterpolatorsRef}
+          inputRef={inputRef}
+          socketRef={socketRef}
+          diagnosticsRef={diagnosticsRef}
+        />
       </Canvas>
 
       <div
@@ -525,7 +840,7 @@ export function SpikeB() {
         </div>
 
         <div className="flex items-center justify-between gap-2 text-xs mb-2.5">
-          <span>{t(locale, "spikeB.playersOnline", { count: players.length })}</span>
+          <span>{t(locale, "spikeB.playersOnline", { count: roster.length })}</span>
           <span className="opacity-70">avg {rttAvg} ms</span>
         </div>
 
@@ -542,12 +857,12 @@ export function SpikeB() {
         </button>
       </div>
 
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 select-none">
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 select-none touch-none">
         <button
           type="button"
           aria-label="Move forward"
           {...holdButton("up")}
-          className="w-14 h-12 rounded-2xl font-bold text-lg shadow-md active:scale-95"
+          className="w-14 h-12 rounded-2xl font-bold text-lg shadow-md active:scale-95 touch-none select-none"
           style={{ background: "rgba(255,255,255,0.92)", border: "1px solid var(--om-border-soft)" }}
         >
           ↑
@@ -557,7 +872,7 @@ export function SpikeB() {
             type="button"
             aria-label="Move left"
             {...holdButton("left")}
-            className="w-14 h-12 rounded-2xl font-bold text-lg shadow-md active:scale-95"
+            className="w-14 h-12 rounded-2xl font-bold text-lg shadow-md active:scale-95 touch-none select-none"
             style={{ background: "rgba(255,255,255,0.92)", border: "1px solid var(--om-border-soft)" }}
           >
             ←
@@ -566,7 +881,7 @@ export function SpikeB() {
             type="button"
             aria-label="Move back"
             {...holdButton("down")}
-            className="w-14 h-12 rounded-2xl font-bold text-lg shadow-md active:scale-95"
+            className="w-14 h-12 rounded-2xl font-bold text-lg shadow-md active:scale-95 touch-none select-none"
             style={{ background: "rgba(255,255,255,0.92)", border: "1px solid var(--om-border-soft)" }}
           >
             ↓
@@ -575,7 +890,7 @@ export function SpikeB() {
             type="button"
             aria-label="Move right"
             {...holdButton("right")}
-            className="w-14 h-12 rounded-2xl font-bold text-lg shadow-md active:scale-95"
+            className="w-14 h-12 rounded-2xl font-bold text-lg shadow-md active:scale-95 touch-none select-none"
             style={{ background: "rgba(255,255,255,0.92)", border: "1px solid var(--om-border-soft)" }}
           >
             →

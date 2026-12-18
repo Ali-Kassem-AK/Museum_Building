@@ -1,90 +1,48 @@
-import { z } from "zod";
+import {
+  REALTIME_MAX_PLAYERS,
+  REALTIME_MIN_MOVE_INTERVAL_MS,
+  REALTIME_MOVE_BURST_CAPACITY,
+  REALTIME_MOVE_RATE_LIMIT_HZ,
+  REALTIME_RECONNECT_GRACE_MS,
+  RealtimeIncomingMessageSchema,
+  RealtimeMoveMessageSchema,
+  RealtimePlayerIdSchema,
+  RealtimeRoomCodeSchema,
+  RealtimeRttPingMessageSchema,
+  type RealtimeIncomingMessage,
+  type RealtimePlayerSnapshot,
+  type RealtimeRole,
+  type RealtimeServerMessage,
+} from "@our-museum/shared";
 
-export const MAX_PLAYERS = 2;
-export const MIN_MOVE_INTERVAL_MS = 55; // Caps updates at ~15–18 Hz (target 15 Hz)
-export const RECONNECT_GRACE_MS = 60_000;
+export const MAX_PLAYERS = REALTIME_MAX_PLAYERS;
+export const MIN_MOVE_INTERVAL_MS = REALTIME_MIN_MOVE_INTERVAL_MS;
+export const MOVE_RATE_LIMIT_HZ = REALTIME_MOVE_RATE_LIMIT_HZ;
+export const MOVE_BURST_CAPACITY = REALTIME_MOVE_BURST_CAPACITY;
+export const RECONNECT_GRACE_MS = REALTIME_RECONNECT_GRACE_MS;
 
-export const RoomCodeSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(32)
-  .regex(/^[A-Za-z0-9_-]+$/);
+export const RoomCodeSchema = RealtimeRoomCodeSchema;
+export const PlayerIdSchema = RealtimePlayerIdSchema;
+export const MoveMessageSchema = RealtimeMoveMessageSchema;
+export const RttPingMessageSchema = RealtimeRttPingMessageSchema;
+export const IncomingMessageSchema = RealtimeIncomingMessageSchema;
 
-export const PlayerIdSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(64)
-  .regex(/^[A-Za-z0-9_-]+$/);
-
-export const MoveMessageSchema = z
-  .object({
-    type: z.literal("move"),
-    x: z.number().finite().min(-6.5).max(6.5),
-    z: z.number().finite().min(-4.5).max(4.5),
-    rotY: z.number().finite().min(-360).max(360).optional(),
-  })
-  .strict();
-
-export const RttPingMessageSchema = z
-  .object({
-    type: z.literal("rtt_ping"),
-    t: z.number().finite(),
-  })
-  .strict();
-
-export const IncomingMessageSchema = z.discriminatedUnion("type", [
-  MoveMessageSchema,
-  RttPingMessageSchema,
-]);
-
-export type IncomingMessage = z.infer<typeof IncomingMessageSchema>;
+export type IncomingMessage = RealtimeIncomingMessage;
+export type PublicPlayerState = RealtimePlayerSnapshot & { lastAckSeq: number };
+export type ServerMessage = RealtimeServerMessage;
 
 export interface PlayerAttachment {
   roomCode: string;
   playerId: string;
-  role: "host" | "guest";
+  role: RealtimeRole;
   color: string;
   x: number;
   z: number;
   rotY: number;
   lastMoveAt: number;
+  lastSeq: number;
+  moveTokens: number;
 }
-
-export interface PublicPlayerState {
-  id: string;
-  role: "host" | "guest";
-  color: string;
-  x: number;
-  z: number;
-  rotY: number;
-}
-
-export type ServerMessage =
-  | {
-      type: "welcome";
-      roomCode: string;
-      selfId: string;
-      role: "host" | "guest";
-      restored: boolean;
-      players: PublicPlayerState[];
-    }
-  | {
-      type: "state";
-      roomCode: string;
-      players: PublicPlayerState[];
-    }
-  | {
-      type: "rtt_pong";
-      t: number;
-      serverTime: number;
-    }
-  | {
-      type: "error";
-      code: "room_full" | "invalid_message";
-      message: string;
-    };
 
 export const DEFAULT_ALLOWED_ORIGINS = [
   "https://aliiis-museum-web.static.hf.space",

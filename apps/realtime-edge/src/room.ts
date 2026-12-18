@@ -1,7 +1,8 @@
 import {
   IncomingMessageSchema,
   MAX_PLAYERS,
-  MIN_MOVE_INTERVAL_MS,
+  MOVE_BURST_CAPACITY,
+  MOVE_RATE_LIMIT_HZ,
   PlayerIdSchema,
   RECONNECT_GRACE_MS,
   RoomCodeSchema,
@@ -49,6 +50,7 @@ export function toPublicPlayer(att: PlayerAttachment): PublicPlayerState {
     x: att.x,
     z: att.z,
     rotY: att.rotY,
+    lastAckSeq: typeof att.lastSeq === "number" ? att.lastSeq : 0,
   };
 }
 
@@ -64,7 +66,21 @@ function readAttachment(ws: WebSocket): PlayerAttachment | null {
       typeof att.x === "number" &&
       typeof att.z === "number"
     ) {
-      return att as PlayerAttachment;
+      return {
+        roomCode: att.roomCode,
+        playerId: att.playerId,
+        role: att.role,
+        color: typeof att.color === "string" ? att.color : att.role === "host" ? "#6C9BD2" : "#E86A8A",
+        x: att.x,
+        z: att.z,
+        rotY: typeof att.rotY === "number" ? att.rotY : 0,
+        lastMoveAt: typeof att.lastMoveAt === "number" ? att.lastMoveAt : 0,
+        lastSeq: typeof att.lastSeq === "number" ? att.lastSeq : 0,
+        moveTokens:
+          typeof att.moveTokens === "number" && Number.isFinite(att.moveTokens)
+            ? att.moveTokens
+            : MOVE_BURST_CAPACITY,
+      };
     }
     return null;
   } catch {
@@ -181,10 +197,10 @@ export class MuseumRoomController {
     return entries;
   }
 
-  private broadcastState(roomCode: string): void {
+  private broadcastState(roomCode: string, serverTime: number = this.nowFn()): void {
     const entries = this.getActiveEntries();
     const players = entries.map((e) => toPublicPlayer(e.att));
-    const msg: ServerMessage = { type: "state", roomCode, players };
+    const msg: ServerMessage = { type: "state", roomCode, serverTime, players };
     for (const { ws } of entries) {
       safeSend(ws, msg);
     }
@@ -231,7 +247,13 @@ export class MuseumRoomController {
     let restored = false;
 
     if (existingSameId) {
-      attachment = { ...existingSameId.att, roomCode, lastMoveAt: 0 };
+      attachment = {
+        ...existingSameId.att,
+        roomCode,
+        lastMoveAt: 0,
+        lastSeq: 0,
+        moveTokens: MOVE_BURST_CAPACITY,
+      };
       restored = true;
       try {
         existingSameId.ws.close(1000, "replaced_by_reconnect");
@@ -259,6 +281,8 @@ export class MuseumRoomController {
           z: snapshot.z,
           rotY: snapshot.rot_y,
           lastMoveAt: 0,
+          lastSeq: 0,
+          moveTokens: MOVE_BURST_CAPACITY,
         };
         restored = true;
       } else {
@@ -273,6 +297,8 @@ export class MuseumRoomController {
           z: 0,
           rotY: 0,
           lastMoveAt: 0,
+          lastSeq: 0,
+          moveTokens: MOVE_BURST_CAPACITY,
         };
       }
     }
@@ -292,10 +318,16 @@ export class MuseumRoomController {
       selfId: attachment.playerId,
       role: attachment.role,
       restored,
+      serverTime: now,
       players: allPlayers,
     });
 
-    const stateMsg: ServerMessage = { type: "state", roomCode, players: allPlayers };
+    const stateMsg: ServerMessage = {
+      type: "state",
+      roomCode,
+      serverTime: now,
+      players: allPlayers,
+    };
     for (const { ws } of otherActive) {
       safeSend(ws, stateMsg);
     }
@@ -352,8 +384,18 @@ export class MuseumRoomController {
       return;
     }
 
+    // Ignore stale or out-of-order movement sequence numbers so older packets never overwrite newer state
+    if (msg.seq !== undefined && msg.seq <= att.lastSeq) {
+      return;
+    }
+
     const now = this.nowFn();
-    if (now - att.lastMoveAt < MIN_MOVE_INTERVAL_MS) {
+    const elapsedMs = att.lastMoveAt > 0 ? Math.max(0, now - att.lastMoveAt) : 1000;
+    const refilledTokens = Math.min(
+      MOVE_BURST_CAPACITY,
+      att.moveTokens + (elapsedMs / 1000) * MOVE_RATE_LIMIT_HZ,
+    );
+    if (refilledTokens < 1) {
       return;
     }
 
@@ -363,9 +405,11 @@ export class MuseumRoomController {
       z: msg.z,
       rotY: msg.rotY ?? att.rotY,
       lastMoveAt: now,
+      lastSeq: msg.seq !== undefined ? msg.seq : att.lastSeq,
+      moveTokens: refilledTokens - 1,
     };
     writeAttachment(ws, updated);
-    this.broadcastState(updated.roomCode);
+    this.broadcastState(updated.roomCode, now);
   }
 
   handleClose(ws: WebSocket, code = 1000, reason = ""): void {
@@ -389,7 +433,12 @@ export class MuseumRoomController {
     if (att && reason !== "replaced_by_reconnect") {
       const remaining = this.getActiveEntries().filter((e) => e.ws !== ws);
       const players = remaining.map((e) => toPublicPlayer(e.att));
-      const stateMsg: ServerMessage = { type: "state", roomCode: att.roomCode, players };
+      const stateMsg: ServerMessage = {
+        type: "state",
+        roomCode: att.roomCode,
+        serverTime: this.nowFn(),
+        players,
+      };
       for (const entry of remaining) {
         safeSend(entry.ws, stateMsg);
       }

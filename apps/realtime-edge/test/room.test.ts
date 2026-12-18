@@ -338,4 +338,163 @@ describe("apps/realtime-edge MuseumRoomController (SQLite + Hibernation)", () =>
     const badHeaders = buildCorsHeaders("https://evil.example.com", allowed);
     expect(badHeaders["Access-Control-Allow-Origin"]).toBeUndefined();
   });
+
+  it("tracks monotonic movement sequence acknowledgements, ignores stale seq, and stays backward-compatible", () => {
+    const ctx = new MockDurableObjectContext();
+    const sql = new RealSqliteRoomStorage();
+    let now = 5_000_000;
+    const room = new MuseumRoomController(ctx, sql, () => now);
+
+    const p1 = connectClient(room, "room-seq", "alice");
+    const p2 = connectClient(room, "room-seq", "bob");
+    sql.resetCounters();
+
+    // Welcome includes initial lastAckSeq: 0
+    expect(p1.sent[0]).toMatchObject({ type: "welcome" });
+    if (p1.sent[0]?.type === "welcome") {
+      expect(p1.sent[0].players.find((p) => p.id === "alice")?.lastAckSeq).toBe(0);
+    }
+
+    // Move with seq=1 -> applied and acknowledged
+    now += 70;
+    room.handleMessage(
+      p1 as unknown as WebSocket,
+      JSON.stringify({ type: "move", x: 1.0, z: 0.5, rotY: 90, seq: 1 }),
+    );
+    const afterSeq1 = p1.sent[p1.sent.length - 1];
+    expect(afterSeq1?.type).toBe("state");
+    if (afterSeq1?.type === "state") {
+      expect(afterSeq1.players.find((p) => p.id === "alice")).toMatchObject({
+        x: 1.0,
+        z: 0.5,
+        rotY: 90,
+        lastAckSeq: 1,
+      });
+    }
+
+    // Move with seq=3 -> applied and acknowledged
+    now += 70;
+    room.handleMessage(
+      p1 as unknown as WebSocket,
+      JSON.stringify({ type: "move", x: 2.0, z: 0.5, rotY: 90, seq: 3 }),
+    );
+    const sentCountBeforeStale = p2.sent.length;
+
+    // Out-of-order stale move seq=2 and duplicate seq=3 -> MUST be ignored
+    now += 70;
+    room.handleMessage(
+      p1 as unknown as WebSocket,
+      JSON.stringify({ type: "move", x: 1.5, z: 0.5, rotY: 90, seq: 2 }),
+    );
+    now += 70;
+    room.handleMessage(
+      p1 as unknown as WebSocket,
+      JSON.stringify({ type: "move", x: 0.0, z: 0.0, rotY: 0, seq: 3 }),
+    );
+    expect(p2.sent.length).toBe(sentCountBeforeStale);
+
+    // Legacy client p2 omits seq -> still works without breaking
+    now += 70;
+    room.handleMessage(
+      p2 as unknown as WebSocket,
+      JSON.stringify({ type: "move", x: -1.0, z: 1.0, rotY: 180 }),
+    );
+    const afterLegacy = p1.sent[p1.sent.length - 1];
+    expect(afterLegacy?.type).toBe("state");
+    if (afterLegacy?.type === "state") {
+      expect(afterLegacy.players.find((p) => p.id === "bob")).toMatchObject({
+        x: -1.0,
+        z: 1.0,
+        rotY: 180,
+        lastAckSeq: 0,
+      });
+      // Alice's newer position (seq=3) is still intact
+      expect(afterLegacy.players.find((p) => p.id === "alice")).toMatchObject({
+        x: 2.0,
+        z: 0.5,
+        lastAckSeq: 3,
+      });
+    }
+
+    // Zero SQLite reads or writes during movement
+    expect(sql.writeCount).toBe(0);
+    expect(sql.readCount).toBe(0);
+  });
+
+  it("handles 30s simultaneous 2-player movement with jittered arrivals, 0 SQLite writes, and throttles flooding", () => {
+    const ctx = new MockDurableObjectContext();
+    const sql = new RealSqliteRoomStorage();
+    let now = 6_000_000;
+    const room = new MuseumRoomController(ctx, sql, () => now);
+
+    const p1 = connectClient(room, "room-stress", "alice");
+    const p2 = connectClient(room, "room-stress", "bob");
+    sql.resetCounters();
+
+    // Simulate 30s of simultaneous ~15 Hz updates (450 per player) with realistic arrival jitter (±22ms)
+    const jitterPattern = [-20, 18, -15, 22, -10, 12, -22, 15, 0, 8];
+    const totalPerPlayer = 450;
+    let p1Seq = 0;
+    let p2Seq = 0;
+
+    for (let i = 0; i < totalPerPlayer; i += 1) {
+      const baseTime = 6_000_000 + i * 67;
+      const t1 = baseTime + jitterPattern[i % jitterPattern.length]!;
+      const t2 = baseTime + 33 + jitterPattern[(i + 5) % jitterPattern.length]!;
+
+      const events = [
+        {
+          at: t1,
+          run: () => {
+            p1Seq += 1;
+            const x = -5 + ((i % 100) / 100) * 10;
+            room.handleMessage(
+              p1 as unknown as WebSocket,
+              JSON.stringify({ type: "move", x, z: 1.0, rotY: 90, seq: p1Seq }),
+            );
+          },
+        },
+        {
+          at: t2,
+          run: () => {
+            p2Seq += 1;
+            const x = 5 - ((i % 100) / 100) * 10;
+            room.handleMessage(
+              p2 as unknown as WebSocket,
+              JSON.stringify({ type: "move", x, z: -1.0, rotY: -90, seq: p2Seq }),
+            );
+          },
+        },
+      ].sort((a, b) => a.at - b.at);
+
+      for (const ev of events) {
+        now = Math.max(now, ev.at);
+        ev.run();
+      }
+    }
+
+    // All 450 normal jittered moves per player were accepted without false rate-limit drops
+    const lastState = p1.sent[p1.sent.length - 1];
+    expect(lastState?.type).toBe("state");
+    if (lastState?.type === "state") {
+      expect(lastState.players.find((p) => p.id === "alice")?.lastAckSeq).toBe(totalPerPlayer);
+      expect(lastState.players.find((p) => p.id === "bob")?.lastAckSeq).toBe(totalPerPlayer);
+    }
+    expect(sql.writeCount).toBe(0);
+    expect(sql.readCount).toBe(0);
+
+    // Flood protection: rapid 60 Hz burst (30 messages in 480ms) must be throttled to <= 18 Hz + burst
+    const countBeforeFlood = p2.sent.length;
+    for (let f = 0; f < 30; f += 1) {
+      now += 16;
+      p1Seq += 1;
+      room.handleMessage(
+        p1 as unknown as WebSocket,
+        JSON.stringify({ type: "move", x: 0.1 * (f % 10), z: 0, rotY: 0, seq: p1Seq }),
+      );
+    }
+    const acceptedDuringFlood = p2.sent.length - countBeforeFlood;
+    expect(acceptedDuringFlood).toBeLessThan(15);
+    expect(sql.writeCount).toBe(0);
+  });
 });

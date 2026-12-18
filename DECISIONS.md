@@ -42,7 +42,10 @@ Log every decision with date, reason, and alternatives. Newest at the bottom.
 - [~] Spike results (updated 2026-12-18):
   - **Spike A (Android Chrome — PROVISIONAL PASS, pending sustained test; iOS NOT TESTED):** `FPS current=61, avg=59, allTimeMin=5`, `frameTime=16.6 ms`, `drawCalls=51`, `triangles=312`, `textures=20`, `geometries=69`, `JS Heap=11.2 MB`, `Viewport=827x232 @ DPR 2.8125`.
     - *Root-cause notes:* (1) `allTimeMin=5` reflects the initial cold-mount 250ms bucket when 20 synchronous 512×512 procedural `CanvasTexture`s are generated & uploaded plus shader compilation (`minFpsRef` never resets, while `avgFps` uses a ~10s rolling window). Both `allTimeMin` and `rollingMin(10s)` + `durationSec` are now reported transparently. (2) `827x232 @ DPR 2.8125` (~2326×652 physical px) indicates landscape viewport with compressed vertical height (e.g., landscape browser chrome/keyboard or embedded HF Space iframe); telemetry now records physical screen resolution, `visualViewport`, orientation, and `inIframe`.
-  - **Spike B (Cloudflare Workers Free + SQLite DO):** Live cloud 2-client verification from Alexandria, Egypt desktop passed (`avg RTT = 55 ms`, `[56, 56, 55, 56, 54] ms`, 3rd-client rejected with `4001 room_full`, disconnect/reconnect restored saved position & role); real-device Android + PC cross-network test pending supervisor run.
+  - **Spike B (Cloudflare Workers Free + SQLite DO):**
+    - *Before movement fix (6s live 2-client desktop baseline):* `35` backward local snaps (`max pullback = 0.44 units`) caused by `setPlayers(msg.players)` overwriting local prediction + 15 Hz `setInterval` visual stepping.
+    - *After movement fix (34.4s live 2-client desktop cloud test, room `verify-1797611699`):* `0` backward local snaps/corrections on both clients, `410` stale local echoes safely filtered per client, `431/431` & `411/411` moves acknowledged (`0` server/console errors), `0.0` final remote convergence error, `avg RTT = 65 ms` (`p95 = 72/86 ms`), pointer-capture drag verified, SQLite reconnect restoration (`0.0` error) & 3rd-client `room_full` rejection verified.
+    - *Physical Android + PC retest:* **PENDING SUPERVISOR RETEST** (do not mark Android issue fixed until supervisor verifies on real phone).
 
 ## Decision log
 <!-- Add entries below: ### D13 — Title (date) / Decision / Why / Alternatives / Impact -->
@@ -83,3 +86,12 @@ Log every decision with date, reason, and alternatives. Newest at the bottom.
 - **Why:** Achieves a genuine \$0/mo, zero-card global deployment with ~7 ms startup and verifiable real-phone multiplayer testing.
 - **Alternatives:** HF PRO (\$9/mo) or Render (\$1 card verification hold) — both rejected under the supervisor's zero-card rule.
 - **Impact:** All 5 original logical services remain documented as the target architecture (with potential future consolidation onto Cloudflare Workers where appropriate).
+
+### D16 — Frame-Rate Local Prediction, Monotonic Sequence Reconciliation & Buffered Remote Interpolation (2026-12-18)
+- **Decision:** Decouple visual movement from the ~15 Hz network send rate in Spike B:
+  1. Share the realtime WebSocket protocol in `@our-museum/shared` (`packages/shared/src/realtime.ts`) with optional monotonic `seq` on `move` and `lastAckSeq` on `RealtimePlayerSnapshot` (backward compatible with legacy clients omitting `seq`).
+  2. In `apps/realtime-edge` (`MuseumRoomController`), ignore out-of-order `seq <= lastSeq`, use a per-socket token bucket (`18 Hz` sustained, burst `3`) stored solely on hibernatable WebSocket attachments (0 SQLite writes on movement) so normal 15 Hz packets under network jitter are never falsely dropped while floods remain capped.
+  3. In `apps/web`, drive local movement continuously in R3F `useFrame` via `LocalMovementController` (delta-time based, diagonal-normalized, zero React state updates per frame), reconcile server `state` strictly against acknowledged sequences (never snapping backward on stale/peer echoes; blending genuine corrections smoothly), interpolate remote players via buffered timeline + exponential smoothing (`RemotePlayerInterpolator`), and use pointer capture (`setPointerCapture`, `touch-none`, no `onPointerLeave` cancel, blur/visibility/disconnect resets) on touch controls.
+- **Why:** Eliminates backward rubber-banding, 15 Hz local visual stepping, remote jitter/duplicate-echo stutter, and Android finger-drift movement interruption without increasing network message volume or violating Cloudflare Free quotas.
+- **Alternatives:** Increasing send frequency to 60 Hz (rejected: wastes Cloudflare Free quota and still rubber-bands without sequence reconciliation).
+- **Impact:** Cleanly establishes the prediction/reconciliation/interpolation architecture needed for Phase 6 multiplayer while keeping Phase 1 locked pending supervisor retest on physical Android.
