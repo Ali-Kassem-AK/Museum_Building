@@ -26,7 +26,7 @@ export interface ArtworkInspectorProps {
   onChangeFrameStyle: (artworkId: string, frameStyleId: string) => void;
   onChangeCaption: (artworkId: string, captionText: string) => void;
   onToggleFavorite: (artworkId: string) => void;
-  onSaveVoiceNote: (artworkId: string, recording: RecordedVoiceResult) => void;
+  onSaveVoiceNote: (artworkId: string, recording: RecordedVoiceResult) => Promise<boolean> | boolean;
   onDeleteVoiceNote: (artworkId: string) => void;
   onMoveToTray: (artworkId: string) => void;
   onDeleteArtwork: (artworkId: string) => void;
@@ -48,7 +48,7 @@ export function ArtworkInspector({
 }: ArtworkInspectorProps) {
   const recorderRef = useRef<VoiceNoteRecorder | null>(null);
   const [isRecording, setIsRecording] = useState(false);
-  const [voiceError, setVoiceError] = useState<VoiceRecorderErrorCode | null>(null);
+  const [voiceError, setVoiceError] = useState<VoiceRecorderErrorCode | "save_failed" | null>(null);
   const voiceSupported = isVoiceRecordingSupported();
 
   // Cancel & release microphone cleanly if selected artwork changes or inspector unmounts
@@ -87,7 +87,9 @@ export function ArtworkInspector({
     recorderRef.current = rec;
     const res = await rec.start((autoResult) => {
       setIsRecording(false);
-      onSaveVoiceNote(artwork.id, autoResult);
+      void Promise.resolve(onSaveVoiceNote(artwork.id, autoResult)).then((saved) => {
+        if (!saved) setVoiceError("save_failed");
+      });
     });
     if (res.ok) {
       setIsRecording(true);
@@ -103,7 +105,10 @@ export function ArtworkInspector({
     const res = await rec.stop();
     setIsRecording(false);
     if (res) {
-      onSaveVoiceNote(artwork.id, res);
+      const saved = await onSaveVoiceNote(artwork.id, res);
+      if (!saved) {
+        setVoiceError("save_failed");
+      }
     } else {
       setVoiceError("recording_failed");
     }
@@ -298,13 +303,15 @@ export function ArtworkInspector({
 
         {voiceError && (
           <p className="text-xs m-0 font-semibold" data-testid="voice-error-msg" style={{ color: "#9f1239" }}>
-            {voiceError === "permission_denied"
-              ? t(locale, "creator.voicePermissionDenied")
-              : voiceError === "not_found"
-                ? t(locale, "creator.voiceNotFound")
-                : voiceError === "unsupported"
-                  ? t(locale, "creator.voiceUnsupported")
-                  : t(locale, "creator.voiceFailed")}
+            {voiceError === "save_failed"
+              ? t(locale, "creator.voiceSaveFailed")
+              : voiceError === "permission_denied"
+                ? t(locale, "creator.voicePermissionDenied")
+                : voiceError === "not_found"
+                  ? t(locale, "creator.voiceNotFound")
+                  : voiceError === "unsupported"
+                    ? t(locale, "creator.voiceUnsupported")
+                    : t(locale, "creator.voiceFailed")}
           </p>
         )}
       </div>

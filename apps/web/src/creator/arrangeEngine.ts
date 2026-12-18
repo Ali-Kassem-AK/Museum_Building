@@ -144,17 +144,30 @@ export function unassignArtworkFromSlot(
 }
 
 /**
- * Removes an artwork completely from the draft (undoable via BoundedHistory).
+ * Removes an artwork completely from the draft along with any attached voice-note metadata
+ * (undoable via BoundedHistory; actual Blobs are only garbage-collected once no history
+ * snapshot references them).
  */
 export function removeArtworkFromDraft(
   draft: CreatorDraft,
   artworkId: string,
 ): CreatorDraft {
+  const target = draft.artworks.find((a) => a.id === artworkId);
+  if (!target) return draft;
   const remaining = draft.artworks.filter((a) => a.id !== artworkId);
-  if (remaining.length === draft.artworks.length) return draft;
+  const nextVoiceNotes = { ...draft.voiceNotes };
+  if (target.audioNoteId) {
+    delete nextVoiceNotes[target.audioNoteId];
+  }
+  for (const [noteId, vn] of Object.entries(nextVoiceNotes)) {
+    if (vn.artworkId === artworkId) {
+      delete nextVoiceNotes[noteId];
+    }
+  }
   return {
     ...draft,
     artworks: remaining,
+    voiceNotes: nextVoiceNotes,
     hasManualArrangement: true,
     updatedAt: new Date().toISOString(),
   };

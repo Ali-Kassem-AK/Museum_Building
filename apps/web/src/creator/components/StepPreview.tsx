@@ -7,6 +7,7 @@ export interface StepPreviewProps {
   locale: Locale;
   draft: CreatorDraft;
   layout: MuseumLayout;
+  usingMemoryFallback?: boolean;
   onWalkIn3D: () => void;
 }
 
@@ -14,6 +15,7 @@ export function StepPreview({
   locale,
   draft,
   layout,
+  usingMemoryFallback = false,
   onWalkIn3D,
 }: StepPreviewProps) {
   const theme = getThemePackById(draft.themeId);
@@ -72,8 +74,13 @@ export function StepPreview({
             <div className="text-[11px] font-semibold" style={{ color: "var(--om-ink-muted)" }}>
               {t(locale, "creator.previewStatDraft")}
             </div>
-            <div className="text-xs font-bold mt-1" style={{ color: "var(--om-mint-text)" }}>
-              🔒 {t(locale, "creator.previewLocalOnly")}
+            <div
+              className="text-xs font-bold mt-1"
+              style={{ color: usingMemoryFallback ? "#92400e" : "var(--om-mint-text)" }}
+            >
+              {usingMemoryFallback
+                ? `⚠️ ${t(locale, "creator.savedMemoryOnly")}`
+                : `🔒 ${t(locale, "creator.previewLocalOnly")}`}
             </div>
           </div>
         </div>

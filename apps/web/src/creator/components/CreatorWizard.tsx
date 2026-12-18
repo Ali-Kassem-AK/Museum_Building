@@ -21,15 +21,31 @@ import {
   type CreatorDraft,
   type CreatorStepId,
 } from "../creatorDraft.js";
+import {
+  saveDraftBeforePreview,
+  saveVoiceNoteTransactional,
+} from "../creatorPersistence.js";
 import { BoundedHistory } from "../history.js";
 import { createLocalDraftMediaResolver } from "../localMediaResolver.js";
 import {
-  MediaProcessingError,
+  collectDraftMediaIds,
+  garbageCollectUnreachableMedia,
+} from "../mediaGc.js";
+import {
   computeFileFingerprint,
   processMediaFile,
 } from "../mediaProcessor.js";
-import { getCreatorStorage } from "../storageAdapter.js";
+import {
+  classifyStorageError,
+  getCreatorStorage,
+  type StorageErrorCode,
+} from "../storageAdapter.js";
 import { getThemePackById } from "../themeCatalog.js";
+import {
+  UploadSessionCoordinator,
+  executeUploadJob,
+  type UploadCommitOutcome,
+} from "../uploadPipeline.js";
 import type { RecordedVoiceResult } from "../voiceRecorder.js";
 import { MascotGuide } from "./MascotGuide.js";
 import { StepArrange } from "./StepArrange.js";
@@ -42,7 +58,7 @@ import { StepUpload, type UploadQueueItem } from "./StepUpload.js";
 const UPLOAD_BATCH_CONCURRENCY = 3;
 const AUTOSAVE_DEBOUNCE_MS = 350;
 
-type SaveStatus = "idle" | "saving" | "saved" | "error";
+type SaveStatus = "idle" | "saving" | "saved" | "memory-only" | "error" | "quota-error";
 
 function hasMeaningfulSavedProgress(draft: CreatorDraft): boolean {
   return (
@@ -53,15 +69,26 @@ function hasMeaningfulSavedProgress(draft: CreatorDraft): boolean {
   );
 }
 
+function errorCodeToSaveStatus(code: StorageErrorCode): SaveStatus {
+  return code === "QUOTA_EXCEEDED" ? "quota-error" : "error";
+}
+
 export function CreatorWizard() {
   const locale = useAppStore((s) => s.locale);
   const enterCreatorPreview = useAppStore((s) => s.enterCreatorPreview);
+  const consumeCreatorDraftFallback = useAppStore((s) => s.consumeCreatorDraftFallback);
   const storage = useMemo(() => getCreatorStorage(), []);
 
   const [draft, setDraft] = useState<CreatorDraft>(() => createInitialCreatorDraft());
   const [resumableDraft, setResumableDraft] = useState<CreatorDraft | null>(null);
   const [hydrated, setHydrated] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>(() =>
+    storage.persistenceMode === "memory-fallback" ? "memory-only" : "idle",
+  );
+  const [usingMemoryFallback, setUsingMemoryFallback] = useState<boolean>(
+    () => storage.persistenceMode === "memory-fallback",
+  );
+  const [previewSaveWarning, setPreviewSaveWarning] = useState<boolean>(false);
   const [selectedArtworkId, setSelectedArtworkId] = useState<string | null>(null);
   const [uploadQueue, setUploadQueue] = useState<UploadQueueItem[]>([]);
   const [duplicateSkippedCount, setDuplicateSkippedCount] = useState(0);
@@ -70,46 +97,90 @@ export function CreatorWizard() {
   const [, setHistoryTick] = useState(0);
 
   const historyRef = useRef<BoundedHistory<CreatorDraft>>(new BoundedHistory(40));
+  const uploadSessionRef = useRef<UploadSessionCoordinator>(new UploadSessionCoordinator());
+  const trackedMediaIdsRef = useRef<Set<string>>(new Set());
+  const pendingFingerprintsRef = useRef<Set<string>>(new Set());
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
-  const uploadControllersRef = useRef<Map<string, AbortController>>(new Map());
   const thumbUrlsRef = useRef<Record<string, string>>({});
   const voiceUrlsRef = useRef<Record<string, string>>({});
   thumbUrlsRef.current = thumbUrls;
   voiceUrlsRef.current = voiceUrls;
 
-  // Hydrate unfinished draft from IndexedDB on mount
+  const syncPersistenceIndicator = useCallback(
+    (onSuccess = true) => {
+      const isMem = storage.persistenceMode === "memory-fallback";
+      setUsingMemoryFallback(isMem);
+      if (onSuccess) {
+        setSaveStatus(isMem ? "memory-only" : "saved");
+      }
+    },
+    [storage],
+  );
+
+  // Run reference-aware media GC safely (never deletes Blobs reachable via current draft or Undo/Redo)
+  const scheduleMediaGc = useCallback(
+    (nextDraft: CreatorDraft) => {
+      const snapshots = historyRef.current.getAllSnapshots();
+      void garbageCollectUnreachableMedia(
+        storage,
+        trackedMediaIdsRef.current,
+        nextDraft,
+        snapshots,
+      );
+    },
+    [storage],
+  );
+
+  // Hydrate unfinished draft from storage on mount (honestly reflecting IndexedDB fallback if open fails)
   useEffect(() => {
     let cancelled = false;
+    const inMemoryFallback = consumeCreatorDraftFallback();
+    if (inMemoryFallback) {
+      for (const id of collectDraftMediaIds(inMemoryFallback)) {
+        trackedMediaIdsRef.current.add(id);
+      }
+      setDraft(inMemoryFallback);
+      setPreviewSaveWarning(true);
+      setUsingMemoryFallback(storage.persistenceMode === "memory-fallback");
+      setSaveStatus("error");
+      setHydrated(true);
+      return;
+    }
+
     void storage
       .loadDraft<unknown>(ACTIVE_CREATOR_DRAFT_ID)
       .then((raw) => {
         if (cancelled) return;
         const parsed = sanitizeLoadedDraft(raw);
         if (parsed && hasMeaningfulSavedProgress(parsed)) {
-          // If returning from 3D preview (draft already active in session), resume immediately;
-          // otherwise show the friendly Resume banner so user can continue or start fresh.
+          for (const id of collectDraftMediaIds(parsed)) {
+            trackedMediaIdsRef.current.add(id);
+          }
           setResumableDraft(parsed);
           setDraft(parsed);
-          setSaveStatus("saved");
         }
+        syncPersistenceIndicator(true);
         setHydrated(true);
       })
-      .catch(() => {
-        if (!cancelled) setHydrated(true);
+      .catch((err) => {
+        if (cancelled) return;
+        const classified = classifyStorageError(err, "READ_FAILED");
+        setUsingMemoryFallback(storage.persistenceMode === "memory-fallback");
+        setSaveStatus(errorCodeToSaveStatus(classified.code));
+        setHydrated(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [storage]);
+  }, [consumeCreatorDraftFallback, storage, syncPersistenceIndicator]);
 
   // Load thumbnail & voice ObjectURLs cleanly for any artworks in draft; revoke unused URLs
   useEffect(() => {
     let cancelled = false;
     const neededMediaIds = new Set(draft.artworks.map((a) => a.mediaId));
 
-    // Revoke removed thumbs
     for (const [mId, url] of Object.entries(thumbUrlsRef.current)) {
       if (!neededMediaIds.has(mId)) {
         URL.revokeObjectURL(url);
@@ -121,19 +192,29 @@ export function CreatorWizard() {
       }
     }
 
-    // Fetch missing thumbs from local IndexedDB storage
     for (const art of draft.artworks) {
       if (thumbUrlsRef.current[art.mediaId]) continue;
       const variant = art.kind === "video" ? "poster" : "thumb";
-      void storage.getMediaBlob(art.mediaId, variant).then((blob) => {
-        if (cancelled || !blob) return;
-        if (thumbUrlsRef.current[art.mediaId]) return;
-        const url = URL.createObjectURL(blob);
-        setThumbUrls((prev) => (prev[art.mediaId] ? prev : { ...prev, [art.mediaId]: url }));
-      });
+      void storage
+        .getMediaBlob(art.mediaId, variant)
+        .then((blob) => {
+          if (cancelled || !blob) return;
+          if (thumbUrlsRef.current[art.mediaId]) return;
+          const url = URL.createObjectURL(blob);
+          thumbUrlsRef.current[art.mediaId] = url;
+          setThumbUrls((prev) => {
+            if (prev[art.mediaId] && prev[art.mediaId] !== url) {
+              URL.revokeObjectURL(url);
+              return prev;
+            }
+            return { ...prev, [art.mediaId]: url };
+          });
+        })
+        .catch(() => {
+          // Non-fatal: fallback card swatch remains displayed
+        });
     }
 
-    // Load missing voice note URLs
     const neededVoiceIds = new Set(Object.values(draft.voiceNotes).map((v) => v.mediaId));
     for (const [vId, url] of Object.entries(voiceUrlsRef.current)) {
       if (!neededVoiceIds.has(vId)) {
@@ -147,12 +228,24 @@ export function CreatorWizard() {
     }
     for (const vn of Object.values(draft.voiceNotes)) {
       if (voiceUrlsRef.current[vn.mediaId]) continue;
-      void storage.getMediaBlob(vn.mediaId, "voice").then((blob) => {
-        if (cancelled || !blob) return;
-        if (voiceUrlsRef.current[vn.mediaId]) return;
-        const url = URL.createObjectURL(blob);
-        setVoiceUrls((prev) => (prev[vn.mediaId] ? prev : { ...prev, [vn.mediaId]: url }));
-      });
+      void storage
+        .getMediaBlob(vn.mediaId, "voice")
+        .then((blob) => {
+          if (cancelled || !blob) return;
+          if (voiceUrlsRef.current[vn.mediaId]) return;
+          const url = URL.createObjectURL(blob);
+          voiceUrlsRef.current[vn.mediaId] = url;
+          setVoiceUrls((prev) => {
+            if (prev[vn.mediaId] && prev[vn.mediaId] !== url) {
+              URL.revokeObjectURL(url);
+              return prev;
+            }
+            return { ...prev, [vn.mediaId]: url };
+          });
+        })
+        .catch(() => {
+          // Non-fatal
+        });
     }
 
     return () => {
@@ -162,12 +255,9 @@ export function CreatorWizard() {
 
   // Revoke ALL ObjectURLs and abort any active upload jobs on unmount
   useEffect(() => {
-    const controllers = uploadControllersRef.current;
+    const coordinator = uploadSessionRef.current;
     return () => {
-      for (const ac of controllers.values()) {
-        ac.abort();
-      }
-      controllers.clear();
+      coordinator.advanceSession();
       for (const url of Object.values(thumbUrlsRef.current)) {
         URL.revokeObjectURL(url);
       }
@@ -201,7 +291,12 @@ export function CreatorWizard() {
     if (!sizeValidation.ok) return;
     const nextLayout = sizeValidation.layout;
     setDraft((prev) => {
-      if (prev.layout && JSON.stringify(prev.layout.generation) === JSON.stringify(nextLayout.generation) && prev.layout.rooms.length === nextLayout.rooms.length && prev.layout.slots.length === nextLayout.slots.length) {
+      if (
+        prev.layout &&
+        JSON.stringify(prev.layout.generation) === JSON.stringify(nextLayout.generation) &&
+        prev.layout.rooms.length === nextLayout.rooms.length &&
+        prev.layout.slots.length === nextLayout.slots.length
+      ) {
         return prev;
       }
       const reconciled = reconcileArtworksWithLayout(prev.artworks, nextLayout);
@@ -213,20 +308,27 @@ export function CreatorWizard() {
     });
   }, [sizeValidation]);
 
-  // Debounced autosave to local IndexedDB whenever draft changes after hydration
+  // Debounced autosave to local storage whenever draft changes after hydration
   useEffect(() => {
     if (!hydrated) return;
     setSaveStatus("saving");
     const timer = window.setTimeout(() => {
       void storage
         .saveDraft(ACTIVE_CREATOR_DRAFT_ID, draft)
-        .then(() => setSaveStatus("saved"))
-        .catch(() => setSaveStatus("error"));
+        .then(() => {
+          setPreviewSaveWarning(false);
+          syncPersistenceIndicator(true);
+        })
+        .catch((err) => {
+          const classified = classifyStorageError(err, "WRITE_FAILED");
+          setUsingMemoryFallback(storage.persistenceMode === "memory-fallback");
+          setSaveStatus(errorCodeToSaveStatus(classified.code));
+        });
     }, AUTOSAVE_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [draft, hydrated, storage]);
+  }, [draft, hydrated, storage, syncPersistenceIndicator]);
 
-  // Helper committing a meaningful undoable edit onto bounded history
+  // Helper committing a meaningful undoable edit onto bounded history + running reference-aware GC
   const commitUndoableDraft = useCallback(
     (label: string, updater: (prev: CreatorDraft) => CreatorDraft) => {
       setDraft((prev) => {
@@ -234,10 +336,11 @@ export function CreatorWizard() {
         if (next === prev) return prev;
         historyRef.current.push(prev, label);
         setHistoryTick((n) => n + 1);
+        scheduleMediaGc(next);
         return next;
       });
     },
-    [],
+    [scheduleMediaGc],
   );
 
   const handleUndo = useCallback(() => {
@@ -245,18 +348,20 @@ export function CreatorWizard() {
       const restored = historyRef.current.undo(prev);
       if (!restored) return prev;
       setHistoryTick((n) => n + 1);
+      scheduleMediaGc(restored.snapshot);
       return restored.snapshot;
     });
-  }, []);
+  }, [scheduleMediaGc]);
 
   const handleRedo = useCallback(() => {
     setDraft((prev) => {
       const restored = historyRef.current.redo(prev);
       if (!restored) return prev;
       setHistoryTick((n) => n + 1);
+      scheduleMediaGc(restored.snapshot);
       return restored.snapshot;
     });
-  }, []);
+  }, [scheduleMediaGc]);
 
   // Keyboard shortcuts for Undo / Redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y)
   useEffect(() => {
@@ -279,90 +384,87 @@ export function CreatorWizard() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleUndo, handleRedo]);
 
-  // Process a single queued File with cancellation & IndexedDB persistence
+  // Race-safe upload processor: checks cancellation & session token after every async boundary,
+  // cleans up partial Blobs on cancel/failure/late-duplicate, and never mutates an obsolete draft.
   const processQueuedItem = useCallback(
     async (item: UploadQueueItem) => {
-      const ac = new AbortController();
-      uploadControllersRef.current.set(item.queueId, ac);
+      const coordinator = uploadSessionRef.current;
+      const sessionAtStart = coordinator.currentGeneration;
 
-      try {
-        const processed = await processMediaFile(item.file, ac.signal);
-        if (ac.signal.aborted) return;
-
-        const mediaId = `cm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-        const artworkId = `ca_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-
-        // Persist compressed/stripped Blobs locally in IndexedDB BEFORE updating draft
-        if (processed.kind === "image") {
-          await storage.putMediaBlob(mediaId, "thumb", processed.thumbBlob);
-          await storage.putMediaBlob(mediaId, "large", processed.primaryBlob);
-        } else {
-          await storage.putMediaBlob(mediaId, "poster", processed.thumbBlob);
-          await storage.putMediaBlob(mediaId, "video", processed.primaryBlob);
-        }
-
-        const theme = getThemePackById(draftRef.current.themeId);
-        const defaultFrameId = theme.frames.find((f) => f.default)?.id ?? "frame_wood_thin";
-
-        const newRecord: CreatorArtworkRecord = {
-          id: artworkId,
-          slotId: null,
-          mediaId,
-          kind: processed.kind,
-          fileName: processed.fileName,
-          fingerprint: processed.fingerprint,
-          width: processed.width,
-          height: processed.height,
-          thumbWidth: processed.thumbWidth,
-          thumbHeight: processed.thumbHeight,
-          largeWidth: processed.largeWidth,
-          largeHeight: processed.largeHeight,
-          blurhash: processed.blurhash,
-          dominantHex: processed.dominantHex,
-          dominantHue: processed.dominantHue,
-          dominantLightness: processed.dominantLightness,
-          ...(processed.durationSec !== undefined ? { durationSec: processed.durationSec } : {}),
-          exifStripped: processed.exifStripped,
-          frameStyleId: defaultFrameId,
-          ...(processed.takenAt ? { takenAt: processed.takenAt } : {}),
-          order: draftRef.current.artworks.length,
-        };
-
-        // Remove from queue & append reconciled into layout slots
-        setUploadQueue((prev) => prev.filter((q) => q.queueId !== item.queueId));
-        commitUndoableDraft("add-media", (prev) => {
-          // Guard against late duplicate race
-          if (prev.artworks.some((a) => a.fingerprint === newRecord.fingerprint)) {
-            return prev;
+      const outcome = await executeUploadJob({
+        file: item.file,
+        queueId: item.queueId,
+        coordinator,
+        processFile: processMediaFile,
+        storage,
+        createIds: () => ({
+          mediaId: `cm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+          artworkId: `ca_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+        }),
+        getDefaultFrameId: () => {
+          const theme = getThemePackById(draftRef.current.themeId);
+          return theme.frames.find((f) => f.default)?.id ?? "frame_wood_thin";
+        },
+        getNextOrder: () => draftRef.current.artworks.length,
+        commitArtwork: (newRecord: CreatorArtworkRecord, sessionGen: number): UploadCommitOutcome => {
+          if (!coordinator.isGenerationActive(sessionGen)) {
+            return "obsolete";
           }
-          const combined = [...prev.artworks, newRecord];
-          const artworks = prev.layout
-            ? reconcileArtworksWithLayout(combined, prev.layout)
-            : combined;
-          return {
-            ...prev,
-            artworks,
-            updatedAt: new Date().toISOString(),
-          };
-        });
-      } catch (err) {
-        if (ac.signal.aborted) return;
-        const code =
-          err instanceof MediaProcessingError ? err.code : ("DECODE_FAILED" as const);
-        if (code === "CANCELLED") {
-          setUploadQueue((prev) => prev.filter((q) => q.queueId !== item.queueId));
-          return;
+          if (
+            draftRef.current.artworks.some((a) => a.fingerprint === newRecord.fingerprint) ||
+            pendingFingerprintsRef.current.has(newRecord.fingerprint)
+          ) {
+            return "duplicate";
+          }
+          pendingFingerprintsRef.current.add(newRecord.fingerprint);
+          trackedMediaIdsRef.current.add(newRecord.mediaId);
+          commitUndoableDraft("add-media", (prev) => {
+            pendingFingerprintsRef.current.delete(newRecord.fingerprint);
+            if (prev.artworks.some((a) => a.fingerprint === newRecord.fingerprint)) {
+              return prev;
+            }
+            const combined = [...prev.artworks, newRecord];
+            const artworks = prev.layout
+              ? reconcileArtworksWithLayout(combined, prev.layout)
+              : combined;
+            return {
+              ...prev,
+              artworks,
+              updatedAt: new Date().toISOString(),
+            };
+          });
+          return "committed";
+        },
+      });
+
+      // Ignore any UI updates from workers that belong to a superseded draft session
+      if (!coordinator.isGenerationActive(sessionAtStart)) {
+        return;
+      }
+
+      if (outcome.status === "committed") {
+        setUploadQueue((prev) => prev.filter((q) => q.queueId !== item.queueId));
+        syncPersistenceIndicator(true);
+      } else if (outcome.status === "cancelled") {
+        setUploadQueue((prev) => prev.filter((q) => q.queueId !== item.queueId));
+      } else if (outcome.status === "duplicate") {
+        setUploadQueue((prev) => prev.filter((q) => q.queueId !== item.queueId));
+        setDuplicateSkippedCount((c) => c + 1);
+      } else {
+        if (outcome.isStorageError) {
+          setUsingMemoryFallback(storage.persistenceMode === "memory-fallback");
+          setSaveStatus(errorCodeToSaveStatus(outcome.code as StorageErrorCode));
         }
         setUploadQueue((prev) =>
           prev.map((q) =>
-            q.queueId === item.queueId ? { ...q, status: "error", errorCode: code } : q,
+            q.queueId === item.queueId
+              ? { ...q, status: "error", errorCode: outcome.code }
+              : q,
           ),
         );
-      } finally {
-        uploadControllersRef.current.delete(item.queueId);
       }
     },
-    [commitUndoableDraft, storage],
+    [commitUndoableDraft, storage, syncPersistenceIndicator],
   );
 
   // Add selected files with duplicate detection & bounded concurrency so large batches stay responsive
@@ -395,12 +497,15 @@ export function CreatorWizard() {
       }
       if (toProcess.length === 0) return;
 
+      const batchSessionGen = uploadSessionRef.current.currentGeneration;
       setUploadQueue((prev) => [...prev, ...toProcess]);
 
-      // Run with bounded concurrency (`UPLOAD_BATCH_CONCURRENCY = 3`) so UI never freezes
       let cursor = 0;
       const runWorker = async () => {
-        while (cursor < toProcess.length) {
+        while (
+          cursor < toProcess.length &&
+          uploadSessionRef.current.isGenerationActive(batchSessionGen)
+        ) {
           const idx = cursor;
           cursor += 1;
           const nextItem = toProcess[idx];
@@ -420,8 +525,7 @@ export function CreatorWizard() {
   );
 
   const handleCancelQueueItem = useCallback((queueId: string) => {
-    uploadControllersRef.current.get(queueId)?.abort();
-    uploadControllersRef.current.delete(queueId);
+    uploadSessionRef.current.abortOne(queueId);
     setUploadQueue((prev) => prev.filter((q) => q.queueId !== queueId));
   }, []);
 
@@ -440,27 +544,38 @@ export function CreatorWizard() {
     [uploadQueue, processQueuedItem],
   );
 
+  // Removing a queue item ALWAYS aborts any active upload controller first so it cannot keep running
   const handleRemoveQueueItem = useCallback((queueId: string) => {
+    uploadSessionRef.current.abortOne(queueId);
     setUploadQueue((prev) => prev.filter((q) => q.queueId !== queueId));
   }, []);
 
+  // Start Fresh: synchronously advance upload session + abort all in-flight uploads BEFORE clearing storage
   const handleStartFresh = useCallback(async () => {
+    uploadSessionRef.current.advanceSession();
     setResumableDraft(null);
+    setPreviewSaveWarning(false);
     setSelectedArtworkId(null);
     setUploadQueue([]);
     setDuplicateSkippedCount(0);
     historyRef.current.clear();
+    trackedMediaIdsRef.current.clear();
+    pendingFingerprintsRef.current.clear();
     setHistoryTick((n) => n + 1);
+
     const fresh = createInitialCreatorDraft(202640 + Math.floor(Date.now() % 10000));
     setDraft(fresh);
+
     try {
       await storage.clearAll();
       await storage.saveDraft(ACTIVE_CREATOR_DRAFT_ID, fresh);
-      setSaveStatus("saved");
-    } catch {
-      setSaveStatus("error");
+      syncPersistenceIndicator(true);
+    } catch (err) {
+      const classified = classifyStorageError(err, "WRITE_FAILED");
+      setUsingMemoryFallback(storage.persistenceMode === "memory-fallback");
+      setSaveStatus(errorCodeToSaveStatus(classified.code));
     }
-  }, [storage]);
+  }, [storage, syncPersistenceIndicator]);
 
   const handleAssignToSlot = useCallback(
     (artworkId: string, slotId: string): boolean => {
@@ -518,11 +633,10 @@ export function CreatorWizard() {
         ...prev,
         artworks: prev.artworks.map((a) => {
           if (a.id !== artworkId) return a;
-          const trimmed = captionText;
           const nextCaption =
             locale === "ar"
-              ? { ...a.caption, ar: trimmed }
-              : { ...a.caption, en: trimmed };
+              ? { ...a.caption, ar: captionText }
+              : { ...a.caption, en: captionText };
           return { ...a, caption: nextCaption };
         }),
         updatedAt: new Date().toISOString(),
@@ -544,32 +658,40 @@ export function CreatorWizard() {
     [commitUndoableDraft],
   );
 
+  // Transactional voice-note persistence: catches all errors, never attaches metadata before Blob succeeds
   const handleSaveVoiceNote = useCallback(
-    (artworkId: string, recording: RecordedVoiceResult) => {
-      const noteId = `vn_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-      const voiceMediaId = `vm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-      void storage.putMediaBlob(voiceMediaId, "voice", recording.blob).then(() => {
-        commitUndoableDraft("voice-note", (prev) => ({
-          ...prev,
-          artworks: prev.artworks.map((a) =>
-            a.id === artworkId ? { ...a, audioNoteId: noteId } : a,
-          ),
-          voiceNotes: {
-            ...prev.voiceNotes,
-            [noteId]: {
-              id: noteId,
-              artworkId,
-              mediaId: voiceMediaId,
-              durationSec: recording.durationSec,
-              mimeType: recording.mimeType,
-              createdAt: new Date().toISOString(),
-            },
-          },
-          updatedAt: new Date().toISOString(),
-        }));
+    async (artworkId: string, recording: RecordedVoiceResult): Promise<boolean> => {
+      const outcome = await saveVoiceNoteTransactional({
+        artworkId,
+        recording,
+        storage,
+        coordinator: uploadSessionRef.current,
       });
+
+      if (!outcome.ok) {
+        if (outcome.reason === "storage_error" && outcome.errorCode) {
+          setUsingMemoryFallback(storage.persistenceMode === "memory-fallback");
+          setSaveStatus(errorCodeToSaveStatus(outcome.errorCode));
+        }
+        return false;
+      }
+
+      trackedMediaIdsRef.current.add(outcome.note.mediaId);
+      commitUndoableDraft("voice-note", (prev) => ({
+        ...prev,
+        artworks: prev.artworks.map((a) =>
+          a.id === artworkId ? { ...a, audioNoteId: outcome.note.id } : a,
+        ),
+        voiceNotes: {
+          ...prev.voiceNotes,
+          [outcome.note.id]: outcome.note,
+        },
+        updatedAt: new Date().toISOString(),
+      }));
+      syncPersistenceIndicator(true);
+      return true;
     },
-    [commitUndoableDraft, storage],
+    [commitUndoableDraft, storage, syncPersistenceIndicator],
   );
 
   const handleDeleteVoiceNote = useCallback(
@@ -592,39 +714,58 @@ export function CreatorWizard() {
     [commitUndoableDraft],
   );
 
-  const handleWalkIn3D = useCallback(() => {
-    const activeLayout = sizeValidation.ok ? sizeValidation.layout : draft.layout;
-    if (!activeLayout) return;
+  // Safe async 3D preview entry: catches draft save errors honestly, never pretends save succeeded
+  const handleWalkIn3D = useCallback(
+    async (allowUnsaved = false) => {
+      const activeLayout = sizeValidation.ok ? sizeValidation.layout : draft.layout;
+      if (!activeLayout) return;
 
-    // Persist draft immediately so returning from 3D always restores exact state
-    void storage.saveDraft(ACTIVE_CREATOR_DRAFT_ID, draft);
+      let saveFailed = false;
+      if (!allowUnsaved) {
+        const saveOutcome = await saveDraftBeforePreview(storage, ACTIVE_CREATOR_DRAFT_ID, draft);
+        if (saveOutcome.ok) {
+          setPreviewSaveWarning(false);
+          syncPersistenceIndicator(true);
+        } else {
+          saveFailed = true;
+          setUsingMemoryFallback(storage.persistenceMode === "memory-fallback");
+          setSaveStatus(errorCodeToSaveStatus(saveOutcome.errorCode));
+          setPreviewSaveWarning(true);
+          return;
+        }
+      } else {
+        saveFailed = true;
+      }
 
-    const reconciledDraft: CreatorDraft = {
-      ...draft,
-      layout: activeLayout,
-      artworks: reconcileArtworksWithLayout(draft.artworks, activeLayout),
-    };
-    const museumArtworks = buildMuseumArtworksFromDraft(reconciledDraft);
-    const spawn = resolveHostSpawn(activeLayout);
-    const theme = getThemePackById(draft.themeId);
-    const voiceMediaByNoteId: Record<string, string> = {};
-    for (const [noteId, rec] of Object.entries(draft.voiceNotes)) {
-      voiceMediaByNoteId[noteId] = rec.mediaId;
-    }
-    const mediaResolver = createLocalDraftMediaResolver(storage, voiceMediaByNoteId);
+      const reconciledDraft: CreatorDraft = {
+        ...draft,
+        layout: activeLayout,
+        artworks: reconcileArtworksWithLayout(draft.artworks, activeLayout),
+      };
+      const museumArtworks = buildMuseumArtworksFromDraft(reconciledDraft);
+      const spawn = resolveHostSpawn(activeLayout);
+      const theme = getThemePackById(draft.themeId);
+      const voiceMediaByNoteId: Record<string, string> = {};
+      for (const [noteId, rec] of Object.entries(draft.voiceNotes)) {
+        voiceMediaByNoteId[noteId] = rec.mediaId;
+      }
+      const mediaResolver = createLocalDraftMediaResolver(storage, voiceMediaByNoteId);
 
-    enterCreatorPreview(
-      activeLayout,
-      { x: spawn.x, z: spawn.z, yawRad: spawn.yawRad },
-      {
-        artworks: museumArtworks,
-        themeId: draft.themeId,
-        themeFrames: theme.frames,
-        spotlightColor: theme.lighting.artworkSpot.color,
-        mediaResolver,
-      },
-    );
-  }, [draft, enterCreatorPreview, sizeValidation, storage]);
+      enterCreatorPreview(
+        activeLayout,
+        { x: spawn.x, z: spawn.z, yawRad: spawn.yawRad },
+        {
+          artworks: museumArtworks,
+          themeId: draft.themeId,
+          themeFrames: theme.frames,
+          spotlightColor: theme.lighting.artworkSpot.color,
+          mediaResolver,
+          ...(saveFailed ? { draftFallback: reconciledDraft } : {}),
+        },
+      );
+    },
+    [draft, enterCreatorPreview, sizeValidation, storage, syncPersistenceIndicator],
+  );
 
   const stepIndex = CREATOR_STEP_ORDER.indexOf(draft.currentStep);
   const canGoNext =
@@ -641,12 +782,84 @@ export function CreatorWizard() {
 
   const activeLayout = sizeValidation.ok ? sizeValidation.layout : draft.layout;
 
+  const saveStatusText =
+    saveStatus === "saving"
+      ? t(locale, "creator.saving")
+      : saveStatus === "quota-error"
+        ? t(locale, "creator.saveQuotaError")
+        : saveStatus === "error"
+          ? t(locale, "creator.saveError")
+          : saveStatus === "memory-only"
+            ? t(locale, "creator.savedMemoryOnly")
+            : `✓ ${t(locale, "creator.savedLocal")}`;
+
+  const saveStatusBg =
+    saveStatus === "error" || saveStatus === "quota-error"
+      ? "#fff1f2"
+      : saveStatus === "saving" || saveStatus === "memory-only"
+        ? "#fef3c7"
+        : "var(--om-mint-soft)";
+
+  const saveStatusColor =
+    saveStatus === "error" || saveStatus === "quota-error"
+      ? "#9f1239"
+      : saveStatus === "saving" || saveStatus === "memory-only"
+        ? "#92400e"
+        : "var(--om-mint-text)";
+
   return (
     <div
       data-testid="creator-wizard"
       dir={locale === "ar" ? "rtl" : "ltr"}
       className="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col gap-4"
     >
+      {/* Honest notice whenever storage has fallen back to temporary session-only memory */}
+      {usingMemoryFallback && (
+        <div
+          role="status"
+          data-testid="storage-fallback-banner"
+          className="rounded-2xl px-4 py-3 text-xs sm:text-sm font-semibold"
+          style={{
+            background: "#fffbeb",
+            border: "1px solid #fcd34d",
+            color: "#92400e",
+          }}
+        >
+          ⚠️ {t(locale, "creator.storageFallbackNotice")}
+        </div>
+      )}
+
+      {/* Honest warning if saving draft failed right before entering 3D preview */}
+      {previewSaveWarning && (
+        <div
+          role="alert"
+          data-testid="preview-save-warning"
+          className="rounded-2xl px-4 py-3 text-xs sm:text-sm font-semibold flex flex-wrap items-center justify-between gap-2"
+          style={{
+            background: "#fff1f2",
+            border: "1px solid #fda4af",
+            color: "#9f1239",
+          }}
+        >
+          <span>{t(locale, "creator.previewSaveWarning")}</span>
+          {activeLayout && (
+            <button
+              type="button"
+              data-testid="preview-continue-anyway-btn"
+              onClick={() => void handleWalkIn3D(true)}
+              className="min-h-[38px] rounded-full px-3.5 text-xs font-bold border"
+              style={{
+                background: "#ffffff",
+                borderColor: "#fda4af",
+                color: "#9f1239",
+              }}
+            >
+              {t(locale, "creator.previewContinueAnyway")}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Resume unfinished draft banner */}
       {resumableDraft && (
         <div
@@ -693,7 +906,7 @@ export function CreatorWizard() {
         </div>
       )}
 
-      {/* Top wizard header: Step Progress + Autosave badge */}
+      {/* Top wizard header: Step Progress + Honest Save Status badge */}
       <div
         className="rounded-3xl p-4 flex flex-col gap-3"
         style={{
@@ -721,34 +934,21 @@ export function CreatorWizard() {
           <div className="flex items-center gap-2">
             <span
               data-testid="creator-save-status"
+              data-save-state={saveStatus}
               className="rounded-full px-3 py-1 text-[11px] font-bold"
               style={{
-                background:
-                  saveStatus === "error"
-                    ? "#fff1f2"
-                    : saveStatus === "saving"
-                      ? "#fef3c7"
-                      : "var(--om-mint-soft)",
-                color:
-                  saveStatus === "error"
-                    ? "#9f1239"
-                    : saveStatus === "saving"
-                      ? "#92400e"
-                      : "var(--om-mint-text)",
+                background: saveStatusBg,
+                color: saveStatusColor,
               }}
             >
-              {saveStatus === "saving"
-                ? t(locale, "creator.saving")
-                : saveStatus === "error"
-                  ? t(locale, "creator.saveError")
-                  : `✓ ${t(locale, "creator.savedLocal")}`}
+              {saveStatusText}
             </span>
 
             {activeLayout && draft.currentStep === "arrange" && (
               <button
                 type="button"
                 data-testid="arrange-walk-3d-btn"
-                onClick={handleWalkIn3D}
+                onClick={() => void handleWalkIn3D()}
                 className="min-h-[40px] rounded-full px-4 text-xs font-bold text-white"
                 style={{ background: "var(--om-primary-deep)" }}
               >
@@ -914,7 +1114,8 @@ export function CreatorWizard() {
             locale={locale}
             draft={draft}
             layout={activeLayout}
-            onWalkIn3D={handleWalkIn3D}
+            usingMemoryFallback={usingMemoryFallback}
+            onWalkIn3D={() => void handleWalkIn3D()}
           />
         )}
       </section>
@@ -956,7 +1157,7 @@ export function CreatorWizard() {
         ) : (
           <button
             type="button"
-            onClick={handleWalkIn3D}
+            onClick={() => void handleWalkIn3D()}
             disabled={!activeLayout}
             className="min-h-[48px] rounded-full px-7 text-sm sm:text-base font-bold text-white disabled:opacity-40 transition-transform active:scale-95"
             style={{ background: "var(--om-primary-deep)" }}

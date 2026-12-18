@@ -3,13 +3,14 @@ import type { Locale } from "@our-museum/shared";
 import { t } from "@our-museum/ui";
 import type { CreatorArtworkRecord } from "../creatorDraft.js";
 import type { MediaValidationErrorCode } from "../mediaProcessor.js";
+import type { StorageErrorCode } from "../storageAdapter.js";
 
 export interface UploadQueueItem {
   queueId: string;
   file: File;
   fileName: string;
   status: "processing" | "error";
-  errorCode?: MediaValidationErrorCode;
+  errorCode?: MediaValidationErrorCode | StorageErrorCode;
 }
 
 export interface StepUploadProps {

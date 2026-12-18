@@ -31,7 +31,7 @@ export interface StepArrangeProps {
   onChangeFrameStyle: (artworkId: string, frameStyleId: string) => void;
   onChangeCaption: (artworkId: string, captionText: string) => void;
   onToggleFavorite: (artworkId: string) => void;
-  onSaveVoiceNote: (artworkId: string, recording: RecordedVoiceResult) => void;
+  onSaveVoiceNote: (artworkId: string, recording: RecordedVoiceResult) => Promise<boolean> | boolean;
   onDeleteVoiceNote: (artworkId: string) => void;
   onUndo: () => void;
   onRedo: () => void;

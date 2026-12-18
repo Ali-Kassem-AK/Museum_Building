@@ -4,7 +4,11 @@
 
 The Creator Wizard (`#create`) lets a non-technical creator build a themed 3D museum locally on their phone or desktop and walk through the real 3D museum with their uploaded photos, videos, frames, captions, and voice notes.
 
-- **Local-only in Phase 4:** Drafts and processed media Blobs are saved privately in the browser's IndexedDB (`our-museum-creator-v1`). No media is sent to any server, logged, or placed in URLs.
+- **Local-only in Phase 4:** Drafts and processed media Blobs are saved privately in the browser's IndexedDB (`our-museum-creator-v1`). No media is sent to any server, logged, or placed in URLs. If IndexedDB is unavailable, blocked, or fails to open (`SecurityError` / `onblocked` / `onerror`), `ResilientCreatorStorage` automatically falls back to session-only in-memory storage and displays an honest localized notice rather than claiming persistent device saving.
+- **Reliability & media lifecycle:**
+  - `UploadSessionCoordinator` + `executeUploadJob()` (`apps/web/src/creator/uploadPipeline.ts`) use a monotonic session token and per-item `AbortController`s so `Start Fresh` or queue removal aborts in-flight work immediately and cleans up any partially written Blobs on cancel, obsolescence, storage failure, or late duplicate.
+  - Reference-aware media GC (`apps/web/src/creator/mediaGc.ts`) preserves artwork and voice-note Blobs while reachable from the current draft or any retained `BoundedHistory` Undo/Redo snapshot, and reclaims unreachable Blobs once history evicts them, a redo branch is discarded, or the user starts fresh.
+  - Voice-note and pre-3D-preview saves (`apps/web/src/creator/creatorPersistence.ts`) catch storage/quota errors cleanly without unhandled rejections, never attach voice metadata before the Blob write succeeds, and warn honestly if saving before 3D preview fails.
 - **Phase 5 integration seam:** All persistence flows through `CreatorStorageAdapter` (`apps/web/src/creator/storageAdapter.ts`) and 3D playback flows through `ArtworkMediaResolver` (`apps/web/src/creator/localMediaResolver.ts`), allowing Phase 5 to plug in signed-URL uploads and remote museum saving without rewriting wizard screens.
 
 ## Running Locally
@@ -49,3 +53,4 @@ Phase 4 test suites live in:
 - `apps/web/test/creatorMedia.test.ts` (validation, EXIF/GPS binary stripping, dominant color, IndexedDB/memory storage, recovery)
 - `apps/web/test/creatorArrange.test.ts` (slot placement/swapping/rejection, capacity, all 4 deterministic auto-arrange modes)
 - `apps/web/test/creatorWizard.test.ts` (theme pack schema validation, bounded history, voice fallback, EN/AR rendering, real 3D preview handoff)
+- `apps/web/test/creatorReliability.test.ts` (upload lifecycle races & partial-Blob cleanup, reference-aware Undo/Redo media GC, IndexedDB open-failure/blocked/quota fallback honesty, transactional voice-note & preview persistence failures)

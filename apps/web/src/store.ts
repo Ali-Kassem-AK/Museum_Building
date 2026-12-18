@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { Locale, MuseumArtwork, MuseumLayout } from "@our-museum/shared";
 import { applyLocaleToDocument } from "@our-museum/ui";
 import type { ThemeFrameEntry } from "./artwork/frameStyles.js";
+import type { CreatorDraft } from "./creator/creatorDraft.js";
 import type { ArtworkMediaResolver } from "./creator/localMediaResolver.js";
 import { parseHashRoute } from "./lib/viewport.js";
 
@@ -56,10 +57,13 @@ interface AppState {
   /** In-memory only generated layout handoff from Creator Wizard or dev-only #layout-debug (never stored in URL or Web Storage). */
   walkSession: GeneratedWalkSession | null;
   walkReturnView: "home" | "create" | "layout-debug";
+  /** Optional in-memory backup of the active creator draft when entering 3D preview after a storage save failure. */
+  creatorDraftFallback: CreatorDraft | null;
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
   setView: (view: ViewMode) => void;
   syncViewFromHash: (hash: string) => void;
+  consumeCreatorDraftFallback: () => CreatorDraft | null;
   enterGeneratedWalk: (
     layout: MuseumLayout,
     spawn: { x: number; z: number; yawRad: number },
@@ -74,6 +78,7 @@ interface AppState {
       themeFrames?: readonly ThemeFrameEntry[];
       spotlightColor?: string;
       mediaResolver?: ArtworkMediaResolver;
+      draftFallback?: CreatorDraft;
     },
   ) => void;
   exitWalk: () => void;
@@ -84,6 +89,14 @@ export const useAppStore = create<AppState>((set, get) => ({
   view: readInitialView(),
   walkSession: null,
   walkReturnView: "home",
+  creatorDraftFallback: null,
+  consumeCreatorDraftFallback: () => {
+    const fallback = get().creatorDraftFallback;
+    if (fallback !== null) {
+      set({ creatorDraftFallback: null });
+    }
+    return fallback;
+  },
   setLocale: (locale) => {
     applyLocaleToDocument(locale);
     set({ locale });
@@ -97,12 +110,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     syncWindowHash(view);
     // Navigating directly via setView clears any dev-only generated walk session
     // so ordinary #walk always starts cleanly in PHASE1_TEST_ROOM.
-    set({ view, walkSession: null, walkReturnView: "home" });
+    set({ view, walkSession: null, walkReturnView: "home", creatorDraftFallback: null });
   },
   syncViewFromHash: (hash) => {
     const next = resolveViewFromHash(hash);
     if (next === get().view) return;
-    set({ view: next, walkSession: null, walkReturnView: "home" });
+    set({ view: next, walkSession: null, walkReturnView: "home", creatorDraftFallback: null });
   },
   enterGeneratedWalk: (layout, spawn, options) => {
     if (!import.meta.env.DEV) return;
@@ -132,6 +145,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...(options?.mediaResolver ? { mediaResolver: options.mediaResolver } : {}),
       },
       walkReturnView: "create",
+      creatorDraftFallback: options?.draftFallback ?? null,
     });
   },
   exitWalk: () => {
