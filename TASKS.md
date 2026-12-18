@@ -1,7 +1,7 @@
 # TASKS.md
 
 Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
-**Current phase: 2**   *(Phase 1 accepted and closed; Phase 2 Step A accepted at `785bb42`; Phase 2 Step B accepted at `61a6277`; Phase 2 Step C implemented & CI/browser-verified, awaiting final supervisor acceptance & physical-phone verification)*
+**Current phase: 2 (Completed & accepted — ready for Phase 3 authorization)**   *(Phase 1 accepted and closed; Phase 2 Step A accepted at `785bb42`, Step B accepted at `61a6277`, Step C accepted at `745fa9d` / CI run `50382592209`; physical Android/iOS testing of generated layouts remains NOT TESTED as a separate QA follow-up)*
 
 ---
 
@@ -26,7 +26,7 @@ Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
 - [x] Mobile-first immersive `100dvh` UX, phone-only portrait orientation gate, `?debug=1` diagnostics separation, and fullscreen installable PWA
 - **Done when:** Supervisor completed required testing and confirmed Phase 1 acceptance and closure (2026-12-18).
 
-## Phase 2 — Smart museum generator
+## Phase 2 — Smart museum generator (Completed & formally accepted by supervisor)
 - [x] `generateLayout(inputs, seed)` pure function in `/packages/layout` *(Step A ACCEPTED by supervisor at `785bb42`)*
 - [x] Inputs: photoCount (free number), videosEnabled (bool), videoCount (free number), textWallCount (auto ~10%, adjustable), themeId, seed
 - [x] Size tiers by `mediaItemCount = photoCount + videoCount`: 0–8 cozy; 9–25 small; 26–80 multi; 81–200 horizontal wings (single level; 2nd floor/stairs moved to Parking lot); 201+ campus (approved 6 hops / 140 m cap)
@@ -38,8 +38,8 @@ Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
 - [x] Soft cap + friendly typed error codes (`INVALID_INPUT`, `INVALID_VIDEO_CONFIG`, `TOO_MANY_ITEMS`, `LAYOUT_INFEASIBLE`)
 - [x] Property tests: no overlaps (including 3D slot rectangles), all reachable, deterministic per seed (in-process & cross-process), slots >= items, real Phase 1 collision door/spawn passability, SVG + PNG previews in `docs/layout-previews/`
 - [x] Debug top-down viewer (dev-only `#layout-debug`) *(Step B ACCEPTED and CLOSED by supervisor at `61a6277`, CI run `50377873515`)*
-- [~] Optional 3D "Walk it" integration into Phase 1 scene *(Step C implemented & verified across automated tests, 6-size profiling, headless Chromium desktop/emulated-mobile 3D walkthroughs, and production bundle isolation; remaining: supervisor final review & physical-phone 3D walkthrough of generated layouts)*
-- **Done when:** 3, 25, 80, 250 photos each generate valid, sensible museums; same seed = same output. *(Step A & Step B accepted; Step C complete in code & automated/headless verification, awaiting final supervisor acceptance)*
+- [x] Optional 3D "Walk it" integration into Phase 1 scene *(Step C ACCEPTED by supervisor at `745fa9d`, CI run `50382592209`; verified across automated tests, 6-size profiling, headless Chromium desktop/emulated-mobile 3D walkthroughs, and production bundle isolation; physical Android/iOS testing of generated layouts remains **NOT TESTED** and is tracked as a separate QA follow-up)*
+- **Done when:** 3, 25, 80, 250 photos each generate valid, sensible museums; same seed = same output. *(Phase 2 formally ACCEPTED and CLOSED by supervisor on 2026-12-18 at `745fa9d`; physical Android/iOS testing of generated layouts remains **NOT TESTED** as a separate QA follow-up.)*
 
 ## Phase 3 — Artwork system
 - [ ] Auto-fit frames for portrait/landscape/square, eye-level hanging, spotlight per piece
@@ -243,5 +243,5 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
   - *Production bundle isolation (`apps/web/dist/assets/`):* Single JS chunk (`652` modules, `319.03 kB` gzip) with `0` occurrences of `GeneratedLayoutGeometry`, `generatedLayoutMeshData`, `buildGeneratedSceneData`, `resolveHostSpawn`, `generated-museum-layout`, `layout-debug`, `LayoutDebugView`, `layoutDebugModel`, `generateLayoutWithStats`, `layoutToSvg`, or `LAYOUT_INFEASIBLE`. Production preview (`:7860`) blocks `#layout-debug` and loads original Phase 1 `#walk`.
   - *Not verified:* Physical-phone GPU FPS and touch walkthrough of generated 3D museums (`NOT TESTED` — awaiting supervisor real-device testing or waiver); Phase 3 artwork streaming (`NOT STARTED`).
 - **System summary (end of Phase 2):** Users can now generate deterministic, single-level museums from any freely typed photo/video/text counts, theme preferences, and seed (`@our-museum/layout`), inspect floor plans, doors, minimaps, stats, typed errors, and JSON exports in dev-only `#layout-debug`, and click `Walk it (3D)` to step straight into the generated museum with the real Phase 1 first-person/third-person cameras, capsule wall collision, doorway traversal, character animation, footsteps audio, and mobile controls — while keeping production builds completely free of dev-only debugger/generator code.
-- **Needs supervisor decision:** Review Step C & full Phase 2 evidence, optionally run the physical-phone generated-museum checklist, and formally accept Phase 2 before Phase 3 begins.
-- **Next:** Stop after Phase 2 completion and wait for supervisor acceptance before starting Phase 3.
+- **Formal acceptance (2026-12-18):** Phase 2 (Step A `785bb42`, Step B `61a6277`, Step C `745fa9d`, CI run `50382592209`) formally ACCEPTED and CLOSED by supervisor. Physical Android/iOS testing of generated layouts remains **NOT TESTED** and is explicitly tracked as a separate QA follow-up (not claimed passed).
+- **Next:** Await supervisor authorization before starting Phase 3 planning.
