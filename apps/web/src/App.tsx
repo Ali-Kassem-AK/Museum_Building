@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect } from "react";
 import { applyLocaleToDocument, t } from "@our-museum/ui";
-import { resolveViewFromHash, useAppStore } from "./store.js";
+import { useAppStore } from "./store.js";
 import { SpikeA } from "./spikes/SpikeA.js";
 import { SpikeB } from "./spikes/SpikeB.js";
 import { WalkDemo } from "./walk/WalkDemo.js";
@@ -17,6 +17,7 @@ export function App() {
   const view = useAppStore((s) => s.view);
   const toggleLocale = useAppStore((s) => s.toggleLocale);
   const setView = useAppStore((s) => s.setView);
+  const syncViewFromHash = useAppStore((s) => s.syncViewFromHash);
 
   useEffect(() => {
     applyLocaleToDocument(locale);
@@ -24,11 +25,11 @@ export function App() {
 
   useEffect(() => {
     const onHash = () => {
-      setView(resolveViewFromHash(window.location.hash));
+      syncViewFromHash(window.location.hash);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, [setView]);
+  }, [syncViewFromHash]);
 
   const isImmersiveWalk = view === "walk";
 

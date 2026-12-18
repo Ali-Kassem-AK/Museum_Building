@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MuseumLayout } from "@our-museum/shared";
 import { useAppStore } from "../store.js";
+import { resolveHostSpawn } from "../walk/generatedLayoutMeshData.js";
 import {
   DEBUG_SHAPE_OPTIONS,
   DEBUG_THEME_PROFILES,
@@ -13,6 +14,45 @@ import {
   type LayoutDebugFormState,
   type SalonDebugChoice,
 } from "./layoutDebugModel.js";
+
+const FORM_STORAGE_KEY = "our-museum:layout-debug-form:v1";
+
+/**
+ * Persists ONLY lightweight debugger input form fields in sessionStorage so returning
+ * from "Walk it" restores the developer's inputs. Never persists the generated MuseumLayout.
+ */
+function loadSavedDebugForm(): LayoutDebugFormState {
+  if (typeof window === "undefined") return INITIAL_DEBUG_FORM_STATE;
+  try {
+    const raw = window.sessionStorage.getItem(FORM_STORAGE_KEY);
+    if (!raw) return INITIAL_DEBUG_FORM_STATE;
+    const parsed = JSON.parse(raw) as Partial<LayoutDebugFormState>;
+    return {
+      ...INITIAL_DEBUG_FORM_STATE,
+      ...(typeof parsed.photoCount === "string" ? { photoCount: parsed.photoCount } : {}),
+      ...(typeof parsed.videosEnabled === "boolean" ? { videosEnabled: parsed.videosEnabled } : {}),
+      ...(typeof parsed.videoCount === "string" ? { videoCount: parsed.videoCount } : {}),
+      ...(typeof parsed.textWallAuto === "boolean" ? { textWallAuto: parsed.textWallAuto } : {}),
+      ...(typeof parsed.textWallCount === "string" ? { textWallCount: parsed.textWallCount } : {}),
+      ...(typeof parsed.seed === "string" ? { seed: parsed.seed } : {}),
+      ...(typeof parsed.themeId === "string" ? { themeId: parsed.themeId } : {}),
+      ...(typeof parsed.shapeOverride === "string" &&
+      DEBUG_SHAPE_OPTIONS.some((o) => o.value === parsed.shapeOverride)
+        ? { shapeOverride: parsed.shapeOverride as DebugShapeOverride }
+        : {}),
+      ...(typeof parsed.wallSpacing === "string" ? { wallSpacing: parsed.wallSpacing } : {}),
+      ...(typeof parsed.roomHeight === "string" ? { roomHeight: parsed.roomHeight } : {}),
+      ...(parsed.salonMode === "auto" || parsed.salonMode === "on" || parsed.salonMode === "off"
+        ? { salonMode: parsed.salonMode }
+        : {}),
+      ...(typeof parsed.includeBenches === "boolean" ? { includeBenches: parsed.includeBenches } : {}),
+      ...(typeof parsed.showColliders === "boolean" ? { showColliders: parsed.showColliders } : {}),
+      ...(typeof parsed.showRoomLabels === "boolean" ? { showRoomLabels: parsed.showRoomLabels } : {}),
+    };
+  } catch {
+    return INITIAL_DEBUG_FORM_STATE;
+  }
+}
 
 function MinimapInset({ layout }: { layout: MuseumLayout }) {
   const [minX, minZ] = layout.minimap.bounds.min;
@@ -120,16 +160,31 @@ function MinimapInset({ layout }: { layout: MuseumLayout }) {
 
 export function LayoutDebugView() {
   const setView = useAppStore((s) => s.setView);
-  const [form, setForm] = useState<LayoutDebugFormState>(INITIAL_DEBUG_FORM_STATE);
+  const enterGeneratedWalk = useAppStore((s) => s.enterGeneratedWalk);
+  const [form, setForm] = useState<LayoutDebugFormState>(loadSavedDebugForm);
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(FORM_STORAGE_KEY, JSON.stringify(form));
+    } catch {
+      // Ignore restricted sessionStorage environments
+    }
+  }, [form]);
 
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; panX: number; panY: number } | null>(
     null,
   );
 
   const result = useMemo(() => runLayoutDebugGeneration(form), [form]);
+
+  const handleWalkIt = useCallback(() => {
+    if (!result.ok) return;
+    const spawn = resolveHostSpawn(result.layout);
+    enterGeneratedWalk(result.layout, { x: spawn.x, z: spawn.z, yawRad: spawn.yawRad });
+  }, [enterGeneratedWalk, result]);
 
   const updateField = useCallback(<K extends keyof LayoutDebugFormState>(key: K, value: LayoutDebugFormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -257,7 +312,20 @@ export function LayoutDebugView() {
             Museum Layout Top-Down Inspector
           </h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleWalkIt}
+            disabled={!result.ok}
+            data-testid="walk-it-btn"
+            className="min-h-[44px] rounded-full px-4 text-xs sm:text-sm font-bold disabled:opacity-40"
+            style={{
+              background: "#be185d",
+              color: "#ffffff",
+            }}
+          >
+            Walk it (3D)
+          </button>
           <button
             type="button"
             onClick={handleDownloadJson}

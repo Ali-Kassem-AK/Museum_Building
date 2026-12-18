@@ -1,7 +1,7 @@
 # TASKS.md
 
 Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
-**Current phase: 2**   *(Phase 1 accepted and closed by supervisor; Phase 2 Step A accepted at `785bb42`; Phase 2 Step B planning in progress)*
+**Current phase: 2**   *(Phase 1 accepted and closed; Phase 2 Step A accepted at `785bb42`; Phase 2 Step B accepted at `61a6277`; Phase 2 Step C implemented & CI/browser-verified, awaiting final supervisor acceptance & physical-phone verification)*
 
 ---
 
@@ -37,9 +37,9 @@ Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
 - [x] Reachability check (every room graph + physically reachable, max walking distance cap on 0.2 m capsule-dilated grid)
 - [x] Soft cap + friendly typed error codes (`INVALID_INPUT`, `INVALID_VIDEO_CONFIG`, `TOO_MANY_ITEMS`, `LAYOUT_INFEASIBLE`)
 - [x] Property tests: no overlaps (including 3D slot rectangles), all reachable, deterministic per seed (in-process & cross-process), slots >= items, real Phase 1 collision door/spawn passability, SVG + PNG previews in `docs/layout-previews/`
-- [~] Debug top-down viewer (dev-only `#layout-debug`) *(Step B corrections pushed: minimap renders all doors with matching count assertion, deferred `spiral` removed from shape selector; awaiting supervisor closure before Step C)*
-- [ ] Optional 3D "Walk it" integration into Phase 1 scene *(Step C — locked pending Step B acceptance)*
-- **Done when:** 3, 25, 80, 250 photos each generate valid, sensible museums; same seed = same output. *(Step A accepted; Step B & Step C pending)*
+- [x] Debug top-down viewer (dev-only `#layout-debug`) *(Step B ACCEPTED and CLOSED by supervisor at `61a6277`, CI run `50377873515`)*
+- [~] Optional 3D "Walk it" integration into Phase 1 scene *(Step C implemented & verified across automated tests, 6-size profiling, headless Chromium desktop/emulated-mobile 3D walkthroughs, and production bundle isolation; remaining: supervisor final review & physical-phone 3D walkthrough of generated layouts)*
+- **Done when:** 3, 25, 80, 250 photos each generate valid, sensible museums; same seed = same output. *(Step A & Step B accepted; Step C complete in code & automated/headless verification, awaiting final supervisor acceptance)*
 
 ## Phase 3 — Artwork system
 - [ ] Auto-fit frames for portrait/landscape/square, eye-level hanging, spotlight per piece
@@ -228,3 +228,20 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
   - *Not verified:* Physical-phone testing of `#layout-debug` (dev-only tool; tested only in emulated mobile Chromium, NOT tested on a real phone); Phase 2 Step C `"Walk it"` integration (NOT STARTED — locked pending Step B approval).
 - **Needs supervisor decision:** Review Step B implementation, production bundle verification, and screenshots, then approve Step B to unlock Step C (`Walk it`).
 - **Next:** Stop after Step B and await supervisor review before starting Step C.
+
+### Session report — 2026-12-18 (Phase 2 Complete — Step C "Walk It" 3D Integration & Full Phase 2 Verification)
+- **Done:** Implemented Phase 2 Step C connecting any generated `MuseumLayout` in dev-only `#layout-debug` directly into the real Phase 1 3D walking experience (`WalkDemo`) without modifying `collision.ts`, schemas, or adding npm dependencies:
+  - Added pure 3D geometry/instance builder (`apps/web/src/walk/generatedLayoutMeshData.ts`: single-level `floorY = 0` room floors/ceilings, 1:1 collider-derived walls & doorway lintels with genuine open passages, z-fight-free wooden door trims, kind-distinguishable placeholder image/video/text/special wall panels, optional theme-linked benches, and exact schema-to-controller spawn conversion `yawRad = normalizeAngleRad(rotationY * π/180 - π)`).
+  - Added low-draw-call `InstancedMesh` renderer (`apps/web/src/walk/GeneratedLayoutGeometry.tsx`) with explicit geometry/material `.dispose()` cleanup on unmount and `frustumCulled={false}` for wide campuses.
+  - Added in-memory Zustand handoff (`walkSession`, `walkReturnView`, `enterGeneratedWalk`, `exitWalk`, `syncViewFromHash` in `apps/web/src/store.ts`), dev-only `"Walk it (3D)"` button + lightweight form-only `sessionStorage` restore in `LayoutDebugView.tsx` (never storing `MuseumLayout` in URL/storage), clean `WalkController.resetPose` on layout switch, and compile-time `import.meta.env.DEV` + `React.lazy()` isolation in `WalkDemo.tsx`.
+  - Added 15 tests in `apps/web/test/generatedWalk.test.ts` proving all 4 cardinal spawn vectors, 1:1 mesh/collider parity, wall/corner/rotated-wall/lintel blocking, wall sliding, 3P spring-arm clamping, in-memory handoff, and complete step-by-step physical multi-room 3D capsule navigation reaching every single room across `3, 25, 80, 250, 500`, and `500p + 30v` layouts using unmodified `resolveCapsuleMovement`.
+  - Committed 7 3D verification screenshots in `docs/layout-previews/step-c/`.
+- **Measured:**
+  - *Automated CI:* 133/133 Vitest tests passed (`apps/web` 59, `packages/layout` 44, `packages/shared` 14, `apps/realtime-edge` 10, `packages/ui` 3, `apps/realtime` 2, `apps/api` 1), plus `pnpm run validate`, `pnpm run lint`, `pnpm run typecheck`, and `pnpm run build`.
+  - *External Node CPU collision benchmark (unmodified `resolveCapsuleMovement` + `resolveSpringArmCamera`, 5,000 steps):* Phase 1 Test Room (`14` cols): `12.3 µs/frame`; `3p` (`13` cols): `12.5 µs/frame`; `25p` (`48` cols): `29.6 µs/frame`; `80p` (`40` cols): `28.0 µs/frame`; `250p` (`66` cols): `52.6 µs/frame`; `500p` (`106` cols): `69.4 µs/frame`; `500p + 30v` (`124` cols): `76.0 µs/frame` (`0.076 ms/frame`).
+  - *Headless Chromium 3D browser verification (`vite dev :5173`, SwiftShader software WebGL, 0 console/page errors):* Phase 1 baseline (`17` draw calls, `178` tris, `27` avg FPS); `3p` (`12` draw calls, `2,822` tris, `19` avg FPS); `25p` (`17` draw calls, `4,562` tris, `12` avg FPS); `80p` (`17` draw calls, `5,858` tris, `13` avg FPS); `250p` (`17` draw calls, `10,862` tris, `12` avg FPS); `500p` (`17` draw calls, `18,314` tris, `11` avg FPS); `500p + 30v` (`17` draw calls, `19,490` tris, `10` avg FPS). All 6 layouts passed forward doorway traversal (`2.54–4.73 m`), wall collision stop (`wallCollided=true`), 3P camera obstruction (`camObstructed=true`), footsteps (`5–9`), Exit back to `#layout-debug` with preserved form state, and `#walk` reload restoring original Phase 1 test room. Emulated mobile `844×390` (`joystickMoved=1.84m`, `dragLookYaw=0.587rad`) and `800×360` (`joystickMoved=1.78m`, `dragLookYaw=0.557rad`) passed cleanly.
+  - *Production bundle isolation (`apps/web/dist/assets/`):* Single JS chunk (`652` modules, `319.03 kB` gzip) with `0` occurrences of `GeneratedLayoutGeometry`, `generatedLayoutMeshData`, `buildGeneratedSceneData`, `resolveHostSpawn`, `generated-museum-layout`, `layout-debug`, `LayoutDebugView`, `layoutDebugModel`, `generateLayoutWithStats`, `layoutToSvg`, or `LAYOUT_INFEASIBLE`. Production preview (`:7860`) blocks `#layout-debug` and loads original Phase 1 `#walk`.
+  - *Not verified:* Physical-phone GPU FPS and touch walkthrough of generated 3D museums (`NOT TESTED` — awaiting supervisor real-device testing or waiver); Phase 3 artwork streaming (`NOT STARTED`).
+- **System summary (end of Phase 2):** Users can now generate deterministic, single-level museums from any freely typed photo/video/text counts, theme preferences, and seed (`@our-museum/layout`), inspect floor plans, doors, minimaps, stats, typed errors, and JSON exports in dev-only `#layout-debug`, and click `Walk it (3D)` to step straight into the generated museum with the real Phase 1 first-person/third-person cameras, capsule wall collision, doorway traversal, character animation, footsteps audio, and mobile controls — while keeping production builds completely free of dev-only debugger/generator code.
+- **Needs supervisor decision:** Review Step C & full Phase 2 evidence, optionally run the physical-phone generated-museum checklist, and formally accept Phase 2 before Phase 3 begins.
+- **Next:** Stop after Phase 2 completion and wait for supervisor acceptance before starting Phase 3.

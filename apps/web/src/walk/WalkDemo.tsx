@@ -1,4 +1,6 @@
 import {
+  Suspense,
+  lazy,
   type MutableRefObject,
   type PointerEvent,
   useCallback,
@@ -9,8 +11,19 @@ import {
 } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type * as THREE from "three";
+import type { MuseumCollider } from "@our-museum/shared";
 import { t } from "@our-museum/ui";
 import { useAppStore } from "../store.js";
+
+// Strictly dev-only: compile-time import.meta.env.DEV ensures Rollup tree-shakes
+// GeneratedLayoutGeometry and generatedLayoutMeshData completely out of production dist/.
+const GeneratedLayoutGeometry = import.meta.env.DEV
+  ? lazy(() =>
+      import("./GeneratedLayoutGeometry.js").then((m) => ({
+        default: m.GeneratedLayoutGeometry,
+      })),
+    )
+  : null;
 import { copyText } from "../lib/clipboard.js";
 import { average } from "../lib/endpoints.js";
 import {
@@ -108,6 +121,18 @@ declare global {
       pointerLocked: boolean;
       debugMode: boolean;
       landscapeGateActive: boolean;
+      sceneSource: "test-room" | "generated";
+      colliderCount: number;
+      layoutMeta: {
+        tier: string;
+        shape: string;
+        mediaItemCount: number;
+        roomCount: number;
+        doorCount: number;
+        slotCount: number;
+        propCount: number;
+        seed: number | string;
+      } | null;
       report: string;
     };
   }
@@ -227,6 +252,8 @@ function TestRoomGeometry() {
 function WalkRigLoop({
   characterBase,
   targetFov,
+  targetFar,
+  colliders,
   controllerRef,
   inputRef,
   animatorRef,
@@ -239,6 +266,8 @@ function WalkRigLoop({
 }: {
   characterBase: CharacterBase;
   targetFov: number;
+  targetFar: number;
+  colliders: readonly MuseumCollider[];
   controllerRef: MutableRefObject<WalkController>;
   inputRef: MutableRefObject<WalkInputController>;
   animatorRef: MutableRefObject<CharacterAnimator>;
@@ -256,21 +285,25 @@ function WalkRigLoop({
   const lastReportRef = useRef(performance.now());
   const allTimeMinRef = useRef(Number.POSITIVE_INFINITY);
 
-  // Apply responsive FOV cleanly when viewport class changes (R3F ResizeObserver handles gl sizing)
+  // Apply responsive FOV and far-clip cleanly when viewport or scene scale changes
   useEffect(() => {
     const persp = camera as THREE.PerspectiveCamera;
-    if (persp.isPerspectiveCamera && Math.abs(persp.fov - targetFov) > 0.1) {
+    if (
+      persp.isPerspectiveCamera &&
+      (Math.abs(persp.fov - targetFov) > 0.1 || Math.abs(persp.far - targetFar) > 0.1)
+    ) {
       persp.fov = targetFov;
+      persp.far = targetFar;
       persp.updateProjectionMatrix();
     }
-  }, [camera, targetFov]);
+  }, [camera, targetFov, targetFar]);
 
   useFrame((_state, delta) => {
     // 1. Step movement, collision & dual camera controller (zero React state updates)
     const snap = controllerRef.current.step(
       delta,
       inputRef.current,
-      PHASE1_TEST_ROOM.colliders,
+      colliders,
     );
     walkStateRef.current = snap;
 
@@ -354,7 +387,11 @@ const INITIAL_PERF: WalkPerfSnapshot = {
 export function WalkDemo() {
   const locale = useAppStore((s) => s.locale);
   const toggleLocale = useAppStore((s) => s.toggleLocale);
-  const setView = useAppStore((s) => s.setView);
+  const exitWalk = useAppStore((s) => s.exitWalk);
+  const rawWalkSession = useAppStore((s) => s.walkSession);
+  const walkSession = import.meta.env.DEV ? rawWalkSession : null;
+  const activeColliders = walkSession ? walkSession.layout.colliders : PHASE1_TEST_ROOM.colliders;
+  const activeSpawn = walkSession ? walkSession.spawn : PHASE1_TEST_ROOM.spawn;
   const viewport = useMobileViewport();
 
   const [debugMode, setDebugMode] = useState<boolean>(() =>
@@ -375,9 +412,9 @@ export function WalkDemo() {
   const inputRef = useRef<WalkInputController>(new WalkInputController());
   const controllerRef = useRef<WalkController>(
     new WalkController({
-      x: PHASE1_TEST_ROOM.spawn.x,
-      z: PHASE1_TEST_ROOM.spawn.z,
-      yawRad: PHASE1_TEST_ROOM.spawn.yawRad,
+      x: activeSpawn.x,
+      z: activeSpawn.z,
+      yawRad: activeSpawn.yawRad,
       mode: "first",
     }),
   );
@@ -402,6 +439,8 @@ export function WalkDemo() {
   const pointerLockedRef = useRef(pointerLocked);
   const debugModeRef = useRef(debugMode);
   const gateActiveRef = useRef(viewport.showLandscapeGate);
+  const walkSessionRef = useRef(walkSession);
+  const activeCollidersRef = useRef(activeColliders);
   const interactedMoveRef = useRef(false);
   const interactedLookRef = useRef(false);
 
@@ -409,6 +448,23 @@ export function WalkDemo() {
   pointerLockedRef.current = pointerLocked;
   debugModeRef.current = debugMode;
   gateActiveRef.current = viewport.showLandscapeGate;
+  walkSessionRef.current = walkSession;
+  activeCollidersRef.current = activeColliders;
+
+  // Cleanly reset controller, animation, camera mode, and input when switching between
+  // the Phase 1 test room and a generated museum layout.
+  useEffect(() => {
+    inputRef.current.clearAll();
+    animatorRef.current = new CharacterAnimator();
+    const snap = controllerRef.current.resetPose({
+      x: activeSpawn.x,
+      z: activeSpawn.z,
+      yawRad: activeSpawn.yawRad,
+      mode: "first",
+    });
+    walkStateRef.current = snap;
+    setCameraMode("first");
+  }, [activeSpawn.x, activeSpawn.z, activeSpawn.yawRad, walkSession]);
 
   // Keep debug flag synchronized if user edits hash (?debug=1)
   useEffect(() => {
@@ -506,8 +562,8 @@ export function WalkDemo() {
     if (surface && document.pointerLockElement === surface) {
       document.exitPointerLock?.();
     }
-    setView("home");
-  }, [setView]);
+    exitWalk();
+  }, [exitWalk]);
 
   const handleRequestPointerLock = useCallback(() => {
     ensureAudioUnlocked();
@@ -657,21 +713,40 @@ export function WalkDemo() {
   }, []);
 
   useEffect(() => {
-    window.__WALK_DIAGNOSTICS__ = () => ({
-      snapshot: walkStateRef.current,
-      animState: animPoseRef.current.state,
-      characterBase: characterBaseRef.current,
-      audio: {
-        muted: audioRef.current.isMuted(),
-        unlocked: audioRef.current.isUnlocked(),
-        footstepsPlayed: audioRef.current.getFootstepCount(),
-      },
-      perf: perfRef.current,
-      pointerLocked: pointerLockedRef.current,
-      debugMode: debugModeRef.current,
-      landscapeGateActive: gateActiveRef.current,
-      report: buildReport(),
-    });
+    window.__WALK_DIAGNOSTICS__ = () => {
+      const sess = walkSessionRef.current;
+      return {
+        snapshot: walkStateRef.current,
+        animState: animPoseRef.current.state,
+        characterBase: characterBaseRef.current,
+        audio: {
+          muted: audioRef.current.isMuted(),
+          unlocked: audioRef.current.isUnlocked(),
+          footstepsPlayed: audioRef.current.getFootstepCount(),
+        },
+        perf: perfRef.current,
+        pointerLocked: pointerLockedRef.current,
+        debugMode: debugModeRef.current,
+        landscapeGateActive: gateActiveRef.current,
+        sceneSource: sess ? "generated" : "test-room",
+        colliderCount: activeCollidersRef.current.length,
+        layoutMeta: sess
+          ? {
+              tier: sess.layout.generation.tier,
+              shape: sess.layout.generation.shape,
+              mediaItemCount:
+                sess.layout.generation.inputs.photoCount +
+                sess.layout.generation.inputs.videoCount,
+              roomCount: sess.layout.rooms.length,
+              doorCount: sess.layout.doors.length,
+              slotCount: sess.layout.slots.length,
+              propCount: (sess.layout.props ?? []).length,
+              seed: sess.layout.generation.seed,
+            }
+          : null,
+        report: buildReport(),
+      };
+    };
     return () => {
       delete window.__WALK_DIAGNOSTICS__;
     };
@@ -756,11 +831,19 @@ export function WalkDemo() {
         onContextMenu={(e) => e.preventDefault()}
         className="h-full w-full touch-none cursor-grab active:cursor-grabbing"
       >
-        <Canvas dpr={[1, 2]} camera={{ fov: framing.fov, near: 0.1, far: 60 }}>
-          <TestRoomGeometry />
+        <Canvas dpr={[1, 2]} camera={{ fov: framing.fov, near: 0.1, far: walkSession ? 220 : 60 }}>
+          {import.meta.env.DEV && walkSession && GeneratedLayoutGeometry ? (
+            <Suspense fallback={null}>
+              <GeneratedLayoutGeometry layout={walkSession.layout} />
+            </Suspense>
+          ) : (
+            <TestRoomGeometry />
+          )}
           <WalkRigLoop
             characterBase={characterBase}
             targetFov={framing.fov}
+            targetFar={walkSession ? 220 : 60}
+            colliders={activeColliders}
             controllerRef={controllerRef}
             inputRef={inputRef}
             animatorRef={animatorRef}
