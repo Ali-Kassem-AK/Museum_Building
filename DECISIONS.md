@@ -42,7 +42,7 @@ Log every decision with date, reason, and alternatives. Newest at the bottom.
 - [~] Spike results (updated 2026-12-18):
   - **Spike A (Android Chrome — PROVISIONAL PASS, pending sustained test; iOS NOT TESTED):** `FPS current=61, avg=59, allTimeMin=5`, `frameTime=16.6 ms`, `drawCalls=51`, `triangles=312`, `textures=20`, `geometries=69`, `JS Heap=11.2 MB`, `Viewport=827x232 @ DPR 2.8125`.
     - *Root-cause notes:* (1) `allTimeMin=5` reflects the initial cold-mount 250ms bucket when 20 synchronous 512×512 procedural `CanvasTexture`s are generated & uploaded plus shader compilation (`minFpsRef` never resets, while `avgFps` uses a ~10s rolling window). Both `allTimeMin` and `rollingMin(10s)` + `durationSec` are now reported transparently. (2) `827x232 @ DPR 2.8125` (~2326×652 physical px) indicates landscape viewport with compressed vertical height (e.g., landscape browser chrome/keyboard or embedded HF Space iframe); telemetry now records physical screen resolution, `visualViewport`, orientation, and `inIframe`.
-  - **Spike B (2-phone latency on Render Frankfurt Free):** ____ ms (pending live Render deploy + real-phone test)
+  - **Spike B (Cloudflare Workers Free + SQLite DO):** Live cloud 2-client verification from Alexandria, Egypt desktop passed (`avg RTT = 55 ms`, `[56, 56, 55, 56, 54] ms`, 3rd-client rejected with `4001 room_full`, disconnect/reconnect restored saved position & role); real-device Android + PC cross-network test pending supervisor run.
 
 ## Decision log
 <!-- Add entries below: ### D13 — Title (date) / Decision / Why / Alternatives / Impact -->
@@ -62,11 +62,23 @@ Log every decision with date, reason, and alternatives. Newest at the bottom.
 - **Alternatives:** Publish `@our-museum/shared` to npm (unnecessary overhead) or duplicate schemas per app (violates `AGENTS.md` §5).
 - **Impact:** All 5 services remain cleanly packaged for future Docker deployment.
 
-### D15 — Zero-Cost Phase 0 Hosting (HF Static Space + Render Free Realtime) & Clean CI Ordering (2026-12-18)
+### D15 — Render Rejected (Mandatory Card Gate); Cloudflare Workers Free + SQLite Durable Objects Selected for Phase 0 Realtime (2026-12-18)
 - **Decision:**
-  1. **Hosting (Phase 0):** Do NOT subscribe to HF PRO yet. Host `museum-web` on a free **Hugging Face Static Space** (`AliiiS/museum-web`, `sdk: static`, live host verified as `https://aliiis-museum-web.static.hf.space`, staged via `scripts/stage-static-web.mjs`) and deploy ONLY `museum-realtime` to **Render Free** (Docker web service via `render.yaml` and `apps/realtime/Dockerfile`, health check `/health`, `CORS_ORIGINS=https://aliiis-museum-web.static.hf.space,https://aliiis-museum-web.hf.space`). Keep `api`, `ai`, and `media` as monorepo skeletons until later phases.
-  2. **Frontend-to-Realtime Wiring:** Inject the Render WebSocket/HTTPS URL at build time via `VITE_REALTIME_URL` (normalized to `wss://` + `https://.../health`, never silently falling back to a dead HF Docker URL), and increase `wakeServer()` wait budget to ~90 seconds with bounded backoff for Render Free ~60s cold starts.
-  3. **CI Clean-Checkout Ordering:** Run `pnpm run build:packages` (`@our-museum/shared` then `@our-museum/ui`) before `typecheck` and `test` in root `package.json`, with TypeScript `composite: true` project references, preserving full `strict` and `noUncheckedIndexedAccess` checks.
-- **Why:** Live `hf repos create` returned `402 Payment Required` for Docker `cpu-basic` Spaces (requires HF PRO \$9/mo), whereas HF Static Spaces + Render Free cost \$0/mo while testing real mobile WebGL (Spike A) and cross-network Colyseus WSS (Spike B). Clean CI runners had no prebuilt `dist/*.d.ts` files, causing `TS2307` in `packages/ui`.
-- **Alternatives:** Subscribe to HF PRO immediately (rejected for Phase 0 to keep early validation \$0/mo); weaken TypeScript strict settings (rejected).
-- **Impact:** Zero-cost Phase 0 deployment; Render Free sleeps after 15 min idle (~60s cold start, 512 MB RAM), mitigated by the 90s client wake screen. Original 5-service topology remains the target architecture for full production.
+  1. **Render Rejected:** Render Free required a credit/debit card (`$1` temporary identity-verification authorization via Stripe) before creating a Blueprint on this account. Rejected permanently under our strict no-card, zero-cost policy (`render.yaml` removed).
+  2. **Phase 0 Zero-Cost Hosting Architecture:**
+     - **Frontend (`museum-web`):** Free **Hugging Face Static Space** (`AliiiS/museum-web`, `sdk: static`, live URL `https://aliiis-museum-web.static.hf.space`, staged via `scripts/stage-static-web.mjs`).
+     - **Realtime (`apps/realtime-edge` → `our-museum-realtime`):** **Cloudflare Workers Free (\$0/mo, no card)** + **SQLite-backed Durable Objects** (`new_sqlite_classes: ["MuseumRoom"]`) with **Hibernatable WebSockets** (`ctx.acceptWebSocket` + `ws.serializeAttachment()`), deployed on free `*.workers.dev` (`https://our-museum-realtime.our-museum-realtime-edge.workers.dev`).
+     - **Preserved Reference & Skeletons:** `apps/realtime` (Node + Express + Colyseus) is preserved untouched as a local/container reference; `apps/api`, `apps/ai`, and `apps/media` remain monorepo skeletons for later phases.
+  3. **Colyseus Compatibility Investigation:**
+     - *Not compatible unchanged with Cloudflare Workers:* Node `http.createServer`, `express`, `ws` server listening on a TCP port, Colyseus's in-process `matchMaker` singleton, and timer-driven `setPatchRate` loops assume a long-lived stateful Node process rather than stateless V8 isolates + hibernatable Durable Objects.
+     - *Compatible:* `@our-museum/shared` (pure TypeScript + Zod), JSON/WebSocket protocol, 15 Hz position updates, 2-player server-authoritative cap, RTT ping/pong, and reconnect restoration.
+     - *Why Durable Objects & Permanent Outlook:* One SQLite-backed Durable Object per room code gives single-threaded authoritative room state, ~7 ms edge cold start (vs ~60s on container free tiers), 0 GB-s idle memory billing via Hibernatable WebSockets, and a clear path to becoming our permanent realtime architecture if mobile latency and Free-tier daily quotas prove sufficient.
+  4. **Published Cloudflare Free Quotas & Guardrails (verified 2026-12-18 — NOT unlimited):**
+     - Workers Free: **100,000 requests/day**, **10 ms CPU/request**, **128 MB RAM/isolate** (resets 00:00 UTC).
+     - Durable Objects Free (SQLite only): **100,000 requests/day**, **13,000 GB-s duration/day**, **50M SQL rows read/day**, **100,000 SQL rows written/day**, **5 GB storage**.
+     - Exceeding Free limits returns errors (hard cap, **no automatic overages/billing**).
+     - *Quota protections built in:* Zero SQLite writes on movement (player state stored in WebSocket attachments via `serializeAttachment`), client transmits movement only while keys/D-pad are pressed (capped at 15 Hz), RTT ping spaced to 2s, and no artwork/media ever sent through realtime.
+  5. **CI Clean-Checkout Ordering:** Root `package.json` runs `pnpm run build:packages` (`@our-museum/shared` → `@our-museum/ui`) before `typecheck`, `test`, and `build` with `composite: true` project references.
+- **Why:** Achieves a genuine \$0/mo, zero-card global deployment with ~7 ms startup and verifiable real-phone multiplayer testing.
+- **Alternatives:** HF PRO (\$9/mo) or Render (\$1 card verification hold) — both rejected under the supervisor's zero-card rule.
+- **Impact:** All 5 original logical services remain documented as the target architecture (with potential future consolidation onto Cloudflare Workers where appropriate).

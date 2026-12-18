@@ -1,16 +1,45 @@
-name: Deploy Phase 0 (HF Static Web + Render Realtime)
+name: Deploy Phase 0 (HF Static Web + Cloudflare Workers Realtime)
 
 on:
   workflow_dispatch:
     inputs:
       realtime_url:
-        description: "Render WSS/HTTPS URL for museum-realtime (overrides VITE_REALTIME_URL repo variable)"
+        description: "Cloudflare Workers HTTPS/WSS URL (overrides VITE_REALTIME_URL repo variable)"
         required: false
         type: string
 
 jobs:
+  deploy-realtime-edge:
+    name: Deploy our-museum-realtime (Cloudflare Workers Free + DO)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build:packages
+
+      - name: Deploy Worker via Wrangler
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_HIDE_BANNER: "true"
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "CLOUDFLARE_API_TOKEN secret is not set; deploy locally via wrangler deploy or add the secret."
+            exit 0
+          fi
+          pnpm --filter @our-museum/realtime-edge exec wrangler deploy
+
   deploy-web-static:
     name: Deploy museum-web (HF Static Space)
+    needs: [deploy-realtime-edge]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -54,17 +83,3 @@ jobs:
             --repo-type space \
             --delete="*" \
             --commit-message "Deploy museum-web static build from ${GITHUB_SHA::7}"
-
-  trigger-render-realtime:
-    name: Trigger Render deploy for museum-realtime (optional hook)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Call Render Deploy Hook if configured
-        env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-        run: |
-          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
-            echo "RENDER_DEPLOY_HOOK_URL secret not set; Render auto-deploys from GitHub main when connected via render.yaml."
-            exit 0
-          fi
-          curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK_URL"

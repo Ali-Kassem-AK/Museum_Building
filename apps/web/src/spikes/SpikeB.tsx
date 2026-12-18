@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { Client, type Room } from "colyseus.js";
 import { t } from "@our-museum/ui";
 import { useAppStore } from "../store.js";
 import { copyText } from "../lib/clipboard.js";
@@ -18,19 +17,44 @@ interface PlayerSnapshot {
 
 type ConnStatus = "idle" | "waking" | "connecting" | "connected" | "reconnecting" | "error";
 
-interface SpikeRoomStateLike {
-  players?: {
-    forEach: (cb: (p: { x: number; z: number; rotY: number; role: string; color: string }, key: string) => void) => void;
-  };
+type EdgeServerMessage =
+  | {
+      type: "welcome";
+      roomCode: string;
+      selfId: string;
+      role: string;
+      restored: boolean;
+      players: PlayerSnapshot[];
+    }
+  | {
+      type: "state";
+      roomCode: string;
+      players: PlayerSnapshot[];
+    }
+  | {
+      type: "rtt_pong";
+      t: number;
+      serverTime: number;
+    }
+  | {
+      type: "error";
+      code: string;
+      message: string;
+    };
+
+function getStablePlayerId(): string {
+  try {
+    const existing = window.sessionStorage.getItem("om_spike_player_id");
+    if (existing && /^[A-Za-z0-9_-]{1,64}$/.test(existing)) return existing;
+    const created = `p_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+    window.sessionStorage.setItem("om_spike_player_id", created);
+    return created;
+  } catch {
+    return `p_${Math.random().toString(36).slice(2, 10)}`;
+  }
 }
 
-function AvatarMesh({
-  target,
-  isSelf,
-}: {
-  target: PlayerSnapshot;
-  isSelf: boolean;
-}) {
+function AvatarMesh({ target, isSelf }: { target: PlayerSnapshot; isSelf: boolean }) {
   const groupRef = useRef<THREE.Group>(null);
   const posRef = useRef(new THREE.Vector3(target.x, 0, target.z));
 
@@ -45,17 +69,14 @@ function AvatarMesh({
 
   return (
     <group ref={groupRef} position={[target.x, 0, target.z]}>
-      {/* Body */}
       <mesh position={[0, 0.7, 0]}>
         <capsuleGeometry args={[0.28, 0.7, 8, 16]} />
         <meshStandardMaterial color={target.color} roughness={0.45} />
       </mesh>
-      {/* Head */}
       <mesh position={[0, 1.48, 0]}>
         <sphereGeometry args={[0.24, 16, 16]} />
         <meshStandardMaterial color="#FFE0CC" roughness={0.5} />
       </mesh>
-      {/* Ring on floor */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
         <ringGeometry args={[0.35, 0.48, 24]} />
         <meshBasicMaterial color={isSelf ? "#E86A8A" : "#6C9BD2"} />
@@ -77,14 +98,12 @@ function SharedRoomScene({
       <ambientLight intensity={0.9} color="#FFF4F7" />
       <directionalLight position={[5, 9, 6]} intensity={0.9} color="#FFF6E8" />
 
-      {/* Floor */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
         <planeGeometry args={[14, 10]} />
         <meshStandardMaterial color="#E9D5C0" roughness={0.85} />
       </mesh>
       <gridHelper args={[14, 14, "#E6B8C4", "#F2D5DD"]} position={[0, 0.01, 0]} />
 
-      {/* Low perimeter walls */}
       <mesh position={[0, 0.6, -5]}>
         <boxGeometry args={[14.2, 1.2, 0.2]} />
         <meshStandardMaterial color="#FFF4F7" />
@@ -123,7 +142,8 @@ export function SpikeB() {
   const [reconnects, setReconnects] = useState<number>(0);
   const [copied, setCopied] = useState(false);
 
-  const roomRef = useRef<Room | null>(null);
+  const socketRef = useRef<WebSocket | null>(null);
+  const playerIdRef = useRef<string>(getStablePlayerId());
   const intentionalLeaveRef = useRef(false);
   const mountedRef = useRef(true);
   const selfPosRef = useRef({ x: 0, z: 0, rotY: 0 });
@@ -131,35 +151,36 @@ export function SpikeB() {
   const rttSamplesRef = useRef<number[]>([]);
   const connectedAtRef = useRef<number | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptRef = useRef(0);
 
   const endpoints = getRealtimeEndpoints();
   const wsUrl = endpoints?.wsUrl ?? null;
   const healthUrl = endpoints?.healthUrl ?? null;
 
-  const cleanupRoom = useCallback(async () => {
+  const cleanupSocket = useCallback(() => {
     if (reconnectTimerRef.current !== null) {
       window.clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = null;
     }
-    const existing = roomRef.current;
-    roomRef.current = null;
+    const existing = socketRef.current;
+    socketRef.current = null;
     if (existing) {
       try {
-        await existing.leave(true);
+        existing.close(1000, "client_leave");
       } catch {
-        // Ignore already-closed room
+        // Ignore already-closed socket
       }
     }
     setSelfId(null);
     setPlayers([]);
   }, []);
 
-  const wakeServer = useCallback(async (): Promise<boolean> => {
+  const checkServerHealth = useCallback(async (): Promise<boolean> => {
     if (!healthUrl) return false;
     setStatus("waking");
     setWakeElapsedSec(0);
 
-    const maxWaitMs = 90_000;
+    const maxWaitMs = 30_000;
     const startedAt = Date.now();
     const tick = window.setInterval(() => {
       if (mountedRef.current) {
@@ -169,24 +190,25 @@ export function SpikeB() {
 
     try {
       let attempt = 0;
-      while (mountedRef.current && !intentionalLeaveRef.current && Date.now() - startedAt < maxWaitMs) {
+      while (
+        mountedRef.current &&
+        !intentionalLeaveRef.current &&
+        Date.now() - startedAt < maxWaitMs
+      ) {
         const controller = new AbortController();
         const perAttemptTimeout = window.setTimeout(() => controller.abort(), 8000);
         try {
-          const res = await fetch(healthUrl, {
-            cache: "no-store",
-            signal: controller.signal,
-          });
+          const res = await fetch(healthUrl, { cache: "no-store", signal: controller.signal });
           if (res.ok) return true;
         } catch {
-          // Server is still booting (Render Free cold start can take ~60s)
+          // Retry with backoff
         } finally {
           window.clearTimeout(perAttemptTimeout);
         }
 
         const remaining = maxWaitMs - (Date.now() - startedAt);
         if (remaining <= 0) break;
-        const backoffMs = Math.min(6000, Math.round(1500 * Math.pow(1.35, attempt)), remaining);
+        const backoffMs = Math.min(4000, Math.round(1000 * Math.pow(1.4, attempt)), remaining);
         attempt += 1;
         await new Promise((r) => setTimeout(r, backoffMs));
       }
@@ -209,9 +231,10 @@ export function SpikeB() {
       setFriendlyError(null);
 
       if (!isReconnect) {
-        const awake = await wakeServer();
+        reconnectAttemptRef.current = 0;
+        const healthy = await checkServerHealth();
         if (!mountedRef.current || intentionalLeaveRef.current) return;
-        if (!awake) {
+        if (!healthy) {
           setStatus("error");
           setFriendlyError(t(locale, "spikeB.errorFriendly"));
           return;
@@ -219,73 +242,98 @@ export function SpikeB() {
       }
 
       setStatus(isReconnect ? "reconnecting" : "connecting");
-      try {
-        const client = new Client(wsUrl);
-        const room = await client.joinOrCreate("spike", { roomCode: safeCode });
-        roomRef.current = room;
-        setSelfId(room.sessionId);
-        setStatus("connected");
+
+      const fullUrl = `${wsUrl}?room=${encodeURIComponent(safeCode)}&playerId=${encodeURIComponent(playerIdRef.current)}`;
+      const ws = new WebSocket(fullUrl);
+      socketRef.current = ws;
+
+      let rejectedAsFull = false;
+
+      ws.onopen = () => {
+        if (!mountedRef.current) return;
+        reconnectAttemptRef.current = 0;
         if (!connectedAtRef.current) connectedAtRef.current = Date.now();
         if (isReconnect) setReconnects((c) => c + 1);
+      };
 
-        const syncState = (state: unknown) => {
-          const s = state as SpikeRoomStateLike;
-          if (!s?.players) return;
-          const list: PlayerSnapshot[] = [];
-          s.players.forEach((p, key) => {
-            if (key === room.sessionId && selfPosRef.current.x === 0 && selfPosRef.current.z === 0) {
-              selfPosRef.current = { x: p.x, z: p.z, rotY: p.rotY };
-            }
-            list.push({
-              id: key,
-              x: p.x,
-              z: p.z,
-              rotY: p.rotY,
-              role: p.role,
-              color: p.color,
-            });
-          });
-          setPlayers(list);
-        };
+      ws.onmessage = (event) => {
+        if (!mountedRef.current || typeof event.data !== "string") return;
+        let msg: EdgeServerMessage;
+        try {
+          msg = JSON.parse(event.data) as EdgeServerMessage;
+        } catch {
+          return;
+        }
 
-        room.onStateChange(syncState);
-        room.onMessage("rtt_pong", (payload: { t: number }) => {
-          const rtt = Math.max(1, Math.round(performance.now() - payload.t));
+        if (msg.type === "welcome") {
+          setStatus("connected");
+          setSelfId(msg.selfId);
+          setPlayers(msg.players);
+          const me = msg.players.find((p) => p.id === msg.selfId);
+          if (me) {
+            selfPosRef.current = { x: me.x, z: me.z, rotY: me.rotY };
+          }
+          // Fire an initial RTT ping immediately
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "rtt_ping", t: performance.now() }));
+          }
+        } else if (msg.type === "state") {
+          setPlayers(msg.players);
+        } else if (msg.type === "rtt_pong") {
+          const rtt = Math.max(1, Math.round(performance.now() - msg.t));
           rttSamplesRef.current.push(rtt);
           if (rttSamplesRef.current.length > 60) rttSamplesRef.current.shift();
           setRttLast(rtt);
           setRttAvg(Math.round(average(rttSamplesRef.current)));
           setRttP95(Math.round(percentile(rttSamplesRef.current, 95)));
-        });
+        } else if (msg.type === "error" && msg.code === "room_full") {
+          rejectedAsFull = true;
+          setStatus("error");
+          setFriendlyError(t(locale, "spikeB.roomFull"));
+        }
+      };
 
-        room.onLeave((leaveCode) => {
-          if (intentionalLeaveRef.current || leaveCode === 1000) {
-            setStatus("idle");
-            return;
-          }
+      ws.onerror = () => {
+        // onclose handles reconnect/error state cleanly
+      };
+
+      ws.onclose = (ev) => {
+        if (socketRef.current === ws) socketRef.current = null;
+        if (!mountedRef.current) return;
+
+        if (rejectedAsFull || ev.code === 4001) {
+          setStatus("error");
+          setFriendlyError(t(locale, "spikeB.roomFull"));
+          return;
+        }
+
+        if (intentionalLeaveRef.current || ev.code === 1000) {
+          setStatus("idle");
+          return;
+        }
+
+        // Auto-reconnect with bounded exponential backoff
+        if (reconnectAttemptRef.current < 6) {
+          const delay = Math.min(8000, 1000 * Math.pow(1.5, reconnectAttemptRef.current));
+          reconnectAttemptRef.current += 1;
           setStatus("reconnecting");
           reconnectTimerRef.current = window.setTimeout(() => {
             void connectToRoom(safeCode, true);
-          }, 1500);
-        });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message.toLowerCase() : "";
-        setStatus("error");
-        if (msg.includes("locked") || msg.includes("full") || msg.includes("maxclients")) {
-          setFriendlyError(t(locale, "spikeB.roomFull"));
+          }, delay);
         } else {
+          setStatus("error");
           setFriendlyError(t(locale, "spikeB.errorFriendly"));
         }
-      }
+      };
     },
-    [locale, wakeServer, wsUrl],
+    [checkServerHealth, locale, wsUrl],
   );
 
-  // Movement loop (15 Hz send) + 1 Hz ping loop
+  // Movement loop (15 Hz max, only transmits while moving to preserve free-tier quota) + 2s RTT ping
   useEffect(() => {
     const moveTimer = window.setInterval(() => {
-      const room = roomRef.current;
-      if (!room) return;
+      const ws = socketRef.current;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
       const k = keysRef.current;
       const dx = (k.right ? 1 : 0) - (k.left ? 1 : 0);
       const dz = (k.down ? 1 : 0) - (k.up ? 1 : 0);
@@ -296,19 +344,20 @@ export function SpikeB() {
       const nextZ = Math.max(-4.2, Math.min(4.2, selfPosRef.current.z + dz * step));
       const rotY = Math.atan2(dx, dz) * (180 / Math.PI);
       selfPosRef.current = { x: nextX, z: nextZ, rotY };
-      room.send("move", { x: nextX, z: nextZ, rotY });
+      ws.send(JSON.stringify({ type: "move", x: nextX, z: nextZ, rotY }));
 
+      const myId = playerIdRef.current;
       setPlayers((prev) =>
-        prev.map((p) => (p.id === room.sessionId ? { ...p, x: nextX, z: nextZ, rotY } : p)),
+        prev.map((p) => (p.id === myId ? { ...p, x: nextX, z: nextZ, rotY } : p)),
       );
     }, 66);
 
     const pingTimer = window.setInterval(() => {
-      const room = roomRef.current;
-      if (room) {
-        room.send("rtt_ping", { t: performance.now() });
+      const ws = socketRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "rtt_ping", t: performance.now() }));
       }
-    }, 1000);
+    }, 2000);
 
     return () => {
       window.clearInterval(moveTimer);
@@ -316,7 +365,6 @@ export function SpikeB() {
     };
   }, []);
 
-  // Keyboard support
   useEffect(() => {
     const setKey = (key: string, down: boolean) => {
       const k = key.toLowerCase();
@@ -340,13 +388,13 @@ export function SpikeB() {
     return () => {
       mountedRef.current = false;
       intentionalLeaveRef.current = true;
-      void cleanupRoom();
+      cleanupSocket();
     };
-  }, [cleanupRoom]);
+  }, [cleanupSocket]);
 
-  const handleLeave = async () => {
+  const handleLeave = () => {
     intentionalLeaveRef.current = true;
-    await cleanupRoom();
+    cleanupSocket();
     setStatus("idle");
   };
 
@@ -355,7 +403,7 @@ export function SpikeB() {
       ? Math.round((Date.now() - connectedAtRef.current) / 1000)
       : 0;
     const report = [
-      "Our Museum — Spike B (Colyseus 2-Phone Realtime) Results",
+      "Our Museum — Spike B (Cloudflare Durable Objects Realtime) Results",
       `Server: ${wsUrl ?? "not configured"}`,
       `Room code: ${roomCode} | Visitors seen: ${players.length}/2`,
       `Status: ${status} | Connected for: ${durationSec}s`,
@@ -391,7 +439,6 @@ export function SpikeB() {
         <SharedRoomScene players={players} selfId={selfId} />
       </Canvas>
 
-      {/* Top latency + room card */}
       <div
         className="absolute top-3 start-3 end-3 sm:end-auto sm:w-88 rounded-2xl p-3.5 backdrop-blur-md"
         style={{
@@ -495,7 +542,6 @@ export function SpikeB() {
         </button>
       </div>
 
-      {/* Mobile-friendly touch D-pad */}
       <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 select-none">
         <button
           type="button"

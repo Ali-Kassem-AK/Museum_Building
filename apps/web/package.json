@@ -15,7 +15,6 @@
     "@our-museum/ui": "workspace:*",
     "@react-three/drei": "^9.122.0",
     "@react-three/fiber": "^8.18.0",
-    "colyseus.js": "^0.15.28",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "three": "^0.170.0",

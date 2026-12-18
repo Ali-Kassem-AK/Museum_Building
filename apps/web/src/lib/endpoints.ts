@@ -10,15 +10,15 @@ export function normalizeRealtimeEndpoints(
   const trimmed = rawUrl?.trim();
 
   if (trimmed && trimmed.length > 0) {
-    const cleaned = trimmed.replace(/\/+$/, "");
-    let wsUrl: string;
+    const cleaned = trimmed.replace(/\/+$/, "").replace(/\/ws$/, "");
+    let wsBase: string;
     let healthBase: string;
 
     if (cleaned.startsWith("wss://")) {
-      wsUrl = cleaned;
+      wsBase = cleaned;
       healthBase = "https://" + cleaned.slice("wss://".length);
     } else if (cleaned.startsWith("https://")) {
-      wsUrl = "wss://" + cleaned.slice("https://".length);
+      wsBase = "wss://" + cleaned.slice("https://".length);
       healthBase = cleaned;
     } else if (
       cleaned.startsWith("ws://localhost") ||
@@ -26,32 +26,30 @@ export function normalizeRealtimeEndpoints(
       cleaned.startsWith("http://localhost") ||
       cleaned.startsWith("http://127.0.0.1")
     ) {
-      wsUrl = cleaned.replace(/^http:\/\//, "ws://");
+      wsBase = cleaned.replace(/^http:\/\//, "ws://");
       healthBase = cleaned.replace(/^ws:\/\//, "http://");
     } else if (cleaned.startsWith("ws://")) {
-      // Enforce WSS for non-localhost endpoints
-      wsUrl = "wss://" + cleaned.slice("ws://".length);
+      wsBase = "wss://" + cleaned.slice("ws://".length);
       healthBase = "https://" + cleaned.slice("ws://".length);
     } else if (cleaned.startsWith("http://")) {
-      wsUrl = "wss://" + cleaned.slice("http://".length);
+      wsBase = "wss://" + cleaned.slice("http://".length);
       healthBase = "https://" + cleaned.slice("http://".length);
     } else {
-      wsUrl = `wss://${cleaned}`;
+      wsBase = `wss://${cleaned}`;
       healthBase = `https://${cleaned}`;
     }
 
     return {
-      wsUrl,
+      wsUrl: `${wsBase}/ws`,
       healthUrl: `${healthBase}/health`,
     };
   }
 
-  // Only allow localhost fallback during local development — never silently fall back
-  // to an unavailable remote Hugging Face Docker Space URL.
+  // Only allow localhost fallback during local development (Wrangler dev default port 8787)
   if (hostname === "localhost" || hostname === "127.0.0.1") {
     return {
-      wsUrl: "ws://localhost:7860",
-      healthUrl: "http://localhost:7860/health",
+      wsUrl: "ws://localhost:8787/ws",
+      healthUrl: "http://localhost:8787/health",
     };
   }
 

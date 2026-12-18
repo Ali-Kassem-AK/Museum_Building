@@ -1,51 +1,45 @@
-# Our Museum — System Architecture (v0.2)
+# Our Museum — System Architecture (v0.3)
 
-## 1. Intended Five-Service Target Topology
-Our Museum is structured as a pnpm monorepo designed for five independent services (each exposing `GET /health` and sharing types from `@our-museum/shared`), backed by external private object storage, external database, and LiveKit WebRTC voice:
+## 1. Intended Five-Service Logical Topology
+Our Museum is organized as a pnpm monorepo around five logical services (each exposing `GET /health` and sharing types from `@our-museum/shared`), backed by private object storage, database, and LiveKit WebRTC voice:
 
 ```text
-Phones (iOS Safari / Android Chrome) & Desktop
+Phones (Android Chrome / iOS Safari) & Desktop
    │
-   ├── HTTPS ──────────────▶ museum-web      (Vite + React + R3F frontend)
-   ├── WSS (Colyseus) ─────▶ museum-realtime (Node + Colyseus, max 2 players/room)
-   ├── HTTPS (REST) ───────▶ museum-api      (Node + Fastify, Phase 5+)
-   │                           ├── JWT ────▶ museum-ai    (Python FastAPI, Phase 8+)
-   │                           ├── JWT ────▶ museum-media (Python FastAPI, Phase 5+)
-   │                           ├── SQL ────▶ External DB  (Supabase Postgres or Turso)
-   │                           └── S3/API ─▶ Private Object Storage (Cloudflare R2 or Supabase Storage)
-   └── WebRTC (UDP/TURN) ──▶ LiveKit Cloud   (voice chat, Phase 6+)
+   ├── HTTPS ──────────────▶ museum-web            (Vite + React + R3F frontend)
+   ├── WSS ────────────────▶ museum-realtime-edge  (Cloudflare Workers + SQLite Durable Objects, max 2 players/room)
+   │                         [apps/realtime (Node + Colyseus) preserved as local/container reference]
+   ├── HTTPS (REST) ───────▶ museum-api            (Node + Fastify skeleton, Phase 5+)
+   │                           ├── JWT ────▶ museum-ai    (Python FastAPI skeleton, Phase 8+)
+   │                           ├── JWT ────▶ museum-media (Python FastAPI skeleton, Phase 5+)
+   │                           ├── SQL ────▶ External DB  (Phase 5+)
+   │                           └── S3/API ─▶ Private Object Storage (Phase 5+)
+   └── WebRTC (UDP/TURN) ──▶ LiveKit Cloud         (voice chat, Phase 6+)
 ```
 
-## 2. Phase 0 Zero-Cost Hosting Architecture (Active)
-Because Hugging Face Docker Spaces on `cpu-basic` require a HF PRO subscription (\$9/mo), Phase 0 uses a **\$0/month** split while preserving full Docker support for all five services:
-- **Frontend (`museum-web`):** Free **Hugging Face Static Space** (`AliiiS/museum-web`, `sdk: static`, live origin `https://aliiis-museum-web.static.hf.space`). Built with Vite (`base: "./"`) and staged via `scripts/stage-static-web.mjs` (writes static `README.md`, `robots.txt`, `/health`, and `/health.json`).
-- **Realtime (`museum-realtime`):** **Render Free** Docker Web Service (`our-museum-realtime` defined in `render.yaml`), built from `apps/realtime/Dockerfile`, health check at `GET /health`, listening on `0.0.0.0:$PORT`, serving Colyseus over `WSS`.
-- **Not deployed in Phase 0:** `apps/api`, `apps/ai`, and `apps/media` remain tested monorepo skeletons ready for later phases.
+*(Some backend services may later consolidate onto Cloudflare Workers where appropriate while preserving these logical boundaries.)*
 
-### Known Phase 0 Hosting Limitations
-- **Render Free cold starts:** Spins down after 15 minutes of inactivity and takes ~45–60 seconds to wake. `apps/web` implements a friendly ~90-second retry/backoff loop (`wakeServer()`) against `HTTPS /health`.
-- **Render Free memory:** 512 MB RAM / 0.1 CPU (sufficient for 2-player Colyseus Spike B; monitor during soak tests).
-- **HF Static Space `/health` & `robots.txt`:** `/health.json` returns JSON (`200 OK`); `/health` returns `200 OK` without a JSON content-type header; Hugging Face overrides `robots.txt` on `.static.hf.space` (`Allow: /`), so `<meta name="robots" content="noindex, nofollow" />` in `index.html` provides page-level noindex.
+## 2. Phase 0 Zero-Cost, No-Card Hosting Architecture (Active)
+Both Hugging Face Docker Spaces (requires HF PRO \$9/mo) and Render (required a \$1 card verification hold on this account) were rejected to keep the project strictly **\$0/month with no credit card**:
+- **Frontend (`museum-web`):** Free **Hugging Face Static Space** (`AliiiS/museum-web`, `sdk: static`, live origin `https://aliiis-museum-web.static.hf.space`), built with Vite (`base: "./"`) and staged via `scripts/stage-static-web.mjs`.
+- **Realtime (`apps/realtime-edge` → `our-museum-realtime`):** **Cloudflare Workers Free** + **SQLite-backed Durable Objects** (`MuseumRoom`) with **Hibernatable WebSockets** (`ctx.acceptWebSocket` + `ws.serializeAttachment`), deployed on free `*.workers.dev`:
+  `https://our-museum-realtime.our-museum-realtime-edge.workers.dev`
+- **Not deployed in Phase 0:** `apps/realtime` (Colyseus local reference), `apps/api`, `apps/ai`, and `apps/media` remain tested in CI.
 
-## 3. Environment Variables
+## 3. Cloudflare Workers Free Quotas & Limitations (Not Unlimited)
+- **Workers Free:** 100,000 requests/day, 10 ms CPU/request, 128 MB RAM/isolate (resets 00:00 UTC).
+- **Durable Objects Free (SQLite backend only):** 100,000 requests/day, 13,000 GB-s duration/day, 50M SQL rows read/day, 100,000 SQL rows written/day, 5 GB stored data.
+- **When exceeded:** Hard error until 00:00 UTC reset — **no automatic overages or billing** on the Free plan.
+- **Quota protections:** Zero SQLite writes on movement (state persisted only in WebSocket attachments across hibernation), 15 Hz cap with transmission only while moving, 2s RTT ping interval, and zero media/artwork bytes sent through realtime.
+- **HF Static Space notes:** `/health.json` serves `application/json`; HF overrides `robots.txt` (`Allow: /`), so `<meta name="robots" content="noindex, nofollow" />` in `index.html` provides page-level noindex.
+
+## 4. Environment Variables
 | Service / Workflow | Variable | Purpose |
 |---|---|---|
-| `apps/web` (build time) | `VITE_REALTIME_URL` | Render HTTPS/WSS URL for `museum-realtime` (normalized to `wss://` + `https://.../health`; no silent fallback to dead HF Docker URLs) |
-| `apps/realtime` (runtime) | `PORT` | Injected by Render (defaults to `7860` locally / on Docker) |
-| `apps/realtime` (runtime) | `CORS_ORIGINS` | Comma-separated origin allow-list (includes `https://aliiis-museum-web.static.hf.space`) |
-| GitHub Actions (`deploy-spaces.yml`) | `HF_TOKEN` (Secret) | Hugging Face write token for uploading `AliiiS/museum-web` |
-| GitHub Actions (`deploy-spaces.yml`) | `VITE_REALTIME_URL` (Repo Variable) | Passed into Vite production build during static deploy |
-| GitHub Actions (`deploy-spaces.yml`) | `RENDER_DEPLOY_HOOK_URL` (Optional Secret) | Optional manual deploy trigger for Render (auto-deploys on `main` via GitHub integration) |
+| `apps/web` (build time) | `VITE_REALTIME_URL` | Cloudflare Workers HTTPS/WSS URL (normalized to `wss://.../ws` + `https://.../health`; no silent dead fallback) |
+| `apps/realtime-edge` | `CORS_ORIGINS` (`wrangler.jsonc`) | Explicit origin allow-list (`https://aliiis-museum-web.static.hf.space`, etc.) |
+| GitHub Actions (`deploy-spaces.yml`) | `HF_TOKEN` (Secret), `VITE_REALTIME_URL` (Var), `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` (Optional Secrets) | CI deployment for HF Static Space & Cloudflare Workers |
 
-## 4. Shared Contract & Workspace Build Ordering
-- Single source of truth: `packages/shared/schemas/museum.schema.json` and `theme.schema.json` (`schemaVersion: "1.0.0"`), mirrored in Zod inside `@our-museum/shared`.
-- Root scripts (`typecheck`, `test`, `build`) run `pnpm run build:packages` (`@our-museum/shared` → `@our-museum/ui`) first, backed by TypeScript project references (`composite: true`), guaranteeing clean-checkout CI runs succeed without weakening `strict` or `noUncheckedIndexedAccess`.
-
-## 5. Deployment Procedures
-- **Phase 0 Static Web + Render:** Use `.github/workflows/deploy-spaces.yml` (`workflow_dispatch`) or run `VITE_REALTIME_URL=wss://<render-host> pnpm --filter @our-museum/web build && node scripts/stage-static-web.mjs /tmp/space-web-static` followed by `hf upload AliiiS/museum-web /tmp/space-web-static . --repo-type space --delete="*"`. Connect `render.yaml` once in Render to deploy `our-museum-realtime` on the Free plan.
-- **Future 5-Docker-Space HF Deployment:** Preserved in `scripts/stage-space.mjs`, per-app `Dockerfile`s, and `.github/workflows/deploy-hf-docker-future.yml`.
-
-## 6. Security & Privacy Boundaries
-- Explicit CORS allow-lists per service (no `*` in production).
-- `X-Robots-Tag: noindex, nofollow` and `Disallow: /` `robots.txt` on every service.
-- Secrets stored exclusively in GitHub Actions Secrets, Render Environment Variables, or HF Space Secrets.
+## 5. Shared Contract & Workspace Build Ordering
+- Single contract: `packages/shared/schemas/museum.schema.json` + `theme.schema.json` (`1.0.0`), mirrored in Zod inside `@our-museum/shared`.
+- Root scripts (`typecheck`, `test`, `build`) run `pnpm run build:packages` first with TypeScript `composite: true` project references so clean-checkout CI runs pass under full `strict` and `noUncheckedIndexedAccess`.
