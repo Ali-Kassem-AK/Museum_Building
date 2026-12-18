@@ -73,5 +73,16 @@
   "walk.rotateAutoHint": "Starts automatically once horizontal",
   "walk.debugTitle": "Diagnostics",
   "walk.debugShow": "Debug",
-  "walk.debugHide": "Hide Debug"
+  "walk.debugHide": "Hide Debug",
+  "pwa.installTitle": "Install Our Museum for a fullscreen experience",
+  "pwa.installSubtitle": "Opens without browser bars on supported Android devices. You can also continue in your browser.",
+  "pwa.installAction": "Install app",
+  "pwa.howToInstall": "How to install",
+  "pwa.hideSteps": "Hide steps",
+  "pwa.later": "Not now",
+  "pwa.dismiss": "Dismiss install prompt",
+  "pwa.androidSteps": "Tap the browser menu (⋮) → Install app or Add to Home screen, then open Our Museum from your home screen.",
+  "pwa.iosTitle": "Add Our Museum to your Home Screen",
+  "pwa.iosSubtitle": "Opens in a cleaner app-like view from your iPhone or iPad Home Screen.",
+  "pwa.iosSteps": "In Safari, tap the Share button → Add to Home Screen, then launch Our Museum from your Home Screen."
 }

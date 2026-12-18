@@ -1,5 +1,6 @@
 import type { Locale } from "@our-museum/shared";
 import { t } from "@our-museum/ui";
+import { InstallBanner } from "../components/InstallBanner.js";
 
 /**
  * Full-screen orientation welcome screen shown ONLY on mobile phones in portrait mode
@@ -150,8 +151,9 @@ export function LandscapeGate({
         </p>
       </div>
 
-      {/* Bottom gentle reassurance pill */}
-      <div className="flex justify-center">
+      {/* Bottom optional install prompt + gentle reassurance pill */}
+      <div className="flex flex-col items-center gap-2.5">
+        <InstallBanner locale={locale} compact />
         <div
           className="rounded-full px-4 py-2 text-xs font-semibold text-center"
           style={{

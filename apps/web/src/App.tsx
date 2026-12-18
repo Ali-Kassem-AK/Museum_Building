@@ -5,6 +5,7 @@ import { parseHashRoute } from "./lib/viewport.js";
 import { SpikeA } from "./spikes/SpikeA.js";
 import { SpikeB } from "./spikes/SpikeB.js";
 import { WalkDemo } from "./walk/WalkDemo.js";
+import { InstallBanner } from "./components/InstallBanner.js";
 
 export function App() {
   const locale = useAppStore((s) => s.locale);
@@ -118,6 +119,8 @@ export function App() {
                 {t(locale, "home.subtitle")}
               </p>
             </div>
+
+            <InstallBanner locale={locale} />
 
             <button
               type="button"
