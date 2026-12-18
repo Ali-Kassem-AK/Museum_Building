@@ -1,0 +1,87 @@
+{
+  "25_photos": {
+    "sha256": "a93340fefb6affc5689e27721ed921ab6613d41016ccc450deec4db7be6ddccb",
+    "rooms": 8,
+    "slots": 31,
+    "slotsByKind": {
+      "image": 25,
+      "video": 0,
+      "text": 6,
+      "any": 0
+    },
+    "floorAreaM2": 609.04,
+    "totalWallLengthM": 182.2,
+    "colliderCount": 52,
+    "maxHopsFromLobby": 4,
+    "trueWalkPathM": 36.308,
+    "jsonBytes": 17598
+  },
+  "25_photos_5_videos": {
+    "sha256": "2cb1d55b617b00dc650e8933b4a0f352f4e2bbf403861caa4af6f7d9de4b664a",
+    "rooms": 9,
+    "slots": 37,
+    "slotsByKind": {
+      "image": 25,
+      "video": 6,
+      "text": 6,
+      "any": 0
+    },
+    "floorAreaM2": 691.36,
+    "totalWallLengthM": 207.6,
+    "colliderCount": 59,
+    "maxHopsFromLobby": 4,
+    "trueWalkPathM": 37.35,
+    "jsonBytes": 20171
+  },
+  "80_photos": {
+    "sha256": "d85199fe499953bbada0932134e3b50bf6cc2ff536dfe2f6f9ccbd6a3cdd2196",
+    "rooms": 11,
+    "slots": 91,
+    "slotsByKind": {
+      "image": 80,
+      "video": 0,
+      "text": 11,
+      "any": 0
+    },
+    "floorAreaM2": 1367.6,
+    "totalWallLengthM": 336,
+    "colliderCount": 75,
+    "maxHopsFromLobby": 5,
+    "trueWalkPathM": 59.173,
+    "jsonBytes": 32465
+  },
+  "250_photos": {
+    "sha256": "5e5cc003bfd04ed65eccdec2d54221c8837f4ff24c69b151e3ec7d2e3d364ff6",
+    "rooms": 12,
+    "slots": 278,
+    "slotsByKind": {
+      "image": 250,
+      "video": 0,
+      "text": 28,
+      "any": 0
+    },
+    "floorAreaM2": 2394.88,
+    "totalWallLengthM": 467.8,
+    "colliderCount": 81,
+    "maxHopsFromLobby": 5,
+    "trueWalkPathM": 74.196,
+    "jsonBytes": 64599
+  },
+  "500_photos": {
+    "sha256": "fe7bac3106e2ddc7883707d3016d92003a57c7a2f941737b410daa217b02d2fd",
+    "rooms": 21,
+    "slots": 553,
+    "slotsByKind": {
+      "image": 500,
+      "video": 0,
+      "text": 53,
+      "any": 0
+    },
+    "floorAreaM2": 4662.88,
+    "totalWallLengthM": 751.8,
+    "colliderCount": 127,
+    "maxHopsFromLobby": 6,
+    "trueWalkPathM": 88.529,
+    "jsonBytes": 121099
+  }
+}

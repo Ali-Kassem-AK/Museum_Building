@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 820" width="1100" height="820" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+<rect x="0" y="0" width="1100" height="820" fill="#faf7f4"/>
+<rect x="0" y="0" width="1100" height="48" fill="#ffffff" stroke="#eadfe5" stroke-width="1"/>
+<text x="20" y="30" font-size="15" font-weight="600" fill="#2d1f28">Our Museum — 3 photos, 2 text walls | tier: cozy | shape: single | seed: 202603</text>
+<g stroke="#ece5df" stroke-width="0.7" opacity="0.65">
+<line x1="279.545" y1="768" x2="279.545" y2="54"/>
+<line x1="550" y1="768" x2="550" y2="54"/>
+<line x1="820.455" y1="768" x2="820.455" y2="54"/>
+<line x1="268.727" y1="724.727" x2="831.273" y2="724.727"/>
+<line x1="268.727" y1="454.273" x2="831.273" y2="454.273"/>
+<line x1="268.727" y1="183.818" x2="831.273" y2="183.818"/>
+</g>
+<g id="rooms">
+<polygon points="312,724.727 788,724.727 788,346.091 312,346.091" fill="#fde8ee" stroke="#d6c8d0" stroke-width="1"/>
+<polygon points="420.182,346.091 690.636,346.091 690.636,97.273 420.182,97.273" fill="#e7f6ec" stroke="#d6c8d0" stroke-width="1"/>
+</g>
+<g id="colliders" fill="none" stroke="#9ca3af" stroke-width="0.7" stroke-dasharray="2.5,2" opacity="0.7">
+<rect x="305.509" y="718.236" width="488.982" height="12.982"/>
+<rect x="413.691" y="90.782" width="283.436" height="12.982"/>
+<rect x="305.509" y="339.6" width="121.164" height="12.982"/>
+<rect x="413.691" y="339.6" width="71.4" height="12.982"/>
+<rect x="593.273" y="339.6" width="103.855" height="12.982"/>
+<rect x="684.145" y="339.6" width="110.345" height="12.982"/>
+<rect x="413.691" y="90.782" width="12.982" height="261.8"/>
+<rect x="305.509" y="339.6" width="12.982" height="391.618"/>
+<rect x="684.145" y="90.782" width="12.982" height="261.8"/>
+<rect x="781.509" y="339.6" width="12.982" height="391.618"/>
+</g>
+<g id="walls" stroke="#2f242c" stroke-linecap="square">
+<line x1="312" y1="724.727" x2="788" y2="724.727" stroke-width="12.982"/>
+<line x1="420.182" y1="97.273" x2="690.636" y2="97.273" stroke-width="12.982"/>
+<line x1="312" y1="346.091" x2="420.182" y2="346.091" stroke-width="12.982"/>
+<line x1="420.182" y1="346.091" x2="485.091" y2="346.091" stroke-width="12.982"/>
+<line x1="593.273" y1="346.091" x2="690.636" y2="346.091" stroke-width="12.982"/>
+<line x1="690.636" y1="346.091" x2="788" y2="346.091" stroke-width="12.982"/>
+<line x1="420.182" y1="346.091" x2="420.182" y2="97.273" stroke-width="12.982"/>
+<line x1="312" y1="724.727" x2="312" y2="346.091" stroke-width="12.982"/>
+<line x1="690.636" y1="346.091" x2="690.636" y2="97.273" stroke-width="12.982"/>
+<line x1="788" y1="724.727" x2="788" y2="346.091" stroke-width="12.982"/>
+</g>
+<g id="doors">
+<line x1="485.091" y1="346.091" x2="593.273" y2="346.091" stroke="#f59e0b" stroke-width="11.9" stroke-dasharray="4,2"/>
+</g>
+<g id="slots">
+<line x1="512.353" y1="717.695" x2="587.647" y2="717.695" stroke="#0d9488" stroke-width="4.2" stroke-linecap="round"/>
+<line x1="550" y1="717.695" x2="550" y2="708.695" stroke="#0d9488" stroke-width="1.2" opacity="0.85"/>
+<circle cx="550" cy="717.695" r="3.4" fill="#ffffff" stroke="#0d9488" stroke-width="1.6"/>
+<line x1="625.727" y1="717.695" x2="733.909" y2="717.695" stroke="#e11d6b" stroke-width="4.2" stroke-linecap="round"/>
+<line x1="679.818" y1="717.695" x2="679.818" y2="708.695" stroke="#e11d6b" stroke-width="1.2" opacity="0.85"/>
+<circle cx="679.818" cy="717.695" r="3.4" fill="#ffffff" stroke="#e11d6b" stroke-width="1.6"/>
+<line x1="319.032" y1="561.373" x2="319.032" y2="639.264" stroke="#e11d6b" stroke-width="3" stroke-linecap="round"/>
+<line x1="319.032" y1="600.318" x2="328.032" y2="600.318" stroke="#e11d6b" stroke-width="1.2" opacity="0.85"/>
+<line x1="319.032" y1="432.853" x2="319.032" y2="508.147" stroke="#0d9488" stroke-width="3" stroke-linecap="round"/>
+<line x1="319.032" y1="470.5" x2="328.032" y2="470.5" stroke="#0d9488" stroke-width="1.2" opacity="0.85"/>
+<line x1="718.764" y1="353.123" x2="640.873" y2="353.123" stroke="#e11d6b" stroke-width="3" stroke-linecap="round"/>
+<line x1="679.818" y1="353.123" x2="679.818" y2="362.123" stroke="#e11d6b" stroke-width="1.2" opacity="0.85"/>
+<line x1="780.968" y1="637.965" x2="780.968" y2="562.671" stroke="#0d9488" stroke-width="3" stroke-linecap="round"/>
+<line x1="780.968" y1="600.318" x2="771.968" y2="600.318" stroke="#0d9488" stroke-width="1.2" opacity="0.85"/>
+<line x1="593.056" y1="104.305" x2="517.762" y2="104.305" stroke="#0d9488" stroke-width="4.2" stroke-linecap="round"/>
+<line x1="555.409" y1="104.305" x2="555.409" y2="113.305" stroke="#0d9488" stroke-width="1.2" opacity="0.85"/>
+<circle cx="555.409" cy="104.305" r="3.4" fill="#ffffff" stroke="#0d9488" stroke-width="1.6"/>
+<line x1="683.605" y1="259.329" x2="683.605" y2="184.035" stroke="#0d9488" stroke-width="4.2" stroke-linecap="round"/>
+<line x1="683.605" y1="221.682" x2="674.605" y2="221.682" stroke="#0d9488" stroke-width="1.2" opacity="0.85"/>
+<circle cx="683.605" cy="221.682" r="3.4" fill="#ffffff" stroke="#0d9488" stroke-width="1.6"/>
+</g>
+<g id="spawns">
+<line x1="501.318" y1="557.045" x2="501.318" y2="546.045" stroke="#2563eb" stroke-width="2"/>
+<circle cx="501.318" cy="557.045" r="6" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<text x="501.318" y="560.245" text-anchor="middle" font-size="8" font-weight="700" fill="#ffffff">H</text>
+<line x1="598.682" y1="557.045" x2="598.682" y2="546.045" stroke="#db2777" stroke-width="2"/>
+<circle cx="598.682" cy="557.045" r="6" fill="#db2777" stroke="#ffffff" stroke-width="1.5"/>
+<text x="598.682" y="560.245" text-anchor="middle" font-size="8" font-weight="700" fill="#ffffff">G</text>
+</g>
+<g id="room-labels" text-anchor="middle" pointer-events="none">
+<text x="550" y="533.409" font-size="12" font-weight="600" fill="#3a2c35" opacity="0.88">Welcome Gallery</text>
+<text x="550" y="548.409" font-size="10" fill="#6e5a67" opacity="0.8">8.8×7m</text>
+<text x="555.409" y="219.682" font-size="12" font-weight="600" fill="#3a2c35" opacity="0.88">Rest Nook</text>
+<text x="555.409" y="234.682" font-size="10" fill="#6e5a67" opacity="0.8">5×4.6m</text>
+</g>
+<rect x="0" y="772" width="1100" height="48" fill="#ffffff" stroke="#eadfe5" stroke-width="1"/>
+<rect x="20" y="783" width="10" height="10" rx="2" fill="#e11d6b"/>
+<text x="35" y="792" font-size="11" fill="#3a2c35">Image (3)</text>
+<rect x="130" y="783" width="10" height="10" rx="2" fill="#7c3aed"/>
+<text x="145" y="792" font-size="11" fill="#3a2c35">Video (0)</text>
+<rect x="240" y="783" width="10" height="10" rx="2" fill="#0d9488"/>
+<text x="255" y="792" font-size="11" fill="#3a2c35">Text (5)</text>
+<rect x="350" y="783" width="10" height="10" rx="2" fill="#f59e0b"/>
+<text x="365" y="792" font-size="11" fill="#3a2c35">Doors (1)</text>
+<rect x="460" y="783" width="10" height="10" rx="2" fill="#b07d52"/>
+<text x="475" y="792" font-size="11" fill="#3a2c35">Benches (0)</text>
+<line x1="805.545" y1="792" x2="1076" y2="792" stroke="#2f242c" stroke-width="2.5"/>
+<line x1="805.545" y1="788" x2="805.545" y2="796" stroke="#2f242c" stroke-width="1.5"/>
+<line x1="1076" y1="788" x2="1076" y2="796" stroke="#2f242c" stroke-width="1.5"/>
+<text x="940.773" y="786" text-anchor="middle" font-size="10" fill="#2f242c">5 m</text>
+<text x="20" y="811" font-size="11.5" font-weight="500" fill="#52434c">Rooms: 2 | Slots: 8 | Area: 84.6 m² | Walls: 43.8 m | Colliders: 13 | Max hops: 1 | True walk path: 7.214 m</text>
+</svg>

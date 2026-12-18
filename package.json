@@ -11,7 +11,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "build:packages": "pnpm --filter @our-museum/shared build && pnpm --filter @our-museum/ui build",
+    "build:packages": "pnpm --filter @our-museum/shared build && pnpm --filter @our-museum/layout build && pnpm --filter @our-museum/ui build",
     "typecheck": "pnpm run build:packages && pnpm -r --if-present typecheck",
     "test": "pnpm run build:packages && pnpm -r --if-present test",
     "build": "pnpm run build:packages && pnpm -r --filter \"./apps/*\" --if-present build",

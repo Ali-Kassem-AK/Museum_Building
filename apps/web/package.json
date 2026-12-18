@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@our-museum/layout": "workspace:*",
     "@our-museum/shared": "workspace:*",
     "@our-museum/ui": "workspace:*",
     "@react-three/drei": "^9.122.0",

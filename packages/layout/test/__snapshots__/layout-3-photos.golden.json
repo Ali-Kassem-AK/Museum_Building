@@ -1,0 +1,620 @@
+{
+  "generation": {
+    "generatorVersion": "0.2.0",
+    "seed": 202603,
+    "inputs": {
+      "photoCount": 3,
+      "videosEnabled": false,
+      "videoCount": 0,
+      "textWallCount": 2
+    },
+    "tier": "cozy",
+    "shape": "single"
+  },
+  "rooms": [
+    {
+      "id": "room_lobby",
+      "kind": "lobby",
+      "name": {
+        "en": "Welcome Gallery",
+        "ar": "بهو العرض"
+      },
+      "level": 0,
+      "floorY": 0,
+      "footprint": [
+        [
+          -4.4,
+          0
+        ],
+        [
+          4.4,
+          0
+        ],
+        [
+          4.4,
+          7
+        ],
+        [
+          -4.4,
+          7
+        ]
+      ],
+      "height": 3.6
+    },
+    {
+      "id": "room_nook_1",
+      "kind": "nook",
+      "name": {
+        "en": "Rest Nook",
+        "ar": "ركن الاستراحة"
+      },
+      "level": 0,
+      "floorY": 0,
+      "footprint": [
+        [
+          -2.4,
+          7
+        ],
+        [
+          2.6,
+          7
+        ],
+        [
+          2.6,
+          11.6
+        ],
+        [
+          -2.4,
+          11.6
+        ]
+      ],
+      "height": 3.6
+    }
+  ],
+  "walls": [
+    {
+      "id": "wall_1",
+      "roomIds": [
+        "room_lobby"
+      ],
+      "start": [
+        -4.4,
+        0
+      ],
+      "end": [
+        4.4,
+        0
+      ],
+      "level": 0,
+      "height": 3.6,
+      "thickness": 0.24
+    },
+    {
+      "id": "wall_2",
+      "roomIds": [
+        "room_nook_1"
+      ],
+      "start": [
+        -2.4,
+        11.6
+      ],
+      "end": [
+        2.6,
+        11.6
+      ],
+      "level": 0,
+      "height": 3.6,
+      "thickness": 0.24
+    },
+    {
+      "id": "wall_3",
+      "roomIds": [
+        "room_lobby"
+      ],
+      "start": [
+        -4.4,
+        7
+      ],
+      "end": [
+        -2.4,
+        7
+      ],
+      "level": 0,
+      "height": 3.6,
+      "thickness": 0.24
+    },
+    {
+      "id": "wall_4",
+      "roomIds": [
+        "room_lobby",
+        "room_nook_1"
+      ],
+      "start": [
+        -2.4,
+        7
+      ],
+      "end": [
+        -1.2,
+        7
+      ],
+      "level": 0,
+      "height": 3.6,
+      "thickness": 0.24
+    },
+    {
+      "id": "wall_5",
+      "roomIds": [
+        "room_lobby",
+        "room_nook_1"
+      ],
+      "start": [
+        0.8,
+        7
+      ],
+      "end": [
+        2.6,
+        7
+      ],
+      "level": 0,
+      "height": 3.6,
+      "thickness": 0.24
+    },
+    {
+      "id": "wall_6",
+      "roomIds": [
+        "room_lobby"
+      ],
+      "start": [
+        2.6,
+        7
+      ],
+      "end": [
+        4.4,
+        7
+      ],
+      "level": 0,
+      "height": 3.6,
+      "thickness": 0.24
+    },
+    {
+      "id": "wall_7",
+      "roomIds": [
+        "room_nook_1"
+      ],
+      "start": [
+        -2.4,
+        7
+      ],
+      "end": [
+        -2.4,
+        11.6
+      ],
+      "level": 0,
+      "height": 3.6,
+      "thickness": 0.24
+    },
+    {
+      "id": "wall_8",
+      "roomIds": [
+        "room_lobby"
+      ],
+      "start": [
+        -4.4,
+        0
+      ],
+      "end": [
+        -4.4,
+        7
+      ],
+      "level": 0,
+      "height": 3.6,
+      "thickness": 0.24
+    },
+    {
+      "id": "wall_9",
+      "roomIds": [
+        "room_nook_1"
+      ],
+      "start": [
+        2.6,
+        7
+      ],
+      "end": [
+        2.6,
+        11.6
+      ],
+      "level": 0,
+      "height": 3.6,
+      "thickness": 0.24
+    },
+    {
+      "id": "wall_10",
+      "roomIds": [
+        "room_lobby"
+      ],
+      "start": [
+        4.4,
+        0
+      ],
+      "end": [
+        4.4,
+        7
+      ],
+      "level": 0,
+      "height": 3.6,
+      "thickness": 0.24
+    }
+  ],
+  "doors": [
+    {
+      "id": "door_1",
+      "roomIds": [
+        "room_lobby",
+        "room_nook_1"
+      ],
+      "position": [
+        -0.2,
+        0,
+        7
+      ],
+      "rotationY": 0,
+      "width": 2,
+      "height": 2.6,
+      "style": "open"
+    }
+  ],
+  "colliders": [
+    {
+      "id": "col_wall_1",
+      "type": "box",
+      "center": [
+        0,
+        1.8,
+        0
+      ],
+      "size": [
+        0.24,
+        3.6,
+        9.04
+      ],
+      "rotationY": 90
+    },
+    {
+      "id": "col_wall_2",
+      "type": "box",
+      "center": [
+        0.1,
+        1.8,
+        11.6
+      ],
+      "size": [
+        0.24,
+        3.6,
+        5.24
+      ],
+      "rotationY": 90
+    },
+    {
+      "id": "col_wall_3",
+      "type": "box",
+      "center": [
+        -3.4,
+        1.8,
+        7
+      ],
+      "size": [
+        0.24,
+        3.6,
+        2.24
+      ],
+      "rotationY": 90
+    },
+    {
+      "id": "col_wall_4",
+      "type": "box",
+      "center": [
+        -1.86,
+        1.8,
+        7
+      ],
+      "size": [
+        0.24,
+        3.6,
+        1.32
+      ],
+      "rotationY": 90
+    },
+    {
+      "id": "col_wall_5",
+      "type": "box",
+      "center": [
+        1.76,
+        1.8,
+        7
+      ],
+      "size": [
+        0.24,
+        3.6,
+        1.92
+      ],
+      "rotationY": 90
+    },
+    {
+      "id": "col_wall_6",
+      "type": "box",
+      "center": [
+        3.5,
+        1.8,
+        7
+      ],
+      "size": [
+        0.24,
+        3.6,
+        2.04
+      ],
+      "rotationY": 90
+    },
+    {
+      "id": "col_wall_7",
+      "type": "box",
+      "center": [
+        -2.4,
+        1.8,
+        9.3
+      ],
+      "size": [
+        0.24,
+        3.6,
+        4.84
+      ],
+      "rotationY": 0
+    },
+    {
+      "id": "col_wall_8",
+      "type": "box",
+      "center": [
+        -4.4,
+        1.8,
+        3.5
+      ],
+      "size": [
+        0.24,
+        3.6,
+        7.24
+      ],
+      "rotationY": 0
+    },
+    {
+      "id": "col_wall_9",
+      "type": "box",
+      "center": [
+        2.6,
+        1.8,
+        9.3
+      ],
+      "size": [
+        0.24,
+        3.6,
+        4.84
+      ],
+      "rotationY": 0
+    },
+    {
+      "id": "col_wall_10",
+      "type": "box",
+      "center": [
+        4.4,
+        1.8,
+        3.5
+      ],
+      "size": [
+        0.24,
+        3.6,
+        7.24
+      ],
+      "rotationY": 0
+    },
+    {
+      "id": "col_lintel_door_1",
+      "type": "box",
+      "center": [
+        -0.2,
+        3.1,
+        7
+      ],
+      "size": [
+        0.24,
+        1,
+        2
+      ],
+      "rotationY": 90
+    },
+    {
+      "id": "col_ceil_room_lobby",
+      "type": "box",
+      "center": [
+        0,
+        3.72,
+        3.5
+      ],
+      "size": [
+        8.8,
+        0.24,
+        7
+      ],
+      "rotationY": 0
+    },
+    {
+      "id": "col_ceil_room_nook_1",
+      "type": "box",
+      "center": [
+        0.1,
+        3.72,
+        9.3
+      ],
+      "size": [
+        5,
+        0.24,
+        4.6
+      ],
+      "rotationY": 0
+    }
+  ],
+  "slots": [
+    {
+      "id": "slot_welcome",
+      "roomId": "room_lobby",
+      "wallId": "wall_1",
+      "kind": "text",
+      "position": [
+        0,
+        1.9,
+        0.13
+      ],
+      "rotationY": 0,
+      "maxWidth": 1.392,
+      "maxHeight": 0.9,
+      "special": "welcome"
+    },
+    {
+      "id": "slot_main_hall",
+      "roomId": "room_lobby",
+      "wallId": "wall_1",
+      "kind": "image",
+      "position": [
+        2.4,
+        1.5,
+        0.13
+      ],
+      "rotationY": 0,
+      "maxWidth": 2,
+      "maxHeight": 1.6,
+      "row": 0,
+      "special": "mainHall"
+    },
+    {
+      "id": "slot_img_1",
+      "roomId": "room_lobby",
+      "wallId": "wall_8",
+      "kind": "image",
+      "position": [
+        -4.27,
+        1.5,
+        2.3
+      ],
+      "rotationY": 90,
+      "maxWidth": 1.44,
+      "maxHeight": 1.4,
+      "row": 0
+    },
+    {
+      "id": "slot_text_1",
+      "roomId": "room_lobby",
+      "wallId": "wall_8",
+      "kind": "text",
+      "position": [
+        -4.27,
+        1.9,
+        4.7
+      ],
+      "rotationY": 90,
+      "maxWidth": 1.392,
+      "maxHeight": 0.9
+    },
+    {
+      "id": "slot_img_2",
+      "roomId": "room_lobby",
+      "wallId": "wall_5",
+      "kind": "image",
+      "position": [
+        2.4,
+        1.5,
+        6.87
+      ],
+      "rotationY": 180,
+      "maxWidth": 1.44,
+      "maxHeight": 1.4,
+      "row": 0
+    },
+    {
+      "id": "slot_text_2",
+      "roomId": "room_lobby",
+      "wallId": "wall_10",
+      "kind": "text",
+      "position": [
+        4.27,
+        1.9,
+        2.3
+      ],
+      "rotationY": 270,
+      "maxWidth": 1.392,
+      "maxHeight": 0.9
+    },
+    {
+      "id": "slot_guestbook",
+      "roomId": "room_nook_1",
+      "wallId": "wall_2",
+      "kind": "text",
+      "position": [
+        0.1,
+        1.9,
+        11.47
+      ],
+      "rotationY": 180,
+      "maxWidth": 1.392,
+      "maxHeight": 0.9,
+      "special": "guestbook"
+    },
+    {
+      "id": "slot_message",
+      "roomId": "room_nook_1",
+      "wallId": "wall_9",
+      "kind": "text",
+      "position": [
+        2.47,
+        1.9,
+        9.3
+      ],
+      "rotationY": 270,
+      "maxWidth": 1.392,
+      "maxHeight": 0.9,
+      "special": "message"
+    }
+  ],
+  "props": [],
+  "spawnPoints": [
+    {
+      "id": "spawn_host",
+      "role": "host",
+      "position": [
+        -0.9,
+        0,
+        3.1
+      ],
+      "rotationY": 0
+    },
+    {
+      "id": "spawn_guest",
+      "role": "guest",
+      "position": [
+        0.9,
+        0,
+        3.1
+      ],
+      "rotationY": 0
+    }
+  ],
+  "minimap": {
+    "bounds": {
+      "min": [
+        -5.2,
+        -0.8
+      ],
+      "max": [
+        5.2,
+        12.4
+      ]
+    },
+    "levels": 1
+  }
+}

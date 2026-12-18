@@ -1,7 +1,7 @@
 # TASKS.md
 
 Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
-**Current phase: 1**   (agent: update this line each session)
+**Current phase: 2**   *(Phase 2 authorized via supervisor parallel waiver; Phase 1 remains [~] IN PROGRESS pending physical Android browser/PWA + iOS testing, and Phase 1 bug fixes take priority)*
 
 ---
 
@@ -26,18 +26,18 @@ Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
 - **Done when:** walk a test room on phone in both views, 30+ FPS, no wall clipping *(awaiting supervisor physical Android phone test; iOS NOT TESTED)*.
 
 ## Phase 2 — Smart museum generator
-- [ ] `generateLayout(inputs, seed)` pure function in `/packages/layout`
-- [ ] Inputs: photoCount (free number), videosEnabled (bool), videoCount (free number), textWallCount (auto ~10%, adjustable), themeId, seed
-- [ ] Size tiers: 1–8 cozy room; 9–25 small gallery; 26–80 multi-room + hall; 81–200 wings + 2nd floor; 200+ campus + streaming
-- [ ] Layout shapes: corridor, loop, hub-and-spoke, grid, spiral, rotunda+wings (theme-driven preference)
-- [ ] Always: lobby with welcome wall, main hall for favorite picture, cinema room if videos, benches/rest nooks
-- [ ] Output: walls, floors, doors, colliders, slots (with wall normal + width), spawn points, minimap data
-- [ ] ~2.4 m wall per artwork; salon (double-row) option for dense collections
-- [ ] Reachability check (every room reachable, max walking distance cap)
-- [ ] Soft cap + friendly message
-- [ ] Property tests: no overlaps, all reachable, deterministic per seed, slots >= items
-- [ ] Debug top-down viewer (dev-only)
-- **Done when:** 3, 25, 80, 250 photos each generate valid, sensible museums; same seed = same output.
+- [x] `generateLayout(inputs, seed)` pure function in `/packages/layout` *(Step A complete; awaiting supervisor review before Step B)*
+- [x] Inputs: photoCount (free number), videosEnabled (bool), videoCount (free number), textWallCount (auto ~10%, adjustable), themeId, seed
+- [x] Size tiers: 1–8 cozy room; 9–25 small gallery; 26–80 multi-room + hall; 81–200 horizontal wings (single level; 2nd floor/stairs moved to Parking lot); 200+ campus + streaming
+- [x] Layout shapes: single, corridor, loop, hub-and-spoke, grid (rotunda mapped to hubSpoke, spiral deferred; theme-driven preference)
+- [x] Always: lobby with welcome wall, main hall for favorite picture, cinema room if videos, benches/rest nooks (props emitted only when `benchPropId` is provided)
+- [x] Output: walls, floors, doors, colliders, slots (with wall normal + width, walking-tour ordered), spawn points, minimap data
+- [x] ~2.4 m wall per artwork; salon (double-row) option for dense collections (when `roomHeight >= 3.2 m`)
+- [x] Reachability check (every room reachable, max walking distance cap on 0.2 m capsule-dilated grid)
+- [x] Soft cap + friendly typed error codes (`INVALID_INPUT`, `INVALID_VIDEO_CONFIG`, `TOO_MANY_ITEMS`, `LAYOUT_INFEASIBLE`)
+- [x] Property tests: no overlaps (including 3D slot rectangles), all reachable, deterministic per seed (in-process & cross-process), slots >= items, real Phase 1 collision door/spawn passability, SVG previews in `docs/layout-previews/`
+- [ ] Debug top-down viewer (dev-only `#layout-debug`) *(Step B — pending Step A review)*
+- **Done when:** 3, 25, 80, 250 photos each generate valid, sensible museums; same seed = same output. *(Step A verified; Step B viewer & Step C 3D walk pending supervisor approval)*
 
 ## Phase 3 — Artwork system
 - [ ] Auto-fit frames for portrait/landscape/square, eye-level hanging, spotlight per piece
@@ -132,6 +132,7 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
 ---
 
 ## Parking lot (ideas, NOT in scope until approved)
+- Second floor, stairs, and ramps (multi-level collision + layout connectors; deferred from Phase 2 single-level generator)
 - Surprise mode: secret rooms, countdown reveal ("opens on her birthday")
 - Voice notes per picture (basic version is Phase 4; richer later)
 - Day/night + seasonal lighting, ambient music per room
@@ -194,3 +195,14 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
 - **Broken / risky:** Actual fullscreen bar removal (`display: "fullscreen"`) depends on the physical Android browser / OS launcher and must be confirmed on the real phone; iOS Safari only supports `standalone` (status bar remains).
 - **Needs supervisor decision:** Install Our Museum on the physical Android phone from `https://aliiis-museum-web.static.hf.space/`, test both normal browser and installed Home Screen modes, and share screenshots + `#walk?debug=1` Copy Results to approve Phase 1.
 - **Next:** Await supervisor physical Android browser + installed PWA verification; Phase 2 remains locked.
+
+### Session report — 2026-12-18 (Phase 2 Step A — Pure Deterministic Museum Layout Generator)
+- **Done:** Created new zero-dependency workspace package `packages/layout` (`@our-museum/layout`, no DOM/Three.js/`Math.random`/`Date`, zero schema edits): `types.ts`, `prng.ts` (FNV-1a + Mulberry32 + `1e-3` rounding), `names.ts` (EN/AR templates), `planner.ts` (validation, typed errors, auto `textWallCount = max(2, ceil(10% of photos+videos))` plus mandatory `welcome`/`guestbook`/`message` slots, total-slot tiering, room sizing up to 18 m), `shapes.ts` (non-overlapping axis-aligned `single`, `corridor`, `loop`, `hubSpoke`, `grid`), `geometry.ts` (deduplicated shared walls with both faces eligible for slots, door splitting, gapless corner-sealed wall/lintel/ceiling colliders, optional bench props emitted only when `benchPropId` is passed, salon 2-row hanging only for `roomHeight >= 3.2 m` with `maxHeight = 0.9 m`, floor `>= 0.45 m`, gap `>= 0.10 m`, ceiling clearance `>= 0.80 m`, walking-tour slot ordering), `verify.ts` (BFS door hops + `0.2 m` capsule-dilated `0.34 m` occupancy-grid Dijkstra true walking path), `svg.ts` (pure zero-dep `layoutToSvg(layout)`), and `scripts/generate-previews.mjs` generating 5 SVG floor plans in `docs/layout-previews/`. Updated `TASKS.md`, `DECISIONS.md` (`D19`), root `package.json`, `apps/web/package.json`, and `pnpm-lock.yaml`. Added 24 tests in `packages/layout/test/layout.test.ts` (full-JSON golden snapshot for 3 photos; sha256 + stats digests for 25, 25+5v, 80, 250, 500; cross-process determinism; 3D rectangle slot overlap & salon clearance checks; property sweep across spacings `1.5/2.4/4.0`, heights `2.5/3.6/12`, all 7 shapes, and 500-item cases) plus 4 real Phase 1 `resolveCapsuleMovement` door/spawn passability tests in `apps/web/test/layoutCollision.test.ts`.
+- **Measured:**
+  - *Automated CI:* 85/85 Vitest tests passed (`packages/shared` 14, `packages/layout` 24, `packages/ui` 3, `apps/api` 1, `apps/realtime` 2, `apps/realtime-edge` 10, `apps/web` 31), plus `pnpm run validate`, `pnpm run lint`, `pnpm run typecheck`, and `pnpm run build` (0 errors, 0 warnings).
+  - *Benchmarks (cherry-blossom-garden prefs, `benchPropId: "prop_bench"`):* 3 photos (`2.5 ms`, `4.6 KB`, `1` hop, `7.21 m`, `13` colliders); 25 photos (`7.9 ms`, `17.6 KB`, `4` hops, `36.31 m`, `52` colliders); 25+5 videos (`9.5 ms`, `20.2 KB`, `4` hops, `37.35 m`, `59` colliders); 80 photos (`8.4 ms`, `32.5 KB`, `5` hops, `59.17 m`, `75` colliders); 250 photos (`11.0 ms`, `64.6 KB`, `5` hops, `74.20 m`, `81` colliders); 500 photos (`21.2 ms`, `121.1 KB`, `6` hops, `88.53 m`, `127` colliders); 500+30 videos (`25.2 ms`, `130.5 KB`, `6` hops, `88.92 m`, `145` colliders — and `4` hops / `66.52 m` under `hubSpoke`).
+  - *Infeasible sweep combinations (thrown cleanly as `LAYOUT_INFEASIBLE`):* `500 photos, 0 videos, spacing=4.0m, roomHeight=2.5m` (`7` hops > `6`) and `500 photos, 30 videos, spacing=4.0m, roomHeight=2.5m` (`7` hops > `6`).
+  - *Not verified:* Step B `#layout-debug` viewer (NOT STARTED), Step C 3D walking of generated layouts & collider profiling on mobile (NOT STARTED), Phase 1 physical Android browser/PWA & iOS testing (NOT TESTED).
+- **Broken / risky:** Collider counts reach `75` (80 photos), `81` (250 photos), `127` (500 photos), and `145` (500+30 videos); Step C will profile Phase 1 `collision.ts` at those counts and propose a non-behavioral spatial-grid broadphase if needed.
+- **Needs supervisor decision:** Review Step A report, 500+30 feasibility numbers, infeasible combinations, and the five SVG previews in `docs/layout-previews/`, then approve Step B (`#layout-debug` viewer).
+- **Next:** Stop after Step A and await supervisor review before starting Step B.

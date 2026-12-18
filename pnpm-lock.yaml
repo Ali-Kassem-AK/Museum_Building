@@ -287,6 +287,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@our-museum/layout':
+        specifier: workspace:*
+        version: link:../../packages/layout
       '@our-museum/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -333,6 +336,12 @@ importers:
       vite:
         specifier: ^6.3.2
         version: 6.4.6(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)
+
+  packages/layout:
+    dependencies:
+      '@our-museum/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/shared:
     dependencies:
