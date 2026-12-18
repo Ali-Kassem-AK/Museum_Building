@@ -39,9 +39,9 @@ interface AttemptFailure {
 
 /**
  * Generates a deterministic MuseumLayout together with computed reachability & geometry statistics.
- * Enforces all Phase 2 supervisor invariants and caps:
- * - Up to 200 total slots: max 5 door hops and 90 m true occupancy-grid walking path.
- * - Over 200 total slots (campus): max 6 door hops and 140 m true occupancy-grid walking path.
+ * Enforces all Phase 2 supervisor invariants and caps based strictly on mediaItemCount (photoCount + videoCount):
+ * - Up to 200 media items: max 5 door hops and 90 m true occupancy-grid walking path.
+ * - Over 200 media items (campus): max 6 door hops and 140 m true occupancy-grid walking path (supervisor-approved).
  * - Throws LayoutGenerationError("LAYOUT_INFEASIBLE") if no candidate satisfies the caps.
  */
 export function generateLayoutWithStats(

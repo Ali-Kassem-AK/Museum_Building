@@ -212,7 +212,7 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
 - **Measured:**
   - *Automated CI:* 105/105 Vitest tests passed (`packages/layout` 44, `apps/web` 31, `packages/shared` 14, `apps/realtime-edge` 10, `packages/ui` 3, `apps/realtime` 2, `apps/api` 1), plus `pnpm run validate`, `pnpm run lint`, `pnpm run typecheck`, and `pnpm run build`.
   - *200-photo wings museum (`5/90` standard cap):* `tier=wings`, `shape=loop`, `salon=true`, `9` rooms, `223` slots, `61` colliders, **`4` hops**, **`61.044 m`** true occupancy-grid path (`12.8 ms`).
-  - *500 photos + 30 videos 9-cell matrix (`spacing ∈ {1.5, 2.4, 4.0}` × `roomHeight ∈ {2.5, 3.6, 12}`):* 8 FEASIBLE (`5–6` hops, `74.735–102.549 m`), 1 `LAYOUT_INFEASIBLE` (`spacing=4.0m, roomHeight=2.5m` → `7` hops > `6` provisional cap).
+  - *500 photos + 30 videos 9-cell matrix (`spacing ∈ {1.5, 2.4, 4.0}` × `roomHeight ∈ {2.5, 3.6, 12}`):* 8 FEASIBLE (`5–6` hops, `74.735–102.549 m`), 1 `LAYOUT_INFEASIBLE` (`spacing=4.0m, roomHeight=2.5m` → `7` hops > `6` approved campus cap).
   - *Not verified:* Step B `#layout-debug` viewer (NOT STARTED), Step C 3D walk & collider profiling (NOT STARTED), Phase 1 physical Android browser/PWA & iOS (NOT TESTED).
-- **Needs supervisor decision:** Review updated Step A metrics, 9-cell feasibility matrix, provisional campus caps (`6` hops / `140 m`), and rendered PNG floor plans; approve Step A to unlock Step B.
-- **Next:** Stop after Step A correction pass and await supervisor approval before starting Step B.
+- **Needs supervisor decision:** Final visual inspection of the five committed PNG floor plans in `docs/layout-previews/` to formally close Step A and unlock Step B.
+- **Next:** Stop after Step A final evidence commit and await supervisor approval before starting Step B.
