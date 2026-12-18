@@ -1,5 +1,5 @@
 import { type MutableRefObject, type PointerEvent, useCallback, useEffect, useRef } from "react";
-import { JOYSTICK_RUN_THRESHOLD, type WalkInputController } from "./walkController.js";
+import { type WalkInputController } from "./walkController.js";
 
 const BASE_RADIUS_PX = 56;
 const KNOB_MAX_TRAVEL_PX = 42;
@@ -20,7 +20,6 @@ export function TouchJoystick({
 }) {
   const baseRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
-  const ringRef = useRef<HTMLDivElement>(null);
   const centerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
   const updateKnobVisual = useCallback((normX: number, normY: number, active: boolean) => {
@@ -30,14 +29,6 @@ export function TouchJoystick({
       const ty = -normY * KNOB_MAX_TRAVEL_PX; // screen Y down = negative forward
       knob.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
       knob.style.opacity = active ? "1" : "0.88";
-    }
-    const ring = ringRef.current;
-    if (ring) {
-      const mag = Math.hypot(normX, normY);
-      ring.style.borderColor =
-        active && mag >= JOYSTICK_RUN_THRESHOLD
-          ? "var(--om-primary-deep)"
-          : "var(--om-border-soft)";
     }
   }, []);
 
@@ -136,8 +127,7 @@ export function TouchJoystick({
         }}
       >
         <div
-          ref={ringRef}
-          className="absolute inset-0 rounded-full border-2 pointer-events-none transition-colors"
+          className="absolute inset-0 rounded-full border-2 pointer-events-none"
           style={{ borderColor: "var(--om-border-soft)" }}
         />
         {/* Subtle directional dots */}

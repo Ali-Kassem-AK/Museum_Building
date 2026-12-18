@@ -22,7 +22,6 @@ export const THIRD_PERSON_MIN_PITCH = (-45 * Math.PI) / 180;
 export const THIRD_PERSON_MAX_PITCH = (55 * Math.PI) / 180;
 
 export const JOYSTICK_DEADZONE = 0.12;
-export const JOYSTICK_RUN_THRESHOLD = 0.78;
 export const MOUSE_LOOK_SENSITIVITY = 0.0024;
 export const TOUCH_LOOK_SENSITIVITY = 0.0052;
 
@@ -31,7 +30,7 @@ export interface MovementIntent {
   right: number;
   /** -1 (backward) to +1 (forward) relative to camera facing */
   forward: number;
-  /** True when sprinting (Shift on desktop or outer joystick deflection on mobile) */
+  /** True when sprinting (desktop Shift only) */
   run: boolean;
 }
 
@@ -192,8 +191,7 @@ export class WalkInputController {
       forward /= mag;
     }
 
-    const joystickMag = Math.hypot(this.joystickX, this.joystickY);
-    const run = this.keys.has("shift") || joystickMag >= JOYSTICK_RUN_THRESHOLD;
+    const run = this.keys.has("shift");
 
     return { right, forward, run };
   }

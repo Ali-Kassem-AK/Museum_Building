@@ -55,5 +55,5 @@
   "walk.lockMouse": "تحريك بالماوس",
   "walk.mouseLocked": "Esc للإفلات",
   "walk.joystickLabel": "عصا التحرك الافتراضية",
-  "walk.controlsHint": "WASD أو العصا للمشي · Shift أو الطرف للجري · اسحب للنظر"
+  "walk.controlsHint": "WASD أو العصا للمشي · Shift للجري · اسحب للنظر"
 }

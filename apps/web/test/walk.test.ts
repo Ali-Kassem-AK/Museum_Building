@@ -372,43 +372,87 @@ describe("Phase 1 — Walking around (Single Player)", () => {
     expect(yawSnap.isRunning).toBe(true);
   });
 
-  it("handles desktop keys/mouse look and independent dual-pointer mobile joystick + drag-to-look without interference", () => {
+  it("keeps mobile joystick analog walking only (never auto-sprinting), preserves desktop Shift sprint, and isolates dual-pointer look", () => {
     const input = new WalkInputController();
+    const emptyColliders: MuseumCollider[] = [];
 
-    // Deadzone suppresses tiny resting jitter
+    // 1. Deadzone suppresses tiny resting jitter
     expect(input.startJoystick(1, 0.04, 0.04)).toBe(true);
     expect(input.getMovementIntent()).toEqual({ right: 0, forward: 0, run: false });
 
-    // Pointer 1 pushes virtual joystick to outer forward-right run zone (clamped to unit circle)
+    // 2. Partial joystick deflection produces proportionally slower walking speed
+    expect(input.moveJoystick(1, 0, 0.5)).toBe(true);
+    const partialIntent = input.getMovementIntent();
+    expect(partialIntent.run).toBe(false);
+    expect(partialIntent.forward).toBeGreaterThan(0.3);
+    expect(partialIntent.forward).toBeLessThan(0.6);
+
+    const partialCtrl = new WalkController({ x: 0, z: 0, yawRad: 0, mode: "third" });
+    for (let i = 0; i < 60; i += 1) {
+      partialCtrl.step(1 / 60, input, emptyColliders);
+    }
+    const partialSnap = partialCtrl.getSnapshot();
+    expect(partialSnap.actualSpeed).toBeGreaterThan(0.5);
+    expect(partialSnap.actualSpeed).toBeLessThan(WALK_SPEED_MPS * 0.65);
+    expect(partialSnap.isRunning).toBe(false);
+
+    // 3. Maximum joystick deflection MUST return run: false and NEVER exceed WALK_SPEED_MPS (2.8 m/s)
     expect(input.moveJoystick(1, 0.85, 0.85)).toBe(true);
-    const intentRun = input.getMovementIntent();
-    expect(Math.hypot(intentRun.right, intentRun.forward)).toBeCloseTo(1, 2);
-    expect(intentRun.run).toBe(true);
+    const maxIntent = input.getMovementIntent();
+    expect(Math.hypot(maxIntent.right, maxIntent.forward)).toBeCloseTo(1, 2);
+    expect(maxIntent.run).toBe(false);
 
-    // Pointer 1 cannot simultaneously steal look drag
+    const fullJoyCtrl = new WalkController({ x: 0, z: 0, yawRad: 0, mode: "third" });
+    const fullJoyAnim = new CharacterAnimator();
+    let fullJoyRunSteps = 0;
+    let fullJoyWalkSteps = 0;
+    let lastPoseState = "idle";
+    for (let i = 0; i < 90; i += 1) {
+      const snap = fullJoyCtrl.step(1 / 60, input, emptyColliders);
+      expect(snap.actualSpeed).toBeLessThanOrEqual(WALK_SPEED_MPS + 1e-4);
+      expect(snap.isRunning).toBe(false);
+      const pose = fullJoyAnim.update(1 / 60, snap.actualSpeed, "female");
+      lastPoseState = pose.state;
+      if (pose.footstepTriggered && pose.footstepKind === "walk") fullJoyWalkSteps += 1;
+      if (pose.footstepTriggered && pose.footstepKind === "run") fullJoyRunSteps += 1;
+    }
+    expect(fullJoyCtrl.getSnapshot().actualSpeed).toBeCloseTo(WALK_SPEED_MPS, 2);
+    expect(lastPoseState).toBe("walk");
+    expect(fullJoyWalkSteps).toBeGreaterThanOrEqual(2);
+    expect(fullJoyRunSteps).toBe(0);
+
+    // 4. Dual-pointer isolation: pointer 1 cannot steal look drag; pointer 2 looks independently
     expect(input.startLookDrag(1, 300, 200)).toBe(false);
-
-    // Pointer 2 independently starts drag-to-look while joystick pointer 1 stays active
     expect(input.startLookDrag(2, 500, 300)).toBe(true);
     expect(input.moveLookDrag(2, 560, 270)).toBe(true);
     const look = input.consumeLookDelta();
     expect(look.yawDelta).toBeLessThan(0); // Dragging right rotates clockwise (-yaw)
     expect(look.pitchDelta).toBeGreaterThan(0); // Dragging up pitches up (+pitch)
-
-    // Joystick is still untouched and active
     expect(input.getJoystickState().active).toBe(true);
 
     // Releasing look pointer 2 does NOT release joystick pointer 1
     expect(input.endLookDrag(2)).toBe(true);
     expect(input.getJoystickState().active).toBe(true);
 
-    // Releasing joystick pointer 1 stops movement cleanly
+    // 5. Releasing joystick pointer 1 stops movement cleanly
     expect(input.endJoystick(1)).toBe(true);
     expect(input.getMovementIntent()).toEqual({ right: 0, forward: 0, run: false });
+    const stoppedSnap = fullJoyCtrl.step(1 / 60, input, emptyColliders);
+    expect(stoppedSnap.actualSpeed).toBe(0);
 
-    // Blur/visibility clearAll resets held desktop keys
+    // 6. Desktop Shift still activates running at RUN_SPEED_MPS (5.0 m/s)
     input.setKey("w", true);
     input.setKey("shift", true);
+    expect(input.getMovementIntent().run).toBe(true);
+    const sprintCtrl = new WalkController({ x: 0, z: 0, yawRad: 0, mode: "third" });
+    for (let i = 0; i < 60; i += 1) {
+      sprintCtrl.step(1 / 60, input, emptyColliders);
+    }
+    const sprintSnap = sprintCtrl.getSnapshot();
+    expect(sprintSnap.actualSpeed).toBeCloseTo(RUN_SPEED_MPS, 2);
+    expect(sprintSnap.isRunning).toBe(true);
+
+    // Blur/visibility clearAll resets held desktop keys
     input.clearAll();
     expect(input.getMovementIntent()).toEqual({ right: 0, forward: 0, run: false });
   });

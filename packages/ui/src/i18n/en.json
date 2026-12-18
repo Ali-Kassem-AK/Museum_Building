@@ -55,5 +55,5 @@
   "walk.lockMouse": "Mouse Look",
   "walk.mouseLocked": "Esc to unlock",
   "walk.joystickLabel": "Virtual movement joystick",
-  "walk.controlsHint": "WASD / Joystick to walk · Shift / outer ring to run · Drag to look"
+  "walk.controlsHint": "WASD / Joystick to walk · Shift to run · Drag to look"
 }
