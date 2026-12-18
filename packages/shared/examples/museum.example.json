@@ -1,0 +1,681 @@
+{
+  "$schema": "../schemas/museum.schema.json",
+  "schemaVersion": "1.0.0",
+  "id": "demo-museum-001",
+  "meta": {
+    "title": {
+      "en": "Our Little Museum",
+      "ar": "متحفنا الصغير"
+    },
+    "creatorName": "Ahmed",
+    "recipientName": "Sara",
+    "occasion": "valentine",
+    "purposeText": "A museum of our favourite memories for my girlfriend, for Valentine's Day.",
+    "language": "en",
+    "createdAt": "2026-12-18T10:00:00Z",
+    "updatedAt": "2026-12-18T10:30:00Z",
+    "revision": 3
+  },
+  "theme": {
+    "themeId": "cherry-blossom-garden",
+    "version": "0.1.0"
+  },
+  "characters": {
+    "host": {
+      "base": "male",
+      "presetId": "boy_01",
+      "displayName": "Ahmed"
+    },
+    "guest": {
+      "base": "female",
+      "presetId": "girl_01",
+      "displayName": "Sara"
+    }
+  },
+  "layout": {
+    "generation": {
+      "generatorVersion": "0.0.0-example",
+      "seed": 12345,
+      "inputs": {
+        "photoCount": 3,
+        "videosEnabled": false,
+        "videoCount": 0,
+        "textWallCount": 2
+      },
+      "tier": "cozy",
+      "shape": "corridor"
+    },
+    "rooms": [
+      {
+        "id": "lobby",
+        "kind": "lobby",
+        "name": {
+          "en": "Welcome Lobby",
+          "ar": "بهو الترحيب"
+        },
+        "level": 0,
+        "floorY": 0,
+        "footprint": [
+          [
+            0,
+            0
+          ],
+          [
+            6,
+            0
+          ],
+          [
+            6,
+            6
+          ],
+          [
+            0,
+            6
+          ]
+        ],
+        "height": 3.6
+      },
+      {
+        "id": "gallery",
+        "kind": "gallery",
+        "name": {
+          "en": "Where it all began",
+          "ar": "حيث بدأ كل شيء"
+        },
+        "level": 0,
+        "floorY": 0,
+        "footprint": [
+          [
+            6,
+            0
+          ],
+          [
+            16,
+            0
+          ],
+          [
+            16,
+            6
+          ],
+          [
+            6,
+            6
+          ]
+        ],
+        "height": 3.6
+      }
+    ],
+    "walls": [
+      {
+        "id": "w_l_south",
+        "roomIds": [
+          "lobby"
+        ],
+        "start": [
+          0,
+          0
+        ],
+        "end": [
+          6,
+          0
+        ],
+        "level": 0,
+        "height": 3.6,
+        "thickness": 0.2
+      },
+      {
+        "id": "w_g_south",
+        "roomIds": [
+          "gallery"
+        ],
+        "start": [
+          6,
+          0
+        ],
+        "end": [
+          16,
+          0
+        ],
+        "level": 0,
+        "height": 3.6,
+        "thickness": 0.2
+      },
+      {
+        "id": "w_g_east",
+        "roomIds": [
+          "gallery"
+        ],
+        "start": [
+          16,
+          0
+        ],
+        "end": [
+          16,
+          6
+        ],
+        "level": 0,
+        "height": 3.6,
+        "thickness": 0.2
+      },
+      {
+        "id": "w_g_north",
+        "roomIds": [
+          "gallery"
+        ],
+        "start": [
+          16,
+          6
+        ],
+        "end": [
+          6,
+          6
+        ],
+        "level": 0,
+        "height": 3.6,
+        "thickness": 0.2
+      },
+      {
+        "id": "w_l_north",
+        "roomIds": [
+          "lobby"
+        ],
+        "start": [
+          6,
+          6
+        ],
+        "end": [
+          0,
+          6
+        ],
+        "level": 0,
+        "height": 3.6,
+        "thickness": 0.2
+      },
+      {
+        "id": "w_l_west",
+        "roomIds": [
+          "lobby"
+        ],
+        "start": [
+          0,
+          6
+        ],
+        "end": [
+          0,
+          0
+        ],
+        "level": 0,
+        "height": 3.6,
+        "thickness": 0.2
+      },
+      {
+        "id": "w_mid_a",
+        "roomIds": [
+          "lobby",
+          "gallery"
+        ],
+        "start": [
+          6,
+          0
+        ],
+        "end": [
+          6,
+          2
+        ],
+        "level": 0,
+        "height": 3.6,
+        "thickness": 0.2
+      },
+      {
+        "id": "w_mid_b",
+        "roomIds": [
+          "lobby",
+          "gallery"
+        ],
+        "start": [
+          6,
+          4
+        ],
+        "end": [
+          6,
+          6
+        ],
+        "level": 0,
+        "height": 3.6,
+        "thickness": 0.2
+      }
+    ],
+    "doors": [
+      {
+        "id": "door_1",
+        "roomIds": [
+          "lobby",
+          "gallery"
+        ],
+        "position": [
+          6,
+          0,
+          3
+        ],
+        "rotationY": 90,
+        "width": 2,
+        "height": 2.6,
+        "style": "arch"
+      }
+    ],
+    "colliders": [
+      {
+        "id": "c_w_l_south",
+        "type": "box",
+        "center": [
+          3,
+          1.8,
+          0
+        ],
+        "size": [
+          0.2,
+          3.6,
+          6
+        ],
+        "rotationY": 90
+      },
+      {
+        "id": "c_w_g_south",
+        "type": "box",
+        "center": [
+          11,
+          1.8,
+          0
+        ],
+        "size": [
+          0.2,
+          3.6,
+          10
+        ],
+        "rotationY": 90
+      },
+      {
+        "id": "c_w_g_east",
+        "type": "box",
+        "center": [
+          16,
+          1.8,
+          3
+        ],
+        "size": [
+          0.2,
+          3.6,
+          6
+        ],
+        "rotationY": 0
+      },
+      {
+        "id": "c_w_g_north",
+        "type": "box",
+        "center": [
+          11,
+          1.8,
+          6
+        ],
+        "size": [
+          0.2,
+          3.6,
+          10
+        ],
+        "rotationY": 270
+      },
+      {
+        "id": "c_w_l_north",
+        "type": "box",
+        "center": [
+          3,
+          1.8,
+          6
+        ],
+        "size": [
+          0.2,
+          3.6,
+          6
+        ],
+        "rotationY": 270
+      },
+      {
+        "id": "c_w_l_west",
+        "type": "box",
+        "center": [
+          0,
+          1.8,
+          3
+        ],
+        "size": [
+          0.2,
+          3.6,
+          6
+        ],
+        "rotationY": 180
+      },
+      {
+        "id": "c_w_mid_a",
+        "type": "box",
+        "center": [
+          6,
+          1.8,
+          1
+        ],
+        "size": [
+          0.2,
+          3.6,
+          2
+        ],
+        "rotationY": 0
+      },
+      {
+        "id": "c_w_mid_b",
+        "type": "box",
+        "center": [
+          6,
+          1.8,
+          5
+        ],
+        "size": [
+          0.2,
+          3.6,
+          2
+        ],
+        "rotationY": 0
+      }
+    ],
+    "slots": [
+      {
+        "id": "slot_welcome",
+        "roomId": "lobby",
+        "wallId": "w_l_west",
+        "kind": "text",
+        "position": [
+          0.11,
+          1.9,
+          3
+        ],
+        "rotationY": 90,
+        "maxWidth": 4,
+        "maxHeight": 1.6,
+        "special": "welcome"
+      },
+      {
+        "id": "slot_art_1",
+        "roomId": "gallery",
+        "wallId": "w_g_north",
+        "kind": "image",
+        "position": [
+          8,
+          1.5,
+          5.89
+        ],
+        "rotationY": 180,
+        "maxWidth": 2,
+        "maxHeight": 1.6
+      },
+      {
+        "id": "slot_art_2",
+        "roomId": "gallery",
+        "wallId": "w_g_north",
+        "kind": "image",
+        "position": [
+          11,
+          1.5,
+          5.89
+        ],
+        "rotationY": 180,
+        "maxWidth": 2,
+        "maxHeight": 1.6,
+        "special": "mainHall"
+      },
+      {
+        "id": "slot_art_3",
+        "roomId": "gallery",
+        "wallId": "w_g_north",
+        "kind": "image",
+        "position": [
+          14,
+          1.5,
+          5.89
+        ],
+        "rotationY": 180,
+        "maxWidth": 2,
+        "maxHeight": 1.6
+      },
+      {
+        "id": "slot_message",
+        "roomId": "gallery",
+        "wallId": "w_g_east",
+        "kind": "text",
+        "position": [
+          15.89,
+          1.9,
+          3
+        ],
+        "rotationY": 270,
+        "maxWidth": 4,
+        "maxHeight": 1.6,
+        "special": "message"
+      },
+      {
+        "id": "slot_guestbook",
+        "roomId": "gallery",
+        "wallId": "w_g_south",
+        "kind": "any",
+        "position": [
+          11,
+          1.8,
+          0.11
+        ],
+        "rotationY": 0,
+        "maxWidth": 3,
+        "maxHeight": 1.8,
+        "special": "guestbook"
+      }
+    ],
+    "props": [
+      {
+        "id": "p1",
+        "propId": "prop_bench",
+        "position": [
+          11,
+          0,
+          4.8
+        ],
+        "rotationY": 180,
+        "scale": 1
+      }
+    ],
+    "spawnPoints": [
+      {
+        "id": "spawn_host",
+        "role": "host",
+        "position": [
+          2,
+          0,
+          2
+        ],
+        "rotationY": 90
+      },
+      {
+        "id": "spawn_guest",
+        "role": "guest",
+        "position": [
+          2,
+          0,
+          4
+        ],
+        "rotationY": 90
+      }
+    ],
+    "minimap": {
+      "bounds": {
+        "min": [
+          0,
+          0
+        ],
+        "max": [
+          16,
+          6
+        ]
+      },
+      "levels": 1
+    }
+  },
+  "artworks": [
+    {
+      "id": "art_1",
+      "slotId": "slot_art_1",
+      "media": {
+        "mediaId": "m_a1",
+        "kind": "image",
+        "width": 3024,
+        "height": 4032,
+        "blurhash": "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+        "variants": [
+          {
+            "key": "thumb",
+            "width": 256,
+            "height": 341
+          },
+          {
+            "key": "large",
+            "width": 1024,
+            "height": 1365
+          }
+        ]
+      },
+      "frameStyleId": "frame_wood_thin",
+      "caption": {
+        "en": "The day we met",
+        "ar": "اليوم الذي التقينا فيه"
+      },
+      "takenAt": "2023-05-14",
+      "order": 0
+    },
+    {
+      "id": "art_2",
+      "slotId": "slot_art_2",
+      "media": {
+        "mediaId": "m_a2",
+        "kind": "image",
+        "width": 4032,
+        "height": 3024,
+        "blurhash": "L6PZfSi_.AyE_3t7t7R**0o#DgR4",
+        "variants": [
+          {
+            "key": "thumb",
+            "width": 256,
+            "height": 192
+          },
+          {
+            "key": "large",
+            "width": 1024,
+            "height": 768
+          }
+        ]
+      },
+      "frameStyleId": "frame_floral",
+      "caption": {
+        "en": "Our favourite trip"
+      },
+      "takenAt": "2024-08-02",
+      "isFavorite": true,
+      "audioNoteId": "note_1",
+      "order": 1
+    },
+    {
+      "id": "art_3",
+      "slotId": "slot_art_3",
+      "media": {
+        "mediaId": "m_a3",
+        "kind": "image",
+        "width": 3000,
+        "height": 3000,
+        "blurhash": "LKO2?U%2Tw=w]~RBVZRi};RPxuwH",
+        "variants": [
+          {
+            "key": "thumb",
+            "width": 256,
+            "height": 256
+          },
+          {
+            "key": "large",
+            "width": 1024,
+            "height": 1024
+          }
+        ]
+      },
+      "frameStyleId": "frame_polaroid",
+      "caption": {
+        "en": "Coffee date"
+      },
+      "takenAt": "2025-01-20",
+      "order": 2
+    }
+  ],
+  "wallTexts": [
+    {
+      "id": "txt_welcome",
+      "slotId": "slot_welcome",
+      "role": "welcome",
+      "styleId": "handwritten_ink",
+      "text": {
+        "en": "Welcome to our little museum ♥",
+        "ar": "أهلاً بك في متحفنا الصغير ♥"
+      },
+      "scale": 1,
+      "direction": "auto",
+      "animation": "writeOn"
+    },
+    {
+      "id": "txt_message",
+      "slotId": "slot_message",
+      "role": "message",
+      "styleId": "flower_wreath",
+      "text": {
+        "en": "Happy Valentine's Day, my love",
+        "ar": "عيد حب سعيد يا حبيبتي"
+      },
+      "color": "#E86A8A",
+      "animation": "glow"
+    }
+  ],
+  "guestbookEntries": [
+    {
+      "id": "gb_1",
+      "slotId": "slot_guestbook",
+      "authorRole": "guest",
+      "text": "I love it! ♥",
+      "color": "#E86A8A",
+      "createdAt": "2026-12-18T11:00:00Z"
+    }
+  ],
+  "audioNotes": [
+    {
+      "id": "note_1",
+      "artworkId": "art_2",
+      "mediaId": "m_note1",
+      "durationSec": 14,
+      "transcript": {
+        "en": "This was the best day of the summer."
+      }
+    }
+  ],
+  "settings": {
+    "music": {
+      "trackId": "music_spring_piano",
+      "volume": 0.4
+    },
+    "ambientId": "ambient_garden_birds",
+    "timeOfDay": "golden",
+    "defaultView": "first",
+    "allowGuestbook": true,
+    "captionsOn": true
+  },
+  "access": {
+    "passcodeRequired": false
+  }
+}

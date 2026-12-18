@@ -1,0 +1,418 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ourmuseum.app/schemas/museum.schema.json",
+  "title": "Museum",
+  "description": "The single contract shared by every service (web, realtime, api, ai, media). Units: meters and degrees. Axes: Y is up, right-handed (three.js). rotationY = 0 means the thing faces +Z, 90 faces +X, 180 faces -Z, 270 faces -X. 2D points are [x, z]. IMPORTANT: this document contains NO URLs, NO share tokens and NO passcodes. Media is referenced by mediaId and turned into short-lived signed URLs at runtime. Cross-reference rules JSON Schema cannot express (e.g. slotId must exist) live in scripts/validate.mjs and must be mirrored in the zod layer.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "meta", "theme", "layout", "artworks", "wallTexts"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "type": "string", "pattern": "^1\\.\\d+\\.\\d+$" },
+    "id": { "$ref": "#/$defs/id" },
+    "meta": { "$ref": "#/$defs/meta" },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["themeId", "version"],
+      "properties": {
+        "themeId": { "$ref": "#/$defs/id" },
+        "version": { "type": "string" },
+        "paletteOverride": { "$ref": "#/$defs/paletteOverride" }
+      }
+    },
+    "characters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host": { "$ref": "#/$defs/character" },
+        "guest": { "$ref": "#/$defs/character" }
+      }
+    },
+    "layout": { "$ref": "#/$defs/layout" },
+    "artworks": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/artwork" } },
+    "wallTexts": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/wallText" } },
+    "guestbookEntries": { "type": "array", "maxItems": 1000, "items": { "$ref": "#/$defs/guestbookEntry" } },
+    "audioNotes": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/audioNote" } },
+    "settings": { "$ref": "#/$defs/settings" },
+    "surprise": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opensAt"],
+      "properties": {
+        "opensAt": { "$ref": "#/$defs/timestamp" },
+        "teaserText": { "$ref": "#/$defs/localizedText" }
+      }
+    },
+    "access": {
+      "description": "Public flags only. The passcode hash and share token are stored server-side, never here.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "passcodeRequired": { "type": "boolean" },
+        "expiresAt": { "$ref": "#/$defs/timestamp" }
+      }
+    }
+  },
+
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "vec2": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+    "vec3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+    "color": { "type": "string", "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$" },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "locale": { "enum": ["en", "ar"] },
+    "localizedText": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "enum": ["en", "ar"] },
+      "additionalProperties": { "type": "string", "maxLength": 2000 }
+    },
+
+    "paletteOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "primary": { "$ref": "#/$defs/color" },
+        "secondary": { "$ref": "#/$defs/color" },
+        "accent": { "$ref": "#/$defs/color" },
+        "wall": { "$ref": "#/$defs/color" },
+        "floor": { "$ref": "#/$defs/color" },
+        "ceiling": { "$ref": "#/$defs/color" }
+      }
+    },
+
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "language", "createdAt", "updatedAt", "revision"],
+      "properties": {
+        "title": { "$ref": "#/$defs/localizedText" },
+        "creatorName": { "type": "string", "maxLength": 60 },
+        "recipientName": { "type": "string", "maxLength": 60 },
+        "occasion": {
+          "enum": ["none", "birthday", "valentine", "anniversary", "wedding", "christmas", "newyear", "eid", "ramadan", "graduation", "missYou", "custom"]
+        },
+        "purposeText": { "type": "string", "maxLength": 2000, "description": "The creator's free-text answer to the first wizard question." },
+        "language": { "$ref": "#/$defs/locale" },
+        "createdAt": { "$ref": "#/$defs/timestamp" },
+        "updatedAt": { "$ref": "#/$defs/timestamp" },
+        "revision": { "type": "integer", "minimum": 1 }
+      }
+    },
+
+    "character": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base"],
+      "properties": {
+        "base": { "enum": ["male", "female"] },
+        "presetId": { "$ref": "#/$defs/id" },
+        "skinTone": { "$ref": "#/$defs/color" },
+        "hairStyleId": { "$ref": "#/$defs/id" },
+        "hairColor": { "$ref": "#/$defs/color" },
+        "outfitId": { "$ref": "#/$defs/id" },
+        "outfitColor": { "$ref": "#/$defs/color" },
+        "displayName": { "type": "string", "maxLength": 30 }
+      }
+    },
+
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["generation", "rooms", "walls", "doors", "colliders", "slots", "spawnPoints", "minimap"],
+      "properties": {
+        "generation": { "$ref": "#/$defs/generation" },
+        "rooms": { "type": "array", "minItems": 1, "maxItems": 120, "items": { "$ref": "#/$defs/room" } },
+        "walls": { "type": "array", "items": { "$ref": "#/$defs/wall" } },
+        "doors": { "type": "array", "items": { "$ref": "#/$defs/door" } },
+        "connectors": { "type": "array", "items": { "$ref": "#/$defs/connector" } },
+        "colliders": { "type": "array", "items": { "$ref": "#/$defs/collider" } },
+        "slots": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/slot" } },
+        "props": { "type": "array", "items": { "$ref": "#/$defs/placedProp" } },
+        "spawnPoints": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/spawnPoint" } },
+        "minimap": { "$ref": "#/$defs/minimap" }
+      }
+    },
+
+    "generation": {
+      "description": "Everything needed to explain and reproduce the layout. The layout is generated ONCE and stored, so both phones load identical geometry.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["generatorVersion", "seed", "inputs", "tier", "shape"],
+      "properties": {
+        "generatorVersion": { "type": "string" },
+        "seed": { "type": ["integer", "string"] },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["photoCount", "videosEnabled", "videoCount", "textWallCount"],
+          "properties": {
+            "photoCount": { "type": "integer", "minimum": 0, "maximum": 500 },
+            "videosEnabled": { "type": "boolean" },
+            "videoCount": { "type": "integer", "minimum": 0, "maximum": 100 },
+            "textWallCount": { "type": "integer", "minimum": 0, "maximum": 200 }
+          },
+          "allOf": [
+            { "if": { "properties": { "videosEnabled": { "const": false } } }, "then": { "properties": { "videoCount": { "const": 0 } } } }
+          ]
+        },
+        "tier": { "enum": ["cozy", "small", "multi", "wings", "campus"] },
+        "shape": { "enum": ["single", "corridor", "loop", "hubSpoke", "grid", "spiral", "rotunda"] }
+      }
+    },
+
+    "room": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "name", "level", "footprint", "height"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["lobby", "hall", "gallery", "cinema", "nook", "loveLetter", "secret", "corridor", "outdoor"] },
+        "name": { "$ref": "#/$defs/localizedText" },
+        "level": { "type": "integer", "minimum": -1, "maximum": 5 },
+        "floorY": { "type": "number" },
+        "footprint": { "type": "array", "minItems": 3, "maxItems": 64, "items": { "$ref": "#/$defs/vec2" } },
+        "height": { "type": "number", "minimum": 2, "maximum": 14 },
+        "themeOverrideId": { "$ref": "#/$defs/id" },
+        "secret": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "unlockAt": { "$ref": "#/$defs/timestamp" } }
+        }
+      }
+    },
+
+    "wall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "roomIds", "start", "end", "level", "height", "thickness"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "roomIds": { "type": "array", "minItems": 1, "maxItems": 2, "items": { "$ref": "#/$defs/id" } },
+        "start": { "$ref": "#/$defs/vec2" },
+        "end": { "$ref": "#/$defs/vec2" },
+        "level": { "type": "integer" },
+        "height": { "type": "number", "minimum": 1 },
+        "thickness": { "type": "number", "minimum": 0.05, "maximum": 1 }
+      }
+    },
+
+    "door": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "roomIds", "position", "rotationY", "width", "height", "style"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "roomIds": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/id" } },
+        "position": { "$ref": "#/$defs/vec3" },
+        "rotationY": { "type": "number" },
+        "width": { "type": "number", "minimum": 0.8, "maximum": 6 },
+        "height": { "type": "number", "minimum": 1.8, "maximum": 6 },
+        "style": { "enum": ["open", "arch", "door", "glass", "curtain"] }
+      }
+    },
+
+    "connector": {
+      "description": "Stairs or ramps between levels.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "fromRoomId", "toRoomId", "start", "end", "width"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["stairs", "ramp"] },
+        "fromRoomId": { "$ref": "#/$defs/id" },
+        "toRoomId": { "$ref": "#/$defs/id" },
+        "start": { "$ref": "#/$defs/vec3" },
+        "end": { "$ref": "#/$defs/vec3" },
+        "width": { "type": "number", "minimum": 1 }
+      }
+    },
+
+    "collider": {
+      "description": "Oriented box used for capsule-vs-box collision. No physics engine.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "center", "size", "rotationY"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "box" },
+        "center": { "$ref": "#/$defs/vec3" },
+        "size": { "$ref": "#/$defs/vec3" },
+        "rotationY": { "type": "number" }
+      }
+    },
+
+    "slot": {
+      "description": "A place on a wall where one artwork, video or text can hang. maxWidth/maxHeight are the available area; the artwork is scaled to fit while keeping its aspect ratio.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "roomId", "kind", "position", "rotationY", "maxWidth", "maxHeight"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "roomId": { "$ref": "#/$defs/id" },
+        "wallId": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["image", "video", "text", "any"] },
+        "position": { "$ref": "#/$defs/vec3" },
+        "rotationY": { "type": "number" },
+        "maxWidth": { "type": "number", "minimum": 0.3 },
+        "maxHeight": { "type": "number", "minimum": 0.3 },
+        "row": { "type": "integer", "minimum": 0, "maximum": 2 },
+        "special": { "enum": ["welcome", "message", "guestbook", "mainHall", "cinemaScreen"] }
+      }
+    },
+
+    "placedProp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "propId", "position", "rotationY"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "propId": { "$ref": "#/$defs/id" },
+        "position": { "$ref": "#/$defs/vec3" },
+        "rotationY": { "type": "number" },
+        "scale": { "type": "number", "minimum": 0.1, "maximum": 10 }
+      }
+    },
+
+    "spawnPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "role", "position", "rotationY"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "role": { "enum": ["host", "guest", "any"] },
+        "position": { "$ref": "#/$defs/vec3" },
+        "rotationY": { "type": "number" }
+      }
+    },
+
+    "minimap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bounds", "levels"],
+      "properties": {
+        "bounds": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min", "max"],
+          "properties": { "min": { "$ref": "#/$defs/vec2" }, "max": { "$ref": "#/$defs/vec2" } }
+        },
+        "levels": { "type": "integer", "minimum": 1, "maximum": 6 }
+      }
+    },
+
+    "mediaRef": {
+      "description": "Reference to an uploaded file. No URL here on purpose: the API returns short-lived signed URLs at runtime. EXIF/GPS is stripped before upload.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mediaId", "kind", "width", "height"],
+      "properties": {
+        "mediaId": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["image", "video"] },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "blurhash": { "type": "string", "maxLength": 100 },
+        "durationSec": { "type": "number", "minimum": 0 },
+        "posterMediaId": { "$ref": "#/$defs/id" },
+        "variants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key", "width", "height"],
+            "properties": {
+              "key": { "enum": ["thumb", "medium", "large", "poster", "video480", "video720"] },
+              "width": { "type": "integer", "minimum": 1 },
+              "height": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      }
+    },
+
+    "artwork": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "slotId", "media"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "slotId": { "$ref": "#/$defs/id" },
+        "media": { "$ref": "#/$defs/mediaRef" },
+        "frameStyleId": { "$ref": "#/$defs/id" },
+        "matColor": { "$ref": "#/$defs/color" },
+        "caption": { "$ref": "#/$defs/localizedText" },
+        "takenAt": { "type": "string", "format": "date" },
+        "isFavorite": { "type": "boolean" },
+        "audioNoteId": { "$ref": "#/$defs/id" },
+        "order": { "type": "integer", "minimum": 0 }
+      }
+    },
+
+    "wallText": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "slotId", "role", "text", "styleId"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "slotId": { "$ref": "#/$defs/id" },
+        "role": { "enum": ["welcome", "message", "guestbookTitle", "decor", "loveLetter"] },
+        "text": { "$ref": "#/$defs/localizedText" },
+        "styleId": { "$ref": "#/$defs/id" },
+        "occasionTemplateId": { "$ref": "#/$defs/id" },
+        "fontId": { "$ref": "#/$defs/id" },
+        "color": { "$ref": "#/$defs/color" },
+        "scale": { "type": "number", "minimum": 0.2, "maximum": 3 },
+        "direction": { "enum": ["auto", "ltr", "rtl"] },
+        "animation": { "enum": ["none", "writeOn", "glow", "float", "sparkle"] }
+      }
+    },
+
+    "guestbookEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "slotId", "authorRole", "text", "createdAt"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "slotId": { "$ref": "#/$defs/id" },
+        "authorRole": { "enum": ["host", "guest"] },
+        "text": { "type": "string", "maxLength": 500 },
+        "color": { "$ref": "#/$defs/color" },
+        "createdAt": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+
+    "audioNote": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "artworkId", "mediaId", "durationSec"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "artworkId": { "$ref": "#/$defs/id" },
+        "mediaId": { "$ref": "#/$defs/id" },
+        "durationSec": { "type": "number", "minimum": 0, "maximum": 60 },
+        "transcript": { "$ref": "#/$defs/localizedText" }
+      }
+    },
+
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "music": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "trackId": { "$ref": "#/$defs/id" },
+            "volume": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "ambientId": { "$ref": "#/$defs/id" },
+        "timeOfDay": { "enum": ["day", "golden", "dusk", "night"] },
+        "defaultView": { "enum": ["first", "third"] },
+        "allowGuestbook": { "type": "boolean" },
+        "captionsOn": { "type": "boolean" }
+      }
+    }
+  }
+}

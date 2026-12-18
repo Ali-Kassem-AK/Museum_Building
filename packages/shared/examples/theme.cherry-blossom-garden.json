@@ -1,0 +1,121 @@
+{
+  "$schema": "../schemas/theme.schema.json",
+  "schemaVersion": "1.0.0",
+  "themeId": "cherry-blossom-garden",
+  "version": "0.1.0",
+  "name": { "en": "Cherry Blossom Garden", "ar": "حديقة أزهار الكرز" },
+  "description": {
+    "en": "A soft pink pavilion with falling petals and warm spring light. Gentle, romantic, and calm.",
+    "ar": "جناح وردي ناعم مع بتلات متساقطة وضوء ربيعي دافئ. هادئ ورومانسي."
+  },
+  "category": "dreamy",
+  "tags": ["romantic", "spring", "soft", "pink", "calm", "love", "gentle"],
+  "occasions": ["valentine", "anniversary", "birthday", "wedding", "missYou"],
+  "previewAssetId": "preview",
+
+  "palette": {
+    "primary": "#F4A6B7",
+    "secondary": "#FFD9E2",
+    "accent": "#E86A8A",
+    "wall": "#FFF4F7",
+    "floor": "#E9D5C0",
+    "ceiling": "#FFFBFC",
+    "text": "#5B3A4A",
+    "background": "#FFEFF4"
+  },
+
+  "lighting": {
+    "ambient": { "color": "#FFE9F0", "intensity": 0.8 },
+    "key": { "color": "#FFF1DC", "intensity": 1.1, "direction": [-0.4, -1, -0.3], "castShadows": false },
+    "artworkSpot": { "color": "#FFF6E8", "intensity": 2.2, "angleDeg": 38, "penumbra": 0.6 },
+    "fog": { "color": "#FFEFF4", "near": 14, "far": 60 },
+    "timeOfDayPresets": { "day": "#FFF6E8", "golden": "#FFD9A8", "dusk": "#E8A8C8", "night": "#9FA8E8" }
+  },
+
+  "skybox": { "type": "gradient", "colorTop": "#FFD3E2", "colorBottom": "#FFF8F2" },
+
+  "kit": {
+    "wall": "kit_wall_shoji",
+    "wallCorner": "kit_wall_corner",
+    "floor": "kit_floor_light_wood",
+    "ceiling": "kit_ceiling_soft",
+    "column": "kit_column_wood",
+    "doorOpen": "kit_door_open",
+    "doorArch": "kit_door_moon_arch",
+    "baseboard": "kit_baseboard_wood",
+    "stairs": "kit_stairs_wood",
+    "bench": "prop_bench_wood",
+    "cinemaScreen": "kit_cinema_screen"
+  },
+
+  "frames": [
+    { "id": "frame_wood_thin", "name": { "en": "Soft wood", "ar": "خشب ناعم" }, "assetId": "frame_wood_thin", "innerMargin": 0.04, "default": true },
+    { "id": "frame_floral", "name": { "en": "Blossom border", "ar": "إطار الأزهار" }, "assetId": "frame_floral", "innerMargin": 0.09 },
+    { "id": "frame_polaroid", "name": { "en": "Polaroid", "ar": "بولارويد" }, "assetId": "frame_polaroid", "innerMargin": 0.06 },
+    { "id": "frame_none", "name": { "en": "No frame", "ar": "بدون إطار" }, "assetId": "frame_none", "innerMargin": 0 }
+  ],
+
+  "props": [
+    { "id": "prop_blossom_tree", "assetId": "prop_blossom_tree", "placement": "corner", "density": 0.5, "roomKinds": ["lobby", "hall", "outdoor"] },
+    { "id": "prop_lantern", "assetId": "prop_lantern", "placement": "besideDoor", "density": 0.6 },
+    { "id": "prop_bench", "assetId": "prop_bench_wood", "placement": "wallFloor", "density": 0.3, "roomKinds": ["nook", "gallery"] },
+    { "id": "prop_cushion", "assetId": "prop_cushion", "placement": "floorScatter", "density": 0.2, "roomKinds": ["nook", "cinema"] }
+  ],
+
+  "particles": [
+    { "type": "petals", "count": 120, "color": "#FFC2D4", "lowEndCount": 30 }
+  ],
+
+  "audio": {
+    "music": ["music_spring_piano"],
+    "ambient": "ambient_garden_birds",
+    "footsteps": "sfx_steps_wood"
+  },
+
+  "fonts": {
+    "heading": "Quicksand",
+    "body": "Nunito",
+    "arabicHeading": "Aref Ruqaa",
+    "arabicBody": "Cairo"
+  },
+
+  "textStyleDefaults": ["handwritten_ink", "flower_wreath", "golden_engraved", "paint_brush"],
+
+  "layoutPreferences": {
+    "preferredShapes": ["loop", "hubSpoke", "rotunda"],
+    "roomHeight": 3.6,
+    "corridorWidth": 3,
+    "wallSpacingPerArtwork": 2.4,
+    "ceilingStyle": "open-sky",
+    "outdoorFeel": true
+  },
+
+  "budgets": { "maxTriangles": 250000, "maxTextureMemoryMB": 96, "maxDownloadMB": 6, "maxDrawCalls": 120 },
+
+  "quality": { "dropOrder": ["particles", "shadows", "fog", "props", "pixelRatio", "lightmap"] },
+
+  "assets": [
+    { "id": "preview", "type": "jpg", "path": "preview.jpg", "license": "original", "status": "placeholder" },
+    { "id": "kit_wall_shoji", "type": "glb", "path": "kit/wall_shoji.glb", "license": "original", "status": "placeholder" },
+    { "id": "kit_wall_corner", "type": "glb", "path": "kit/wall_corner.glb", "license": "original", "status": "placeholder" },
+    { "id": "kit_floor_light_wood", "type": "ktx2", "path": "kit/floor_light_wood.ktx2", "license": "CC0", "status": "placeholder" },
+    { "id": "kit_ceiling_soft", "type": "ktx2", "path": "kit/ceiling_soft.ktx2", "license": "original", "status": "placeholder" },
+    { "id": "kit_column_wood", "type": "glb", "path": "kit/column_wood.glb", "license": "original", "status": "placeholder" },
+    { "id": "kit_door_open", "type": "glb", "path": "kit/door_open.glb", "license": "original", "status": "placeholder" },
+    { "id": "kit_door_moon_arch", "type": "glb", "path": "kit/door_moon_arch.glb", "license": "original", "status": "placeholder" },
+    { "id": "kit_baseboard_wood", "type": "glb", "path": "kit/baseboard_wood.glb", "license": "original", "status": "placeholder" },
+    { "id": "kit_stairs_wood", "type": "glb", "path": "kit/stairs_wood.glb", "license": "original", "status": "placeholder" },
+    { "id": "kit_cinema_screen", "type": "glb", "path": "kit/cinema_screen.glb", "license": "original", "status": "placeholder" },
+    { "id": "frame_wood_thin", "type": "glb", "path": "frames/wood_thin.glb", "license": "original", "status": "placeholder" },
+    { "id": "frame_floral", "type": "glb", "path": "frames/floral.glb", "license": "original", "status": "placeholder" },
+    { "id": "frame_polaroid", "type": "glb", "path": "frames/polaroid.glb", "license": "original", "status": "placeholder" },
+    { "id": "frame_none", "type": "json", "path": "frames/none.json", "license": "original", "status": "placeholder" },
+    { "id": "prop_blossom_tree", "type": "glb", "path": "props/blossom_tree.glb", "license": "original", "status": "placeholder" },
+    { "id": "prop_lantern", "type": "glb", "path": "props/lantern.glb", "license": "CC0", "status": "placeholder" },
+    { "id": "prop_bench_wood", "type": "glb", "path": "props/bench_wood.glb", "license": "CC0", "status": "placeholder" },
+    { "id": "prop_cushion", "type": "glb", "path": "props/cushion.glb", "license": "original", "status": "placeholder" },
+    { "id": "music_spring_piano", "type": "ogg", "path": "audio/spring_piano.ogg", "license": "licensed", "status": "placeholder" },
+    { "id": "ambient_garden_birds", "type": "ogg", "path": "audio/garden_birds.ogg", "license": "CC0", "status": "placeholder" },
+    { "id": "sfx_steps_wood", "type": "ogg", "path": "audio/steps_wood.ogg", "license": "CC0", "status": "placeholder" }
+  ]
+}

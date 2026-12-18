@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ourmuseum.app/schemas/theme.schema.json",
+  "title": "ThemePack",
+  "description": "A museum style as pure data. Adding a theme = adding one JSON file plus its assets, with NO code changes. Every asset must be listed in 'assets' with its license so docs/CREDITS.md can be generated and budgets checked in CI.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "themeId", "version", "name", "category", "palette", "lighting", "skybox", "kit", "frames", "fonts", "layoutPreferences", "budgets", "assets"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "type": "string", "pattern": "^1\\.\\d+\\.\\d+$" },
+    "themeId": { "$ref": "#/$defs/id" },
+    "version": { "type": "string" },
+    "name": { "$ref": "#/$defs/localizedText" },
+    "description": { "$ref": "#/$defs/localizedText" },
+    "category": { "enum": ["classic", "modern", "cultural", "dreamy", "occasion"] },
+    "tags": { "type": "array", "items": { "type": "string" }, "description": "Used by the AI recommender and the rule-based fallback, e.g. romantic, spring, cozy." },
+    "occasions": { "type": "array", "items": { "type": "string" }, "description": "Occasions this theme suits, same values as meta.occasion." },
+    "previewAssetId": { "$ref": "#/$defs/id" },
+
+    "palette": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primary", "secondary", "accent", "wall", "floor", "ceiling", "text", "background"],
+      "properties": {
+        "primary": { "$ref": "#/$defs/color" },
+        "secondary": { "$ref": "#/$defs/color" },
+        "accent": { "$ref": "#/$defs/color" },
+        "wall": { "$ref": "#/$defs/color" },
+        "floor": { "$ref": "#/$defs/color" },
+        "ceiling": { "$ref": "#/$defs/color" },
+        "text": { "$ref": "#/$defs/color" },
+        "background": { "$ref": "#/$defs/color" }
+      }
+    },
+
+    "lighting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ambient", "key", "artworkSpot"],
+      "properties": {
+        "ambient": { "$ref": "#/$defs/light" },
+        "key": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["color", "intensity", "direction"],
+          "properties": {
+            "color": { "$ref": "#/$defs/color" },
+            "intensity": { "type": "number", "minimum": 0, "maximum": 10 },
+            "direction": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+            "castShadows": { "type": "boolean" }
+          }
+        },
+        "artworkSpot": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["color", "intensity", "angleDeg", "penumbra"],
+          "properties": {
+            "color": { "$ref": "#/$defs/color" },
+            "intensity": { "type": "number", "minimum": 0, "maximum": 20 },
+            "angleDeg": { "type": "number", "minimum": 10, "maximum": 90 },
+            "penumbra": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "fog": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["color", "near", "far"],
+          "properties": {
+            "color": { "$ref": "#/$defs/color" },
+            "near": { "type": "number", "minimum": 0 },
+            "far": { "type": "number", "minimum": 1 }
+          }
+        },
+        "lightmapAssetId": { "$ref": "#/$defs/id" },
+        "timeOfDayPresets": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "day": { "$ref": "#/$defs/color" },
+            "golden": { "$ref": "#/$defs/color" },
+            "dusk": { "$ref": "#/$defs/color" },
+            "night": { "$ref": "#/$defs/color" }
+          },
+          "description": "Tint color applied to the key light per time of day."
+        }
+      }
+    },
+
+    "skybox": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["color", "gradient", "hdri", "cubemap"] },
+        "colorTop": { "$ref": "#/$defs/color" },
+        "colorBottom": { "$ref": "#/$defs/color" },
+        "assetId": { "$ref": "#/$defs/id" }
+      }
+    },
+
+    "kit": {
+      "description": "Modular building pieces. Each value is an asset id from 'assets'. Pieces must tile on a 0.5 m grid.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wall", "floor", "ceiling", "doorOpen", "baseboard"],
+      "properties": {
+        "wall": { "$ref": "#/$defs/id" },
+        "wallCorner": { "$ref": "#/$defs/id" },
+        "floor": { "$ref": "#/$defs/id" },
+        "ceiling": { "$ref": "#/$defs/id" },
+        "column": { "$ref": "#/$defs/id" },
+        "doorOpen": { "$ref": "#/$defs/id" },
+        "doorArch": { "$ref": "#/$defs/id" },
+        "baseboard": { "$ref": "#/$defs/id" },
+        "stairs": { "$ref": "#/$defs/id" },
+        "bench": { "$ref": "#/$defs/id" },
+        "cinemaScreen": { "$ref": "#/$defs/id" }
+      }
+    },
+
+    "frames": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "assetId", "innerMargin"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "name": { "$ref": "#/$defs/localizedText" },
+          "assetId": { "$ref": "#/$defs/id" },
+          "innerMargin": { "type": "number", "minimum": 0, "maximum": 0.5, "description": "Frame thickness in meters, so the picture is scaled to fit inside." },
+          "default": { "type": "boolean" }
+        }
+      }
+    },
+
+    "props": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "assetId", "placement"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "assetId": { "$ref": "#/$defs/id" },
+          "placement": { "enum": ["corner", "centerOfRoom", "besideDoor", "wallFloor", "ceiling", "floorScatter"] },
+          "density": { "type": "number", "minimum": 0, "maximum": 1 },
+          "roomKinds": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+
+    "particles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "count"],
+        "properties": {
+          "type": { "enum": ["petals", "snow", "bubbles", "fireflies", "stars", "confetti", "hearts", "dust"] },
+          "count": { "type": "integer", "minimum": 1, "maximum": 400 },
+          "color": { "$ref": "#/$defs/color" },
+          "lowEndCount": { "type": "integer", "minimum": 0, "maximum": 100 }
+        }
+      }
+    },
+
+    "audio": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "music": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "ambient": { "$ref": "#/$defs/id" },
+        "footsteps": { "$ref": "#/$defs/id" }
+      }
+    },
+
+    "fonts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["heading", "body", "arabicHeading", "arabicBody"],
+      "properties": {
+        "heading": { "type": "string" },
+        "body": { "type": "string" },
+        "arabicHeading": { "type": "string" },
+        "arabicBody": { "type": "string" }
+      }
+    },
+
+    "textStyleDefaults": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/id" },
+      "description": "Wall-text style ids that look best in this theme (listed first in the picker)."
+    },
+
+    "layoutPreferences": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preferredShapes", "roomHeight", "corridorWidth", "wallSpacingPerArtwork"],
+      "properties": {
+        "preferredShapes": { "type": "array", "minItems": 1, "items": { "enum": ["single", "corridor", "loop", "hubSpoke", "grid", "spiral", "rotunda"] } },
+        "roomHeight": { "type": "number", "minimum": 2.5, "maximum": 12 },
+        "corridorWidth": { "type": "number", "minimum": 1.5, "maximum": 8 },
+        "wallSpacingPerArtwork": { "type": "number", "minimum": 1.5, "maximum": 4, "description": "Meters of wall per artwork. Default 2.4." },
+        "ceilingStyle": { "enum": ["flat", "vaulted", "open-sky", "glass", "domed"] },
+        "outdoorFeel": { "type": "boolean" }
+      }
+    },
+
+    "budgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxTriangles", "maxTextureMemoryMB", "maxDownloadMB"],
+      "properties": {
+        "maxTriangles": { "type": "integer" },
+        "maxTextureMemoryMB": { "type": "integer" },
+        "maxDownloadMB": { "type": "number" },
+        "maxDrawCalls": { "type": "integer" }
+      }
+    },
+
+    "quality": {
+      "description": "What the adaptive-quality system may switch off, from first to last.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dropOrder": {
+          "type": "array",
+          "items": { "enum": ["particles", "shadows", "fog", "props", "pixelRatio", "lightmap"] }
+        }
+      }
+    },
+
+    "assets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "type", "path", "license", "status"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "type": { "enum": ["glb", "ktx2", "png", "jpg", "hdr", "ogg", "mp3", "json", "font"] },
+          "path": { "type": "string", "description": "Relative to the theme folder." },
+          "sizeBytes": { "type": "integer", "minimum": 0 },
+          "license": { "enum": ["original", "CC0", "CC-BY", "CC-BY-SA", "licensed"] },
+          "author": { "type": "string" },
+          "sourceUrl": { "type": "string" },
+          "status": { "enum": ["placeholder", "draft", "final"] }
+        }
+      }
+    }
+  },
+
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "color": { "type": "string", "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$" },
+    "localizedText": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "enum": ["en", "ar"] },
+      "additionalProperties": { "type": "string", "maxLength": 2000 }
+    },
+    "light": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["color", "intensity"],
+      "properties": {
+        "color": { "$ref": "#/$defs/color" },
+        "intensity": { "type": "number", "minimum": 0, "maximum": 10 }
+      }
+    }
+  }
+}
