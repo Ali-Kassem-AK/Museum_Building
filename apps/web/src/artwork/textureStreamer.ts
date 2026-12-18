@@ -359,12 +359,6 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
     if (!req) return;
     slot.requestVersion += 1;
     slot.inFlight = null;
-    if (req.phase === "download") {
-      this.inFlightDownloads = Math.max(0, this.inFlightDownloads - 1);
-    } else if (req.phase === "decode") {
-      this.inFlightDecodes = Math.max(0, this.inFlightDecodes - 1);
-      this.notifyDecodeWaiters();
-    }
     this.cancelledRequests += 1;
     try {
       req.controller.abort();
@@ -406,8 +400,10 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
         controller.signal,
       );
     } catch {
-      this.finishFailure(slot, tier, version, "download", controller.signal.aborted);
+      this.finishFailure(slot, tier, version, controller.signal.aborted);
       return;
+    } finally {
+      this.inFlightDownloads = Math.max(0, this.inFlightDownloads - 1);
     }
 
     // Check stale/aborted after download completes
@@ -418,7 +414,6 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
       tierRank(slot.desiredTier) < tierRank(tier)
     ) {
       if (slot.inFlight && slot.inFlight.version === version) {
-        this.inFlightDownloads = Math.max(0, this.inFlightDownloads - 1);
         slot.inFlight = null;
         this.cancelledRequests += 1;
       }
@@ -427,7 +422,6 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
 
     // Acquire a decode slot atomically while respecting maxConcurrentDecodes (event-driven, no busy spin)
     if (slot.inFlight && slot.inFlight.version === version) {
-      this.inFlightDownloads = Math.max(0, this.inFlightDownloads - 1);
       slot.inFlight.phase = "waitingDecode";
     }
     const acquired = await this.acquireDecodeSlot(slot, version, controller.signal);
@@ -439,41 +433,40 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
       return;
     }
 
-    if (
-      this.destroyed ||
-      controller.signal.aborted ||
-      slot.requestVersion !== version ||
-      tierRank(slot.desiredTier) < tierRank(tier)
-    ) {
+    let decodedTex: TTexture;
+    try {
+      if (
+        this.destroyed ||
+        controller.signal.aborted ||
+        slot.requestVersion !== version ||
+        tierRank(slot.desiredTier) < tierRank(tier)
+      ) {
+        if (slot.inFlight && slot.inFlight.version === version) {
+          slot.inFlight = null;
+          this.cancelledRequests += 1;
+        }
+        return;
+      }
+
+      if (slot.inFlight && slot.inFlight.version === version) {
+        slot.inFlight.phase = "decode";
+      }
+      try {
+        decodedTex = await this.loader.decodeTexture(
+          slot.entry.id,
+          tier,
+          downloadedSource,
+          controller.signal,
+        );
+      } catch {
+        this.finishFailure(slot, tier, version, controller.signal.aborted);
+        return;
+      }
+    } finally {
       this.inFlightDecodes = Math.max(0, this.inFlightDecodes - 1);
       if (slot.inFlight && slot.inFlight.version === version) {
         slot.inFlight = null;
-        this.cancelledRequests += 1;
       }
-      this.notifyDecodeWaiters();
-      return;
-    }
-
-    if (slot.inFlight && slot.inFlight.version === version) {
-      slot.inFlight.phase = "decode";
-    }
-    let decodedTex: TTexture;
-    try {
-      decodedTex = await this.loader.decodeTexture(
-        slot.entry.id,
-        tier,
-        downloadedSource,
-        controller.signal,
-      );
-    } catch {
-      this.finishFailure(slot, tier, version, "decode", controller.signal.aborted);
-      return;
-    }
-
-    // Release decode slot
-    if (slot.inFlight && slot.inFlight.version === version) {
-      this.inFlightDecodes = Math.max(0, this.inFlightDecodes - 1);
-      slot.inFlight = null;
       this.notifyDecodeWaiters();
     }
 
@@ -569,16 +562,9 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
     slot: InternalSlotState<TTexture>,
     tier: "thumb" | "full1k",
     version: number,
-    phase: "download" | "decode",
     wasAborted: boolean,
   ): void {
     if (slot.inFlight && slot.inFlight.version === version) {
-      if (phase === "download") {
-        this.inFlightDownloads = Math.max(0, this.inFlightDownloads - 1);
-      } else {
-        this.inFlightDecodes = Math.max(0, this.inFlightDecodes - 1);
-        this.notifyDecodeWaiters();
-      }
       slot.inFlight = null;
     }
     if (wasAborted || this.destroyed || slot.requestVersion !== version) {
