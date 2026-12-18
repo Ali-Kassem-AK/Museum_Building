@@ -1,11 +1,16 @@
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { applyLocaleToDocument, t } from "@our-museum/ui";
-import { useAppStore } from "./store.js";
-import { parseHashRoute } from "./lib/viewport.js";
+import { resolveViewFromHash, useAppStore } from "./store.js";
 import { SpikeA } from "./spikes/SpikeA.js";
 import { SpikeB } from "./spikes/SpikeB.js";
 import { WalkDemo } from "./walk/WalkDemo.js";
 import { InstallBanner } from "./components/InstallBanner.js";
+
+// Strictly dev-only: Vite replaces import.meta.env.DEV with false in production builds,
+// so Rollup tree-shakes LayoutDebugView and @our-museum/layout completely out of dist/.
+const LayoutDebugView = import.meta.env.DEV
+  ? lazy(() => import("./debug/LayoutDebugView.js").then((m) => ({ default: m.LayoutDebugView })))
+  : null;
 
 export function App() {
   const locale = useAppStore((s) => s.locale);
@@ -19,9 +24,7 @@ export function App() {
 
   useEffect(() => {
     const onHash = () => {
-      const h = parseHashRoute(window.location.hash);
-      if (h === "walk" || h === "spike-a" || h === "spike-b") setView(h);
-      else setView("home");
+      setView(resolveViewFromHash(window.location.hash));
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -106,6 +109,17 @@ export function App() {
         {view === "walk" && <WalkDemo />}
         {view === "spike-a" && <SpikeA />}
         {view === "spike-b" && <SpikeB />}
+        {import.meta.env.DEV && view === "layout-debug" && LayoutDebugView && (
+          <Suspense
+            fallback={
+              <div className="p-8 text-center text-sm" style={{ color: "var(--om-ink-muted)" }}>
+                Loading layout debugger…
+              </div>
+            }
+          >
+            <LayoutDebugView />
+          </Suspense>
+        )}
         {view === "home" && (
           <div className="max-w-2xl mx-auto px-4 py-10">
             <div className="text-center mb-8">

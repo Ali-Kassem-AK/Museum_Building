@@ -1,7 +1,7 @@
 # TASKS.md
 
 Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
-**Current phase: 2**   *(Phase 2 authorized via supervisor parallel waiver; Phase 1 remains [~] IN PROGRESS pending physical Android browser/PWA + iOS testing, and Phase 1 bug fixes take priority)*
+**Current phase: 2**   *(Phase 1 accepted and closed by supervisor; Phase 2 Step A accepted at `785bb42`; Phase 2 Step B planning in progress)*
 
 ---
 
@@ -17,27 +17,29 @@ Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
 - [~] Fill in the "Phase 0 verify" list in DECISIONS.md (external docs verified & logged; Spike A sustained telemetry and iOS testing remain open follow-up items)
 - **Done when:** Phase 0 accepted by supervisor (2026-12-18) to unlock Phase 1, with Spike A sustained Android telemetry and iOS testing explicitly preserved as follow-up caveats.
 
-## Phase 1 — Walking around (single player)
-- [~] First-person camera + third-person spring-arm camera (no wall clipping), smooth toggle *(implemented & desktop-verified; physical Android acceptance test pending)*
-- [~] Desktop: WASD + mouse look; Mobile: virtual joystick + drag-look (+ optional gyro) *(implemented & desktop-verified; physical Android acceptance test pending; optional gyro deferred)*
-- [~] Capsule vs wall collision from collider data *(implemented for axis-aligned & rotated OBB walls, corners, doorways + volume-aware 3P camera collision; desktop-verified; physical Android test pending)*
-- [~] Placeholder male + female characters with idle/walk/run *(implemented & desktop-verified)*
-- [~] Footsteps + soft ambient sound (mutable) *(procedural Web Audio API footsteps + ambient pad with autoplay-safe unlock & mute toggle implemented & desktop-verified; physical phone audio test pending)*
-- **Done when:** walk a test room on phone in both views, 30+ FPS, no wall clipping *(awaiting supervisor physical Android phone test; iOS NOT TESTED)*.
+## Phase 1 — Walking around (single player) (Accepted and closed by supervisor)
+- [x] First-person camera + third-person spring-arm camera (no wall clipping), smooth toggle
+- [x] Desktop: WASD + mouse look; Mobile: virtual joystick + drag-look (+ optional gyro deferred)
+- [x] Capsule vs wall collision from collider data (axis-aligned & rotated OBB walls, corners, doorways + volume-aware 3P camera collision)
+- [x] Placeholder male + female characters with idle/walk/run
+- [x] Footsteps + soft ambient sound (mutable, procedural Web Audio API with autoplay-safe unlock)
+- [x] Mobile-first immersive `100dvh` UX, phone-only portrait orientation gate, `?debug=1` diagnostics separation, and fullscreen installable PWA
+- **Done when:** Supervisor completed required testing and confirmed Phase 1 acceptance and closure (2026-12-18).
 
 ## Phase 2 — Smart museum generator
-- [x] `generateLayout(inputs, seed)` pure function in `/packages/layout` *(Step A complete; awaiting supervisor review before Step B)*
+- [x] `generateLayout(inputs, seed)` pure function in `/packages/layout` *(Step A ACCEPTED by supervisor at `785bb42`)*
 - [x] Inputs: photoCount (free number), videosEnabled (bool), videoCount (free number), textWallCount (auto ~10%, adjustable), themeId, seed
-- [x] Size tiers: 1–8 cozy room; 9–25 small gallery; 26–80 multi-room + hall; 81–200 horizontal wings (single level; 2nd floor/stairs moved to Parking lot); 200+ campus + streaming
+- [x] Size tiers by `mediaItemCount = photoCount + videoCount`: 0–8 cozy; 9–25 small; 26–80 multi; 81–200 horizontal wings (single level; 2nd floor/stairs moved to Parking lot); 201+ campus (approved 6 hops / 140 m cap)
 - [x] Layout shapes: single, corridor, loop, hub-and-spoke, grid (rotunda mapped to hubSpoke, spiral deferred; theme-driven preference)
 - [x] Always: lobby with welcome wall, main hall for favorite picture, cinema room if videos, benches/rest nooks (props emitted only when `benchPropId` is provided)
 - [x] Output: walls, floors, doors, colliders, slots (with wall normal + width, walking-tour ordered), spawn points, minimap data
 - [x] ~2.4 m wall per artwork; salon (double-row) option for dense collections (when `roomHeight >= 3.2 m`)
-- [x] Reachability check (every room reachable, max walking distance cap on 0.2 m capsule-dilated grid)
+- [x] Reachability check (every room graph + physically reachable, max walking distance cap on 0.2 m capsule-dilated grid)
 - [x] Soft cap + friendly typed error codes (`INVALID_INPUT`, `INVALID_VIDEO_CONFIG`, `TOO_MANY_ITEMS`, `LAYOUT_INFEASIBLE`)
-- [x] Property tests: no overlaps (including 3D slot rectangles), all reachable, deterministic per seed (in-process & cross-process), slots >= items, real Phase 1 collision door/spawn passability, SVG previews in `docs/layout-previews/`
-- [ ] Debug top-down viewer (dev-only `#layout-debug`) *(Step B — pending Step A review)*
-- **Done when:** 3, 25, 80, 250 photos each generate valid, sensible museums; same seed = same output. *(Step A verified; Step B viewer & Step C 3D walk pending supervisor approval)*
+- [x] Property tests: no overlaps (including 3D slot rectangles), all reachable, deterministic per seed (in-process & cross-process), slots >= items, real Phase 1 collision door/spawn passability, SVG + PNG previews in `docs/layout-previews/`
+- [x] Debug top-down viewer (dev-only `#layout-debug`) *(Step B complete, verified in dev + production bundle isolation; awaiting supervisor review before Step C)*
+- [ ] Optional 3D "Walk it" integration into Phase 1 scene *(Step C — locked pending Step B acceptance)*
+- **Done when:** 3, 25, 80, 250 photos each generate valid, sensible museums; same seed = same output. *(Step A accepted; Step B & Step C pending)*
 
 ## Phase 3 — Artwork system
 - [ ] Auto-fit frames for portrait/landscape/square, eye-level hanging, spotlight per piece
@@ -216,3 +218,13 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
   - *Not verified:* Step B `#layout-debug` viewer (NOT STARTED), Step C 3D walk & collider profiling (NOT STARTED), Phase 1 physical Android browser/PWA & iOS (NOT TESTED).
 - **Needs supervisor decision:** Final visual inspection of the five committed PNG floor plans in `docs/layout-previews/` to formally close Step A and unlock Step B.
 - **Next:** Stop after Step A final evidence commit and await supervisor approval before starting Step B.
+
+### Session report — 2026-12-18 (Phase 2 Step B — Dev-Only `#layout-debug` Top-Down Viewer)
+- **Done:** Updated `TASKS.md` to close Phase 1 as supervisor-accepted and Step A as accepted (`785bb42`). Implemented the strictly dev-only `#layout-debug` top-down layout inspector in `apps/web/src/debug/layoutDebugModel.ts` and `apps/web/src/debug/LayoutDebugView.tsx`, wired in `apps/web/src/store.ts` and `apps/web/src/App.tsx` behind `import.meta.env.DEV` + `React.lazy()` with zero links/buttons on Home, Header, or `#walk`. All controls map 1:1 to real `@our-museum/layout` APIs (`generateLayoutWithStats`, `layoutToSvg`): free-typed `photoCount`, `videosEnabled` + `videoCount`, auto/free-typed `textWallCount`, free `seed` + deterministic `Next seed`, theme profiles (grounded in exact `theme.cherry-blossom-garden.json`), `preferredShape` override, `wallSpacingPerArtwork`, `roomHeight`, `salonMode`, `showColliders`, `showRoomLabels`, `includeBenches` (`prop_bench`), CSS-transform pan/zoom SVG stage, dedicated `layout.minimap.bounds` inset, complete live stats panel (tier, media items, rooms/doors, colliders/props, slots breakdown, floor area, wall length, max hops vs `5`/`6` cap, true occupancy-grid path vs `90 m`/`140 m` cap, physical reachability, generation ms, JSON size), typed error banner for all 4 `LayoutGenerationError` codes, and deterministic `Download JSON` + `Copy JSON`. Added 12 unit tests in `apps/web/test/layoutDebug.test.ts` and committed 7 Playwright verification screenshots in `docs/layout-previews/step-b/`.
+- **Measured:**
+  - *Automated CI:* 117/117 Vitest tests passed (`packages/layout` 44, `apps/web` 43, `packages/shared` 14, `apps/realtime-edge` 10, `packages/ui` 3, `apps/realtime` 2, `apps/api` 1), plus `pnpm run validate`, `pnpm run lint`, `pnpm run typecheck`, and `pnpm run build`.
+  - *Production bundle isolation (`apps/web/dist/assets/`):* Only 1 JS chunk emitted (`index-*.js`, `652` modules, `1,151.04 kB` / `318.66 kB` gzip — identical to pre-Step B); verified `0` occurrences of `layout-debug`, `LayoutDebugView`, `layoutDebugModel`, `generateLayoutWithStats`, `layoutToSvg`, and `LAYOUT_INFEASIBLE` anywhere in production `dist/assets/*.js`.
+  - *Headless Chromium browser verification (`vite dev :5173` & `vite preview :7860`, 0 console/page errors):* Verified `3`, `25`, `80`, `250`, and `500` photo layouts, pan/zoom (`100% -> 125% -> drag -> Reset`), layer toggles (`Colliders`, `Labels`, `Benches`), byte-identical deterministic `Download JSON` (`museum-layout-small-loop-25p-202625.json`, `33,496 B`), all 4 error states including documented `500p + 30v` at `4.0 m` / `2.5 m` (`LAYOUT_INFEASIBLE`), emulated mobile viewports (`390×844` & `844×390`, `0` horizontal overflow), Home zero debug links, and production preview `:7860/#layout-debug` falling back cleanly to Home without exposing the viewer.
+  - *Not verified:* Physical-phone testing of `#layout-debug` (dev-only tool; tested only in emulated mobile Chromium, NOT tested on a real phone); Phase 2 Step C `"Walk it"` integration (NOT STARTED — locked pending Step B approval).
+- **Needs supervisor decision:** Review Step B implementation, production bundle verification, and screenshots, then approve Step B to unlock Step C (`Walk it`).
+- **Next:** Stop after Step B and await supervisor review before starting Step C.
