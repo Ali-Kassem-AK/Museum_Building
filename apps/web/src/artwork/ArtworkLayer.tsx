@@ -21,6 +21,7 @@ import {
   createProceduralVideoBlobUrl,
   renderProceduralArtworkCanvas,
 } from "./demoArtworks.js";
+import type { ArtworkMediaResolver } from "../creator/localMediaResolver.js";
 import type { FrameStyleKey, ThemeFrameEntry } from "./frameStyles.js";
 import {
   TextureStreamManager,
@@ -283,6 +284,8 @@ export interface ArtworkLayerProps {
   themeFrames?: readonly ThemeFrameEntry[];
   themeDefaultFrameId?: string;
   spotlightColor?: string;
+  /** Optional Phase 4/5 media resolver (loads real local/remote media Blobs instead of procedural demo art). */
+  mediaResolver?: ArtworkMediaResolver;
   walkStateRef: MutableRefObject<WalkStepSnapshot>;
   bridgeRef: MutableRefObject<ArtworkSystemBridge | null>;
   onSelectArtwork: (artwork: MuseumArtwork, isCinemaScreen: boolean) => void;
@@ -295,6 +298,7 @@ export function ArtworkLayer({
   themeFrames,
   themeDefaultFrameId,
   spotlightColor = "#FFF6E8",
+  mediaResolver,
   walkStateRef,
   bridgeRef,
   onSelectArtwork,
@@ -478,6 +482,13 @@ export function ArtworkLayer({
         decodeTexture: async (_artId, tier, source, signal) => {
           if (signal.aborted) throw new DOMException("Aborted", "AbortError");
           const art = source as MuseumArtwork;
+          if (mediaResolver) {
+            const customCanvas = await mediaResolver.loadImageCanvas(art, tier, signal);
+            if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+            if (customCanvas) {
+              return createCanvasThreeTexture(customCanvas, tier === "full1k");
+            }
+          }
           const canvas = renderProceduralArtworkCanvas(art, tier);
           return createCanvasThreeTexture(canvas, tier === "full1k");
         },
@@ -521,14 +532,30 @@ export function ArtworkLayer({
       });
     }
 
-    // Apply initial posters to video surfaces
+    // Apply initial posters to video surfaces (upgrading asynchronously if mediaResolver has stored posters)
+    let postersDisposed = false;
     for (const ve of videoEntries) {
       const mat = surfaceMatMapRef.current.get(ve.id);
-      const poster = getOrCreateVideoPoster(ve.id);
-      if (mat && poster) {
-        mat.map = poster;
+      const art = artworkById.get(ve.id);
+      const fallbackPoster = getOrCreateVideoPoster(ve.id);
+      if (mat && fallbackPoster) {
+        mat.map = fallbackPoster;
         mat.color.set("#ffffff");
         mat.needsUpdate = true;
+      }
+      if (mediaResolver && art) {
+        void mediaResolver.loadImageCanvas(art, "poster").then((customCanvas) => {
+          if (postersDisposed || !customCanvas) return;
+          const prev = posterMap.get(ve.id);
+          const customTex = createCanvasThreeTexture(customCanvas, false);
+          posterMap.set(ve.id, customTex);
+          const liveMat = surfaceMatMapRef.current.get(ve.id);
+          if (liveMat && liveMat.map === prev) {
+            liveMat.map = customTex;
+            liveMat.needsUpdate = true;
+          }
+          prev?.dispose();
+        });
       }
     }
 
@@ -555,7 +582,9 @@ export function ArtworkLayer({
         ): Promise<ManagedVideoSurface<THREE.VideoTexture> | null> => {
           const art = artworkById.get(entryId);
           if (!art || typeof document === "undefined") return null;
-          const blobUrl = await createProceduralVideoBlobUrl(art, signal);
+          const blobUrl = mediaResolver
+            ? await mediaResolver.loadVideoUrl(art, signal)
+            : await createProceduralVideoBlobUrl(art, signal);
           if (!blobUrl || signal.aborted) {
             if (blobUrl) URL.revokeObjectURL(blobUrl);
             return null;
@@ -675,6 +704,7 @@ export function ArtworkLayer({
     notifyNearbyVideo();
 
     return () => {
+      postersDisposed = true;
       streamer.disposeAll();
       videoManager.disposeAll();
       streamManagerRef.current = null;
@@ -692,7 +722,7 @@ export function ArtworkLayer({
       lastNearbyVideoKeyRef.current = "";
       onNearbyVideoRef.current(null, null);
     };
-  }, [sceneData, artworkById, walkStateRef]);
+  }, [sceneData, artworkById, walkStateRef, mediaResolver]);
 
   // Attach pooled SpotLight targets cleanly to the scene
   useEffect(() => {

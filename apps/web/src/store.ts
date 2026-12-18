@@ -1,9 +1,11 @@
 import { create } from "zustand";
 import type { Locale, MuseumArtwork, MuseumLayout } from "@our-museum/shared";
 import { applyLocaleToDocument } from "@our-museum/ui";
+import type { ThemeFrameEntry } from "./artwork/frameStyles.js";
+import type { ArtworkMediaResolver } from "./creator/localMediaResolver.js";
 import { parseHashRoute } from "./lib/viewport.js";
 
-export type ViewMode = "home" | "walk" | "spike-a" | "spike-b" | "layout-debug";
+export type ViewMode = "home" | "create" | "walk" | "spike-a" | "spike-b" | "layout-debug";
 
 export interface GeneratedWalkSession {
   layout: MuseumLayout;
@@ -12,10 +14,16 @@ export interface GeneratedWalkSession {
     z: number;
     yawRad: number;
   };
-  /** Optional Phase 3 artworks bound to layout.slots (in-memory only, never in URL/storage). */
+  /** Optional Phase 3/4 artworks bound to layout.slots (in-memory only, never in URL/storage). */
   artworks?: MuseumArtwork[];
   /** Optional active theme id for frame defaults & spotlight styling. */
   themeId?: string;
+  /** Optional ThemePack frame definitions for frame style default resolution. */
+  themeFrames?: readonly ThemeFrameEntry[];
+  /** Optional ThemePack artwork spotlight color. */
+  spotlightColor?: string;
+  /** Optional Phase 4/5 local or remote media resolver for real uploaded artworks. */
+  mediaResolver?: ArtworkMediaResolver;
 }
 
 /**
@@ -24,7 +32,7 @@ export interface GeneratedWalkSession {
  */
 export function resolveViewFromHash(hash: string, isDev = Boolean(import.meta.env.DEV)): ViewMode {
   const h = parseHashRoute(hash);
-  if (h === "walk" || h === "spike-a" || h === "spike-b") return h;
+  if (h === "create" || h === "walk" || h === "spike-a" || h === "spike-b") return h;
   if (import.meta.env.DEV && isDev && h === "layout-debug") return "layout-debug";
   return "home";
 }
@@ -45,9 +53,9 @@ function syncWindowHash(view: ViewMode): void {
 interface AppState {
   locale: Locale;
   view: ViewMode;
-  /** In-memory only generated layout handoff from dev-only #layout-debug (never stored in URL or Web Storage). */
+  /** In-memory only generated layout handoff from Creator Wizard or dev-only #layout-debug (never stored in URL or Web Storage). */
   walkSession: GeneratedWalkSession | null;
-  walkReturnView: "home" | "layout-debug";
+  walkReturnView: "home" | "create" | "layout-debug";
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
   setView: (view: ViewMode) => void;
@@ -56,6 +64,17 @@ interface AppState {
     layout: MuseumLayout,
     spawn: { x: number; z: number; yawRad: number },
     options?: { artworks?: MuseumArtwork[]; themeId?: string },
+  ) => void;
+  enterCreatorPreview: (
+    layout: MuseumLayout,
+    spawn: { x: number; z: number; yawRad: number },
+    options?: {
+      artworks?: MuseumArtwork[];
+      themeId?: string;
+      themeFrames?: readonly ThemeFrameEntry[];
+      spotlightColor?: string;
+      mediaResolver?: ArtworkMediaResolver;
+    },
   ) => void;
   exitWalk: () => void;
 }
@@ -99,9 +118,30 @@ export const useAppStore = create<AppState>((set, get) => ({
       walkReturnView: "layout-debug",
     });
   },
+  enterCreatorPreview: (layout, spawn, options) => {
+    syncWindowHash("walk");
+    set({
+      view: "walk",
+      walkSession: {
+        layout,
+        spawn,
+        ...(options?.artworks ? { artworks: options.artworks } : {}),
+        ...(options?.themeId ? { themeId: options.themeId } : {}),
+        ...(options?.themeFrames ? { themeFrames: options.themeFrames } : {}),
+        ...(options?.spotlightColor ? { spotlightColor: options.spotlightColor } : {}),
+        ...(options?.mediaResolver ? { mediaResolver: options.mediaResolver } : {}),
+      },
+      walkReturnView: "create",
+    });
+  },
   exitWalk: () => {
+    const returnView = get().walkReturnView;
     const target: ViewMode =
-      import.meta.env.DEV && get().walkReturnView === "layout-debug" ? "layout-debug" : "home";
+      returnView === "create"
+        ? "create"
+        : import.meta.env.DEV && returnView === "layout-debug"
+          ? "layout-debug"
+          : "home";
     syncWindowHash(target);
     set({
       view: target,

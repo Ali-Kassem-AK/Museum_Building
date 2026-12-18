@@ -1,7 +1,7 @@
 # TASKS.md
 
 Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
-**Current phase: 3 (Implementation complete — awaiting physical Android/iOS testing & supervisor acceptance)**   *(Phase 1 accepted and closed; Phase 2 accepted and closed at `dc16dff`; Phase 3 artwork system implemented, unit-tested, profiled in headless Chromium across 20–500 photo & 100+5 video museums; physical Android & iOS testing of Phase 3 remains **NOT TESTED**)*
+**Current phase: 4 (Implementation complete — awaiting human usability, physical phone testing & supervisor acceptance; Phase 5 next)**   *(Phase 1 accepted & closed; Phase 2 accepted & closed at `dc16dff`; Phase 3 implementation complete at `5e66601`; Phase 4 Creator Wizard implemented, unit-tested, E2E-verified in headless Chromium on production build; real-person <5 min usability test & physical Android/iOS testing remain **NOT TESTED**)*
 
 ---
 
@@ -50,16 +50,16 @@ Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
 - [x] "Look closer" tap/click interaction showing caption (`LookCloserModal.tsx`: EN + AR RTL, real metadata only without inventing missing fields, keyboard `Escape`, clean `WalkInputController` pause/resume, deliberate tap vs drag disambiguation)
 - **Done when:** 100 photos + 5 videos run on test phone; memory flat after walking the whole museum; no crashes on iOS. *(Automated tests + headless Chromium desktop & emulated mobile verification passed with flat `30.6–30.9 MB` JS heap on `100 photos + 5 videos`; **physical Android & iOS phone testing: NOT TESTED** — awaiting supervisor real-device test & final acceptance.)*
 
-## Phase 4 — Creator editor (wizard)
-- [ ] Wizard shell, one question per screen, mascot guide
-- [ ] Step: purpose (free text), counts (type numbers; yes/no videos)
-- [ ] Upload from phone gallery; client-side compression, EXIF/GPS strip, thumbnails, progress hearts
-- [ ] Arrange mode: top-down floor plan, drag pictures between wall slots, swap, remove
-- [ ] Auto-arrange: by date, by color, story order, shuffle
-- [ ] Per-picture: frame style, caption, optional voice note
-- [ ] Undo/redo, autosave draft, resume later
-- [ ] "Walk it in 3D" preview
-- **Done when:** a non-technical person builds a 20-photo museum in under 5 minutes unaided (test with a real person).
+## Phase 4 — Creator editor (wizard) (Implementation complete — awaiting real-person usability, physical phone testing & supervisor acceptance)
+- [x] Wizard shell, one question per screen, mascot guide (`CreatorWizard.tsx`, `MascotGuide.tsx`, bilingual EN + AR RTL, code-split `#create` route)
+- [x] Step: purpose (free text), counts (type numbers; yes/no videos) (`StepPurpose.tsx`, `StepSize.tsx` — zero preset buckets, friendly validation, plus `StepTheme.tsx` backed by 5 `ThemePackSchema`-validated theme packs with optional rule-based keyword suggestions)
+- [x] Upload from phone gallery; client-side compression, EXIF/GPS strip, thumbnails, progress hearts (`mediaProcessor.ts`, `StepUpload.tsx`, `storageAdapter.ts` IndexedDB + Memory fallback — clean Phase 4→5 adapter seam, duplicate detection, cancel/retry, zero fake remote uploads)
+- [x] Arrange mode: top-down floor plan, drag pictures between wall slots, swap, remove (`arrangeEngine.ts`, `StepArrange.tsx` — real Phase 2 `MuseumLayout.slots`, desktop drag-and-drop + mobile-safe tap-to-place/swap, unassigned tray, invalid-slot rejection)
+- [x] Auto-arrange: by date, by color, story order, shuffle (`computeAutoArrangePreview` + confirmation preview before replacing manual arrangement, 100% deterministic)
+- [x] Per-picture: frame style, caption, optional voice note (`ArtworkInspector.tsx`, `voiceRecorder.ts` — all 6 Phase 3 frame styles, caption, favorite toggle, feature-detected voice note record/play/replace/delete with graceful permission-denied & unsupported-browser fallback)
+- [x] Undo/redo, autosave draft, resume later (`BoundedHistory` capped at 40 entries, `Ctrl/Cmd+Z` / `Ctrl/Cmd+Y`, debounced IndexedDB autosave, reload/resume banner, safe recovery from corrupt/partial drafts)
+- [x] "Walk it in 3D" preview (`StepPreview.tsx`, `localMediaResolver.ts`, `enterCreatorPreview` — renders the creator's actual local uploaded photos, videos, frames, captions & voice notes inside the real Phase 1 + Phase 2 + Phase 3 3D scene and returns cleanly to `#create`)
+- **Done when:** a non-technical person builds a 20-photo museum in under 5 minutes unaided (test with a real person). *(Automated tests + production Chromium E2E across desktop & emulated mobile EN/AR passed with 0 errors; **real-person < 5 min usability test and physical Android/iOS testing: NOT TESTED** — awaiting supervisor review & testing.)*
 
 ## Phase 5 — Backend + share link
 - [ ] API: create/save/load museum, signed upload URLs, delete
@@ -268,3 +268,20 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
 - **Broken / risky:** KTX2/Basis GPU-compressed texture transcoding is not yet active because no `apps/media` encoder/transcoder exists in Phase 3 (standard WebP/JPEG/Canvas textures are used today; documented in `D21`). Procedural offline demo videos rely on `MediaRecorder` (`video/webm`/`video/mp4`) and fall back cleanly to posters when unavailable; real uploaded MP4/H.264 media arrives in Phase 4/5.
 - **Needs supervisor decision:** Review Phase 3 implementation, profiling numbers, screenshots in `docs/artwork-previews/phase-3/`, and run physical Android/iOS testing of `100 photos + 5 videos` before approving Phase 3 closure and authorizing Phase 4.
 - **Next:** Stop after Phase 3 and await supervisor review. Do not start Phase 4.
+
+### Session report — 2026-12-18 (Phase 4 — Complete Creator Editor Wizard)
+- **Done:** Implemented and integrated the complete mobile-first, bilingual (EN + AR RTL) Phase 4 Creator Wizard (`#create`, code-split via `React.lazy()`) with **zero schema changes**, **zero new npm dependencies**, **zero changes to `collision.ts` or `packages/layout`**, and **Phase 5 strictly untouched**:
+  - Schema-validated theme catalog (`apps/web/src/creator/themeCatalog.ts`: 5 `ThemePackSchema`-validated themes + pure EN/AR rule-based keyword suggestion matcher shown only when purpose text matches real theme `occasions`/`tags`).
+  - Client-side media preparation & privacy processor (`mediaProcessor.ts`: MIME/size/dimension/duration validation, duplicate fingerprinting, 1K/256px canvas compression + binary JPEG APP1/EXIF/GPS/COM segment stripper, BlurHash & dominant HSL color extraction, bounded batch concurrency `3`, cancel & retry).
+  - Local persistent storage adapter (`storageAdapter.ts`: `CreatorStorageAdapter` interface backed by IndexedDB `our-museum-creator-v1` + `MemoryCreatorStorage` fallback — clean seam for Phase 5 signed-URL remote storage without rewriting the wizard).
+  - Pure draft model, arrangement & deterministic auto-arrange engine (`creatorDraft.ts`, `arrangeEngine.ts`: real Phase 2 `generateLayoutWithStats` integration, slot compatibility checks, drag/drop & tap-to-swap, unassigned tray, all 4 deterministic auto-arrange modes `date`, `color`, `story`, `shuffle` with confirmation preview before overwriting manual edits, and `ArtworkSchema`-validated 3D artwork projection).
+  - Bounded Undo/Redo history (`history.ts`, `maxEntries = 40`) & feature-detected basic voice note recorder (`voiceRecorder.ts`, `<= 60 s`, graceful unsupported/permission-denied fallback).
+  - Modular consumer-grade UI (`MascotGuide.tsx`, `StepPurpose.tsx`, `StepSize.tsx`, `StepTheme.tsx`, `StepUpload.tsx`, `StepArrange.tsx`, `ArtworkInspector.tsx`, `StepPreview.tsx`, `CreatorWizard.tsx`) + full EN/AR i18n (`packages/ui/src/i18n/{en,ar}.json`) + real 3D preview handoff (`localMediaResolver.ts` wired into `ArtworkLayer.tsx`, `LookCloserModal.tsx`, `WalkDemo.tsx`, `store.ts`, `App.tsx`).
+  - Added 15 new Vitest tests across `creatorMedia.test.ts`, `creatorArrange.test.ts`, and `creatorWizard.test.ts`, plus `docs/CREATOR_WIZARD.md` and 10 production Chromium screenshots in `docs/creator-previews/phase-4/`.
+- **Measured:**
+  - *Automated CI:* **168/168** Vitest tests passed (`apps/web` 94 across 15 files, `packages/layout` 44, `packages/shared` 14, `apps/realtime-edge` 10, `packages/ui` 3, `apps/realtime` 2, `apps/api` 1) + Ajv `validate`, `lint`, `typecheck`, Vite production `build` (`CreatorWizard` code-split chunk `38.22 kB` gzip; `0` dev-only `#layout-debug` symbols in `dist/assets/*.js`), and Python `apps/ai` (`1/1`) & `apps/media` (`1/1`) pytest suites.
+  - *Production Chromium E2E (`vite preview :7860`, SwiftShader WebGL, `0` console/page errors):* Verified `#layout-debug` blocked in production, Steps 1–6 end-to-end (`501` friendly error, `100` & `500` free-typed counts, `20`-photo museum), theme suggestion & override, 6 real PNG uploads + duplicate skip + invalid `.txt` error/dismiss, floor-plan swap, Gold frame + caption + favorite customization, Move-to-tray + Undo/Redo, Auto-arrange confirmation preview, IndexedDB autosave + full page reload resume (`6` artworks restored), Arabic `dir="rtl"` (`0` horizontal overflow), mobile portrait `390×844` & landscape `844×390` (`0` horizontal overflow), real 3D preview (`17` draw calls, `1,952` tris, `11` WebGL textures, `17.8 MB` JS heap, Look Closer displaying exact customized caption & frame), and clean Exit back to `#create`.
+  - *Not verified:* Physical Android & iOS phone testing (**NOT TESTED**); real-person non-technical `< 5 min` usability test (**NOT TESTED**); real microphone hardware recording in headless CI (**NOT TESTED** — unsupported-browser & permission-denied paths unit-tested).
+- **Broken / risky:** All creator drafts and private media Blobs remain strictly local on-device in IndexedDB until Phase 5 implements `museum-api` + signed object storage + share tokens.
+- **Needs supervisor decision:** Review Phase 4 implementation, tests, screenshots in `docs/creator-previews/phase-4/`, and run physical phone + human usability verification before formally closing Phase 4 and authorizing Phase 5.
+- **Next:** Stop after Phase 4. Phase 5 has NOT been started.

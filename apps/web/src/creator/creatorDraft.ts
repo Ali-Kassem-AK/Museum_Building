@@ -1,0 +1,367 @@
+import {
+  ArtworkSchema,
+  type LocalizedText,
+  type MuseumArtwork,
+  type MuseumLayout,
+  type MuseumSlot,
+} from "@our-museum/shared";
+import {
+  LayoutGenerationError,
+  generateLayoutWithStats,
+  type LayoutErrorCode,
+  type LayoutStats,
+} from "@our-museum/layout";
+import { getThemePackById } from "./themeCatalog.js";
+
+export const ACTIVE_CREATOR_DRAFT_ID = "active-creator-draft-v1";
+export const CREATOR_DRAFT_SCHEMA_VERSION = 1;
+
+export type CreatorStepId =
+  | "purpose"
+  | "size"
+  | "theme"
+  | "upload"
+  | "arrange"
+  | "preview";
+
+export const CREATOR_STEP_ORDER: readonly CreatorStepId[] = [
+  "purpose",
+  "size",
+  "theme",
+  "upload",
+  "arrange",
+  "preview",
+];
+
+export interface CreatorVoiceNoteRecord {
+  id: string;
+  artworkId: string;
+  mediaId: string;
+  durationSec: number;
+  mimeType: string;
+  createdAt: string;
+}
+
+/**
+ * Editable artwork record stored in a local creator draft.
+ * Maps 1:1 to @our-museum/shared `MuseumArtwork` when assigned to a wall slot (`slotId !== null`).
+ */
+export interface CreatorArtworkRecord {
+  id: string;
+  /** Assigned MuseumSlot id, or null when currently in the unassigned tray. */
+  slotId: string | null;
+  mediaId: string;
+  kind: "image" | "video";
+  fileName: string;
+  fingerprint: string;
+  width: number;
+  height: number;
+  thumbWidth: number;
+  thumbHeight: number;
+  largeWidth: number;
+  largeHeight: number;
+  blurhash: string;
+  dominantHex: string;
+  dominantHue: number;
+  dominantLightness: number;
+  durationSec?: number;
+  exifStripped: boolean;
+  frameStyleId?: string;
+  matColor?: string;
+  caption?: LocalizedText;
+  takenAt?: string;
+  isFavorite?: boolean;
+  audioNoteId?: string;
+  order: number;
+}
+
+export interface CreatorDraft {
+  id: string;
+  draftVersion: number;
+  updatedAt: string;
+  currentStep: CreatorStepId;
+  /** Free-text museum story/purpose (Step 1). */
+  purposeText: string;
+  /** Optional display title for the museum. */
+  title: string;
+  /** Free-typed collection inputs (Step 2) — never preset buckets. */
+  photoCountInput: string;
+  videosEnabled: boolean;
+  videoCountInput: string;
+  /** Selected theme pack id from ThemePack catalog (Step 3). */
+  themeId: string;
+  /** Deterministic layout seed (generated once per draft). */
+  seed: number;
+  /** Uploaded/prepared artworks & their current slot assignments. */
+  artworks: CreatorArtworkRecord[];
+  /** Basic per-artwork voice note metadata (Blobs live in CreatorStorageAdapter). */
+  voiceNotes: Record<string, CreatorVoiceNoteRecord>;
+  /** True once the creator manually drags/swaps/removes slots, prompting confirmation before auto-arrange replaces it. */
+  hasManualArrangement: boolean;
+  /** Monotonic counter for deterministic shuffle variations. */
+  shuffleCount: number;
+  /** Cached generated layout matching current counts + theme + seed. */
+  layout: MuseumLayout | null;
+}
+
+export interface SizeValidationResult {
+  ok: true;
+  photoCount: number;
+  videosEnabled: boolean;
+  videoCount: number;
+  layout: MuseumLayout;
+  stats: LayoutStats;
+}
+
+export interface SizeValidationFailure {
+  ok: false;
+  errorKey:
+    | "invalidPhotoCount"
+    | "photoCountRange"
+    | "invalidVideoCount"
+    | "videoCountRange"
+    | "tooManyItems"
+    | "infeasibleLayout";
+  code: LayoutErrorCode;
+}
+
+export function createInitialCreatorDraft(seed = 202640): CreatorDraft {
+  return {
+    id: ACTIVE_CREATOR_DRAFT_ID,
+    draftVersion: CREATOR_DRAFT_SCHEMA_VERSION,
+    updatedAt: new Date().toISOString(),
+    currentStep: "purpose",
+    purposeText: "",
+    title: "",
+    photoCountInput: "20",
+    videosEnabled: false,
+    videoCountInput: "0",
+    themeId: "cherry-blossom-garden",
+    seed,
+    artworks: [],
+    voiceNotes: {},
+    hasManualArrangement: false,
+    shuffleCount: 0,
+    layout: null,
+  };
+}
+
+/**
+ * Safely validates and restores a persisted draft object from IndexedDB without crashing on
+ * corrupt or partial data.
+ */
+export function sanitizeLoadedDraft(raw: unknown): CreatorDraft | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Partial<CreatorDraft>;
+  if (typeof obj.id !== "string" || obj.draftVersion !== CREATOR_DRAFT_SCHEMA_VERSION) {
+    return null;
+  }
+
+  const base = createInitialCreatorDraft(
+    typeof obj.seed === "number" && Number.isSafeInteger(obj.seed) ? obj.seed : 202640,
+  );
+  const step: CreatorStepId = CREATOR_STEP_ORDER.includes(obj.currentStep as CreatorStepId)
+    ? (obj.currentStep as CreatorStepId)
+    : "purpose";
+
+  const artworks = Array.isArray(obj.artworks)
+    ? obj.artworks.filter(
+        (a): a is CreatorArtworkRecord =>
+          Boolean(
+            a &&
+              typeof a.id === "string" &&
+              typeof a.mediaId === "string" &&
+              (a.kind === "image" || a.kind === "video") &&
+              typeof a.width === "number" &&
+              typeof a.height === "number",
+          ),
+      )
+    : [];
+
+  const voiceNotes: Record<string, CreatorVoiceNoteRecord> = {};
+  if (obj.voiceNotes && typeof obj.voiceNotes === "object") {
+    for (const [k, v] of Object.entries(obj.voiceNotes)) {
+      if (v && typeof v.id === "string" && typeof v.mediaId === "string") {
+        voiceNotes[k] = v;
+      }
+    }
+  }
+
+  return {
+    ...base,
+    id: obj.id,
+    updatedAt: typeof obj.updatedAt === "string" ? obj.updatedAt : base.updatedAt,
+    currentStep: step,
+    purposeText: typeof obj.purposeText === "string" ? obj.purposeText : "",
+    title: typeof obj.title === "string" ? obj.title : "",
+    photoCountInput:
+      typeof obj.photoCountInput === "string" ? obj.photoCountInput : base.photoCountInput,
+    videosEnabled: typeof obj.videosEnabled === "boolean" ? obj.videosEnabled : false,
+    videoCountInput:
+      typeof obj.videoCountInput === "string" ? obj.videoCountInput : base.videoCountInput,
+    themeId: typeof obj.themeId === "string" ? obj.themeId : base.themeId,
+    artworks,
+    voiceNotes,
+    hasManualArrangement: Boolean(obj.hasManualArrangement),
+    shuffleCount:
+      typeof obj.shuffleCount === "number" && Number.isFinite(obj.shuffleCount)
+        ? obj.shuffleCount
+        : 0,
+    layout: obj.layout && typeof obj.layout === "object" && Array.isArray(obj.layout.rooms)
+      ? obj.layout
+      : null,
+  };
+}
+
+/**
+ * Validates free-typed collection size inputs and generates the real Phase 2 deterministic
+ * MuseumLayout for the active theme pack. Maps all generator errors to friendly i18n keys.
+ */
+export function validateAndGenerateDraftLayout(
+  photoCountRaw: string,
+  videosEnabled: boolean,
+  videoCountRaw: string,
+  themeId: string,
+  seed: number,
+): SizeValidationResult | SizeValidationFailure {
+  const trimmedPhotos = photoCountRaw.trim();
+  if (!/^\d+$/.test(trimmedPhotos)) {
+    return { ok: false, errorKey: "invalidPhotoCount", code: "INVALID_INPUT" };
+  }
+  const photoCount = Number(trimmedPhotos);
+  if (!Number.isSafeInteger(photoCount) || photoCount < 0 || photoCount > 500) {
+    return {
+      ok: false,
+      errorKey: photoCount > 500 ? "tooManyItems" : "photoCountRange",
+      code: photoCount > 500 ? "TOO_MANY_ITEMS" : "INVALID_INPUT",
+    };
+  }
+
+  let videoCount = 0;
+  if (videosEnabled) {
+    const trimmedVideos = videoCountRaw.trim();
+    if (!/^\d+$/.test(trimmedVideos)) {
+      return { ok: false, errorKey: "invalidVideoCount", code: "INVALID_VIDEO_CONFIG" };
+    }
+    videoCount = Number(trimmedVideos);
+    if (!Number.isSafeInteger(videoCount) || videoCount < 1 || videoCount > 100) {
+      return {
+        ok: false,
+        errorKey: videoCount > 100 ? "tooManyItems" : "videoCountRange",
+        code: videoCount > 100 ? "TOO_MANY_ITEMS" : "INVALID_VIDEO_CONFIG",
+      };
+    }
+  }
+
+  const theme = getThemePackById(themeId);
+  const benchProp = theme.props?.find((p) => p.id === "prop_bench")?.id;
+
+  try {
+    const { layout, stats } = generateLayoutWithStats(
+      {
+        photoCount,
+        videosEnabled,
+        videoCount,
+      },
+      theme.layoutPreferences,
+      seed,
+      benchProp ? { benchPropId: benchProp } : undefined,
+    );
+
+    return {
+      ok: true,
+      photoCount,
+      videosEnabled,
+      videoCount,
+      layout,
+      stats,
+    };
+  } catch (err) {
+    if (err instanceof LayoutGenerationError) {
+      if (err.code === "TOO_MANY_ITEMS") {
+        return { ok: false, errorKey: "tooManyItems", code: err.code };
+      }
+      if (err.code === "INVALID_VIDEO_CONFIG") {
+        return { ok: false, errorKey: "videoCountRange", code: err.code };
+      }
+      return { ok: false, errorKey: "infeasibleLayout", code: err.code };
+    }
+    return { ok: false, errorKey: "infeasibleLayout", code: "LAYOUT_INFEASIBLE" };
+  }
+}
+
+/**
+ * Checks whether an artwork of kind ("image" | "video") can be placed on a given MuseumSlot.
+ */
+export function isSlotCompatibleWithArtwork(
+  slot: MuseumSlot,
+  kind: "image" | "video",
+): boolean {
+  if (slot.kind === "text") return false;
+  if (slot.kind === "any") return true;
+  return slot.kind === kind;
+}
+
+/**
+ * Converts all assigned CreatorArtworkRecords in a draft into strict `@our-museum/shared`
+ * `MuseumArtwork[]` objects validated by `ArtworkSchema` for rendering inside Phase 3 `ArtworkLayer`.
+ */
+export function buildMuseumArtworksFromDraft(draft: CreatorDraft): MuseumArtwork[] {
+  const layout = draft.layout;
+  if (!layout) return [];
+  const slotById = new Map<string, MuseumSlot>();
+  for (const s of layout.slots) slotById.set(s.id, s);
+
+  const result: MuseumArtwork[] = [];
+  for (const rec of draft.artworks) {
+    if (!rec.slotId) continue;
+    const slot = slotById.get(rec.slotId);
+    if (!slot || !isSlotCompatibleWithArtwork(slot, rec.kind)) continue;
+
+    const captionClean =
+      rec.caption && (rec.caption.en?.trim() || rec.caption.ar?.trim())
+        ? {
+            ...(rec.caption.en?.trim() ? { en: rec.caption.en.trim() } : {}),
+            ...(rec.caption.ar?.trim() ? { ar: rec.caption.ar.trim() } : {}),
+          }
+        : undefined;
+
+    const candidate: MuseumArtwork = {
+      id: rec.id,
+      slotId: rec.slotId,
+      media: {
+        mediaId: rec.mediaId,
+        kind: rec.kind,
+        width: Math.max(1, Math.round(rec.width)),
+        height: Math.max(1, Math.round(rec.height)),
+        ...(rec.blurhash ? { blurhash: rec.blurhash } : {}),
+        ...(rec.kind === "video" && rec.durationSec !== undefined
+          ? { durationSec: Math.max(0, rec.durationSec) }
+          : {}),
+        variants:
+          rec.kind === "image"
+            ? [
+                { key: "thumb", width: Math.max(1, rec.thumbWidth), height: Math.max(1, rec.thumbHeight) },
+                { key: "large", width: Math.max(1, rec.largeWidth), height: Math.max(1, rec.largeHeight) },
+              ]
+            : [
+                { key: "poster", width: Math.max(1, rec.thumbWidth), height: Math.max(1, rec.thumbHeight) },
+                { key: "video720", width: Math.max(1, rec.width), height: Math.max(1, rec.height) },
+              ],
+      },
+      ...(rec.frameStyleId ? { frameStyleId: rec.frameStyleId } : {}),
+      ...(rec.matColor ? { matColor: rec.matColor } : {}),
+      ...(captionClean ? { caption: captionClean } : {}),
+      ...(rec.takenAt && /^\d{4}-\d{2}-\d{2}$/.test(rec.takenAt) ? { takenAt: rec.takenAt } : {}),
+      ...(rec.isFavorite ? { isFavorite: true } : {}),
+      ...(rec.audioNoteId && draft.voiceNotes[rec.audioNoteId]
+        ? { audioNoteId: rec.audioNoteId }
+        : {}),
+      order: Math.max(0, Math.floor(rec.order)),
+    };
+
+    result.push(ArtworkSchema.parse(candidate));
+  }
+
+  return result;
+}

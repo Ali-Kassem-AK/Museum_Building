@@ -21,32 +21,25 @@ import type {
 import type { LookCloserArtworkContext } from "../artwork/LookCloserModal.js";
 import type { VideoItemSnapshot } from "../artwork/videoManager.js";
 
-// Strictly dev-only: compile-time import.meta.env.DEV ensures Rollup tree-shakes
-// GeneratedLayoutGeometry, ArtworkLayer, LookCloserModal, and generatedLayoutMeshData
-// completely out of production dist/.
-const GeneratedLayoutGeometry = import.meta.env.DEV
-  ? lazy(() =>
-      import("./GeneratedLayoutGeometry.js").then((m) => ({
-        default: m.GeneratedLayoutGeometry,
-      })),
-    )
-  : null;
+// Lazy-loaded chunks so ordinary #walk (PHASE1_TEST_ROOM) never pays upfront cost
+// while both Creator Wizard "Walk it in 3D" and dev #layout-debug reuse the exact same real 3D scene.
+const GeneratedLayoutGeometry = lazy(() =>
+  import("./GeneratedLayoutGeometry.js").then((m) => ({
+    default: m.GeneratedLayoutGeometry,
+  })),
+);
 
-const ArtworkLayer = import.meta.env.DEV
-  ? lazy(() =>
-      import("../artwork/ArtworkLayer.js").then((m) => ({
-        default: m.ArtworkLayer,
-      })),
-    )
-  : null;
+const ArtworkLayer = lazy(() =>
+  import("../artwork/ArtworkLayer.js").then((m) => ({
+    default: m.ArtworkLayer,
+  })),
+);
 
-const LookCloserModal = import.meta.env.DEV
-  ? lazy(() =>
-      import("../artwork/LookCloserModal.js").then((m) => ({
-        default: m.LookCloserModal,
-      })),
-    )
-  : null;
+const LookCloserModal = lazy(() =>
+  import("../artwork/LookCloserModal.js").then((m) => ({
+    default: m.LookCloserModal,
+  })),
+);
 import { copyText } from "../lib/clipboard.js";
 import { average } from "../lib/endpoints.js";
 import {
@@ -416,8 +409,7 @@ export function WalkDemo() {
   const locale = useAppStore((s) => s.locale);
   const toggleLocale = useAppStore((s) => s.toggleLocale);
   const exitWalk = useAppStore((s) => s.exitWalk);
-  const rawWalkSession = useAppStore((s) => s.walkSession);
-  const walkSession = import.meta.env.DEV ? rawWalkSession : null;
+  const walkSession = useAppStore((s) => s.walkSession);
   const activeColliders = walkSession ? walkSession.layout.colliders : PHASE1_TEST_ROOM.colliders;
   const activeSpawn = walkSession ? walkSession.spawn : PHASE1_TEST_ROOM.spawn;
   const viewport = useMobileViewport();
@@ -1007,22 +999,23 @@ export function WalkDemo() {
         className="h-full w-full touch-none cursor-grab active:cursor-grabbing"
       >
         <Canvas dpr={[1, 2]} camera={{ fov: framing.fov, near: 0.1, far: walkSession ? 220 : 60 }}>
-          {import.meta.env.DEV && walkSession && GeneratedLayoutGeometry ? (
+          {walkSession ? (
             <Suspense fallback={null}>
               <GeneratedLayoutGeometry
                 layout={walkSession.layout}
                 occupiedSlotIds={occupiedSlotIds}
               />
-              {ArtworkLayer && (
-                <ArtworkLayer
-                  layout={walkSession.layout}
-                  artworks={walkSession.artworks ?? []}
-                  walkStateRef={walkStateRef}
-                  bridgeRef={artworkBridgeRef}
-                  onSelectArtwork={handleSelectArtwork}
-                  onNearbyVideoChange={handleNearbyVideoChange}
-                />
-              )}
+              <ArtworkLayer
+                layout={walkSession.layout}
+                artworks={walkSession.artworks ?? []}
+                themeFrames={walkSession.themeFrames}
+                spotlightColor={walkSession.spotlightColor}
+                mediaResolver={walkSession.mediaResolver}
+                walkStateRef={walkStateRef}
+                bridgeRef={artworkBridgeRef}
+                onSelectArtwork={handleSelectArtwork}
+                onNearbyVideoChange={handleNearbyVideoChange}
+              />
             </Suspense>
           ) : (
             <TestRoomGeometry />
@@ -1214,7 +1207,7 @@ export function WalkDemo() {
       />
 
       {/* Nearby Video / Cinema Screen compact HUD controls (Play/Pause, Mute/Unmute, Look closer) */}
-      {import.meta.env.DEV && nearbyVideo && !lookCloser && (
+      {walkSession && nearbyVideo && !lookCloser && (
         <div
           data-testid="nearby-video-hud"
           dir={locale === "ar" ? "rtl" : "ltr"}
@@ -1372,12 +1365,14 @@ export function WalkDemo() {
         </div>
       )}
 
-      {/* Phase 3 "Look Closer" artwork detail modal (EN + AR RTL, accessible, pauses walk controls) */}
-      {import.meta.env.DEV && lookCloser && LookCloserModal && (
+      {/* Phase 3/4 "Look Closer" artwork detail modal (EN + AR RTL, accessible, pauses walk controls) */}
+      {walkSession && lookCloser && (
         <Suspense fallback={null}>
           <LookCloserModal
             context={lookCloser}
             locale={locale}
+            themeFrames={walkSession.themeFrames}
+            mediaResolver={walkSession.mediaResolver}
             onClose={handleCloseLookCloser}
             onToggleVideoPlay={handleToggleVideoPlay}
             onToggleVideoMute={handleToggleVideoMute}

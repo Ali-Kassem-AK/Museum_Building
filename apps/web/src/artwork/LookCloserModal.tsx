@@ -4,6 +4,7 @@ import { t } from "@our-museum/ui";
 import { resolveArtworkFrameStyle, type ThemeFrameEntry } from "./frameStyles.js";
 import { renderProceduralArtworkCanvas } from "./demoArtworks.js";
 import type { VideoItemSnapshot } from "./videoManager.js";
+import type { ArtworkMediaResolver } from "../creator/localMediaResolver.js";
 
 export interface LookCloserArtworkContext {
   artwork: MuseumArtwork;
@@ -18,6 +19,7 @@ export interface LookCloserModalProps {
   context: LookCloserArtworkContext | null;
   locale: Locale;
   themeFrames?: readonly ThemeFrameEntry[];
+  mediaResolver?: ArtworkMediaResolver;
   onClose: () => void;
   onToggleVideoPlay?: (artworkId: string) => void;
   onToggleVideoMute?: (artworkId: string) => void;
@@ -68,6 +70,7 @@ export function LookCloserModal({
   context,
   locale,
   themeFrames,
+  mediaResolver,
   onClose,
   onToggleVideoPlay,
   onToggleVideoMute,
@@ -76,6 +79,7 @@ export function LookCloserModal({
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [generatedPreviewUrl, setGeneratedPreviewUrl] = useState<string | null>(null);
+  const [voiceNoteUrl, setVoiceNoteUrl] = useState<string | null>(null);
 
   // Close cleanly on Escape without leaking keystrokes into WalkInputController
   useEffect(() => {
@@ -94,7 +98,7 @@ export function LookCloserModal({
     };
   }, [context, onClose]);
 
-  // Render high-res offline preview for image/poster when no external previewUrl is supplied
+  // Render high-res preview (preferring real local/remote mediaResolver, falling back to procedural demo)
   useEffect(() => {
     if (!context) {
       setGeneratedPreviewUrl(null);
@@ -108,16 +112,74 @@ export function LookCloserModal({
       setGeneratedPreviewUrl(null);
       return;
     }
-    try {
-      const canvas = renderProceduralArtworkCanvas(
-        context.artwork,
-        context.artwork.media.kind === "video" ? "poster" : "full1k",
-      );
-      setGeneratedPreviewUrl(canvas.toDataURL("image/jpeg", 0.9));
-    } catch {
-      setGeneratedPreviewUrl(null);
+
+    let cancelled = false;
+    let ownedObjectUrl: string | null = null;
+    const ac = new AbortController();
+
+    if (mediaResolver) {
+      void mediaResolver.loadPreviewUrl(context.artwork, ac.signal).then((url) => {
+        if (cancelled) {
+          if (url) URL.revokeObjectURL(url);
+          return;
+        }
+        if (url) {
+          ownedObjectUrl = url;
+          setGeneratedPreviewUrl(url);
+        } else {
+          try {
+            const canvas = renderProceduralArtworkCanvas(
+              context.artwork,
+              context.artwork.media.kind === "video" ? "poster" : "full1k",
+            );
+            setGeneratedPreviewUrl(canvas.toDataURL("image/jpeg", 0.9));
+          } catch {
+            setGeneratedPreviewUrl(null);
+          }
+        }
+      });
+    } else {
+      try {
+        const canvas = renderProceduralArtworkCanvas(
+          context.artwork,
+          context.artwork.media.kind === "video" ? "poster" : "full1k",
+        );
+        setGeneratedPreviewUrl(canvas.toDataURL("image/jpeg", 0.9));
+      } catch {
+        setGeneratedPreviewUrl(null);
+      }
     }
-  }, [context]);
+
+    return () => {
+      cancelled = true;
+      ac.abort();
+      if (ownedObjectUrl) {
+        URL.revokeObjectURL(ownedObjectUrl);
+      }
+    };
+  }, [context, mediaResolver]);
+
+  // Load optional attached voice note audio for Look Closer playback
+  useEffect(() => {
+    if (!context || !mediaResolver?.loadVoiceNoteUrl || !context.artwork.audioNoteId) {
+      setVoiceNoteUrl(null);
+      return;
+    }
+    let cancelled = false;
+    let ownedVoiceUrl: string | null = null;
+    void mediaResolver.loadVoiceNoteUrl(context.artwork).then((url) => {
+      if (cancelled) {
+        if (url) URL.revokeObjectURL(url);
+        return;
+      }
+      ownedVoiceUrl = url;
+      setVoiceNoteUrl(url);
+    });
+    return () => {
+      cancelled = true;
+      if (ownedVoiceUrl) URL.revokeObjectURL(ownedVoiceUrl);
+    };
+  }, [context, mediaResolver]);
 
   const videoSrc = useMemo(() => {
     if (!context || context.artwork.media.kind !== "video") return null;
@@ -300,6 +362,20 @@ export function LookCloserModal({
                 </div>
               )}
             </dl>
+
+            {/* Optional attached voice note player */}
+            {voiceNoteUrl && (
+              <div
+                data-testid="look-closer-voice-note"
+                className="rounded-2xl p-2.5 flex flex-col gap-1.5"
+                style={{ background: "var(--om-surface-soft)", border: "1px solid var(--om-border-soft)" }}
+              >
+                <span className="text-xs font-bold" style={{ color: "var(--om-ink)" }}>
+                  🎙️ {t(locale, "creator.voiceNoteTitle")}
+                </span>
+                <audio controls src={voiceNoteUrl} className="w-full h-9" />
+              </div>
+            )}
 
             {/* Video playback controls inside Look Closer */}
             {isVideo && (

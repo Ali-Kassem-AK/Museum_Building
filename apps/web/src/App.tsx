@@ -6,8 +6,13 @@ import { SpikeB } from "./spikes/SpikeB.js";
 import { WalkDemo } from "./walk/WalkDemo.js";
 import { InstallBanner } from "./components/InstallBanner.js";
 
+// Code-split Creator Wizard so Home/Walk/Spike initial chunk stays light
+const CreatorWizard = lazy(() =>
+  import("./creator/components/CreatorWizard.js").then((m) => ({ default: m.CreatorWizard })),
+);
+
 // Strictly dev-only: Vite replaces import.meta.env.DEV with false in production builds,
-// so Rollup tree-shakes LayoutDebugView and @our-museum/layout completely out of dist/.
+// so Rollup tree-shakes LayoutDebugView and layoutDebugModel completely out of dist/.
 const LayoutDebugView = import.meta.env.DEV
   ? lazy(() => import("./debug/LayoutDebugView.js").then((m) => ({ default: m.LayoutDebugView })))
   : null;
@@ -59,6 +64,18 @@ export function App() {
         <nav className="flex items-center gap-1.5">
           <button
             type="button"
+            data-testid="nav-create-btn"
+            onClick={() => setView("create")}
+            className="rounded-full px-3 text-xs sm:text-sm font-bold"
+            style={{
+              background: view === "create" ? "var(--om-primary-deep)" : "var(--om-secondary)",
+              color: view === "create" ? "#ffffff" : "var(--om-ink)",
+            }}
+          >
+            ✨ {t(locale, "nav.create")}
+          </button>
+          <button
+            type="button"
             onClick={() => setView("walk")}
             className="rounded-full px-3 text-xs sm:text-sm font-semibold"
             style={{
@@ -71,7 +88,7 @@ export function App() {
           <button
             type="button"
             onClick={() => setView("spike-a")}
-            className="rounded-full px-3 text-xs sm:text-sm font-semibold"
+            className="hidden sm:inline-flex items-center rounded-full px-3 text-xs sm:text-sm font-semibold"
             style={{
               background: view === "spike-a" ? "var(--om-primary)" : "var(--om-surface-soft)",
               color: "var(--om-ink)",
@@ -82,7 +99,7 @@ export function App() {
           <button
             type="button"
             onClick={() => setView("spike-b")}
-            className="rounded-full px-3 text-xs sm:text-sm font-semibold"
+            className="hidden sm:inline-flex items-center rounded-full px-3 text-xs sm:text-sm font-semibold"
             style={{
               background: view === "spike-b" ? "var(--om-primary)" : "var(--om-surface-soft)",
               color: "var(--om-ink)",
@@ -107,6 +124,17 @@ export function App() {
       )}
 
       <main className={isImmersiveWalk ? "h-full w-full" : "flex-1"}>
+        {view === "create" && (
+          <Suspense
+            fallback={
+              <div className="p-10 text-center text-sm font-semibold" style={{ color: "var(--om-ink-muted)" }}>
+                {t(locale, "status.waking")}
+              </div>
+            }
+          >
+            <CreatorWizard />
+          </Suspense>
+        )}
         {view === "walk" && <WalkDemo />}
         {view === "spike-a" && <SpikeA />}
         {view === "spike-b" && <SpikeB />}
@@ -136,6 +164,28 @@ export function App() {
             </div>
 
             <InstallBanner locale={locale} />
+
+            <button
+              type="button"
+              data-testid="home-create-card"
+              onClick={() => setView("create")}
+              className="w-full text-start rounded-3xl p-6 mb-4 transition-transform active:scale-[0.98]"
+              style={{
+                background: "linear-gradient(135deg, #fff4f7, #ffffff)",
+                border: "2px solid var(--om-primary-deep)",
+                boxShadow: "var(--om-shadow-soft)",
+              }}
+            >
+              <div className="text-2xl mb-2" aria-hidden="true">
+                ✨🖼️🏛️
+              </div>
+              <div className="font-bold text-lg mb-1" style={{ color: "var(--om-ink)" }}>
+                {t(locale, "home.createCardTitle")}
+              </div>
+              <p className="text-sm m-0" style={{ color: "var(--om-ink-muted)" }}>
+                {t(locale, "home.createCardDesc")}
+              </p>
+            </button>
 
             <button
               type="button"
