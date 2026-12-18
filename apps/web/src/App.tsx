@@ -1,0 +1,149 @@
+import { useEffect } from "react";
+import { applyLocaleToDocument, t } from "@our-museum/ui";
+import { useAppStore } from "./store.js";
+import { SpikeA } from "./spikes/SpikeA.js";
+import { SpikeB } from "./spikes/SpikeB.js";
+
+export function App() {
+  const locale = useAppStore((s) => s.locale);
+  const view = useAppStore((s) => s.view);
+  const toggleLocale = useAppStore((s) => s.toggleLocale);
+  const setView = useAppStore((s) => s.setView);
+
+  useEffect(() => {
+    applyLocaleToDocument(locale);
+  }, [locale]);
+
+  useEffect(() => {
+    const onHash = () => {
+      const h = window.location.hash.replace(/^#\/?/, "");
+      if (h === "spike-a" || h === "spike-b") setView(h);
+      else setView("home");
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [setView]);
+
+  return (
+    <div className="min-h-screen flex flex-col" style={{ background: "var(--om-bg-cream)" }}>
+      <header
+        className="h-16 px-4 flex items-center justify-between gap-2 shrink-0"
+        style={{
+          background: "var(--om-surface)",
+          borderBottom: "1px solid var(--om-border-soft)",
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setView("home")}
+          className="flex items-center gap-2 font-bold text-base bg-transparent border-0 px-1"
+          style={{ color: "var(--om-ink)" }}
+        >
+          <span aria-hidden="true">🌸</span>
+          <span>{t(locale, "app.name")}</span>
+        </button>
+
+        <nav className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setView("spike-a")}
+            className="rounded-full px-3 text-xs sm:text-sm font-semibold"
+            style={{
+              background: view === "spike-a" ? "var(--om-primary)" : "var(--om-surface-soft)",
+              color: "var(--om-ink)",
+            }}
+          >
+            {t(locale, "nav.spikeA")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setView("spike-b")}
+            className="rounded-full px-3 text-xs sm:text-sm font-semibold"
+            style={{
+              background: view === "spike-b" ? "var(--om-primary)" : "var(--om-surface-soft)",
+              color: "var(--om-ink)",
+            }}
+          >
+            {t(locale, "nav.spikeB")}
+          </button>
+          <button
+            type="button"
+            onClick={toggleLocale}
+            className="rounded-full px-3 text-xs sm:text-sm font-bold border"
+            style={{
+              background: "var(--om-surface)",
+              borderColor: "var(--om-border-soft)",
+              color: "var(--om-primary-deep)",
+            }}
+          >
+            {locale === "en" ? t(locale, "lang.switchToAr") : t(locale, "lang.switchToEn")}
+          </button>
+        </nav>
+      </header>
+
+      <main className="flex-1">
+        {view === "spike-a" && <SpikeA />}
+        {view === "spike-b" && <SpikeB />}
+        {view === "home" && (
+          <div className="max-w-2xl mx-auto px-4 py-10">
+            <div className="text-center mb-8">
+              <div className="text-4xl mb-2" aria-hidden="true">
+                🏛️💌
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-bold mb-2">
+                {t(locale, "home.welcome")}
+              </h1>
+              <p className="text-sm sm:text-base" style={{ color: "var(--om-ink-muted)" }}>
+                {t(locale, "home.subtitle")}
+              </p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setView("spike-a")}
+                className="text-start rounded-3xl p-6 transition-transform active:scale-[0.98]"
+                style={{
+                  background: "var(--om-surface)",
+                  border: "1px solid var(--om-border-soft)",
+                  boxShadow: "var(--om-shadow-soft)",
+                }}
+              >
+                <div className="text-2xl mb-2" aria-hidden="true">
+                  🖼️
+                </div>
+                <div className="font-bold text-base mb-1">
+                  {t(locale, "home.spikeACardTitle")}
+                </div>
+                <p className="text-sm m-0" style={{ color: "var(--om-ink-muted)" }}>
+                  {t(locale, "home.spikeACardDesc")}
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setView("spike-b")}
+                className="text-start rounded-3xl p-6 transition-transform active:scale-[0.98]"
+                style={{
+                  background: "var(--om-surface)",
+                  border: "1px solid var(--om-border-soft)",
+                  boxShadow: "var(--om-shadow-soft)",
+                }}
+              >
+                <div className="text-2xl mb-2" aria-hidden="true">
+                  💞
+                </div>
+                <div className="font-bold text-base mb-1">
+                  {t(locale, "home.spikeBCardTitle")}
+                </div>
+                <p className="text-sm m-0" style={{ color: "var(--om-ink-muted)" }}>
+                  {t(locale, "home.spikeBCardDesc")}
+                </p>
+              </button>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
