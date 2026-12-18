@@ -7,5 +7,6 @@
     "moduleResolution": "NodeNext",
     "useDefineForClassFields": false
   },
+  "references": [{ "path": "../../packages/shared" }],
   "include": ["src/**/*.ts"]
 }

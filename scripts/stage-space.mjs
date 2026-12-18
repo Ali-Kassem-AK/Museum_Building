@@ -29,6 +29,7 @@ const shouldSkip = (src) => {
     normalized.includes("/.venv") ||
     normalized.includes("/__pycache__") ||
     normalized.endsWith("package-lock.json") ||
+    normalized.endsWith(".tsbuildinfo") ||
     normalized.endsWith(".pyc")
   );
 };

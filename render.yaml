@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: our-museum-realtime
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/realtime/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CORS_ORIGINS
+        value: https://aliiis-museum-web.hf.space

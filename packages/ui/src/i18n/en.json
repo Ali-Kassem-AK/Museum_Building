@@ -7,7 +7,7 @@
   "lang.switchToAr": "العربية",
   "lang.switchToEn": "English",
   "status.waking": "Opening the museum doors…",
-  "status.wakingHint": "Our cozy servers were taking a nap. This takes a few seconds.",
+  "status.wakingHint": "Our cozy server was taking a nap — waking up can take up to a minute ({{sec}}s).",
   "status.online": "Ready",
   "status.connecting": "Connecting…",
   "status.reconnecting": "Reconnecting softly…",
@@ -39,5 +39,6 @@
   "spikeB.reconnects": "Reconnects",
   "spikeB.moveHint": "Use the buttons below or WASD / Arrow keys to move around",
   "spikeB.roomFull": "This little room already has 2 visitors. Try a new room code!",
-  "spikeB.errorFriendly": "Hmm, we couldn't reach the room yet. Let's try again in a moment."
+  "spikeB.notConfigured": "The walk-together server isn't connected to this build yet. Please check back once it's deployed!",
+  "spikeB.errorFriendly": "Hmm, the room is taking longer than usual to wake up. Tap Enter room to try again!"
 }

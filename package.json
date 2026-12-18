@@ -11,9 +11,10 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "pnpm -r --if-present typecheck",
-    "test": "pnpm -r --if-present test",
-    "build": "pnpm --filter @our-museum/shared build && pnpm --filter @our-museum/ui build && pnpm -r --filter \"./apps/*\" --if-present build",
+    "build:packages": "pnpm --filter @our-museum/shared build && pnpm --filter @our-museum/ui build",
+    "typecheck": "pnpm run build:packages && pnpm -r --if-present typecheck",
+    "test": "pnpm run build:packages && pnpm -r --if-present test",
+    "build": "pnpm run build:packages && pnpm -r --filter \"./apps/*\" --if-present build",
     "dev:web": "pnpm --filter @our-museum/web dev",
     "dev:realtime": "pnpm --filter @our-museum/realtime dev",
     "dev:api": "pnpm --filter @our-museum/api dev"

@@ -5,7 +5,7 @@ import { Client, type Room } from "colyseus.js";
 import { t } from "@our-museum/ui";
 import { useAppStore } from "../store.js";
 import { copyText } from "../lib/clipboard.js";
-import { average, getRealtimeHealthUrl, getRealtimeWsUrl, percentile } from "../lib/endpoints.js";
+import { average, getRealtimeEndpoints, percentile } from "../lib/endpoints.js";
 
 interface PlayerSnapshot {
   id: string;
@@ -113,6 +113,7 @@ export function SpikeB() {
   const locale = useAppStore((s) => s.locale);
   const [roomCode, setRoomCode] = useState("love-1");
   const [status, setStatus] = useState<ConnStatus>("idle");
+  const [wakeElapsedSec, setWakeElapsedSec] = useState(0);
   const [friendlyError, setFriendlyError] = useState<string | null>(null);
   const [players, setPlayers] = useState<PlayerSnapshot[]>([]);
   const [selfId, setSelfId] = useState<string | null>(null);
@@ -124,14 +125,16 @@ export function SpikeB() {
 
   const roomRef = useRef<Room | null>(null);
   const intentionalLeaveRef = useRef(false);
+  const mountedRef = useRef(true);
   const selfPosRef = useRef({ x: 0, z: 0, rotY: 0 });
   const keysRef = useRef({ up: false, down: false, left: false, right: false });
   const rttSamplesRef = useRef<number[]>([]);
   const connectedAtRef = useRef<number | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
 
-  const wsUrl = getRealtimeWsUrl();
-  const healthUrl = getRealtimeHealthUrl();
+  const endpoints = getRealtimeEndpoints();
+  const wsUrl = endpoints?.wsUrl ?? null;
+  const healthUrl = endpoints?.healthUrl ?? null;
 
   const cleanupRoom = useCallback(async () => {
     if (reconnectTimerRef.current !== null) {
@@ -152,27 +155,62 @@ export function SpikeB() {
   }, []);
 
   const wakeServer = useCallback(async (): Promise<boolean> => {
+    if (!healthUrl) return false;
     setStatus("waking");
-    for (let attempt = 0; attempt < 4; attempt++) {
-      try {
-        const res = await fetch(healthUrl, { cache: "no-store" });
-        if (res.ok) return true;
-      } catch {
-        // Retry with backoff while HF Space wakes
+    setWakeElapsedSec(0);
+
+    const maxWaitMs = 90_000;
+    const startedAt = Date.now();
+    const tick = window.setInterval(() => {
+      if (mountedRef.current) {
+        setWakeElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
       }
-      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+    }, 1000);
+
+    try {
+      let attempt = 0;
+      while (mountedRef.current && !intentionalLeaveRef.current && Date.now() - startedAt < maxWaitMs) {
+        const controller = new AbortController();
+        const perAttemptTimeout = window.setTimeout(() => controller.abort(), 8000);
+        try {
+          const res = await fetch(healthUrl, {
+            cache: "no-store",
+            signal: controller.signal,
+          });
+          if (res.ok) return true;
+        } catch {
+          // Server is still booting (Render Free cold start can take ~60s)
+        } finally {
+          window.clearTimeout(perAttemptTimeout);
+        }
+
+        const remaining = maxWaitMs - (Date.now() - startedAt);
+        if (remaining <= 0) break;
+        const backoffMs = Math.min(6000, Math.round(1500 * Math.pow(1.35, attempt)), remaining);
+        attempt += 1;
+        await new Promise((r) => setTimeout(r, backoffMs));
+      }
+      return false;
+    } finally {
+      window.clearInterval(tick);
     }
-    return false;
   }, [healthUrl]);
 
   const connectToRoom = useCallback(
     async (code: string, isReconnect = false) => {
+      if (!wsUrl) {
+        setStatus("error");
+        setFriendlyError(t(locale, "spikeB.notConfigured"));
+        return;
+      }
+
       const safeCode = code.trim().replace(/[^A-Za-z0-9_-]/g, "") || "love-1";
       intentionalLeaveRef.current = false;
       setFriendlyError(null);
 
       if (!isReconnect) {
         const awake = await wakeServer();
+        if (!mountedRef.current || intentionalLeaveRef.current) return;
         if (!awake) {
           setStatus("error");
           setFriendlyError(t(locale, "spikeB.errorFriendly"));
@@ -298,7 +336,9 @@ export function SpikeB() {
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       intentionalLeaveRef.current = true;
       void cleanupRoom();
     };
@@ -316,7 +356,7 @@ export function SpikeB() {
       : 0;
     const report = [
       "Our Museum — Spike B (Colyseus 2-Phone Realtime) Results",
-      `Server: ${wsUrl}`,
+      `Server: ${wsUrl ?? "not configured"}`,
       `Room code: ${roomCode} | Visitors seen: ${players.length}/2`,
       `Status: ${status} | Connected for: ${durationSec}s`,
       `RTT: last=${rttLast} ms, avg=${rttAvg} ms, p95=${rttP95} ms (${rttSamplesRef.current.length} pings)`,
@@ -414,7 +454,9 @@ export function SpikeB() {
         </div>
 
         {status === "waking" && (
-          <p className="text-xs mb-2 opacity-80">{t(locale, "status.wakingHint")}</p>
+          <p className="text-xs mb-2 opacity-80">
+            {t(locale, "status.wakingHint", { sec: wakeElapsedSec })}
+          </p>
         )}
         {friendlyError && (
           <div className="rounded-xl p-2 mb-2 text-xs bg-rose-50 text-rose-800">{friendlyError}</div>

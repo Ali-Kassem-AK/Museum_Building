@@ -7,13 +7,13 @@ Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
 
 ## Phase 0 — Foundations + risk spikes
 - [x] Monorepo (pnpm workspaces), TypeScript config, ESLint, Prettier, Vitest
-- [x] CI: lint, typecheck, test, build; deploy-per-Space GitHub Action (`deploy-spaces.yml`, currently `workflow_dispatch` until hosting/HF_TOKEN is ready)
-- [x] Create the Space skeletons (web, realtime, api, ai, media) each with `/health` (code + Dockerfiles ready; HF Docker Space creation blocked on HF 402 PRO requirement)
+- [x] CI: lint, typecheck, test, build (clean-checkout package ordering fixed); Phase 0 deploy workflow (HF Static Web + Render Realtime) + future HF Docker workflow
+- [x] Create the Space skeletons (web, realtime, api, ai, media) each with `/health` (all 5 skeletons in monorepo; Phase 0 deploys `web` as HF Static Space and `realtime` on Render Free)
 - [x] `docs/SPEC.md`, `docs/ARCHITECTURE.md`, `packages/shared/schemas/museum.schema.json` & `theme.schema.json` + zod types
 - [x] Design tokens (colors, fonts, radius, shadows, spacing) in `/packages/ui`
 - [x] i18n scaffolding (en, ar, RTL switch)
-- [~] **Spike A:** one room, 20 textured picture frames, 30+ FPS on a real mid-range phone (built & verified locally; awaiting deploy + real-phone measurement)
-- [~] **Spike B:** two browsers (different networks) moving in a shared room through a Node WS server on a HF Docker Space (built & verified locally with 2-client Colyseus integration test; awaiting deploy + real-phone measurement)
+- [~] **Spike A:** one room, 20 textured picture frames, 30+ FPS on a real mid-range phone (deployed to HF Static Space; awaiting real-phone FPS + memory numbers)
+- [~] **Spike B:** two browsers (different networks) moving in a shared room through Colyseus WS server (Render Free Docker service configured; awaiting real-phone latency + reconnect numbers)
 - [~] Fill in the "Phase 0 verify" list in DECISIONS.md (external docs verified & logged; awaiting test phone models, partner city, and real-phone spike numbers)
 - **Done when:** both spikes pass on real phones, numbers are recorded, supervisor approves. If a spike fails, propose a plan change.
 

@@ -1,47 +1,70 @@
-name: Deploy to Hugging Face Spaces
+name: Deploy Phase 0 (HF Static Web + Render Realtime)
 
 on:
   workflow_dispatch:
-  # Re-enable automatic deploy on push once HF Spaces + HF_TOKEN secret are configured:
-  # push:
-  #   branches: [main]
+    inputs:
+      realtime_url:
+        description: "Render WSS/HTTPS URL for museum-realtime (overrides VITE_REALTIME_URL repo variable)"
+        required: false
+        type: string
 
 jobs:
-  deploy:
-    name: Deploy museum-${{ matrix.service }}
+  deploy-web-static:
+    name: Deploy museum-web (HF Static Space)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        service: [web, realtime, api, ai, media]
     steps:
       - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: "pnpm"
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Stage self-contained Space directory
-        run: node scripts/stage-space.mjs ${{ matrix.service }} /tmp/space-${{ matrix.service }}
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages and static frontend
+        env:
+          VITE_REALTIME_URL: ${{ inputs.realtime_url || vars.VITE_REALTIME_URL }}
+        run: |
+          pnpm run build:packages
+          pnpm --filter @our-museum/web build
+
+      - name: Stage HF Static Space directory
+        run: node scripts/stage-static-web.mjs /tmp/space-web-static
 
       - name: Install Hugging Face CLI
         run: pip install --quiet "huggingface_hub>=0.28.0"
 
-      - name: Upload to Hugging Face Space
+      - name: Upload to Hugging Face Static Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_OWNER: AliiiS
-          SERVICE: ${{ matrix.service }}
         run: |
           if [ -z "$HF_TOKEN" ]; then
             echo "HF_TOKEN secret is not set in GitHub Actions repository secrets."
             exit 1
           fi
-          hf upload "${HF_OWNER}/museum-${SERVICE}" "/tmp/space-${SERVICE}" . \
+          hf upload "${HF_OWNER}/museum-web" /tmp/space-web-static . \
             --repo-type space \
             --delete="*" \
-            --commit-message "Deploy museum-${SERVICE} from ${GITHUB_SHA::7}"
+            --commit-message "Deploy museum-web static build from ${GITHUB_SHA::7}"
+
+  trigger-render-realtime:
+    name: Trigger Render deploy for museum-realtime (optional hook)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call Render Deploy Hook if configured
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "RENDER_DEPLOY_HOOK_URL secret not set; Render auto-deploys from GitHub main when connected via render.yaml."
+            exit 0
+          fi
+          curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK_URL"

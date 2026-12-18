@@ -33,6 +33,7 @@ export async function createRealtimeServer(port = 7860): Promise<RealtimeServerH
   const startedAt = Date.now();
   const allowedOrigins = parseAllowedOrigins();
   const app = express();
+  app.set("trust proxy", 1);
 
   app.use((_req, res, next) => {
     res.setHeader("X-Robots-Tag", "noindex, nofollow");

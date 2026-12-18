@@ -9,5 +9,9 @@
     "noEmit": true,
     "types": ["vite/client"]
   },
+  "references": [
+    { "path": "../../packages/shared" },
+    { "path": "../../packages/ui" }
+  ],
   "include": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts"]
 }

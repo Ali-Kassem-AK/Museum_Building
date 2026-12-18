@@ -1,0 +1,51 @@
+name: Deploy Future HF Docker Spaces (Manual / Requires HF PRO)
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: "Docker service to deploy to HF Spaces (requires HF PRO)"
+        required: true
+        type: choice
+        options:
+          - web
+          - realtime
+          - api
+          - ai
+          - media
+
+jobs:
+  deploy-docker-space:
+    name: Deploy museum-${{ inputs.service }} (HF Docker Space)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Stage self-contained Docker Space directory
+        run: node scripts/stage-space.mjs ${{ inputs.service }} /tmp/space-${{ inputs.service }}
+
+      - name: Install Hugging Face CLI
+        run: pip install --quiet "huggingface_hub>=0.28.0"
+
+      - name: Upload to Hugging Face Docker Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_OWNER: AliiiS
+          SERVICE: ${{ inputs.service }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "HF_TOKEN secret is not set in GitHub Actions repository secrets."
+            exit 1
+          fi
+          hf upload "${HF_OWNER}/museum-${SERVICE}" "/tmp/space-${SERVICE}" . \
+            --repo-type space \
+            --delete="*" \
+            --commit-message "Deploy museum-${SERVICE} (Docker) from ${GITHUB_SHA::7}"

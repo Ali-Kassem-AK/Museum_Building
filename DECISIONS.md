@@ -52,7 +52,16 @@ Log every decision with date, reason, and alternatives. Newest at the bottom.
 - **Impact:** Example JSON files remain valid; Vitest suite covers negative tests for every new rule.
 
 ### D14 — Spike B on Colyseus & Monorepo Space Staging (2026-12-18)
-- **Decision:** Build Spike B directly on Colyseus (`apps/realtime`) rather than a throwaway raw `ws` server, and deploy Node/TS HF Docker Spaces (`museum-web`, `museum-realtime`, `museum-api`) using a deterministic staging script (`scripts/stage-space.mjs`) that bundles workspace packages (`packages/shared`, `packages/ui`) with each service's `Dockerfile` and `README.md`.
-- **Why:** Validates our locked realtime stack (D4) on HF Docker Spaces immediately and solves HF Spaces' isolated build context cleanly for monorepo shared packages.
+- **Decision:** Build Spike B directly on Colyseus (`apps/realtime`) rather than a throwaway raw `ws` server, and preserve `scripts/stage-space.mjs` + `.github/workflows/deploy-hf-docker-future.yml` for future Docker Space packaging.
+- **Why:** Validates our locked realtime stack (D4) immediately and solves isolated Docker build contexts cleanly for monorepo shared packages.
 - **Alternatives:** Publish `@our-museum/shared` to npm (unnecessary overhead) or duplicate schemas per app (violates `AGENTS.md` §5).
-- **Impact:** All 5 Spaces under `AliiiS/museum-*` build reproducibly both locally and in GitHub Actions.
+- **Impact:** All 5 services remain cleanly packaged for future Docker deployment.
+
+### D15 — Zero-Cost Phase 0 Hosting (HF Static Space + Render Free Realtime) & Clean CI Ordering (2026-12-18)
+- **Decision:**
+  1. **Hosting (Phase 0):** Do NOT subscribe to HF PRO yet. Host `museum-web` on a free **Hugging Face Static Space** (`AliiiS/museum-web`, `sdk: static`, staged via `scripts/stage-static-web.mjs`) and deploy ONLY `museum-realtime` to **Render Free** (Docker web service via `render.yaml` and `apps/realtime/Dockerfile`, health check `/health`, `CORS_ORIGINS=https://aliiis-museum-web.hf.space`). Keep `api`, `ai`, and `media` as monorepo skeletons until later phases.
+  2. **Frontend-to-Realtime Wiring:** Inject the Render WebSocket/HTTPS URL at build time via `VITE_REALTIME_URL` (normalized to `wss://` + `https://.../health`, never silently falling back to a dead HF Docker URL), and increase `wakeServer()` wait budget to ~90 seconds with bounded backoff for Render Free ~60s cold starts.
+  3. **CI Clean-Checkout Ordering:** Run `pnpm run build:packages` (`@our-museum/shared` then `@our-museum/ui`) before `typecheck` and `test` in root `package.json`, with TypeScript `composite: true` project references, preserving full `strict` and `noUncheckedIndexedAccess` checks.
+- **Why:** Live `hf repos create` returned `402 Payment Required` for Docker `cpu-basic` Spaces (requires HF PRO \$9/mo), whereas HF Static Spaces + Render Free cost \$0/mo while testing real mobile WebGL (Spike A) and cross-network Colyseus WSS (Spike B). Clean CI runners had no prebuilt `dist/*.d.ts` files, causing `TS2307` in `packages/ui`.
+- **Alternatives:** Subscribe to HF PRO immediately (rejected for Phase 0 to keep early validation \$0/mo); weaken TypeScript strict settings (rejected).
+- **Impact:** Zero-cost Phase 0 deployment; Render Free sleeps after 15 min idle (~60s cold start, 512 MB RAM), mitigated by the 90s client wake screen. Original 5-service topology remains the target architecture for full production.

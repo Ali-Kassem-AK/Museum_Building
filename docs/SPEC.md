@@ -19,5 +19,5 @@
 - **Privacy:** Private bucket, EXIF/GPS stripped, short-lived signed URLs, unguessable >= 128-bit share tokens, `X-Robots-Tag: noindex`, no photos sent to AI without explicit opt-in.
 - **Warm, non-technical UX:** Friendly copy, big >= 44 px touch targets, designed loading/empty/error states, never showing raw errors or stack traces.
 
-## 4. Phased Delivery
-Delivery follows [TASKS.md](../TASKS.md) strictly one phase at a time, starting with Phase 0 (foundations + real-phone Spikes A and B).
+## 4. Phased Delivery & Phase 0 Hosting Note
+Delivery follows [TASKS.md](../TASKS.md) strictly one phase at a time, starting with Phase 0 (foundations + real-phone Spikes A and B). To keep Phase 0 at \$0/month, the frontend is hosted on a free Hugging Face Static Space (`AliiiS/museum-web`) and the realtime Colyseus server (`museum-realtime`) is hosted on Render Free (with a ~90-second friendly wake-up screen for cold starts); the full five-service architecture remains the target structure for later phases.
