@@ -1,0 +1,23 @@
+# Our Museum — Product Specification (v0.1)
+
+## 1. Purpose
+**Our Museum** is a mobile-first 3D web app where one person (the **creator**) turns personal pictures and videos into a themed 3D museum, writes messages on its walls, and sends a private link so two people far apart can walk through it together on their phones with separate avatars (male/female), first- and third-person views, and voice chat.
+
+## 2. Core User Flows
+1. **Creator flow (wizard):**
+   - Answers one free-text question about who the museum is for and the occasion (AI returns optional suggestion cards with rule-based fallback).
+   - Types the exact number of pictures freely (no preset buckets) and chooses yes/no for videos (+ exact count if yes).
+   - Picks a visual theme pack, uploads photos/videos (EXIF/GPS stripped client-side before upload), arranges artworks on generated wall slots, adds wall messages in English and/or Arabic (RTL), previews in 3D, and creates a private share link.
+2. **Guest flow:**
+   - Opens the direct `*.hf.space` link, sees a friendly waking screen if Spaces are asleep, unwraps a gift-box reveal, picks her avatar, and walks through the museum alongside the creator with voice chat, emotes, and guestbook notes.
+
+## 3. Non-Negotiable Requirements
+- **Mobile-first 3D:** 30+ FPS on a mid-range phone, first load < 8 MB, < 150 draw calls, GPU texture memory < 256 MB, max 2 concurrent videos (`playsinline`, muted until user tap).
+- **Deterministic layout:** `generateLayout(inputs, seed)` runs once, stores the output in the museum document, and both phones load identical geometry.
+- **Data-driven themes:** Adding a theme requires only a theme JSON pack + licensed/CC0 assets, no code changes.
+- **English + Arabic (RTL):** Every user-visible string lives in i18n files; wall text supports Arabic shaping and RTL.
+- **Privacy:** Private bucket, EXIF/GPS stripped, short-lived signed URLs, unguessable >= 128-bit share tokens, `X-Robots-Tag: noindex`, no photos sent to AI without explicit opt-in.
+- **Warm, non-technical UX:** Friendly copy, big >= 44 px touch targets, designed loading/empty/error states, never showing raw errors or stack traces.
+
+## 4. Phased Delivery
+Delivery follows [TASKS.md](../TASKS.md) strictly one phase at a time, starting with Phase 0 (foundations + real-phone Spikes A and B).

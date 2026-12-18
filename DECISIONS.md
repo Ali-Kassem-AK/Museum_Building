@@ -19,14 +19,40 @@ Log every decision with date, reason, and alternatives. Newest at the bottom.
 | D12 | Photos never sent to AI without explicit opt-in | Privacy |
 
 ## To fill in during Phase 0 (agent: verify against current docs, then record here)
-- [ ] Test phones (model, OS, browser): Android ____  iPhone ____
-- [ ] Hugging Face Spaces: current sleep policy, WebSocket support, free-tier limits, hardware pricing for always-on
-- [ ] LiveKit: Cloud free tier limits vs self-host, region choice (user is in Egypt; partner location TBD)
-- [ ] Storage choice: R2 vs Supabase (price, signed URL support, regions)
-- [ ] Database choice: Supabase vs Turso
-- [ ] Short-link domain (if any)
-- [ ] App name and mascot concept
-- [ ] Spike results: 20 frames FPS on phone = ____ ; 2-phone latency on HF Docker Space = ____ ms
+- [ ] Test phones (model, OS, browser): Android ____ (pending supervisor reply)  iPhone ____ (pending supervisor reply)
+- [x] Hugging Face Spaces (verified 2026-12-18 via official HF Hub docs + live `hf repos create` API):
+  - **Account gate (LIVE VERIFIED 2026-12-18):** `hf repos create --type space --sdk docker --flavor cpu-basic` returned HTTP `402 Payment Required`: *"Static Spaces are free for everyone, but hosting Gradio and Docker Spaces on free cpu-basic requires a PRO subscription ($9/mo)."* Static Spaces remain free for all accounts; Docker Spaces require HF PRO (or an alternative host for backend Docker containers).
+  - **Sleep policy:** Free `cpu-basic` (2 vCPU, 16 GB RAM, 50 GB ephemeral disk — with PRO) sleeps after **48 hours** of inactivity and wakes automatically on incoming HTTP request. Paid hardware does not auto-sleep unless `sleep_time` is set.
+  - **WebSockets:** Supported on Spaces over standard HTTPS/WSS (`app_port: 7860` in `README.md` YAML frontmatter).
+  - **Always-on CPU pricing:** `cpu-upgrade` (8 vCPU, 32 GB RAM, 50 GB ephemeral disk) is **$0.03/hr** (~$22/mo if running 24/7); billing is per-minute while running/starting, $0 while sleeping.
+  - **Storage:** Container disk is strictly ephemeral (wiped on restart/sleep); legacy per-Space persistent storage was discontinued in favor of HF Storage Buckets, reinforcing D6 (keep all user media in external private object storage).
+- [x] LiveKit (verified 2026-12-18 via LiveKit docs):
+  - **Cloud Free tier (Build plan):** $0/mo, no credit card required; includes managed global edge network + built-in TURN/STUN (handles restrictive mobile NATs without self-hosting TURN). Hard caps pause service until next cycle.
+  - **Region choice:** Global edge auto-routes to nearest PoP; region pinning requires Scale ($500/mo). User is in **Egypt (Alexandria)**; partner location TBD.
+- [x] Storage choice — R2 vs Supabase (verified 2026-12-18; final pick deferred to Phase 5):
+  - **Cloudflare R2 (recommended):** 10 GB/mo free storage, 1M Class A + 10M Class B ops/mo free, **$0 egress fees**, S3-compatible presigned URLs, global routing. (Paid Standard storage moving from $0.015 to $0.0185/GB-mo starting Jan 2027.)
+  - **Supabase Storage:** 1 GB free storage, 5 GB egress/mo, signed URLs supported, free projects pause after 7 days of inactivity.
+- [x] Database choice — Supabase vs Turso (verified 2026-12-18; final pick deferred to Phase 5):
+  - **Turso (libSQL/SQLite):** Free tier gives 5 GB storage, 500M row reads/mo, 10M row writes/mo, 1-day backups, no 7-day auto-pause; Developer tier ~$4.99/mo.
+  - **Supabase Postgres:** Free tier gives 500 MB DB, full Postgres + RLS, **auto-pauses after 7 days of inactivity** (Pro is $25/mo).
+- [ ] Short-link domain (if any): TBD (Phase 12)
+- [ ] App name and mascot concept: working title "Our Museum" (final mascot TBD)
+- [ ] Spike results (pending real-phone testing by supervisor): 20 frames FPS on phone = ____ ; 2-phone latency on HF Docker Space = ____ ms
 
 ## Decision log
 <!-- Add entries below: ### D13 — Title (date) / Decision / Why / Alternatives / Impact -->
+
+### D13 — Contract Tightening & Workspace Package Name (2026-12-18)
+- **Decision:** Keep `schemaVersion` at `1.0.0`, rename `packages/shared` package to `@our-museum/shared` with Zod schemas + TypeScript build scripts, and tighten `museum.schema.json`, `theme.schema.json`, and `scripts/validate.mjs` with supervisor-approved rules:
+  - `videosEnabled: true` requires `videoCount >= 1`.
+  - `theme.schema.json`: enforce shared `occasion` and `roomKind` enums, require `assetId` for `hdri`/`cubemap` skyboxes and `colorTop`/`colorBottom` for `gradient` skyboxes, require `lighting.fog.far > near`, and require exactly one `default: true` frame.
+  - Cross-reference checks added in both `validate.mjs` and Zod: duplicate IDs across all collections, connector room refs, placed prop refs, all theme asset refs (`previewAssetId`, `lightmapAssetId`, `skybox.assetId`, `audio.ambient`, `audio.footsteps`), museum `settings` audio refs, bidirectional `artwork.audioNoteId <-> audioNote.artworkId`, and `wallTexts.length <= generation.inputs.textWallCount`.
+- **Why:** Prevents silent typos in theme packs and broken references across services before layout/editor code depends on the contract.
+- **Alternatives:** Leave schemas loose and only check in app code (rejected: violates single-contract rule).
+- **Impact:** Example JSON files remain valid; Vitest suite covers negative tests for every new rule.
+
+### D14 — Spike B on Colyseus & Monorepo Space Staging (2026-12-18)
+- **Decision:** Build Spike B directly on Colyseus (`apps/realtime`) rather than a throwaway raw `ws` server, and deploy Node/TS HF Docker Spaces (`museum-web`, `museum-realtime`, `museum-api`) using a deterministic staging script (`scripts/stage-space.mjs`) that bundles workspace packages (`packages/shared`, `packages/ui`) with each service's `Dockerfile` and `README.md`.
+- **Why:** Validates our locked realtime stack (D4) on HF Docker Spaces immediately and solves HF Spaces' isolated build context cleanly for monorepo shared packages.
+- **Alternatives:** Publish `@our-museum/shared` to npm (unnecessary overhead) or duplicate schemas per app (violates `AGENTS.md` §5).
+- **Impact:** All 5 Spaces under `AliiiS/museum-*` build reproducibly both locally and in GitHub Actions.

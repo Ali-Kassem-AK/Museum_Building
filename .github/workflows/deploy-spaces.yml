@@ -1,0 +1,47 @@
+name: Deploy to Hugging Face Spaces
+
+on:
+  workflow_dispatch:
+  # Re-enable automatic deploy on push once HF Spaces + HF_TOKEN secret are configured:
+  # push:
+  #   branches: [main]
+
+jobs:
+  deploy:
+    name: Deploy museum-${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [web, realtime, api, ai, media]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Stage self-contained Space directory
+        run: node scripts/stage-space.mjs ${{ matrix.service }} /tmp/space-${{ matrix.service }}
+
+      - name: Install Hugging Face CLI
+        run: pip install --quiet "huggingface_hub>=0.28.0"
+
+      - name: Upload to Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_OWNER: AliiiS
+          SERVICE: ${{ matrix.service }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "HF_TOKEN secret is not set in GitHub Actions repository secrets."
+            exit 1
+          fi
+          hf upload "${HF_OWNER}/museum-${SERVICE}" "/tmp/space-${SERVICE}" . \
+            --repo-type space \
+            --delete="*" \
+            --commit-message "Deploy museum-${SERVICE} from ${GITHUB_SHA::7}"

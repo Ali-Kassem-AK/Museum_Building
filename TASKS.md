@@ -6,15 +6,15 @@ Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
 ---
 
 ## Phase 0 — Foundations + risk spikes
-- [ ] Monorepo (pnpm workspaces), TypeScript config, ESLint, Prettier, Vitest
-- [ ] CI: lint, typecheck, test, build; deploy-per-Space GitHub Action
-- [ ] Create the Space skeletons (web, realtime, api, ai, media) each with `/health`
-- [ ] `docs/SPEC.md`, `docs/ARCHITECTURE.md`, `packages/shared/museum.schema.json` + zod types
-- [ ] Design tokens (colors, fonts, radius, shadows, spacing) in `/packages/ui`
-- [ ] i18n scaffolding (en, ar, RTL switch)
-- [ ] **Spike A:** one room, 20 textured picture frames, 30+ FPS on a real mid-range phone (record device + FPS + memory)
-- [ ] **Spike B:** two browsers (different networks) moving in a shared room through a Node WS server on a HF Docker Space (record round-trip latency, reconnect behavior)
-- [ ] Fill in the "Phase 0 verify" list in DECISIONS.md
+- [x] Monorepo (pnpm workspaces), TypeScript config, ESLint, Prettier, Vitest
+- [x] CI: lint, typecheck, test, build; deploy-per-Space GitHub Action (`deploy-spaces.yml`, currently `workflow_dispatch` until hosting/HF_TOKEN is ready)
+- [x] Create the Space skeletons (web, realtime, api, ai, media) each with `/health` (code + Dockerfiles ready; HF Docker Space creation blocked on HF 402 PRO requirement)
+- [x] `docs/SPEC.md`, `docs/ARCHITECTURE.md`, `packages/shared/schemas/museum.schema.json` & `theme.schema.json` + zod types
+- [x] Design tokens (colors, fonts, radius, shadows, spacing) in `/packages/ui`
+- [x] i18n scaffolding (en, ar, RTL switch)
+- [~] **Spike A:** one room, 20 textured picture frames, 30+ FPS on a real mid-range phone (built & verified locally; awaiting deploy + real-phone measurement)
+- [~] **Spike B:** two browsers (different networks) moving in a shared room through a Node WS server on a HF Docker Space (built & verified locally with 2-client Colyseus integration test; awaiting deploy + real-phone measurement)
+- [~] Fill in the "Phase 0 verify" list in DECISIONS.md (external docs verified & logged; awaiting test phone models, partner city, and real-phone spike numbers)
 - **Done when:** both spikes pass on real phones, numbers are recorded, supervisor approves. If a spike fails, propose a plan change.
 
 ## Phase 1 — Walking around (single player)
@@ -143,3 +143,10 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
 
 ## Session reports
 <!-- Agent: paste each session report here, newest at the bottom -->
+
+### Session report — 2026-12-18
+- **Done:** Tightened `museum.schema.json`, `theme.schema.json`, `scripts/validate.mjs`, and `packages/shared/README.md`; renamed package to `@our-museum/shared` with Zod schemas + 14 unit/Ajv tests. Set up pnpm monorepo, ESLint, Prettier, Vitest, GitHub Actions CI + Space deploy workflow (`scripts/stage-space.mjs`), `@our-museum/ui` design tokens + EN/AR (RTL) i18n, `docs/SPEC.md`, `docs/ARCHITECTURE.md`, and all 5 Docker Space skeletons (`web`, `realtime`, `api`, `ai`, `media`) with `GET /health`. Built Spike A (20-frame R3F room + stats overlay + Copy results) and Spike B (Colyseus 2-player room + latency/reconnect overlay + Copy results). Logged verified HF/LiveKit/R2/Supabase/Turso findings in `DECISIONS.md`.
+- **Measured:** Web production bundle ~307 KB gzipped (`index.js` 303.38 KB + `index.css` 3.84 KB). Local tests: 21/21 Vitest + 2/2 Python pytest + Ajv strict validation + ESLint + TypeScript typecheck passed. Real-phone FPS/memory/latency NOT yet measured (blocked on deployment).
+- **Broken / risky:** (1) `hf repos create --type space --sdk docker --flavor cpu-basic` failed with HTTP `402 Payment Required` because Hugging Face now requires a **PRO subscription (\$9/mo)** to create Docker/Gradio Spaces on `cpu-basic` (only Static Spaces are free without PRO). (2) `gh secret list` returned empty (`HF_TOKEN` not detected in GitHub repo secrets yet).
+- **Needs supervisor decision:** Choose hosting path for Docker backends: (A) Subscribe to HF PRO (\$9/mo) and keep all 5 Docker Spaces on HF, or (B) Host `museum-web` on a free HF Static Space (Spike A works immediately at \$0) + host backend Docker services (`realtime`, `api`, `ai`, `media`) on a free external host (e.g., Render free tier, 15-min idle sleep / 512 MB RAM). Also confirm `HF_TOKEN` in GitHub Secrets and share test phone models + partner location.
+- **Next:** Once hosting choice is approved, deploy Spike A & Spike B, verify live `/health` endpoints, and hand over live URLs for real-phone testing.
