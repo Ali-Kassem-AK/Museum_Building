@@ -37,6 +37,7 @@ import {
 } from "../multiplayer/selfieCapture.js";
 import {
   MuseumVoiceClient,
+  type VoiceAudioDiagnostics,
   type VoiceClientSnapshot,
 } from "../multiplayer/voiceClient.js";
 
@@ -212,6 +213,8 @@ declare global {
         reconnectCount: number;
         voiceStatus: VoiceClientSnapshot["status"];
         voiceMuted: boolean;
+        voiceDetails: VoiceClientSnapshot;
+        getVoiceAudioDiagnostics: () => Promise<VoiceAudioDiagnostics | null>;
         savedKeepsakesCount: number;
         simulateNetworkDrop: () => void;
         reconnectNow: () => void;
@@ -531,6 +534,12 @@ export function WalkDemo() {
     localSpeaking: false,
     remoteSpeaking: false,
     canPlaybackAudio: true,
+    roomName: null,
+    localIdentity: null,
+    remoteIdentities: [],
+    localAudioPublished: false,
+    remoteAudioSubscribedCount: 0,
+    attachedAudioCount: 0,
   });
   const [selfieCapturing, setSelfieCapturing] = useState(false);
   const [selfiePreview, setSelfiePreview] = useState<{
@@ -1242,6 +1251,9 @@ export function WalkDemo() {
               reconnectCount: mpStateRef.current.reconnectCount,
               voiceStatus: voiceStateRef.current.status,
               voiceMuted: voiceStateRef.current.muted,
+              voiceDetails: voiceStateRef.current,
+              getVoiceAudioDiagnostics: async () =>
+                voiceClientRef.current ? voiceClientRef.current.getAudioDiagnostics() : null,
               savedKeepsakesCount: savedKeepsakesCountRef.current,
               simulateNetworkDrop: () => mpClientRef.current?.disconnect("network_drop"),
               reconnectNow: () => mpClientRef.current?.connect(),

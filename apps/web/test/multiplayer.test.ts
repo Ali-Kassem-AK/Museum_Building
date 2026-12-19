@@ -217,4 +217,147 @@ describe("Phase 6 — Frontend Multiplayer Interpolation, Lazy Voice & Selfie Ke
     // ZERO network calls — keepsakes stay strictly private on-device!
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it("distinguishes LiveKit room connection, mic publishing, track subscription, and WebRTC audio stats", async () => {
+    let micEnabled = false;
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const fakeAudioEl = {
+      autoplay: false,
+      muted: false,
+      paused: false,
+      readyState: 4,
+      style: { display: "" },
+      setAttribute: vi.fn(),
+      play: vi.fn(async () => {}),
+      pause: vi.fn(),
+      remove: vi.fn(),
+    };
+    const fakeRemoteTrack = {
+      kind: "audio",
+      attach: () => fakeAudioEl as unknown as HTMLMediaElement,
+      detach: () => [fakeAudioEl as unknown as HTMLMediaElement],
+      getRTCStatsReport: async () =>
+        new Map([
+          [
+            "in1",
+            {
+              type: "inbound-rtp",
+              kind: "audio",
+              packetsReceived: 42,
+              bytesReceived: 8192,
+              totalAudioEnergy: 0.14,
+            },
+          ],
+        ]) as unknown as RTCStatsReport,
+    };
+    const fakeLocalTrack = {
+      kind: "audio",
+      isMuted: false,
+      getRTCStatsReport: async () =>
+        new Map([
+          [
+            "out1",
+            {
+              type: "outbound-rtp",
+              kind: "audio",
+              packetsSent: 30,
+              bytesSent: 4096,
+            },
+          ],
+        ]) as unknown as RTCStatsReport,
+    };
+
+    const localPubs = new Map<string, { kind: string; isMuted: boolean; track: typeof fakeLocalTrack }>();
+    const remoteParticipants = new Map([
+      [
+        "guest",
+        {
+          identity: "guest",
+          audioTrackPublications: new Map([
+            ["pub_r1", { kind: "audio", isSubscribed: true, track: fakeRemoteTrack }],
+          ]),
+        },
+      ],
+    ]);
+
+    class FakeStatsRoom {
+      name = "museum_mus_stats";
+      canPlaybackAudio = true;
+      remoteParticipants = remoteParticipants;
+      localParticipant = {
+        identity: "host",
+        audioTrackPublications: localPubs,
+        get isMicrophoneEnabled() {
+          return micEnabled;
+        },
+        setMicrophoneEnabled: async (enabled: boolean) => {
+          micEnabled = enabled;
+          if (enabled) {
+            fakeLocalTrack.isMuted = false;
+            localPubs.set("mic", { kind: "audio", isMuted: false, track: fakeLocalTrack });
+          } else {
+            fakeLocalTrack.isMuted = true;
+            localPubs.set("mic", { kind: "audio", isMuted: true, track: fakeLocalTrack });
+          }
+        },
+      };
+      on(ev: string, fn: (...args: unknown[]) => void) {
+        listeners.set(ev, fn);
+      }
+      async connect() {}
+      async disconnect() {}
+      async startAudio() {}
+    }
+
+    const client = new MuseumVoiceClient(
+      () => {},
+      async () => ({
+        Room: FakeStatsRoom as never,
+        RoomEvent: { TrackSubscribed: "trackSubscribed" },
+        Track: { Kind: { Audio: "audio" } },
+      }),
+    );
+
+    await client.connect(async () => ({
+      ok: true,
+      museumId: "mus_stats",
+      role: "host",
+      livekitUrl: "wss://example.livekit.cloud",
+      token: "jwt_stats",
+      roomName: "museum_mus_stats",
+      identity: "host",
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    }));
+
+    // Connected, started muted -> not publishing mic yet
+    const beforeUnmute = await client.getAudioDiagnostics();
+    expect(beforeUnmute.status).toBe("connected");
+    expect(beforeUnmute.roomName).toBe("museum_mus_stats");
+    expect(beforeUnmute.localIdentity).toBe("host");
+    expect(beforeUnmute.remoteIdentities).toEqual(["guest"]);
+    expect(beforeUnmute.muted).toBe(true);
+    expect(beforeUnmute.localAudioPublished).toBe(false);
+
+    // Explicit unmute + remote track subscribed -> verify distinct stats
+    await client.setMuted(false);
+    listeners.get("trackSubscribed")?.(fakeRemoteTrack);
+
+    const active = await client.getAudioDiagnostics();
+    expect(active.localAudioPublished).toBe(true);
+    expect(active.outboundAudioPacketsSent).toBe(30);
+    expect(active.outboundAudioBytesSent).toBe(4096);
+    expect(active.remoteAudioSubscribedCount).toBe(1);
+    expect(active.attachedAudioCount).toBe(1);
+    expect(active.attachedAudioPlayingCount).toBe(1);
+    expect(active.inboundAudioPacketsReceived).toBe(42);
+    expect(active.inboundAudioBytesReceived).toBe(8192);
+    expect(active.inboundAudioEnergy).toBeGreaterThan(0);
+
+    // Mute stops local publication
+    await client.setMuted(true);
+    const afterMute = await client.getAudioDiagnostics();
+    expect(afterMute.muted).toBe(true);
+    expect(afterMute.localAudioPublished).toBe(false);
+    client.dispose();
+  });
 });

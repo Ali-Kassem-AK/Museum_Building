@@ -31,16 +31,65 @@ export interface VoiceClientSnapshot {
   localSpeaking: boolean;
   remoteSpeaking: boolean;
   canPlaybackAudio: boolean;
+  roomName: string | null;
+  localIdentity: string | null;
+  remoteIdentities: string[];
+  localAudioPublished: boolean;
+  remoteAudioSubscribedCount: number;
+  attachedAudioCount: number;
+}
+
+export interface VoiceAudioDiagnostics {
+  status: VoiceConnectionStatus;
+  roomName: string | null;
+  localIdentity: string | null;
+  remoteIdentities: string[];
+  muted: boolean;
+  pttActive: boolean;
+  canPlaybackAudio: boolean;
+  localAudioPublished: boolean;
+  remoteAudioSubscribedCount: number;
+  attachedAudioCount: number;
+  attachedAudioPlayingCount: number;
+  outboundAudioPacketsSent: number;
+  outboundAudioBytesSent: number;
+  inboundAudioPacketsReceived: number;
+  inboundAudioBytesReceived: number;
+  inboundAudioEnergy: number;
+}
+
+interface LiveKitTrackLike {
+  kind?: string;
+  isMuted?: boolean;
+  attach?: () => HTMLMediaElement;
+  detach?: () => HTMLMediaElement[];
+  getRTCStatsReport?: () => Promise<RTCStatsReport | undefined>;
+}
+
+interface LiveKitTrackPublicationLike {
+  kind?: string;
+  isMuted?: boolean;
+  isSubscribed?: boolean;
+  track?: LiveKitTrackLike;
+}
+
+interface LiveKitParticipantLike {
+  identity?: string;
+  audioTrackPublications?: Map<string, LiveKitTrackPublicationLike>;
 }
 
 interface LiveKitRoomLike {
+  name?: string;
   connect(url: string, token: string): Promise<void>;
   disconnect(): Promise<void>;
   startAudio(): Promise<void>;
   canPlaybackAudio: boolean;
+  remoteParticipants?: Map<string, LiveKitParticipantLike>;
   localParticipant: {
+    identity?: string;
     setMicrophoneEnabled(enabled: boolean): Promise<unknown>;
     isMicrophoneEnabled: boolean;
+    audioTrackPublications?: Map<string, LiveKitTrackPublicationLike>;
   };
   on(event: string, listener: (...args: unknown[]) => void): unknown;
 }
@@ -71,6 +120,12 @@ export class MuseumVoiceClient {
     localSpeaking: false,
     remoteSpeaking: false,
     canPlaybackAudio: true,
+    roomName: null,
+    localIdentity: null,
+    remoteIdentities: [],
+    localAudioPublished: false,
+    remoteAudioSubscribedCount: 0,
+    attachedAudioCount: 0,
   };
 
   constructor(
@@ -85,6 +140,62 @@ export class MuseumVoiceClient {
   private emit(patch: Partial<VoiceClientSnapshot>): void {
     this.snapshot = { ...this.snapshot, ...patch };
     this.onChange(this.snapshot);
+  }
+
+  private computeParticipantTelemetry(room: LiveKitRoomLike | null): Pick<
+    VoiceClientSnapshot,
+    "remoteIdentities" | "localAudioPublished" | "remoteAudioSubscribedCount" | "attachedAudioCount"
+  > {
+    if (!room) {
+      return {
+        remoteIdentities: [],
+        localAudioPublished: false,
+        remoteAudioSubscribedCount: 0,
+        attachedAudioCount: this.attachedAudioEls.length,
+      };
+    }
+
+    const remoteIdentities: string[] = [];
+    let remoteAudioSubscribedCount = 0;
+    if (room.remoteParticipants && typeof room.remoteParticipants.values === "function") {
+      for (const p of room.remoteParticipants.values()) {
+        if (p.identity) remoteIdentities.push(p.identity);
+        if (p.audioTrackPublications && typeof p.audioTrackPublications.values === "function") {
+          for (const pub of p.audioTrackPublications.values()) {
+            if (pub.isSubscribed !== false && pub.track) {
+              remoteAudioSubscribedCount += 1;
+            }
+          }
+        }
+      }
+    }
+
+    let localAudioPublished = false;
+    if (
+      room.localParticipant.audioTrackPublications &&
+      typeof room.localParticipant.audioTrackPublications.values === "function"
+    ) {
+      for (const pub of room.localParticipant.audioTrackPublications.values()) {
+        if (pub.track && pub.isMuted !== true && pub.track.isMuted !== true) {
+          localAudioPublished = true;
+          break;
+        }
+      }
+    } else {
+      localAudioPublished = Boolean(room.localParticipant.isMicrophoneEnabled);
+    }
+
+    return {
+      remoteIdentities,
+      localAudioPublished,
+      remoteAudioSubscribedCount: Math.max(remoteAudioSubscribedCount, this.attachedAudioEls.length),
+      attachedAudioCount: this.attachedAudioEls.length,
+    };
+  }
+
+  private syncRoomTelemetry(): void {
+    if (this.destroyed) return;
+    this.emit(this.computeParticipantTelemetry(this.room));
   }
 
   public async connect(fetchTicket: () => Promise<VoiceTicketResult>): Promise<boolean> {
@@ -139,6 +250,10 @@ export class MuseumVoiceClient {
             pttActive: false,
             localSpeaking: false,
             remoteSpeaking: false,
+            remoteIdentities: [],
+            localAudioPublished: false,
+            remoteAudioSubscribedCount: 0,
+            attachedAudioCount: 0,
           });
         }
       });
@@ -147,26 +262,40 @@ export class MuseumVoiceClient {
           this.emit({ canPlaybackAudio: room.canPlaybackAudio !== false });
         }
       });
+      room.on(ev.ParticipantConnected ?? "participantConnected", () => this.syncRoomTelemetry());
+      room.on(ev.ParticipantDisconnected ?? "participantDisconnected", () =>
+        this.syncRoomTelemetry(),
+      );
+      room.on(ev.LocalTrackPublished ?? "localTrackPublished", () => this.syncRoomTelemetry());
+      room.on(ev.LocalTrackUnpublished ?? "localTrackUnpublished", () => this.syncRoomTelemetry());
+      room.on(ev.TrackMuted ?? "trackMuted", () => this.syncRoomTelemetry());
+      room.on(ev.TrackUnmuted ?? "trackUnmuted", () => this.syncRoomTelemetry());
       room.on(ev.TrackSubscribed ?? "trackSubscribed", (track: unknown) => {
-        const t = track as { kind?: string; attach?: () => HTMLMediaElement };
+        const t = track as LiveKitTrackLike;
         if (t && t.kind === (sdk.Track?.Kind?.Audio ?? "audio") && typeof t.attach === "function") {
           const el = t.attach();
           el.autoplay = true;
+          el.muted = false;
           el.setAttribute("playsinline", "true");
           el.style.display = "none";
           if (typeof document !== "undefined" && document.body) {
             document.body.appendChild(el);
           }
+          if (typeof el.play === "function") {
+            void el.play().catch(() => {});
+          }
           this.attachedAudioEls.push(el);
+          this.syncRoomTelemetry();
         }
       });
       room.on(ev.TrackUnsubscribed ?? "trackUnsubscribed", (track: unknown) => {
-        const t = track as { detach?: () => HTMLMediaElement[] };
+        const t = track as LiveKitTrackLike;
         if (t && typeof t.detach === "function") {
           for (const el of t.detach()) {
             el.remove();
             this.attachedAudioEls = this.attachedAudioEls.filter((a) => a !== el);
           }
+          this.syncRoomTelemetry();
         }
       });
       room.on(ev.ActiveSpeakersChanged ?? "activeSpeakersChanged", (speakers: unknown) => {
@@ -198,6 +327,9 @@ export class MuseumVoiceClient {
         muted: true,
         pttActive: false,
         canPlaybackAudio: room.canPlaybackAudio !== false,
+        roomName: room.name ?? ticketRes.roomName,
+        localIdentity: room.localParticipant.identity ?? ticketRes.identity,
+        ...this.computeParticipantTelemetry(room),
       });
       return true;
     } catch (err) {
@@ -218,7 +350,11 @@ export class MuseumVoiceClient {
     if (!this.room || this.snapshot.status !== "connected") return false;
     try {
       await this.room.localParticipant.setMicrophoneEnabled(!muted);
-      this.emit({ muted, pttActive: muted ? false : this.snapshot.pttActive });
+      this.emit({
+        muted,
+        pttActive: muted ? false : this.snapshot.pttActive,
+        ...this.computeParticipantTelemetry(this.room),
+      });
       return true;
     } catch (err) {
       const msg = String(err ?? "").toLowerCase();
@@ -275,6 +411,85 @@ export class MuseumVoiceClient {
     this.attachedAudioEls = [];
   }
 
+  public async getAudioDiagnostics(): Promise<VoiceAudioDiagnostics> {
+    const telemetry = this.computeParticipantTelemetry(this.room);
+    let attachedAudioPlayingCount = 0;
+    for (const el of this.attachedAudioEls) {
+      if (!el.paused && !el.muted && (typeof el.readyState !== "number" || el.readyState >= 2)) {
+        attachedAudioPlayingCount += 1;
+      }
+    }
+
+    let outboundAudioPacketsSent = 0;
+    let outboundAudioBytesSent = 0;
+    let inboundAudioPacketsReceived = 0;
+    let inboundAudioBytesReceived = 0;
+    let inboundAudioEnergy = 0;
+
+    const r = this.room;
+    if (r) {
+      if (
+        r.localParticipant.audioTrackPublications &&
+        typeof r.localParticipant.audioTrackPublications.values === "function"
+      ) {
+        for (const pub of r.localParticipant.audioTrackPublications.values()) {
+          try {
+            const report = await pub.track?.getRTCStatsReport?.();
+            report?.forEach((stat: Record<string, unknown>) => {
+              if (stat.type === "outbound-rtp" && (stat.kind === "audio" || stat.mediaType === "audio")) {
+                outboundAudioPacketsSent += Number(stat.packetsSent ?? 0);
+                outboundAudioBytesSent += Number(stat.bytesSent ?? 0);
+              }
+            });
+          } catch {
+            // Ignore transient WebRTC stats read error
+          }
+        }
+      }
+
+      if (r.remoteParticipants && typeof r.remoteParticipants.values === "function") {
+        for (const p of r.remoteParticipants.values()) {
+          if (!p.audioTrackPublications || typeof p.audioTrackPublications.values !== "function") {
+            continue;
+          }
+          for (const pub of p.audioTrackPublications.values()) {
+            try {
+              const report = await pub.track?.getRTCStatsReport?.();
+              report?.forEach((stat: Record<string, unknown>) => {
+                if (stat.type === "inbound-rtp" && (stat.kind === "audio" || stat.mediaType === "audio")) {
+                  inboundAudioPacketsReceived += Number(stat.packetsReceived ?? 0);
+                  inboundAudioBytesReceived += Number(stat.bytesReceived ?? 0);
+                  inboundAudioEnergy += Number(stat.totalAudioEnergy ?? stat.audioLevel ?? 0);
+                }
+              });
+            } catch {
+              // Ignore transient WebRTC stats read error
+            }
+          }
+        }
+      }
+    }
+
+    return {
+      status: this.snapshot.status,
+      roomName: this.snapshot.roomName,
+      localIdentity: this.snapshot.localIdentity,
+      remoteIdentities: telemetry.remoteIdentities,
+      muted: this.snapshot.muted,
+      pttActive: this.snapshot.pttActive,
+      canPlaybackAudio: this.snapshot.canPlaybackAudio,
+      localAudioPublished: telemetry.localAudioPublished,
+      remoteAudioSubscribedCount: telemetry.remoteAudioSubscribedCount,
+      attachedAudioCount: telemetry.attachedAudioCount,
+      attachedAudioPlayingCount,
+      outboundAudioPacketsSent,
+      outboundAudioBytesSent,
+      inboundAudioPacketsReceived,
+      inboundAudioBytesReceived,
+      inboundAudioEnergy,
+    };
+  }
+
   public async disconnect(): Promise<void> {
     const r = this.room;
     this.room = null;
@@ -287,13 +502,25 @@ export class MuseumVoiceClient {
         // Ignore disconnect errors
       }
     }
-    if (!this.destroyed && this.snapshot.status !== "quota_exceeded" && this.snapshot.status !== "unavailable" && this.snapshot.status !== "permission_denied" && this.snapshot.status !== "failed") {
+    if (
+      !this.destroyed &&
+      this.snapshot.status !== "quota_exceeded" &&
+      this.snapshot.status !== "unavailable" &&
+      this.snapshot.status !== "permission_denied" &&
+      this.snapshot.status !== "failed"
+    ) {
       this.emit({
         status: "idle",
         muted: true,
         pttActive: false,
         localSpeaking: false,
         remoteSpeaking: false,
+        roomName: null,
+        localIdentity: null,
+        remoteIdentities: [],
+        localAudioPublished: false,
+        remoteAudioSubscribedCount: 0,
+        attachedAudioCount: 0,
       });
     }
   }

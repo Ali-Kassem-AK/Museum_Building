@@ -537,20 +537,140 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
                     "voiceStatus": host_d_voice["multiplayer"]["voiceStatus"],
                 }
             elif voice_mode == "live":
-                print("[11/16] Testing LIVE LiveKit voice connection (opt-in credentials mode)...")
+                print("[11/16] Testing LIVE LiveKit voice (dual-participant, mic publish, remote audio playback, PTT, mute)...")
+                host_page.bring_to_front()
                 host_page.click('[data-testid="mp-voice-join-btn"]')
-                host_d_voice = wait_for_diag(
+                host_d_v = wait_for_diag(
                     host_page,
                     "d.multiplayer && d.multiplayer.voiceStatus === 'connected'",
                     timeout_s=20.0,
                     label="host connected to LiveKit voice",
                 )
-                assert host_d_voice["multiplayer"]["voiceMuted"] is True, (
-                    "Microphone must start muted by default"
+                assert host_d_v["multiplayer"]["voiceMuted"] is True, "Host mic must start muted"
+
+                guest_page.bring_to_front()
+                guest_page.click('[data-testid="mp-voice-join-btn"]')
+                guest_d_v = wait_for_diag(
+                    guest_page,
+                    "d.multiplayer && d.multiplayer.voiceStatus === 'connected'",
+                    timeout_s=20.0,
+                    label="guest connected to LiveKit voice",
                 )
-                host_page.click('[data-testid="mp-voice-leave-btn"]')
-                print("  LiveKit voice connected (muted by default) & left cleanly.")
-                results["voice"] = {"status": "PASS", "mode": "live", "startedMuted": True}
+                assert guest_d_v["multiplayer"]["voiceMuted"] is True, "Guest mic must start muted"
+
+                host_v_init = host_page.evaluate(
+                    "async () => await window.__WALK_DIAGNOSTICS__().multiplayer.getVoiceAudioDiagnostics()"
+                )
+                guest_v_init = guest_page.evaluate(
+                    "async () => await window.__WALK_DIAGNOSTICS__().multiplayer.getVoiceAudioDiagnostics()"
+                )
+                assert host_v_init["roomName"] and host_v_init["roomName"] == guest_v_init["roomName"], (
+                    f"Room mismatch: host={host_v_init['roomName']} guest={guest_v_init['roomName']}"
+                )
+                assert host_v_init["localIdentity"] == "host"
+                assert guest_v_init["localIdentity"] == "guest"
+
+                # Explicit unmute on Host -> verify local mic publishing AND Guest remote track + playback
+                host_page.bring_to_front()
+                host_page.click('[data-testid="mp-voice-mute-btn"]')
+                wait_for_diag(
+                    host_page,
+                    "d.multiplayer && d.multiplayer.voiceMuted === false && d.multiplayer.voiceDetails.localAudioPublished === true",
+                    timeout_s=10.0,
+                    label="host mic unmuted and published",
+                )
+                # Let WebRTC RTP packets flow for 2.5s
+                time.sleep(2.5)
+                host_v_pub = host_page.evaluate(
+                    "async () => await window.__WALK_DIAGNOSTICS__().multiplayer.getVoiceAudioDiagnostics()"
+                )
+                guest_v_sub = guest_page.evaluate(
+                    "async () => await window.__WALK_DIAGNOSTICS__().multiplayer.getVoiceAudioDiagnostics()"
+                )
+                assert host_v_pub["outboundAudioPacketsSent"] > 0 and host_v_pub["outboundAudioBytesSent"] > 0, (
+                    f"Host mic did not transmit RTP audio packets: {host_v_pub}"
+                )
+                assert guest_v_sub["remoteAudioSubscribedCount"] >= 1, (
+                    f"Guest did not subscribe to Host audio track: {guest_v_sub}"
+                )
+                assert guest_v_sub["attachedAudioPlayingCount"] >= 1 and guest_v_sub["inboundAudioBytesReceived"] > 0, (
+                    f"Guest did not play/receive remote audio: {guest_v_sub}"
+                )
+
+                # Mute stops Host microphone transmission
+                host_page.click('[data-testid="mp-voice-mute-btn"]')
+                wait_for_diag(
+                    host_page,
+                    "d.multiplayer && d.multiplayer.voiceMuted === true && d.multiplayer.voiceDetails.localAudioPublished === false",
+                    timeout_s=10.0,
+                    label="host mic muted",
+                )
+
+                # Push-to-Talk on Guest -> hold unmutes & publishes, release re-mutes
+                guest_page.bring_to_front()
+                ptt_btn = guest_page.locator('[data-testid="mp-voice-ptt-btn"]')
+                ptt_btn.dispatch_event("pointerdown")
+                wait_for_diag(
+                    guest_page,
+                    "d.multiplayer && d.multiplayer.voiceMuted === false && d.multiplayer.voiceDetails.pttActive === true",
+                    timeout_s=10.0,
+                    label="guest PTT active",
+                )
+                time.sleep(1.0)
+                ptt_btn.dispatch_event("pointerup")
+                wait_for_diag(
+                    guest_page,
+                    "d.multiplayer && d.multiplayer.voiceMuted === true && d.multiplayer.voiceDetails.pttActive === false",
+                    timeout_s=10.0,
+                    label="guest PTT released",
+                )
+
+                # Confirm text chat still works while voice is active
+                host_page.bring_to_front()
+                host_page.click('[data-testid="mp-chat-toggle-btn"]')
+                host_page.fill('[data-testid="mp-chat-input"]', "Chat works alongside LiveKit voice!")
+                host_page.click('[data-testid="mp-chat-send-btn"]')
+                wait_for_diag(
+                    guest_page,
+                    "d.multiplayer && d.multiplayer.chatCount >= 3",
+                    timeout_s=10.0,
+                    label="chat works during live voice",
+                )
+                host_page.click('[data-testid="mp-chat-close-btn"]')
+
+                # Keep Guest connected to voice so Step 13 verifies Stop Sharing removes Guest from voice!
+                print(
+                    f"  LiveKit voice PASSED (room={host_v_init['roomName']}, "
+                    f"outPkts={host_v_pub['outboundAudioPacketsSent']}, "
+                    f"inBytes={guest_v_sub['inboundAudioBytesReceived']}, "
+                    f"playing={guest_v_sub['attachedAudioPlayingCount']}, "
+                    f"energy={guest_v_sub['inboundAudioEnergy']:.4f})."
+                )
+                results["voice"] = {
+                    "status": "PASS",
+                    "mode": "live",
+                    "roomConnection": {
+                        "passed": True,
+                        "roomName": host_v_init["roomName"],
+                        "hostIdentity": host_v_init["localIdentity"],
+                        "guestIdentity": guest_v_init["localIdentity"],
+                        "startedMuted": True,
+                    },
+                    "micPublishing": {
+                        "passed": True,
+                        "outboundAudioPacketsSent": host_v_pub["outboundAudioPacketsSent"],
+                        "outboundAudioBytesSent": host_v_pub["outboundAudioBytesSent"],
+                        "muteStoppedPublication": True,
+                        "pushToTalkWorked": True,
+                    },
+                    "remoteAudioPlayback": {
+                        "passed": True,
+                        "remoteAudioSubscribedCount": guest_v_sub["remoteAudioSubscribedCount"],
+                        "attachedAudioPlayingCount": guest_v_sub["attachedAudioPlayingCount"],
+                        "inboundAudioBytesReceived": guest_v_sub["inboundAudioBytesReceived"],
+                        "inboundAudioEnergy": round(guest_v_sub["inboundAudioEnergy"], 6),
+                    },
+                }
             else:
                 print("[11/16] Skipping voice check (--voice-mode skip).")
                 results["voice"] = {"status": "SKIPPED", "mode": "skip"}
@@ -596,12 +716,21 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
                 timeout_s=15.0,
                 label="guest live eviction on Stop Sharing",
             )
+            if voice_mode == "live":
+                guest_evicted = wait_for_diag(
+                    guest_page,
+                    "d.multiplayer && d.multiplayer.voiceStatus !== 'connected'",
+                    timeout_s=15.0,
+                    label="guest removed from LiveKit voice room on Stop Sharing",
+                )
             print(
-                f"  Live Guest immediately evicted (status={guest_evicted['multiplayer']['status']})."
+                f"  Live Guest immediately evicted (status={guest_evicted['multiplayer']['status']}, "
+                f"voiceStatus={guest_evicted['multiplayer']['voiceStatus']})."
             )
             results["stop_sharing_live_eviction"] = {
                 "status": "PASS",
                 "guestStatus": guest_evicted["multiplayer"]["status"],
+                "guestVoiceStatus": guest_evicted["multiplayer"]["voiceStatus"],
             }
 
             # 14. Delete Everything cleanup
