@@ -282,24 +282,26 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
             )
 
             host_page.bring_to_front()
+            host_page.locator("canvas").first.click(position={"x": 200, "y": 200})
             host_page.keyboard.down("KeyW")
-            time.sleep(0.95)
+            time.sleep(1.1)
             host_page.keyboard.up("KeyW")
             wait_for_diag(
                 guest_page,
                 f"d.multiplayer && d.multiplayer.partner && Math.hypot(d.multiplayer.partner.x - ({host_before[0]}), d.multiplayer.partner.z - ({host_before[1]})) > 0.25",
-                timeout_s=10.0,
+                timeout_s=12.0,
                 label="guest observes host movement",
             )
 
             guest_page.bring_to_front()
+            guest_page.locator("canvas").first.click(position={"x": 200, "y": 200})
             guest_page.keyboard.down("KeyW")
-            time.sleep(0.95)
+            time.sleep(1.1)
             guest_page.keyboard.up("KeyW")
             wait_for_diag(
                 host_page,
                 f"d.multiplayer && d.multiplayer.partner && Math.hypot(d.multiplayer.partner.x - ({guest_before[0]}), d.multiplayer.partner.z - ({guest_before[1]})) > 0.25",
-                timeout_s=10.0,
+                timeout_s=12.0,
                 label="host observes guest movement",
             )
 

@@ -207,4 +207,24 @@ describe("Phase 6 — Backend Realtime Tickets, LiveKit Voice Tokens & Revocatio
     );
     expect(direct.token.split(".")).toHaveLength(3);
   });
+
+  it("invokes fetch without binding LiveKitCloudService as `this` (Cloudflare workerd Illegal invocation regression)", async () => {
+    function strictWorkerdFetch(this: unknown): Promise<Response> {
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError("Illegal invocation");
+      }
+      return Promise.resolve(new Response("{}", { status: 200 }));
+    }
+
+    const lk = new LiveKitCloudService(
+      {
+        url: "wss://our-museum-test.livekit.cloud",
+        apiKey: "APIkeyTest123",
+        apiSecret: "super-secret-livekit-test-value-0123456789",
+      },
+      strictWorkerdFetch as unknown as typeof fetch,
+    );
+    const res = await lk.issueParticipantToken("mus_workerd", "host", "Host");
+    expect(res.ok).toBe(true);
+  });
 });

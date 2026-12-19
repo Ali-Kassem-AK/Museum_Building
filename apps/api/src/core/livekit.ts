@@ -169,7 +169,10 @@ export class LiveKitCloudService implements LiveKitServicePort {
   private readonly config: LiveKitConfig | null;
   private readonly fetchImpl: typeof fetch;
 
-  constructor(config: Partial<LiveKitConfig> | null | undefined, fetchImpl: typeof fetch = fetch) {
+  constructor(
+    config: Partial<LiveKitConfig> | null | undefined,
+    fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+  ) {
     if (
       config &&
       typeof config.url === "string" &&
@@ -203,8 +206,9 @@ export class LiveKitCloudService implements LiveKitServicePort {
     if (!this.config) return { ok: false, status: 503, quotaExceeded: false };
     const adminJwt = await mintLiveKitAdminJwt(this.config, roomName, nowMs);
     const httpBase = toLiveKitHttpBaseUrl(this.config.url);
+    const fetcher = this.fetchImpl;
     try {
-      const res = await this.fetchImpl(`${httpBase}/twirp/livekit.RoomService/${method}`, {
+      const res = await fetcher(`${httpBase}/twirp/livekit.RoomService/${method}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
