@@ -17,6 +17,8 @@ export type PublishPhaseState =
         | "share.errMissingMedia"
         | "share.errRecoveryFailed"
         | "share.errStorageRequired"
+        | "share.errFileTooLarge"
+        | "share.errQuotaExceeded"
         | "share.errNoApi"
         | "share.errPasscodeShort";
     }

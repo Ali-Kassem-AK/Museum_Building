@@ -32,13 +32,36 @@ import {
   VideoPlaybackManager,
   type ManagedVideoEntry,
   type ManagedVideoSurface,
+  type VideoErrorReason,
   type VideoItemSnapshot,
   type VideoManagerStats,
+  type VideoSurfaceCreateResult,
 } from "./videoManager.js";
 
 const POOLED_SPOTLIGHT_COUNT = 3;
 const STREAM_TICK_INTERVAL_SEC = 0.14;
 const MAX_PICK_DISTANCE_M = 18.0;
+const VIDEO_READINESS_TIMEOUT_MS = 20_000;
+
+export function makeCinemaSurfaceId(artworkId: string): string {
+  return `cinema:${artworkId}`;
+}
+
+export interface VideoDiagnosticDetail {
+  id: string;
+  artworkId: string;
+  isCinemaScreen: boolean;
+  state: string;
+  muted: boolean;
+  errorReason: VideoErrorReason;
+  hasSurface: boolean;
+  distanceM: number;
+  currentTime: number;
+  readyState: number;
+  videoWidth: number;
+  videoHeight: number;
+  paused: boolean;
+}
 
 export interface ArtworkSystemBridge {
   /** Raycasts from viewport client coordinates to detect a deliberate tap on an artwork or cinema screen. */
@@ -70,6 +93,8 @@ export interface ArtworkDiagnosticsSnapshot {
   streaming: TextureStreamStats;
   video: VideoManagerStats;
   nearestVideo: VideoItemSnapshot | null;
+  videoDetails: VideoDiagnosticDetail[];
+  lastVideoFetchError: string | null;
   /** Map of artworkId -> current texture quality tier for verification. */
   sampleTiers: Record<string, TextureQualityTier>;
 }
@@ -339,14 +364,20 @@ export function ArtworkLayer({
     };
   }, [sharedPlaneGeometry, sharedCinemaBezelGeometry, sharedCinemaBezelMaterial]);
 
-  // Lookup maps for O(1) imperative access without React re-renders
-  const artworkById = useMemo(() => {
+  // Lookup maps for O(1) imperative access without React re-renders.
+  // Keyed by unique `surfaceId` (`artwork.id` for wall slots, `cinema:<artwork.id>` for cinema screen)
+  // so a video assigned to both a wall slot and the cinema screen NEVER collides!
+  const cinemaSurfaceId = sceneData.cinemaScreen?.artwork
+    ? makeCinemaSurfaceId(sceneData.cinemaScreen.artwork.id)
+    : "__cinema_empty__";
+
+  const artworkBySurfaceId = useMemo(() => {
     const map = new Map<string, MuseumArtwork>();
     for (const p of sceneData.placedArtworks) {
       map.set(p.artwork.id, p.artwork);
     }
     if (sceneData.cinemaScreen?.artwork) {
-      map.set(sceneData.cinemaScreen.artwork.id, sceneData.cinemaScreen.artwork);
+      map.set(makeCinemaSurfaceId(sceneData.cinemaScreen.artwork.id), sceneData.cinemaScreen.artwork);
     }
     return map;
   }, [sceneData]);
@@ -389,7 +420,9 @@ export function ArtworkLayer({
       );
     }
     if (sceneData.cinemaScreen) {
-      const cId = sceneData.cinemaScreen.artwork?.id ?? "__cinema_empty__";
+      const cId = sceneData.cinemaScreen.artwork
+        ? makeCinemaSurfaceId(sceneData.cinemaScreen.artwork.id)
+        : "__cinema_empty__";
       mats.set(
         cId,
         new THREE.MeshStandardMaterial({
@@ -442,14 +475,14 @@ export function ArtworkLayer({
     const posterMap = videoPosterTexMapRef.current;
     const blobUrlMap = videoBlobUrlMapRef.current;
 
-    const getOrCreateVideoPoster = (artId: string): THREE.CanvasTexture | null => {
-      const existing = posterMap.get(artId);
+    const getOrCreateVideoPoster = (surfaceId: string): THREE.CanvasTexture | null => {
+      const existing = posterMap.get(surfaceId);
       if (existing) return existing;
-      const art = artworkById.get(artId);
+      const art = artworkBySurfaceId.get(surfaceId);
       if (!art || typeof document === "undefined") return null;
       const canvas = renderProceduralArtworkCanvas(art, "poster");
       const tex = createCanvasThreeTexture(canvas, false);
-      posterMap.set(artId, tex);
+      posterMap.set(surfaceId, tex);
       return tex;
     };
 
@@ -467,12 +500,12 @@ export function ArtworkLayer({
       entries: imageEntries,
       loader: {
         createBlurHashTexture: (artId) => {
-          const art = artworkById.get(artId);
+          const art = artworkBySurfaceId.get(artId);
           if (!art) return null;
           return createBlurHashThreeTexture(art);
         },
         downloadSource: async (artId, tier, signal) => {
-          const art = artworkById.get(artId);
+          const art = artworkBySurfaceId.get(artId);
           if (!art) throw new Error(`Artwork not found: ${artId}`);
           // Short abortable async step so BlurHash -> Thumb -> 1K transitions stay smooth & cancellable
           await sleepAbortable(tier === "thumb" ? 18 : 36, signal);
@@ -511,7 +544,7 @@ export function ArtworkLayer({
     });
     streamManagerRef.current = streamer;
 
-    // 2. Centralized global video manager (wall video artworks + cinema room screen, hard max 2 concurrent)
+    // 2. Centralized global video manager (wall video artworks + unique cinema screen, hard max 2 concurrent)
     const videoEntries: ManagedVideoEntry[] = [];
     for (const p of sceneData.placedArtworks) {
       if (p.artwork.media.kind === "video") {
@@ -525,7 +558,7 @@ export function ArtworkLayer({
     }
     if (sceneData.cinemaScreen?.artwork) {
       videoEntries.push({
-        id: sceneData.cinemaScreen.artwork.id,
+        id: makeCinemaSurfaceId(sceneData.cinemaScreen.artwork.id),
         position: sceneData.cinemaScreen.screenCenter,
         isCinemaScreen: true,
         hasVideoSource: true,
@@ -536,7 +569,7 @@ export function ArtworkLayer({
     let postersDisposed = false;
     for (const ve of videoEntries) {
       const mat = surfaceMatMapRef.current.get(ve.id);
-      const art = artworkById.get(ve.id);
+      const art = artworkBySurfaceId.get(ve.id);
       const fallbackPoster = getOrCreateVideoPoster(ve.id);
       if (mat && fallbackPoster) {
         mat.map = fallbackPoster;
@@ -564,73 +597,148 @@ export function ArtworkLayer({
       if (!vm) return;
       const nearest = vm.getNearestControllableVideo();
       const key = nearest
-        ? `${nearest.id}:${nearest.state}:${nearest.muted}:${nearest.userPaused}`
+        ? `${nearest.id}:${nearest.state}:${nearest.muted}:${nearest.userPaused}:${nearest.errorReason ?? ""}`
         : "none";
       if (key !== lastNearbyVideoKeyRef.current) {
         lastNearbyVideoKeyRef.current = key;
-        const art = nearest ? artworkById.get(nearest.id) ?? null : null;
+        const art = nearest ? artworkBySurfaceId.get(nearest.id) ?? null : null;
         onNearbyVideoRef.current(nearest, art);
       }
+    };
+
+    const configureVideoElement = (video: HTMLVideoElement) => {
+      video.muted = true;
+      video.playsInline = true;
+      video.setAttribute("playsinline", "");
+      video.setAttribute("webkit-playsinline", "");
+      video.loop = true;
+      video.preload = "auto";
+      video.crossOrigin = "anonymous";
     };
 
     const videoManager = new VideoPlaybackManager<THREE.VideoTexture>({
       entries: videoEntries,
       factory: {
+        primeSurfaceInGesture: (): HTMLVideoElement | null => {
+          if (typeof document === "undefined") return null;
+          const video = document.createElement("video");
+          configureVideoElement(video);
+          return video;
+        },
         createSurface: async (
           entryId: string,
           signal: AbortSignal,
-        ): Promise<ManagedVideoSurface<THREE.VideoTexture> | null> => {
-          const art = artworkById.get(entryId);
-          if (!art || typeof document === "undefined") return null;
+          primedElement?: HTMLVideoElement | null,
+        ): Promise<VideoSurfaceCreateResult<THREE.VideoTexture>> => {
+          const art = artworkBySurfaceId.get(entryId);
+          if (!art || typeof document === "undefined") {
+            return { surface: null, reason: "load_failed" };
+          }
           const blobUrl = mediaResolver
             ? await mediaResolver.loadVideoUrl(art, signal)
             : await createProceduralVideoBlobUrl(art, signal);
           if (!blobUrl || signal.aborted) {
             if (blobUrl) URL.revokeObjectURL(blobUrl);
-            return null;
+            return { surface: null, reason: "load_failed" };
           }
 
-          const video = document.createElement("video");
-          video.muted = true;
-          video.playsInline = true;
-          video.setAttribute("playsinline", "");
-          video.setAttribute("webkit-playsinline", "");
-          video.loop = true;
-          video.preload = "auto";
-          video.crossOrigin = "anonymous";
+          const video = primedElement ?? document.createElement("video");
+          configureVideoElement(video);
           video.src = blobUrl;
 
-          // Wait briefly for metadata/frame readiness (with abort & error safety)
-          const loaded = await new Promise<boolean>((resolve) => {
+          // Wait for actual media readiness (loadeddata / canplay) with activity-resetting timeout,
+          // abort safety, and exact codec/error classification (zero arbitrary 2.5s cutoff!).
+          const readiness = await new Promise<
+            { ok: true } | { ok: false; reason: "codec_unsupported" | "load_timeout" | "load_failed" }
+          >((resolve) => {
             if (signal.aborted) {
-              resolve(false);
+              resolve({ ok: false, reason: "load_failed" });
               return;
             }
-            const done = (ok: boolean) => {
-              video.removeEventListener("loadeddata", onOk);
-              video.removeEventListener("canplay", onOk);
+            if (video.readyState >= 2 && video.videoWidth > 0) {
+              resolve({ ok: true });
+              return;
+            }
+
+            let settled = false;
+            let timer = 0;
+
+            const cleanup = () => {
+              video.removeEventListener("loadedmetadata", onActivity);
+              video.removeEventListener("progress", onActivity);
+              video.removeEventListener("loadeddata", onReady);
+              video.removeEventListener("canplay", onReady);
+              video.removeEventListener("playing", onReady);
               video.removeEventListener("error", onErr);
               signal.removeEventListener("abort", onAbort);
-              window.clearTimeout(timeout);
-              resolve(ok);
+              window.clearTimeout(timer);
             };
-            const onOk = () => done(true);
-            const onErr = () => done(false);
-            const onAbort = () => done(false);
-            const timeout = window.setTimeout(() => done(video.readyState >= 2), 2500);
-            video.addEventListener("loadeddata", onOk, { once: true });
-            video.addEventListener("canplay", onOk, { once: true });
+            const finish = (
+              result:
+                | { ok: true }
+                | { ok: false; reason: "codec_unsupported" | "load_timeout" | "load_failed" },
+            ) => {
+              if (settled) return;
+              settled = true;
+              cleanup();
+              resolve(result);
+            };
+            const armTimer = () => {
+              window.clearTimeout(timer);
+              timer = window.setTimeout(() => {
+                if (video.readyState >= 2 && video.videoWidth > 0) {
+                  finish({ ok: true });
+                } else {
+                  finish({ ok: false, reason: "load_timeout" });
+                }
+              }, VIDEO_READINESS_TIMEOUT_MS);
+            };
+            const onActivity = () => {
+              if (video.readyState >= 2 && video.videoWidth > 0) {
+                finish({ ok: true });
+                return;
+              }
+              armTimer();
+            };
+            const onReady = () => {
+              if (video.videoWidth > 0 || video.readyState >= 2) {
+                finish({ ok: true });
+              }
+            };
+            const onErr = () => {
+              const code = video.error?.code;
+              if (code === 4 || code === 3) {
+                finish({ ok: false, reason: "codec_unsupported" });
+              } else {
+                finish({ ok: false, reason: "load_failed" });
+              }
+            };
+            const onAbort = () => finish({ ok: false, reason: "load_failed" });
+
+            video.addEventListener("loadedmetadata", onActivity);
+            video.addEventListener("progress", onActivity);
+            video.addEventListener("loadeddata", onReady);
+            video.addEventListener("canplay", onReady);
+            video.addEventListener("playing", onReady);
             video.addEventListener("error", onErr, { once: true });
             signal.addEventListener("abort", onAbort, { once: true });
+            armTimer();
             video.load();
           });
 
-          if (!loaded || signal.aborted) {
-            video.pause();
-            video.removeAttribute("src");
-            video.load();
+          if (!readiness.ok || signal.aborted) {
+            try {
+              video.pause();
+              video.removeAttribute("src");
+              video.load();
+            } catch {
+              // Ignore cleanup errors
+            }
             URL.revokeObjectURL(blobUrl);
-            return null;
+            return {
+              surface: null,
+              reason: readiness.ok ? "load_failed" : readiness.reason,
+            };
           }
 
           blobUrlMap.set(entryId, blobUrl);
@@ -640,7 +748,25 @@ export function ArtworkLayer({
           videoTex.magFilter = THREE.LinearFilter;
           videoTex.generateMipmaps = false;
 
-          return {
+          const onRuntimePlaying = () => {
+            videoManagerRef.current?.reportRuntimeEvent(entryId, "playing");
+          };
+          const onRuntimeStalled = () => {
+            videoManagerRef.current?.reportRuntimeEvent(entryId, "stalled", "stalled");
+          };
+          const onRuntimeError = () => {
+            const code = video.error?.code;
+            videoManagerRef.current?.reportRuntimeEvent(
+              entryId,
+              "error",
+              code === 4 || code === 3 ? "codec_unsupported" : "load_failed",
+            );
+          };
+          video.addEventListener("playing", onRuntimePlaying);
+          video.addEventListener("stalled", onRuntimeStalled);
+          video.addEventListener("error", onRuntimeError);
+
+          const surface: ManagedVideoSurface<THREE.VideoTexture> = {
             get muted() {
               return video.muted;
             },
@@ -658,6 +784,9 @@ export function ArtworkLayer({
             texture: videoTex,
             element: video,
             dispose: () => {
+              video.removeEventListener("playing", onRuntimePlaying);
+              video.removeEventListener("stalled", onRuntimeStalled);
+              video.removeEventListener("error", onRuntimeError);
               try {
                 video.pause();
                 video.removeAttribute("src");
@@ -673,6 +802,7 @@ export function ArtworkLayer({
               }
             },
           };
+          return { surface };
         },
       },
       callbacks: {
@@ -722,7 +852,7 @@ export function ArtworkLayer({
       lastNearbyVideoKeyRef.current = "";
       onNearbyVideoRef.current(null, null);
     };
-  }, [sceneData, artworkById, walkStateRef, mediaResolver]);
+  }, [sceneData, artworkBySurfaceId, walkStateRef, mediaResolver]);
 
   // Attach pooled SpotLight targets cleanly to the scene
   useEffect(() => {
@@ -759,36 +889,59 @@ export function ArtworkLayer({
         const firstHit = hits[0];
         if (!firstHit) return false;
 
-        const artId = firstHit.object.userData.artworkId as string | undefined;
+        const surfaceId = firstHit.object.userData.surfaceId as string | undefined;
         const isCinema = Boolean(firstHit.object.userData.isCinemaScreen);
-        if (!artId) return false;
-        const art = artworkById.get(artId);
+        if (!surfaceId) return false;
+        const art = artworkBySurfaceId.get(surfaceId);
         if (!art) return false;
 
         onSelectRef.current(art, isCinema);
         return true;
       },
-      openArtworkById: (artworkId: string) => {
-        const art = artworkById.get(artworkId);
-        if (!art) return false;
-        const isCinema = sceneData.cinemaScreen?.artwork?.id === artworkId;
-        onSelectRef.current(art, isCinema);
-        return true;
+      openArtworkById: (artworkOrSurfaceId: string) => {
+        const direct = artworkBySurfaceId.get(artworkOrSurfaceId);
+        if (direct) {
+          const isCinema = artworkOrSurfaceId.startsWith("cinema:");
+          onSelectRef.current(direct, isCinema);
+          return true;
+        }
+        const cinemaKey = makeCinemaSurfaceId(artworkOrSurfaceId);
+        const cinemaArt = artworkBySurfaceId.get(cinemaKey);
+        if (cinemaArt) {
+          onSelectRef.current(cinemaArt, true);
+          return true;
+        }
+        return false;
       },
-      toggleVideoPlay: (artworkId: string) => {
-        return videoManagerRef.current?.togglePlay(artworkId) ?? false;
+      toggleVideoPlay: (id: string) => {
+        const vm = videoManagerRef.current;
+        if (!vm) return false;
+        const targetId = vm.getItem(id) ? id : makeCinemaSurfaceId(id);
+        return vm.togglePlay(targetId);
       },
-      toggleVideoMute: (artworkId: string) => {
-        return videoManagerRef.current?.toggleMute(artworkId) ?? true;
+      toggleVideoMute: (id: string) => {
+        const vm = videoManagerRef.current;
+        if (!vm) return true;
+        const targetId = vm.getItem(id) ? id : makeCinemaSurfaceId(id);
+        return vm.toggleMute(targetId);
       },
-      clearManualVideoPlay: (artworkId: string) => {
-        videoManagerRef.current?.clearManualPlay(artworkId);
+      clearManualVideoPlay: (id: string) => {
+        const vm = videoManagerRef.current;
+        if (!vm) return;
+        const targetId = vm.getItem(id) ? id : makeCinemaSurfaceId(id);
+        vm.clearManualPlay(targetId);
       },
-      getVideoSrc: (artworkId: string) => {
-        return videoBlobUrlMapRef.current.get(artworkId) ?? null;
+      getVideoSrc: (id: string) => {
+        return (
+          videoBlobUrlMapRef.current.get(id) ??
+          videoBlobUrlMapRef.current.get(makeCinemaSurfaceId(id)) ??
+          null
+        );
       },
-      getVideoItem: (artworkId: string) => {
-        return videoManagerRef.current?.getItem(artworkId) ?? null;
+      getVideoItem: (id: string) => {
+        const vm = videoManagerRef.current;
+        if (!vm) return null;
+        return vm.getItem(id) ?? vm.getItem(makeCinemaSurfaceId(id)) ?? null;
       },
       getDiagnostics: () => {
         const sm = streamManagerRef.current;
@@ -799,6 +952,25 @@ export function ArtworkLayer({
             sampleTiers[p.artwork.id] = sm?.getTier(p.artwork.id) ?? "blurhash";
           }
         }
+        const videoDetails: VideoDiagnosticDetail[] = (vm?.getAllVideoItems() ?? []).map((item) => {
+          const el = vm?.getVideoElement(item.id) ?? null;
+          const art = artworkBySurfaceId.get(item.id);
+          return {
+            id: item.id,
+            artworkId: art?.id ?? item.id,
+            isCinemaScreen: item.isCinemaScreen,
+            state: item.state,
+            muted: item.muted,
+            errorReason: item.errorReason,
+            hasSurface: item.hasSurface,
+            distanceM: Math.round(item.distanceM * 100) / 100,
+            currentTime: el ? Math.round(el.currentTime * 1000) / 1000 : 0,
+            readyState: el ? el.readyState : 0,
+            videoWidth: el ? el.videoWidth : 0,
+            videoHeight: el ? el.videoHeight : 0,
+            paused: el ? el.paused : true,
+          };
+        });
         return {
           placedArtworkCount:
             sceneData.placedArtworks.length + (sceneData.cinemaScreen?.artwork ? 1 : 0),
@@ -841,6 +1013,8 @@ export function ArtworkLayer({
             unmutedVideoId: null,
           },
           nearestVideo: vm?.getNearestControllableVideo() ?? null,
+          videoDetails,
+          lastVideoFetchError: mediaResolver?.getLastVideoErrorCode?.() ?? null,
           sampleTiers,
         };
       },
@@ -852,10 +1026,23 @@ export function ArtworkLayer({
         bridgeRef.current = null;
       }
     };
-  }, [camera, gl, sceneData, artworkById, bridgeRef]);
+  }, [camera, gl, sceneData, artworkBySurfaceId, bridgeRef, mediaResolver]);
 
-  // Single centralized throttled useFrame loop (ZERO React re-renders per frame!)
+  // Single centralized useFrame loop (ZERO React re-renders per frame!)
   useFrame((_state, delta) => {
+    // Keep active VideoTextures fresh every rendered frame when video frames advance
+    const vm = videoManagerRef.current;
+    if (vm) {
+      for (const mat of surfaceMatMapRef.current.values()) {
+        if (mat.map && mat.map instanceof THREE.VideoTexture) {
+          const vid = mat.map.image as HTMLVideoElement | undefined;
+          if (vid && vid.readyState >= 2 && !vid.paused) {
+            mat.map.needsUpdate = true;
+          }
+        }
+      }
+    }
+
     tickAccumRef.current += delta;
     if (tickAccumRef.current < STREAM_TICK_INTERVAL_SEC) return;
     tickAccumRef.current = 0;
@@ -955,6 +1142,7 @@ export function ArtworkLayer({
             key={p.artwork.id}
             ref={(el) => {
               if (el) {
+                el.userData.surfaceId = p.artwork.id;
                 el.userData.artworkId = p.artwork.id;
                 el.userData.isCinemaScreen = false;
                 surfaceMeshMapRef.current.set(p.artwork.id, el);
@@ -985,20 +1173,20 @@ export function ArtworkLayer({
           />
           <mesh
             ref={(el) => {
-              const cId = cinemaScreen.artwork?.id ?? "__cinema_empty__";
               if (el) {
+                el.userData.surfaceId = cinemaSurfaceId;
                 el.userData.artworkId = cinemaScreen.artwork?.id;
                 el.userData.isCinemaScreen = true;
-                surfaceMeshMapRef.current.set(cId, el);
+                surfaceMeshMapRef.current.set(cinemaSurfaceId, el);
               } else {
-                surfaceMeshMapRef.current.delete(cId);
+                surfaceMeshMapRef.current.delete(cinemaSurfaceId);
               }
             }}
             position={cinemaScreen.screenCenter}
             rotation={[0, cinemaScreen.rotationYRad, 0]}
             scale={[cinemaScreen.screenWidth, cinemaScreen.screenHeight, 1]}
             geometry={sharedPlaneGeometry}
-            material={artworkMaterials.get(cinemaScreen.artwork?.id ?? "__cinema_empty__")}
+            material={artworkMaterials.get(cinemaSurfaceId)}
             frustumCulled={true}
           />
         </group>

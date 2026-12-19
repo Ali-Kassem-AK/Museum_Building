@@ -1,27 +1,28 @@
+import {
+  MAX_STORED_IMAGE_DIM_PX,
+  VARIANT_MAX_BYTES,
+  VIDEO_CHUNK_BYTES,
+  type MediaVariantName,
+} from "@our-museum/shared";
 import { sha256Hex } from "./crypto.js";
 
+export { VARIANT_MAX_BYTES, VIDEO_CHUNK_BYTES, type MediaVariantName };
+
 /**
- * Server-side binary media validation, dimension parsing, and EXIF/GPS metadata stripping.
+ * Server-side binary media validation, dimension parsing, codec/brand screening, and EXIF/GPS stripping.
  *
  * Pure Web-Standard Uint8Array processing (< 1 ms CPU on Cloudflare Workers Free):
+ * - Imports authoritative per-variant limits from `@our-museum/shared`.
  * - Detects real file type from magic bytes (never trusts client MIME headers blindly).
+ * - Rejects QuickTime `.mov` (`ftypqt  `) and known non-universal HEVC (`hvc1`/`hev1`) video atoms
+ *   instead of silently storing unplayable videos.
  * - Parses exact image dimensions from JPEG SOF, PNG IHDR, and WebP VP8/VP8L/VP8X headers.
  * - Strips EXIF/GPS/XMP/IPTC/comment segments on JPEG, PNG, and WebP images server-side.
  * - Reports video & audio container metadata HONESTLY (`exifStripped: false, metadataSanitized: false`)
  *   when raw containers are stored without server-side re-muxing/transcoding.
  */
 
-export type MediaVariantName = "thumb" | "large" | "poster" | "video" | "voice";
-
-export const VARIANT_MAX_BYTES: Record<MediaVariantName, number> = {
-  thumb: 2 * 1024 * 1024, // 2 MiB
-  poster: 2 * 1024 * 1024, // 2 MiB
-  large: 10 * 1024 * 1024, // 10 MiB
-  voice: 5 * 1024 * 1024, // 5 MiB
-  video: 24 * 1024 * 1024, // 24 MiB (safe margin below Cloudflare KV Free 25 MiB cap)
-};
-
-export const MAX_IMAGE_DIMENSION = 8192;
+export const MAX_IMAGE_DIMENSION = MAX_STORED_IMAGE_DIM_PX;
 
 export type DetectedMimeType =
   | "image/jpeg"
@@ -39,6 +40,7 @@ export type MediaValidationErrorCode =
   | "EMPTY_PAYLOAD"
   | "FILE_TOO_LARGE"
   | "UNSUPPORTED_MEDIA_TYPE"
+  | "UNSUPPORTED_VIDEO_CODEC"
   | "VARIANT_TYPE_MISMATCH"
   | "INVALID_IMAGE_DIMENSIONS"
   | "CORRUPT_MEDIA";
@@ -136,8 +138,12 @@ export function detectMagicMime(
   }
 
   // ISO Base Media (MP4 / M4A): bytes[4..8] === "ftyp"
+  // Explicitly reject QuickTime MOV (`ftypqt  `) — it is NOT cross-browser MP4!
   if (asciiAt(bytes, 4, 4) === "ftyp") {
     const brand = asciiAt(bytes, 8, 4).toLowerCase();
+    if (brand === "qt  ") {
+      return null;
+    }
     if (declaredMime?.startsWith("audio/") || brand === "m4a ") {
       return "audio/mp4";
     }
@@ -398,17 +404,73 @@ export function isVariantCompatibleWithMime(
 }
 
 /**
+ * Lightweight scan of MP4 sample-description (`stsd`) codec FourCC atoms when present in the
+ * uploaded buffer. Rejects non-universal HEVC/H.265 (`hvc1`/`hev1`) video streams that fail on
+ * many desktop browsers while allowing H.264 (`avc1`/`avc3`) and standard MP4 streams.
+ */
+export function detectUnsupportedMp4VideoCodec(bytes: Uint8Array): string | null {
+  // Scan bounded header window (up to 512 KiB) for `stsd` sample entry FourCCs
+  const scanEnd = Math.min(bytes.length, 512 * 1024);
+  for (let i = 0; i + 20 <= scanEnd; i += 1) {
+    if (
+      bytes[i] === 0x73 && // 's'
+      bytes[i + 1] === 0x74 && // 't'
+      bytes[i + 2] === 0x73 && // 's'
+      bytes[i + 3] === 0x64 // 'd'
+    ) {
+      // stsd layout: [4B type 'stsd'][4B version/flags][4B entry_count][4B entry_size][4B codec FourCC]
+      const codec = asciiAt(bytes, i + 16, 4).toLowerCase();
+      if (codec === "hvc1" || codec === "hev1" || codec === "dvh1" || codec === "dvhe") {
+        return codec;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Validates a continuation chunk (`chunkIndex > 0`) of a chunked private video upload.
+ */
+export async function validateVideoContinuationChunk(
+  rawBytes: Uint8Array,
+  declaredMime: "video/mp4" | "video/webm",
+  maxChunkBytes = VIDEO_CHUNK_BYTES,
+): Promise<SanitizeMediaResult> {
+  if (rawBytes.length === 0) {
+    return { ok: false, code: "EMPTY_PAYLOAD", message: "Uploaded video chunk is empty." };
+  }
+  if (rawBytes.length > maxChunkBytes) {
+    return {
+      ok: false,
+      code: "FILE_TOO_LARGE",
+      message: `Video chunk exceeds limit (${Math.round(maxChunkBytes / (1024 * 1024))} MiB).`,
+    };
+  }
+  const sha256 = await sha256Hex(rawBytes);
+  return {
+    ok: true,
+    bytes: rawBytes,
+    mimeType: declaredMime,
+    sizeBytes: rawBytes.length,
+    sha256,
+    exifStripped: false,
+    metadataSanitized: false,
+  };
+}
+
+/**
  * Full server-side media validation + metadata stripping pipeline.
  */
 export async function validateAndSanitizeMediaBytes(
   rawBytes: Uint8Array,
   variant: MediaVariantName,
   declaredMime?: string,
+  maxBytesOverride?: number,
 ): Promise<SanitizeMediaResult> {
   if (rawBytes.length === 0) {
     return { ok: false, code: "EMPTY_PAYLOAD", message: "Uploaded file is empty." };
   }
-  const maxBytes = VARIANT_MAX_BYTES[variant];
+  const maxBytes = maxBytesOverride ?? VARIANT_MAX_BYTES[variant];
   if (rawBytes.length > maxBytes) {
     return {
       ok: false,
@@ -417,12 +479,27 @@ export async function validateAndSanitizeMediaBytes(
     };
   }
 
+  // Explicitly detect QuickTime (.mov) containers for videos and emit UNSUPPORTED_VIDEO_CODEC
+  if (
+    variant === "video" &&
+    rawBytes.length >= 12 &&
+    asciiAt(rawBytes, 4, 4) === "ftyp" &&
+    asciiAt(rawBytes, 8, 4).toLowerCase() === "qt  "
+  ) {
+    return {
+      ok: false,
+      code: "UNSUPPORTED_VIDEO_CODEC",
+      message:
+        "QuickTime (.mov) videos are not universally playable across browsers. Please export as MP4 (H.264/AAC) or WebM.",
+    };
+  }
+
   const detected = detectMagicMime(rawBytes, declaredMime);
   if (!detected) {
     return {
       ok: false,
       code: "UNSUPPORTED_MEDIA_TYPE",
-      message: "Unsupported or unrecognized binary file signature.",
+      message: "Unsupported or unrecognized binary file signature. Use JPG/PNG/WebP images or MP4 (H.264)/WebM videos.",
     };
   }
 
@@ -432,6 +509,17 @@ export async function validateAndSanitizeMediaBytes(
       code: "VARIANT_TYPE_MISMATCH",
       message: `Detected ${detected} is not allowed for variant ${variant}.`,
     };
+  }
+
+  if (variant === "video" && detected === "video/mp4") {
+    const unsupportedCodec = detectUnsupportedMp4VideoCodec(rawBytes);
+    if (unsupportedCodec) {
+      return {
+        ok: false,
+        code: "UNSUPPORTED_VIDEO_CODEC",
+        message: `Unsupported MP4 video codec (${unsupportedCodec}). Please export as MP4 (H.264 / AAC) or WebM.`,
+      };
+    }
   }
 
   // Image variants: parse dimensions AND strip EXIF/GPS/XMP/IPTC/comment metadata server-side

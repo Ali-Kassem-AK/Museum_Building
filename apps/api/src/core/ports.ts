@@ -1,11 +1,8 @@
-import type { Museum } from "@our-museum/shared";
-import type { MediaVariantName } from "./mediaSanitizer.js";
+import type { MediaVariantName, Museum } from "@our-museum/shared";
 
 /**
- * Storage, metadata repository, deletion-outbox, and rate-limiting ports for the Phase 5 API core.
- * Implemented cleanly by:
- * - Cloudflare D1 + Private Workers KV in `apps/api-edge` (live $0/no-card cloud deployment).
- * - In-memory / local adapters in `apps/api` (Fastify Node server & Vitest suites).
+ * Storage, metadata repository, deletion-outbox, chunked-video, and rate-limiting ports
+ * for the Phase 5 API core.
  */
 
 export interface MuseumRecord {
@@ -37,6 +34,16 @@ export interface MediaObjectRecord {
   createdAt: string;
   expiresAtMs: number;
   claimExpiresAtMs?: number | null;
+  /** Unique fencing token for the currently active upload attempt (null when not `uploading`). */
+  claimId?: string | null;
+  /** Per-attempt private KV key written before atomic completion so stale attempts can never overwrite winners. */
+  stagingObjectKey?: string | null;
+  /** Zero-based chunk index (0 for single-object uploads; 0..totalChunks-1 for chunked videos). */
+  chunkIndex?: number;
+  /** Total number of chunks for this logical media variant (1 for single-object uploads). */
+  totalChunks?: number;
+  /** Total logical file size across all chunks (optional for single-object uploads). */
+  totalSizeBytes?: number | null;
 }
 
 export interface ShareLinkRecord {
@@ -55,7 +62,8 @@ export type ObjectDeletionReason =
   | "obsolete_media"
   | "delete_media"
   | "delete_museum"
-  | "upload_claim_lost";
+  | "upload_claim_lost"
+  | "superseded_staging";
 
 export interface PendingObjectDeletionRecord {
   objectKey: string;
@@ -93,27 +101,35 @@ export interface MuseumRepository {
   getMuseumIncludingDeleting(museumId: string): Promise<MuseumRecord | null>;
   updateMuseum(record: MuseumRecord): Promise<void>;
   /**
-   * Atomically transitions a museum into deletion:
-   * enqueues all its media object keys into `pending_object_deletions`, deletes `share_links`
-   * & `media_objects`, and marks the museum tombstone `deleting_at` (wiping document content)
-   * so guest/object access is revoked immediately while preserving owner retry capability.
+   * Atomically transitions a museum into deletion inside ONE database transaction (zero pre-SELECT race):
+   * enqueues every `media_objects.object_key` and `staging_object_key` into `pending_object_deletions`,
+   * deletes `media_objects` & `share_links`, and marks `museums.deleting_at` (wiping document content).
    */
-  beginMuseumDeletionCascade(museumId: string, nowIso: string): Promise<{ queuedObjectKeys: string[] }>;
+  beginMuseumDeletionCascade(museumId: string, nowIso: string): Promise<void>;
   /** Removes the museum tombstone once all its pending KV deletions have succeeded. */
   finalizeMuseumDeletion(museumId: string): Promise<void>;
   /** Sweeps any deleting museum tombstones that have zero remaining pending object deletions. */
   sweepFinalizedDeletingMuseums(): Promise<number>;
 
+  /**
+   * Atomically creates a media_objects row ONLY if the target museum exists and `deleting_at IS NULL`.
+   * Returns `true` if inserted, `false` if the museum is missing or deleting.
+   */
+  createMediaObjectIfMuseumActive(record: MediaObjectRecord): Promise<boolean>;
+  /** Direct insert helper (retained for unit tests / setup). */
   createMediaObject(record: MediaObjectRecord): Promise<void>;
   getMediaObjectByUploadId(uploadId: string): Promise<MediaObjectRecord | null>;
   getMediaObjectByKey(objectKey: string): Promise<MediaObjectRecord | null>;
   listMediaObjectsForMuseum(museumId: string): Promise<MediaObjectRecord[]>;
   listMediaObjectsForMediaId(museumId: string, mediaId: string): Promise<MediaObjectRecord[]>;
+  /** Returns active stored + non-expired pending byte total for per-museum quota enforcement. */
+  sumActiveMuseumMediaBytes(museumId: string, nowMs: number): Promise<number>;
   updateMediaObject(record: MediaObjectRecord): Promise<void>;
 
   /**
-   * Atomically claims a `pending` upload (or reclaims an expired `uploading` lease) before reading
-   * body bytes. Guarantees single-use semantics under concurrent requests.
+   * Atomically claims a `pending` upload (or reclaims an expired `uploading` lease) with a unique
+   * `claimId` and per-attempt `stagingObjectKey`. If an expired lease had a previous staging key,
+   * atomically queues that abandoned staging key into `pending_object_deletions`.
    */
   claimPendingUpload(
     uploadId: string,
@@ -121,30 +137,47 @@ export interface MuseumRepository {
     objectKey: string,
     nowMs: number,
     leaseMs: number,
+    claimId: string,
+    stagingObjectKey: string,
+    nowIso: string,
   ): Promise<MediaObjectRecord | null>;
-  /** Releases an `uploading` claim back to `pending` when body validation/streaming fails cleanly. */
-  releaseUploadClaim(uploadId: string): Promise<void>;
-  /** Atomically transitions `uploading` -> `uploaded`, returning true iff the claim was still held. */
-  completeClaimedUpload(record: MediaObjectRecord): Promise<boolean>;
+  /** Renews an active upload lease strictly if `status = 'uploading' AND claim_id = claimId`. */
+  renewUploadClaim(
+    uploadId: string,
+    claimId: string,
+    nowMs: number,
+    leaseMs: number,
+  ): Promise<boolean>;
+  /** Releases an active upload claim strictly if `status = 'uploading' AND claim_id = claimId`. */
+  releaseUploadClaim(uploadId: string, claimId: string): Promise<boolean>;
+  /**
+   * Atomically commits `uploading -> uploaded` and promotes `finalObjectKey` strictly if
+   * `status = 'uploading' AND claim_id = claimId`. Returns `true` iff this attempt won.
+   */
+  completeClaimedUpload(
+    record: MediaObjectRecord,
+    claimId: string,
+    finalObjectKey: string,
+  ): Promise<boolean>;
 
-  /** Atomically deletes media_objects for `(museumId, mediaId)` and enqueues their object keys into the deletion outbox. */
+  /** Atomically moves all `media_objects` for `(museumId, mediaId)` into `pending_object_deletions` (zero pre-SELECT race). */
   enqueueMediaDeletionByMediaId(
     museumId: string,
     mediaId: string,
     nowIso: string,
-  ): Promise<string[]>;
-  /** Atomically deletes exact `uploadIds` and enqueues their `objectKeys` into the deletion outbox. */
+  ): Promise<void>;
+  /** Atomically moves exact `uploadIds` into `pending_object_deletions`. */
   enqueueMediaDeletionByUploadIds(
     items: Array<{ uploadId: string; objectKey: string; museumId: string; mediaId: string }>,
     reason: ObjectDeletionReason,
     nowIso: string,
   ): Promise<string[]>;
-  /** Atomically moves up to `batchSize` expired unfinalized uploads into `pending_object_deletions`. */
+  /** Atomically moves up to `batchSize` expired unfinalized uploads into `pending_object_deletions` (zero pre-SELECT race). */
   enqueueExpiredUnfinalizedUploads(
     nowMs: number,
     nowIso: string,
     batchSize?: number,
-  ): Promise<string[]>;
+  ): Promise<number>;
 
   enqueuePendingObjectDeletions(
     items: Array<{
@@ -165,7 +198,7 @@ export interface MuseumRepository {
     failures: Array<{ key: string; error: string }>,
     nowIso: string,
   ): Promise<void>;
-  countPendingObjectDeletions(museumId?: string): Promise<number>;
+  countPendingObjectDeletions(museumId?: string, mediaId?: string): Promise<number>;
 
   upsertShareLink(record: ShareLinkRecord): Promise<void>;
   getShareLinkByMuseumId(museumId: string): Promise<ShareLinkRecord | null>;
@@ -235,6 +268,27 @@ export class MemoryMuseumRepository implements MuseumRepository {
   private readonly rateLimits = new Map<string, { count: number; resetAtMs: number }>();
   private readonly pendingDeletions = new Map<string, PendingObjectDeletionRecord>();
 
+  private enqueueKeyInternal(
+    objectKey: string,
+    museumId: string | null,
+    mediaId: string | null,
+    reason: ObjectDeletionReason,
+    nowIso: string,
+  ): void {
+    if (!this.pendingDeletions.has(objectKey)) {
+      this.pendingDeletions.set(objectKey, {
+        objectKey,
+        museumId,
+        mediaId,
+        reason,
+        attempts: 0,
+        lastError: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+    }
+  }
+
   public async createMuseum(record: MuseumRecord): Promise<void> {
     this.museums.set(record.id, structuredClone({ ...record, deletingAt: record.deletingAt ?? null }));
   }
@@ -256,25 +310,12 @@ export class MemoryMuseumRepository implements MuseumRepository {
     this.museums.set(record.id, structuredClone({ ...record, deletingAt: null }));
   }
 
-  public async beginMuseumDeletionCascade(
-    museumId: string,
-    nowIso: string,
-  ): Promise<{ queuedObjectKeys: string[] }> {
-    const queuedObjectKeys: string[] = [];
+  public async beginMuseumDeletionCascade(museumId: string, nowIso: string): Promise<void> {
     for (const [uploadId, m] of Array.from(this.mediaByUploadId.entries())) {
       if (m.museumId === museumId) {
-        queuedObjectKeys.push(m.objectKey);
-        if (!this.pendingDeletions.has(m.objectKey)) {
-          this.pendingDeletions.set(m.objectKey, {
-            objectKey: m.objectKey,
-            museumId,
-            mediaId: m.mediaId,
-            reason: "delete_museum",
-            attempts: 0,
-            lastError: null,
-            createdAt: nowIso,
-            updatedAt: nowIso,
-          });
+        this.enqueueKeyInternal(m.objectKey, museumId, m.mediaId, "delete_museum", nowIso);
+        if (m.stagingObjectKey && m.stagingObjectKey !== m.objectKey) {
+          this.enqueueKeyInternal(m.stagingObjectKey, museumId, m.mediaId, "delete_museum", nowIso);
         }
         this.mediaByUploadId.delete(uploadId);
       }
@@ -288,7 +329,6 @@ export class MemoryMuseumRepository implements MuseumRepository {
         updatedAt: nowIso,
       });
     }
-    return { queuedObjectKeys };
   }
 
   public async finalizeMuseumDeletion(museumId: string): Promise<void> {
@@ -310,8 +350,23 @@ export class MemoryMuseumRepository implements MuseumRepository {
     return swept;
   }
 
+  public async createMediaObjectIfMuseumActive(record: MediaObjectRecord): Promise<boolean> {
+    const museum = this.museums.get(record.museumId);
+    if (!museum || museum.deletingAt) return false;
+    await this.createMediaObject(record);
+    return true;
+  }
+
   public async createMediaObject(record: MediaObjectRecord): Promise<void> {
-    this.mediaByUploadId.set(record.uploadId, { ...record, claimExpiresAtMs: record.claimExpiresAtMs ?? null });
+    this.mediaByUploadId.set(record.uploadId, {
+      ...record,
+      claimExpiresAtMs: record.claimExpiresAtMs ?? null,
+      claimId: record.claimId ?? null,
+      stagingObjectKey: record.stagingObjectKey ?? null,
+      chunkIndex: record.chunkIndex ?? 0,
+      totalChunks: record.totalChunks ?? 1,
+      totalSizeBytes: record.totalSizeBytes ?? null,
+    });
   }
 
   public async getMediaObjectByUploadId(uploadId: string): Promise<MediaObjectRecord | null> {
@@ -345,6 +400,17 @@ export class MemoryMuseumRepository implements MuseumRepository {
     return out;
   }
 
+  public async sumActiveMuseumMediaBytes(museumId: string, nowMs: number): Promise<number> {
+    let total = 0;
+    for (const m of this.mediaByUploadId.values()) {
+      if (m.museumId !== museumId) continue;
+      if (m.status === "ready" || m.expiresAtMs > nowMs) {
+        total += m.sizeBytes;
+      }
+    }
+    return total;
+  }
+
   public async updateMediaObject(record: MediaObjectRecord): Promise<void> {
     this.mediaByUploadId.set(record.uploadId, { ...record });
   }
@@ -355,6 +421,9 @@ export class MemoryMuseumRepository implements MuseumRepository {
     objectKey: string,
     nowMs: number,
     leaseMs: number,
+    claimId: string,
+    stagingObjectKey: string,
+    nowIso: string,
   ): Promise<MediaObjectRecord | null> {
     const rec = this.mediaByUploadId.get(uploadId);
     if (!rec || rec.museumId !== museumId || rec.objectKey !== objectKey) return null;
@@ -365,33 +434,70 @@ export class MemoryMuseumRepository implements MuseumRepository {
         typeof rec.claimExpiresAtMs === "number" &&
         rec.claimExpiresAtMs <= nowMs);
     if (!canClaim) return null;
+
+    if (rec.status === "uploading" && rec.stagingObjectKey) {
+      this.enqueueKeyInternal(
+        rec.stagingObjectKey,
+        rec.museumId,
+        rec.mediaId,
+        "superseded_staging",
+        nowIso,
+      );
+    }
+
     const claimed: MediaObjectRecord = {
       ...rec,
       status: "uploading",
+      claimId,
       claimExpiresAtMs: nowMs + leaseMs,
+      stagingObjectKey,
     };
     this.mediaByUploadId.set(uploadId, claimed);
     return { ...claimed };
   }
 
-  public async releaseUploadClaim(uploadId: string): Promise<void> {
+  public async renewUploadClaim(
+    uploadId: string,
+    claimId: string,
+    nowMs: number,
+    leaseMs: number,
+  ): Promise<boolean> {
     const rec = this.mediaByUploadId.get(uploadId);
-    if (rec && rec.status === "uploading") {
-      this.mediaByUploadId.set(uploadId, {
-        ...rec,
-        status: "pending",
-        claimExpiresAtMs: null,
-      });
-    }
+    if (!rec || rec.status !== "uploading" || rec.claimId !== claimId) return false;
+    this.mediaByUploadId.set(uploadId, {
+      ...rec,
+      claimExpiresAtMs: nowMs + leaseMs,
+    });
+    return true;
   }
 
-  public async completeClaimedUpload(record: MediaObjectRecord): Promise<boolean> {
+  public async releaseUploadClaim(uploadId: string, claimId: string): Promise<boolean> {
+    const rec = this.mediaByUploadId.get(uploadId);
+    if (!rec || rec.status !== "uploading" || rec.claimId !== claimId) return false;
+    this.mediaByUploadId.set(uploadId, {
+      ...rec,
+      status: "pending",
+      claimId: null,
+      claimExpiresAtMs: null,
+      stagingObjectKey: null,
+    });
+    return true;
+  }
+
+  public async completeClaimedUpload(
+    record: MediaObjectRecord,
+    claimId: string,
+    finalObjectKey: string,
+  ): Promise<boolean> {
     const rec = this.mediaByUploadId.get(record.uploadId);
-    if (!rec || rec.status !== "uploading") return false;
+    if (!rec || rec.status !== "uploading" || rec.claimId !== claimId) return false;
     this.mediaByUploadId.set(record.uploadId, {
       ...record,
+      objectKey: finalObjectKey,
       status: "uploaded",
+      claimId: null,
       claimExpiresAtMs: null,
+      stagingObjectKey: null,
     });
     return true;
   }
@@ -400,27 +506,16 @@ export class MemoryMuseumRepository implements MuseumRepository {
     museumId: string,
     mediaId: string,
     nowIso: string,
-  ): Promise<string[]> {
-    const keys: string[] = [];
+  ): Promise<void> {
     for (const [uploadId, m] of Array.from(this.mediaByUploadId.entries())) {
       if (m.museumId === museumId && m.mediaId === mediaId) {
-        keys.push(m.objectKey);
-        if (!this.pendingDeletions.has(m.objectKey)) {
-          this.pendingDeletions.set(m.objectKey, {
-            objectKey: m.objectKey,
-            museumId,
-            mediaId,
-            reason: "delete_media",
-            attempts: 0,
-            lastError: null,
-            createdAt: nowIso,
-            updatedAt: nowIso,
-          });
+        this.enqueueKeyInternal(m.objectKey, museumId, mediaId, "delete_media", nowIso);
+        if (m.stagingObjectKey && m.stagingObjectKey !== m.objectKey) {
+          this.enqueueKeyInternal(m.stagingObjectKey, museumId, mediaId, "delete_media", nowIso);
         }
         this.mediaByUploadId.delete(uploadId);
       }
     }
-    return keys;
   }
 
   public async enqueueMediaDeletionByUploadIds(
@@ -430,17 +525,16 @@ export class MemoryMuseumRepository implements MuseumRepository {
   ): Promise<string[]> {
     const keys: string[] = [];
     for (const item of items) {
-      if (!this.pendingDeletions.has(item.objectKey)) {
-        this.pendingDeletions.set(item.objectKey, {
-          objectKey: item.objectKey,
-          museumId: item.museumId,
-          mediaId: item.mediaId,
+      const existing = this.mediaByUploadId.get(item.uploadId);
+      this.enqueueKeyInternal(item.objectKey, item.museumId, item.mediaId, reason, nowIso);
+      if (existing?.stagingObjectKey && existing.stagingObjectKey !== item.objectKey) {
+        this.enqueueKeyInternal(
+          existing.stagingObjectKey,
+          item.museumId,
+          item.mediaId,
           reason,
-          attempts: 0,
-          lastError: null,
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        });
+          nowIso,
+        );
       }
       this.mediaByUploadId.delete(item.uploadId);
       keys.push(item.objectKey);
@@ -452,25 +546,29 @@ export class MemoryMuseumRepository implements MuseumRepository {
     nowMs: number,
     nowIso: string,
     batchSize = 100,
-  ): Promise<string[]> {
+  ): Promise<number> {
     const expired: MediaObjectRecord[] = [];
     for (const m of this.mediaByUploadId.values()) {
       if (m.status !== "ready" && m.expiresAtMs <= nowMs) {
         expired.push(m);
       }
     }
-    expired.sort((a, b) => a.expiresAtMs - b.expiresAtMs);
+    expired.sort((a, b) => a.expiresAtMs - b.expiresAtMs || a.uploadId.localeCompare(b.uploadId));
     const batch = expired.slice(0, Math.max(1, batchSize));
-    return this.enqueueMediaDeletionByUploadIds(
-      batch.map((b) => ({
-        uploadId: b.uploadId,
-        objectKey: b.objectKey,
-        museumId: b.museumId,
-        mediaId: b.mediaId,
-      })),
-      "expired_upload",
-      nowIso,
-    );
+    for (const b of batch) {
+      this.enqueueKeyInternal(b.objectKey, b.museumId, b.mediaId, "expired_upload", nowIso);
+      if (b.stagingObjectKey && b.stagingObjectKey !== b.objectKey) {
+        this.enqueueKeyInternal(
+          b.stagingObjectKey,
+          b.museumId,
+          b.mediaId,
+          "expired_upload",
+          nowIso,
+        );
+      }
+      this.mediaByUploadId.delete(b.uploadId);
+    }
+    return batch.length;
   }
 
   public async enqueuePendingObjectDeletions(
@@ -483,18 +581,7 @@ export class MemoryMuseumRepository implements MuseumRepository {
     nowIso: string,
   ): Promise<void> {
     for (const item of items) {
-      if (!this.pendingDeletions.has(item.objectKey)) {
-        this.pendingDeletions.set(item.objectKey, {
-          objectKey: item.objectKey,
-          museumId: item.museumId,
-          mediaId: item.mediaId,
-          reason: item.reason,
-          attempts: 0,
-          lastError: null,
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        });
-      }
+      this.enqueueKeyInternal(item.objectKey, item.museumId, item.mediaId, item.reason, nowIso);
     }
   }
 
@@ -538,11 +625,12 @@ export class MemoryMuseumRepository implements MuseumRepository {
     }
   }
 
-  public async countPendingObjectDeletions(museumId?: string): Promise<number> {
-    if (museumId === undefined) return this.pendingDeletions.size;
+  public async countPendingObjectDeletions(museumId?: string, mediaId?: string): Promise<number> {
     let count = 0;
     for (const p of this.pendingDeletions.values()) {
-      if (p.museumId === museumId) count += 1;
+      if (museumId !== undefined && p.museumId !== museumId) continue;
+      if (mediaId !== undefined && p.mediaId !== mediaId) continue;
+      count += 1;
     }
     return count;
   }

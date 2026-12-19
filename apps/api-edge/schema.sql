@@ -26,11 +26,17 @@ CREATE TABLE IF NOT EXISTS media_objects (
   metadata_sanitized INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   expires_at_ms INTEGER NOT NULL,
-  claim_expires_at_ms INTEGER
+  claim_expires_at_ms INTEGER,
+  claim_id TEXT,
+  staging_object_key TEXT,
+  chunk_index INTEGER NOT NULL DEFAULT 0,
+  total_chunks INTEGER NOT NULL DEFAULT 1,
+  total_size_bytes INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_media_museum ON media_objects (museum_id);
 CREATE INDEX IF NOT EXISTS idx_media_museum_media ON media_objects (museum_id, media_id);
+CREATE INDEX IF NOT EXISTS idx_media_museum_media_var ON media_objects (museum_id, media_id, variant, chunk_index);
 CREATE INDEX IF NOT EXISTS idx_media_status_exp ON media_objects (status, expires_at_ms);
 
 CREATE TABLE IF NOT EXISTS share_links (

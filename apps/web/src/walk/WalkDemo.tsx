@@ -151,9 +151,17 @@ declare global {
       } | null;
       artwork: ArtworkDiagnosticsSnapshot | null;
       lookCloserOpen: boolean;
+      layoutSlots?: Array<{
+        id: string;
+        kind: string;
+        special?: string;
+        position: [number, number, number];
+        rotationY: number;
+      }>;
+      setPlayerPose?: (pose: { x: number; z: number; yawRad?: number }) => void;
       openArtworkById?: (artworkId: string) => boolean;
-      toggleVideoPlay?: (artworkId: string) => boolean;
-      toggleVideoMute?: (artworkId: string) => boolean;
+      toggleVideoPlay?: (surfaceId: string) => boolean;
+      toggleVideoMute?: (surfaceId: string) => boolean;
       report: string;
     };
   }
@@ -625,13 +633,18 @@ export function WalkDemo() {
     if (surface && document.pointerLockElement === surface) {
       document.exitPointerLock?.();
     }
+    // Matches makeCinemaSurfaceId() in ArtworkLayer.tsx without breaking lazy chunk splitting
+    const surfaceId = isCinemaScreen ? `cinema:${artwork.id}` : artwork.id;
     const videoState =
       artwork.media.kind === "video"
-        ? artworkBridgeRef.current?.getVideoItem(artwork.id) ?? null
+        ? artworkBridgeRef.current?.getVideoItem(surfaceId) ??
+          artworkBridgeRef.current?.getVideoItem(artwork.id) ??
+          null
         : null;
     setLookCloser({
       artwork,
       isCinemaScreen,
+      surfaceId,
       videoState,
     });
   }, []);
@@ -639,7 +652,10 @@ export function WalkDemo() {
   const handleCloseLookCloser = useCallback(() => {
     const current = lookCloserRef.current;
     if (current && current.artwork.media.kind === "video") {
-      artworkBridgeRef.current?.clearManualVideoPlay(current.artwork.id);
+      const surfaceId =
+        current.surfaceId ??
+        (current.isCinemaScreen ? `cinema:${current.artwork.id}` : current.artwork.id);
+      artworkBridgeRef.current?.clearManualVideoPlay(surfaceId);
     }
     inputRef.current.clearAll();
     setLookCloser(null);
@@ -655,33 +671,47 @@ export function WalkDemo() {
       // Keep Look Closer video controls synchronized if modal is currently inspecting a video
       setLookCloser((prev) => {
         if (!prev || prev.artwork.media.kind !== "video") return prev;
-        const fresh = artworkBridgeRef.current?.getVideoItem(prev.artwork.id) ?? null;
+        const surfaceId =
+          prev.surfaceId ??
+          (prev.isCinemaScreen ? `cinema:${prev.artwork.id}` : prev.artwork.id);
+        const fresh =
+          artworkBridgeRef.current?.getVideoItem(surfaceId) ??
+          artworkBridgeRef.current?.getVideoItem(prev.artwork.id) ??
+          null;
         return { ...prev, videoState: fresh };
       });
     },
     [],
   );
 
-  const handleToggleVideoPlay = useCallback((artworkId: string) => {
+  const handleToggleVideoPlay = useCallback((surfaceId: string) => {
     ensureAudioUnlocked();
-    artworkBridgeRef.current?.toggleVideoPlay(artworkId);
+    artworkBridgeRef.current?.toggleVideoPlay(surfaceId);
     setLookCloser((prev) => {
-      if (!prev || prev.artwork.id !== artworkId) return prev;
+      if (!prev) return prev;
+      const prevSurfaceId =
+        prev.surfaceId ??
+        (prev.isCinemaScreen ? `cinema:${prev.artwork.id}` : prev.artwork.id);
+      if (prevSurfaceId !== surfaceId && prev.artwork.id !== surfaceId) return prev;
       return {
         ...prev,
-        videoState: artworkBridgeRef.current?.getVideoItem(artworkId) ?? prev.videoState,
+        videoState: artworkBridgeRef.current?.getVideoItem(surfaceId) ?? prev.videoState,
       };
     });
   }, [ensureAudioUnlocked]);
 
-  const handleToggleVideoMute = useCallback((artworkId: string) => {
+  const handleToggleVideoMute = useCallback((surfaceId: string) => {
     ensureAudioUnlocked();
-    artworkBridgeRef.current?.toggleVideoMute(artworkId);
+    artworkBridgeRef.current?.toggleVideoMute(surfaceId);
     setLookCloser((prev) => {
-      if (!prev || prev.artwork.id !== artworkId) return prev;
+      if (!prev) return prev;
+      const prevSurfaceId =
+        prev.surfaceId ??
+        (prev.isCinemaScreen ? `cinema:${prev.artwork.id}` : prev.artwork.id);
+      if (prevSurfaceId !== surfaceId && prev.artwork.id !== surfaceId) return prev;
       return {
         ...prev,
-        videoState: artworkBridgeRef.current?.getVideoItem(artworkId) ?? prev.videoState,
+        videoState: artworkBridgeRef.current?.getVideoItem(surfaceId) ?? prev.videoState,
       };
     });
   }, [ensureAudioUnlocked]);
@@ -872,6 +902,24 @@ export function WalkDemo() {
           : null,
         artwork: artworkBridgeRef.current?.getDiagnostics() ?? null,
         lookCloserOpen: lookCloserRef.current !== null,
+        layoutSlots: sess
+          ? sess.layout.slots.map((s) => ({
+              id: s.id,
+              kind: s.kind,
+              special: s.special,
+              position: [s.position[0], s.position[1], s.position[2]] as [number, number, number],
+              rotationY: s.rotationY,
+            }))
+          : undefined,
+        setPlayerPose: (pose: { x: number; z: number; yawRad?: number }) => {
+          const snap = controllerRef.current.resetPose({
+            x: pose.x,
+            z: pose.z,
+            yawRad: pose.yawRad ?? walkStateRef.current.cameraYawRad,
+            mode: walkStateRef.current.cameraMode,
+          });
+          walkStateRef.current = snap;
+        },
         ...(artworkBridgeRef.current
           ? {
               openArtworkById: (id: string) =>
@@ -1233,21 +1281,42 @@ export function WalkDemo() {
                   : nearbyVideo.artwork.caption?.en ?? nearbyVideo.artwork.caption?.ar) ??
                 t(locale, "artwork.lookCloser")}
           </span>
+          {nearbyVideo.snapshot.errorReason && (
+            <span
+              data-testid="nearby-video-status"
+              className="hidden md:inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold"
+              style={{
+                background:
+                  nearbyVideo.snapshot.errorReason === "autoplay_blocked"
+                    ? "rgba(255, 214, 153, 0.22)"
+                    : "rgba(248, 113, 113, 0.25)",
+                color: "#FFEBF0",
+              }}
+            >
+              {nearbyVideo.snapshot.errorReason === "autoplay_blocked"
+                ? t(locale, "artwork.videoAutoplayBlocked")
+                : nearbyVideo.snapshot.errorReason === "codec_unsupported"
+                  ? t(locale, "artwork.videoUnsupportedCodec")
+                  : t(locale, "artwork.videoLoadFailed")}
+            </span>
+          )}
           <button
             type="button"
             data-testid="nearby-video-play"
-            onClick={() => handleToggleVideoPlay(nearbyVideo.artwork.id)}
+            onClick={() => handleToggleVideoPlay(nearbyVideo.snapshot.id)}
             className="min-h-[44px] rounded-full px-3 text-xs font-bold transition-transform active:scale-95"
             style={{ background: "var(--om-primary-deep)", color: "#ffffff" }}
           >
             {nearbyVideo.snapshot.state === "playing"
               ? t(locale, "artwork.videoPause")
-              : t(locale, "artwork.videoPlay")}
+              : nearbyVideo.snapshot.state === "error"
+                ? t(locale, "artwork.videoRetry")
+                : t(locale, "artwork.videoPlay")}
           </button>
           <button
             type="button"
             data-testid="nearby-video-mute"
-            onClick={() => handleToggleVideoMute(nearbyVideo.artwork.id)}
+            onClick={() => handleToggleVideoMute(nearbyVideo.snapshot.id)}
             aria-pressed={!nearbyVideo.snapshot.muted}
             className="min-h-[44px] rounded-full px-3 text-xs font-bold transition-transform active:scale-95"
             style={{

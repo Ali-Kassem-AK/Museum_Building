@@ -1,7 +1,14 @@
 import { z } from "zod";
 import {
   IdSchema,
+  MAX_MUSEUM_STORAGE_BYTES,
+  MAX_SINGLE_KV_OBJECT_BYTES,
+  MAX_VIDEO_CHUNKS,
+  MAX_VIDEO_TOTAL_BYTES,
   MuseumSchema,
+  VARIANT_MAX_BYTES,
+  VIDEO_CHUNK_BYTES,
+  type MediaVariantName,
   type Museum,
 } from "@our-museum/shared";
 import {
@@ -17,9 +24,8 @@ import {
   verifyTokenPayload,
 } from "./crypto.js";
 import {
-  VARIANT_MAX_BYTES,
   validateAndSanitizeMediaBytes,
-  type MediaVariantName,
+  validateVideoContinuationChunk,
 } from "./mediaSanitizer.js";
 import type {
   MediaObjectRecord,
@@ -55,13 +61,16 @@ const UploadUrlRequestSchema = z
     mediaId: IdSchema,
     variant: z.enum(["thumb", "large", "poster", "video", "voice"]),
     mimeType: z.string().min(3).max(100),
-    sizeBytes: z.number().int().min(1).max(24 * 1024 * 1024),
+    sizeBytes: z.number().int().min(1).max(MAX_SINGLE_KV_OBJECT_BYTES),
+    chunkIndex: z.number().int().min(0).max(MAX_VIDEO_CHUNKS - 1).optional(),
+    totalChunks: z.number().int().min(1).max(MAX_VIDEO_CHUNKS).optional(),
+    totalSizeBytes: z.number().int().min(1).max(MAX_VIDEO_TOTAL_BYTES).optional(),
   })
   .strict();
 
 const FinalizeMediaSchema = z
   .object({
-    uploadIds: z.array(IdSchema).min(1).max(6).optional(),
+    uploadIds: z.array(IdSchema).min(1).max(MAX_VIDEO_CHUNKS + 4).optional(),
   })
   .strict();
 
@@ -95,6 +104,7 @@ export interface ServiceResponse<T = unknown> {
 export interface BinaryDownloadResponse {
   status: number;
   bytes?: Uint8Array;
+  stream?: ReadableStream<Uint8Array>;
   mimeType?: string;
   errorBody?: { ok: false; code: string; message: string };
   headers?: Record<string, string>;
@@ -104,6 +114,8 @@ export type PreAuthorizeUploadResult =
   | {
       ok: true;
       record: MediaObjectRecord;
+      claimId: string;
+      stagingObjectKey: string;
       maxBytes: number;
     }
   | {
@@ -117,6 +129,7 @@ export interface SignedDownloadDescriptor {
   expiresAt: string;
   mimeType: string;
   sizeBytes: number;
+  chunkCount?: number;
   width?: number;
   height?: number;
   exifStripped: boolean;
@@ -233,6 +246,75 @@ function requiredVariantsForMuseum(museum: Museum): Map<string, Set<MediaVariant
     add(note.mediaId, "voice");
   }
   return required;
+}
+
+/**
+ * Selects the newest complete ordered chunk set (`0..totalChunks-1`) from `ready` records
+ * belonging to one `(mediaId, variant)`. Returns `null` if any chunk is missing.
+ */
+function selectNewestCompleteChunkSet(
+  records: readonly MediaObjectRecord[],
+): MediaObjectRecord[] | null {
+  const ready = records.filter((r) => r.status === "ready");
+  if (ready.length === 0) return null;
+
+  // Sort newest-first so we pick the latest chunk for each index anchored by the newest chunk 0
+  const sortedDesc = [...ready].sort(
+    (a, b) => b.createdAt.localeCompare(a.createdAt) || b.uploadId.localeCompare(a.uploadId),
+  );
+  const newestChunk0 = sortedDesc.find((r) => (r.chunkIndex ?? 0) === 0);
+  if (!newestChunk0) return null;
+
+  const expectedTotal = Math.max(1, newestChunk0.totalChunks ?? 1);
+  if (expectedTotal === 1) return [newestChunk0];
+
+  const byIdx = new Map<number, MediaObjectRecord>();
+  byIdx.set(0, newestChunk0);
+  for (const rec of sortedDesc) {
+    const idx = rec.chunkIndex ?? 0;
+    const tot = Math.max(1, rec.totalChunks ?? 1);
+    if (tot !== expectedTotal || idx < 0 || idx >= expectedTotal) continue;
+    if (!byIdx.has(idx)) {
+      byIdx.set(idx, rec);
+    }
+  }
+  if (byIdx.size !== expectedTotal) return null;
+
+  const ordered: MediaObjectRecord[] = [];
+  for (let i = 0; i < expectedTotal; i += 1) {
+    const chunk = byIdx.get(i);
+    if (!chunk) return null;
+    ordered.push(chunk);
+  }
+  return ordered;
+}
+
+function parseSingleByteRange(
+  rangeHeader: string,
+  totalSize: number,
+): { ok: true; start: number; end: number } | { ok: false } {
+  const m = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+  if (!m || totalSize <= 0) return { ok: false };
+  const rawStart = m[1] ?? "";
+  const rawEnd = m[2] ?? "";
+  if (rawStart === "" && rawEnd === "") return { ok: false };
+
+  let start: number;
+  let end: number;
+  if (rawStart === "") {
+    // Suffix range: bytes=-N
+    const suffix = Number(rawEnd);
+    if (!Number.isSafeInteger(suffix) || suffix <= 0) return { ok: false };
+    start = Math.max(0, totalSize - suffix);
+    end = totalSize - 1;
+  } else {
+    start = Number(rawStart);
+    end = rawEnd === "" ? totalSize - 1 : Math.min(totalSize - 1, Number(rawEnd));
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start > end || start >= totalSize) {
+      return { ok: false };
+    }
+  }
+  return { ok: true, start, end };
 }
 
 export class MuseumApiService {
@@ -455,8 +537,8 @@ export class MuseumApiService {
   }
 
   /**
-   * Verifies that every artwork & audioNote referenced by `museum` has all required `ready`
-   * variants in private storage before committing a live update or creating/rotating a share link.
+   * Verifies that every artwork & audioNote referenced by `museum` has ALL required `ready`
+   * variants (including EVERY chunk `0..totalChunks-1` of any chunked video!) before committing.
    */
   private async checkReferencedMediaReady(
     museumId: string,
@@ -467,22 +549,25 @@ export class MuseumApiService {
     if (required.size === 0) {
       return { ok: true, objects };
     }
-    const readyByMedia = new Map<string, Set<MediaVariantName>>();
+
+    const byPair = new Map<string, MediaObjectRecord[]>();
     for (const obj of objects) {
       if (obj.status !== "ready") continue;
-      let set = readyByMedia.get(obj.mediaId);
-      if (!set) {
-        set = new Set<MediaVariantName>();
-        readyByMedia.set(obj.mediaId, set);
+      const key = `${obj.mediaId}\0${obj.variant}`;
+      let list = byPair.get(key);
+      if (!list) {
+        list = [];
+        byPair.set(key, list);
       }
-      set.add(obj.variant);
+      list.push(obj);
     }
 
     const missing: string[] = [];
     for (const [mediaId, reqVariants] of required.entries()) {
-      const readySet = readyByMedia.get(mediaId);
       for (const variant of reqVariants) {
-        if (!readySet?.has(variant)) {
+        const pairRecords = byPair.get(`${mediaId}\0${variant}`) ?? [];
+        const complete = selectNewestCompleteChunkSet(pairRecords);
+        if (!complete) {
           missing.push(`${mediaId}:${variant}`);
         }
       }
@@ -494,9 +579,8 @@ export class MuseumApiService {
   }
 
   /**
-   * Atomically moves obsolete/superseded `ready` media objects into `pending_object_deletions`
-   * (immediately removing them from `media_objects`), then attempts immediate KV deletion.
-   * Any failed KV deletions remain durably queued for automatic retry.
+   * Atomically moves obsolete/superseded `ready` media objects (including obsolete video chunks)
+   * into `pending_object_deletions`, then attempts immediate KV deletion.
    */
   private async pruneObsoleteReadyMedia(
     museumId: string,
@@ -507,18 +591,27 @@ export class MuseumApiService {
     const readyObjects = allObjects.filter((o) => o.status === "ready");
     if (readyObjects.length === 0) return { deletedCount: 0, pendingCount: 0 };
 
-    // Pick the single newest `ready` record for each active (mediaId, variant)
-    const newestKept = new Map<string, MediaObjectRecord>();
+    const byPair = new Map<string, MediaObjectRecord[]>();
     for (const obj of readyObjects) {
-      const reqVariants = required.get(obj.mediaId);
-      if (!reqVariants || !reqVariants.has(obj.variant)) continue;
       const pairKey = `${obj.mediaId}\0${obj.variant}`;
-      const existing = newestKept.get(pairKey);
-      if (!existing || obj.createdAt >= existing.createdAt) {
-        newestKept.set(pairKey, obj);
+      let list = byPair.get(pairKey);
+      if (!list) {
+        list = [];
+        byPair.set(pairKey, list);
+      }
+      list.push(obj);
+    }
+
+    const keptUploadIds = new Set<string>();
+    for (const [mediaId, reqVariants] of required.entries()) {
+      for (const variant of reqVariants) {
+        const complete = selectNewestCompleteChunkSet(byPair.get(`${mediaId}\0${variant}`) ?? []);
+        if (complete) {
+          for (const chunk of complete) keptUploadIds.add(chunk.uploadId);
+        }
       }
     }
-    const keptUploadIds = new Set(Array.from(newestKept.values(), (o) => o.uploadId));
+
     const obsolete = readyObjects.filter((o) => !keptUploadIds.has(o.uploadId));
     if (obsolete.length === 0) return { deletedCount: 0, pendingCount: 0 };
 
@@ -610,6 +703,34 @@ export class MuseumApiService {
   }
 
   /**
+   * Drains multiple bounded batches of pending deletions for an optional `(museumId, mediaId)` scope,
+   * stopping when empty, when a batch makes zero progress (KV down), or after `maxBatches`.
+   */
+  private async drainScopedPendingDeletions(
+    scope: { museumId?: string; mediaId?: string },
+    batchSize = 200,
+    maxBatches = 5,
+  ): Promise<{ deletedCount: number; remainingCount: number }> {
+    let totalDeleted = 0;
+    for (let b = 0; b < maxBatches; b += 1) {
+      const pending = await this.repo.listPendingObjectDeletions({
+        ...(scope.museumId !== undefined ? { museumId: scope.museumId } : {}),
+        ...(scope.mediaId !== undefined ? { mediaId: scope.mediaId } : {}),
+        limit: batchSize,
+      });
+      if (pending.length === 0) break;
+      const { deletedCount } = await this.drainObjectKeys(pending.map((p) => p.objectKey));
+      totalDeleted += deletedCount;
+      if (deletedCount === 0) break; // KV failing — stop spinning and leave queued for retry
+    }
+    const remainingCount = await this.repo.countPendingObjectDeletions(
+      scope.museumId,
+      scope.mediaId,
+    );
+    return { deletedCount: totalDeleted, remainingCount };
+  }
+
+  /**
    * DELETE /api/museums/:museumId — Delete Everything (metadata, share links, AND all private media objects).
    * Atomically revokes guest/object access and records all keys in `pending_object_deletions`
    * before attempting KV deletion. Never reports HTTP 200 while any private object remains undeleted.
@@ -624,11 +745,9 @@ export class MuseumApiService {
     const nowIso = new Date(this.nowFn()).toISOString();
     await this.repo.beginMuseumDeletionCascade(museumId, nowIso);
 
-    const pending = await this.repo.listPendingObjectDeletions({ museumId, limit: 200 });
-    const drained = await this.drainObjectKeys(pending.map((p) => p.objectKey));
-    const remaining = await this.repo.countPendingObjectDeletions(museumId);
+    const { deletedCount, remainingCount } = await this.drainScopedPendingDeletions({ museumId });
 
-    if (remaining > 0) {
+    if (remainingCount > 0) {
       return {
         status: 503,
         body: {
@@ -637,8 +756,8 @@ export class MuseumApiService {
           message:
             "Museum access was revoked, but some private media objects could not be deleted yet and are queued for automatic retry.",
           museumId,
-          deletedObjectsCount: drained.deletedCount,
-          pendingDeletionCount: remaining,
+          deletedObjectsCount: deletedCount,
+          pendingDeletionCount: remainingCount,
         },
       };
     }
@@ -649,13 +768,14 @@ export class MuseumApiService {
       body: {
         ok: true,
         museumId,
-        deletedObjectsCount: drained.deletedCount,
+        deletedObjectsCount: deletedCount,
       },
     };
   }
 
   /**
-   * POST /api/museums/:museumId/media/upload-url — Issue a short-lived signed single-use upload URL.
+   * POST /api/museums/:museumId/media/upload-url — Issue a short-lived signed single-use upload URL
+   * for a single variant object or a video chunk (`chunkIndex`, `totalChunks`, `totalSizeBytes`).
    */
   public async requestUploadUrl(
     museumId: string,
@@ -693,8 +813,49 @@ export class MuseumApiService {
       };
     }
 
-    const { mediaId, variant, mimeType, sizeBytes } = parsed.data;
-    const maxBytes = VARIANT_MAX_BYTES[variant];
+    const {
+      mediaId,
+      variant,
+      mimeType,
+      sizeBytes,
+      chunkIndex = 0,
+      totalChunks = 1,
+      totalSizeBytes,
+    } = parsed.data;
+
+    if (totalChunks > 1 && variant !== "video") {
+      return {
+        status: 400,
+        body: {
+          ok: false,
+          code: "INVALID_UPLOAD_REQUEST",
+          message: "Chunked uploads are supported for video variants only.",
+        },
+      };
+    }
+    if (chunkIndex >= totalChunks) {
+      return {
+        status: 400,
+        body: {
+          ok: false,
+          code: "INVALID_UPLOAD_REQUEST",
+          message: "chunkIndex must be less than totalChunks.",
+        },
+      };
+    }
+    if (totalSizeBytes !== undefined && totalSizeBytes > MAX_VIDEO_TOTAL_BYTES) {
+      return {
+        status: 413,
+        body: {
+          ok: false,
+          code: "FILE_TOO_LARGE",
+          message: `Video exceeds maximum allowed size (${Math.round(MAX_VIDEO_TOTAL_BYTES / (1024 * 1024))} MiB).`,
+        },
+      };
+    }
+
+    // Per-variant (and per-chunk) authoritative byte limit
+    const maxBytes = totalChunks > 1 ? VIDEO_CHUNK_BYTES : VARIANT_MAX_BYTES[variant];
     if (sizeBytes > maxBytes) {
       return {
         status: 413,
@@ -706,15 +867,28 @@ export class MuseumApiService {
       };
     }
 
-    // Opportunistically clean up abandoned incomplete uploads
+    // Opportunistically clean up abandoned incomplete uploads before checking museum quota
     await this.cleanupExpiredUploads();
 
     const nowMs = this.nowFn();
+    const activeBytes = await this.repo.sumActiveMuseumMediaBytes(museumId, nowMs);
+    if (activeBytes + sizeBytes > MAX_MUSEUM_STORAGE_BYTES) {
+      return {
+        status: 413,
+        body: {
+          ok: false,
+          code: "MUSEUM_QUOTA_EXCEEDED",
+          message: `Museum storage quota (${Math.round(MAX_MUSEUM_STORAGE_BYTES / (1024 * 1024))} MiB) exceeded.`,
+        },
+      };
+    }
+
     const expiresAtMs = nowMs + UPLOAD_URL_TTL_MS;
     const uploadId = generateId("upl", 12);
     const objectKey = generateObjectKey(museumId, variant);
 
-    await this.repo.createMediaObject({
+    // Atomically insert ONLY if museum still exists and `deleting_at IS NULL`!
+    const inserted = await this.repo.createMediaObjectIfMuseumActive({
       uploadId,
       museumId,
       mediaId,
@@ -727,7 +901,20 @@ export class MuseumApiService {
       metadataSanitized: false,
       createdAt: new Date(nowMs).toISOString(),
       expiresAtMs,
+      chunkIndex,
+      totalChunks,
+      totalSizeBytes: totalSizeBytes ?? sizeBytes,
     });
+    if (!inserted) {
+      return {
+        status: 409,
+        body: {
+          ok: false,
+          code: "MUSEUM_DELETING",
+          message: "Museum is no longer active or is being deleted.",
+        },
+      };
+    }
 
     const uploadToken = await signTokenPayload(this.signingSecret, {
       kind: "upload",
@@ -748,6 +935,8 @@ export class MuseumApiService {
         uploadToken,
         expiresAt: new Date(expiresAtMs).toISOString(),
         maxBytes,
+        chunkIndex,
+        totalChunks,
       },
     };
   }
@@ -821,26 +1010,41 @@ export class MuseumApiService {
       };
     }
 
-    // Atomically claim pending -> uploading (or reclaim an expired uploading lease) BEFORE reading body bytes
+    // Atomically claim pending -> uploading (or reclaim an expired uploading lease) with a unique
+    // fencing `claimId` and per-attempt `stagingObjectKey` BEFORE reading body bytes.
     const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
+    const claimId = generateId("clm", 10);
+    const stagingObjectKey = `${payload.objectKey}.att_${claimId}`;
     const claimed = await this.repo.claimPendingUpload(
       uploadId,
       payload.museumId,
       payload.objectKey,
       nowMs,
       UPLOAD_CLAIM_LEASE_MS,
+      claimId,
+      stagingObjectKey,
+      nowIso,
     );
     if (claimed) {
+      const maxBytes =
+        (claimed.totalChunks ?? 1) > 1 ? VIDEO_CHUNK_BYTES : VARIANT_MAX_BYTES[claimed.variant];
       return {
         ok: true,
         record: claimed,
-        maxBytes: VARIANT_MAX_BYTES[claimed.variant],
+        claimId,
+        stagingObjectKey,
+        maxBytes,
       };
     }
 
     // Atomic claim failed — inspect current record to return the exact diagnostic status
     const rec = await this.repo.getMediaObjectByUploadId(uploadId);
-    if (!rec || rec.museumId !== payload.museumId || rec.objectKey !== payload.objectKey) {
+    const keyMatches =
+      rec !== null &&
+      (rec.objectKey === payload.objectKey ||
+        rec.objectKey.startsWith(`${payload.objectKey}.att_`));
+    if (!rec || rec.museumId !== payload.museumId || !keyMatches) {
       return {
         ok: false,
         response: {
@@ -876,45 +1080,76 @@ export class MuseumApiService {
   }
 
   /**
-   * Releases an active `uploading` claim back to `pending` when an upload request fails cleanly
-   * (interrupted stream, invalid Content-Length, oversized stream, or validation rejection).
+   * Renews an active upload claim lease during legitimate slow streaming uploads.
+   * Fenced by exact `claimId` so a stale attempt can never extend a newer winner's lease.
    */
-  public async releaseUploadClaim(uploadId: string): Promise<void> {
-    await this.repo.releaseUploadClaim(uploadId);
+  public async renewUploadClaim(uploadId: string, claimId: string): Promise<boolean> {
+    return this.repo.renewUploadClaim(uploadId, claimId, this.nowFn(), UPLOAD_CLAIM_LEASE_MS);
   }
 
   /**
-   * Completes a pre-authorized (atomically claimed) upload by validating/sanitizing the buffered
-   * payload, writing it into private object storage, and atomically transitioning `uploading -> uploaded`.
+   * Releases an active `uploading` claim back to `pending` strictly if `claim_id === claimId`.
+   * A stale request whose lease was reclaimed can NEVER release the current winner's claim.
+   */
+  public async releaseUploadClaim(uploadId: string, claimId: string): Promise<boolean> {
+    return this.repo.releaseUploadClaim(uploadId, claimId);
+  }
+
+  /**
+   * Completes a pre-authorized (atomically claimed & fenced) upload by validating/sanitizing the
+   * buffered payload, writing to this attempt's unique `stagingObjectKey` (never overwriting another
+   * attempt), and conditionally committing `uploading -> uploaded` strictly for `claimId`.
    */
   public async completeAuthorizedUpload(
     rec: MediaObjectRecord,
     rawBytes: Uint8Array,
     declaredMime: string | undefined,
+    claimId?: string,
+    stagingObjectKey?: string,
   ): Promise<ServiceResponse> {
-    // Server-side binary magic check, dimension check, and EXIF/GPS stripping
-    const sanitized = await validateAndSanitizeMediaBytes(
-      rawBytes,
-      rec.variant,
-      declaredMime ?? rec.mimeType,
-    );
+    const activeClaimId = claimId ?? rec.claimId ?? "";
+    const attemptKey = stagingObjectKey ?? rec.stagingObjectKey ?? rec.objectKey;
+    const isChunkedVideo = rec.variant === "video" && (rec.totalChunks ?? 1) > 1;
+    const isContinuationChunk = isChunkedVideo && (rec.chunkIndex ?? 0) > 0;
+    const maxBytes = isChunkedVideo ? VIDEO_CHUNK_BYTES : VARIANT_MAX_BYTES[rec.variant];
+
+    const sanitized = isContinuationChunk
+      ? await validateVideoContinuationChunk(
+          rawBytes,
+          (declaredMime ?? rec.mimeType) === "video/webm" ? "video/webm" : "video/mp4",
+          maxBytes,
+        )
+      : await validateAndSanitizeMediaBytes(
+          rawBytes,
+          rec.variant,
+          declaredMime ?? rec.mimeType,
+          maxBytes,
+        );
+
     if (!sanitized.ok) {
-      await this.repo.releaseUploadClaim(rec.uploadId);
+      if (activeClaimId) {
+        await this.repo.releaseUploadClaim(rec.uploadId, activeClaimId);
+      }
       return {
         status: sanitized.code === "FILE_TOO_LARGE" ? 413 : 400,
         body: { ok: false, code: sanitized.code, message: sanitized.message },
       };
     }
 
+    // Write strictly to THIS attempt's unique `stagingObjectKey` so a stale attempt can NEVER
+    // overwrite or corrupt a newer winning attempt's KV object!
     try {
-      await this.objects.putObject(rec.objectKey, sanitized.bytes, sanitized.mimeType);
+      await this.objects.putObject(attemptKey, sanitized.bytes, sanitized.mimeType);
     } catch (err) {
-      await this.repo.releaseUploadClaim(rec.uploadId);
+      if (activeClaimId) {
+        await this.repo.releaseUploadClaim(rec.uploadId, activeClaimId);
+      }
       throw err;
     }
 
     const updated: MediaObjectRecord = {
       ...rec,
+      objectKey: attemptKey,
       status: "uploaded",
       mimeType: sanitized.mimeType,
       sizeBytes: sanitized.sizeBytes,
@@ -923,15 +1158,19 @@ export class MuseumApiService {
       sha256: sanitized.sha256,
       exifStripped: sanitized.exifStripped,
       metadataSanitized: sanitized.metadataSanitized,
+      claimId: null,
       claimExpiresAtMs: null,
+      stagingObjectKey: null,
     };
-    const committed = await this.repo.completeClaimedUpload(updated);
+    const committed = await this.repo.completeClaimedUpload(updated, activeClaimId, attemptKey);
     if (!committed) {
+      // Stale attempt lost its claim! Clean up ONLY this stale attempt's own `attemptKey`
+      // without touching the winning attempt's object or metadata.
       const nowIso = new Date(this.nowFn()).toISOString();
       await this.repo.enqueuePendingObjectDeletions(
         [
           {
-            objectKey: rec.objectKey,
+            objectKey: attemptKey,
             museumId: rec.museumId,
             mediaId: rec.mediaId,
             reason: "upload_claim_lost",
@@ -939,7 +1178,7 @@ export class MuseumApiService {
         ],
         nowIso,
       );
-      await this.drainObjectKeys([rec.objectKey]);
+      await this.drainObjectKeys([attemptKey]);
       return {
         status: 409,
         body: {
@@ -957,6 +1196,9 @@ export class MuseumApiService {
         uploadId: updated.uploadId,
         mediaId: updated.mediaId,
         variant: updated.variant,
+        objectKey: updated.objectKey,
+        chunkIndex: updated.chunkIndex ?? 0,
+        totalChunks: updated.totalChunks ?? 1,
         mimeType: updated.mimeType,
         sizeBytes: updated.sizeBytes,
         width: updated.width,
@@ -980,11 +1222,18 @@ export class MuseumApiService {
   ): Promise<ServiceResponse> {
     const auth = await this.preAuthorizeUpload(uploadId, uploadToken, clientIp);
     if (!auth.ok) return auth.response;
-    return this.completeAuthorizedUpload(auth.record, rawBytes, declaredMime);
+    return this.completeAuthorizedUpload(
+      auth.record,
+      rawBytes,
+      declaredMime,
+      auth.claimId,
+      auth.stagingObjectKey,
+    );
   }
 
   /**
-   * POST /api/museums/:museumId/media/:mediaId/finalize — Verify uploaded variants exist & mark ready.
+   * POST /api/museums/:museumId/media/:mediaId/finalize — Verify uploaded variants (and every chunk
+   * `0..totalChunks-1` of chunked videos) exist in private KV & mark ready.
    */
   public async finalizeMedia(
     museumId: string,
@@ -1020,8 +1269,71 @@ export class MuseumApiService {
       };
     }
 
-    // Verify every object genuinely exists in private object storage before marking ready
-    const finalized: MediaObjectRecord[] = [];
+    // Validate chunk completeness, ordering, uniqueness, and total video byte cap BEFORE marking any chunk ready!
+    const videoItems = toFinalize.filter((i) => i.variant === "video");
+    if (videoItems.length > 0) {
+      const expectedChunks = Math.max(1, videoItems[0]!.totalChunks ?? 1);
+      const seenIndices = new Set<number>();
+      let videoTotalBytes = 0;
+      for (const v of videoItems) {
+        const tot = Math.max(1, v.totalChunks ?? 1);
+        const idx = v.chunkIndex ?? 0;
+        if (tot !== expectedChunks) {
+          return {
+            status: 400,
+            body: {
+              ok: false,
+              code: "INCOMPLETE_CHUNKS",
+              message: "Video chunks have mismatched total chunk counts.",
+            },
+          };
+        }
+        if (idx < 0 || idx >= expectedChunks) {
+          return {
+            status: 400,
+            body: {
+              ok: false,
+              code: "INVALID_CHUNK_INDEX",
+              message: `Video chunk index ${idx} is out of range.`,
+            },
+          };
+        }
+        if (seenIndices.has(idx)) {
+          return {
+            status: 400,
+            body: {
+              ok: false,
+              code: "DUPLICATE_CHUNK",
+              message: `Duplicate video chunk index ${idx} in finalization request.`,
+            },
+          };
+        }
+        seenIndices.add(idx);
+        videoTotalBytes += v.sizeBytes;
+      }
+      if (seenIndices.size !== expectedChunks) {
+        return {
+          status: 400,
+          body: {
+            ok: false,
+            code: "INCOMPLETE_CHUNKS",
+            message: `Incomplete video upload: received ${seenIndices.size} of ${expectedChunks} chunks.`,
+          },
+        };
+      }
+      if (videoTotalBytes > MAX_VIDEO_TOTAL_BYTES) {
+        return {
+          status: 413,
+          body: {
+            ok: false,
+            code: "FILE_TOO_LARGE",
+            message: `Total video size exceeds ${Math.round(MAX_VIDEO_TOTAL_BYTES / (1024 * 1024))} MiB limit.`,
+          },
+        };
+      }
+    }
+
+    // Verify EVERY object genuinely exists in private KV BEFORE promoting ANY item to `ready`
     for (const item of toFinalize) {
       const stored = await this.objects.getObject(item.objectKey);
       if (!stored) {
@@ -1034,6 +1346,10 @@ export class MuseumApiService {
           },
         };
       }
+    }
+
+    const finalized: MediaObjectRecord[] = [];
+    for (const item of toFinalize) {
       const next: MediaObjectRecord = { ...item, status: "ready" };
       await this.repo.updateMediaObject(next);
       finalized.push(next);
@@ -1046,6 +1362,8 @@ export class MuseumApiService {
         mediaId,
         variants: finalized.map((f) => ({
           variant: f.variant,
+          chunkIndex: f.chunkIndex ?? 0,
+          totalChunks: f.totalChunks ?? 1,
           mimeType: f.mimeType,
           sizeBytes: f.sizeBytes,
           width: f.width,
@@ -1058,9 +1376,8 @@ export class MuseumApiService {
   }
 
   /**
-   * DELETE /api/museums/:museumId/media/:mediaId — Delete an individual media item & its private objects.
-   * Atomically removes `media_objects` rows & enqueues keys into `pending_object_deletions`
-   * before deleting from private object storage. Never reports HTTP 200 if KV deletion fails.
+   * DELETE /api/museums/:museumId/media/:mediaId — Delete an individual media item & ALL its private
+   * objects (including all video chunks). Never returns HTTP 200 while any pending deletion remains!
    */
   public async deleteMedia(
     museumId: string,
@@ -1073,19 +1390,21 @@ export class MuseumApiService {
     const nowIso = new Date(this.nowFn()).toISOString();
     await this.repo.enqueueMediaDeletionByMediaId(museumId, mediaId, nowIso);
 
-    const pending = await this.repo.listPendingObjectDeletions({ museumId, mediaId, limit: 200 });
-    const drained = await this.drainObjectKeys(pending.map((p) => p.objectKey));
-    if (drained.failedCount > 0) {
+    const { deletedCount, remainingCount } = await this.drainScopedPendingDeletions({
+      museumId,
+      mediaId,
+    });
+    if (remainingCount > 0) {
       return {
         status: 503,
         body: {
           ok: false,
           code: "DELETION_INCOMPLETE",
           message:
-            "Media access was revoked, but private object deletion failed temporarily and is queued for automatic retry.",
+            "Media access was revoked, but private object deletion could not finish yet and is queued for automatic retry.",
           mediaId,
-          deletedObjectsCount: drained.deletedCount,
-          pendingDeletionCount: drained.failedCount,
+          deletedObjectsCount: deletedCount,
+          pendingDeletionCount: remainingCount,
         },
       };
     }
@@ -1095,7 +1414,7 @@ export class MuseumApiService {
       body: {
         ok: true,
         mediaId,
-        deletedObjectsCount: drained.deletedCount,
+        deletedObjectsCount: deletedCount,
       },
     };
   }
@@ -1402,11 +1721,13 @@ export class MuseumApiService {
   /**
    * GET /api/media/object/:objectKey — Private signed media download (header-first authorization).
    * Always checks HMAC signature, expiry, AND that the museum/share is still active!
+   * Supports both single-object AND multi-chunk private video streaming + HTTP `Range` (`206`).
    */
   public async downloadSignedMedia(
     objectKey: string,
     mediaToken: string | null | undefined,
     clientIp: string,
+    rangeHeader?: string | null,
   ): Promise<BinaryDownloadResponse> {
     const rl = await this.repo.consumeRateLimit(
       `media_dl:${clientIp}`,
@@ -1487,20 +1808,143 @@ export class MuseumApiService {
       };
     }
 
-    const stored = await this.objects.getObject(objectKey);
-    if (!stored) {
+    // Single-object path (images, voice notes, and single-chunk videos)
+    if ((meta.totalChunks ?? 1) <= 1) {
+      const stored = await this.objects.getObject(objectKey);
+      if (!stored) {
+        return {
+          status: 404,
+          errorBody: { ok: false, code: "MEDIA_NOT_FOUND", message: "Media object missing." },
+        };
+      }
+      const totalSize = stored.bytes.byteLength;
+      if (rangeHeader) {
+        const parsedRange = parseSingleByteRange(rangeHeader, totalSize);
+        if (!parsedRange.ok) {
+          return {
+            status: 416,
+            headers: { "Content-Range": `bytes */${totalSize}` },
+            errorBody: { ok: false, code: "RANGE_NOT_SATISFIABLE", message: "Invalid byte range." },
+          };
+        }
+        const slice = stored.bytes.subarray(parsedRange.start, parsedRange.end + 1);
+        return {
+          status: 206,
+          bytes: slice,
+          mimeType: stored.mimeType,
+          headers: {
+            "Cache-Control": "private, max-age=240, no-transform",
+            "Accept-Ranges": "bytes",
+            "Content-Range": `bytes ${parsedRange.start}-${parsedRange.end}/${totalSize}`,
+            "Content-Length": String(slice.byteLength),
+          },
+        };
+      }
       return {
-        status: 404,
-        errorBody: { ok: false, code: "MEDIA_NOT_FOUND", message: "Media object missing." },
+        status: 200,
+        bytes: stored.bytes,
+        mimeType: stored.mimeType,
+        headers: {
+          "Cache-Control": "private, max-age=240, no-transform",
+          "Accept-Ranges": "bytes",
+          "Content-Length": String(totalSize),
+        },
       };
     }
 
+    // Multi-chunk private video path: stream ONE KV chunk at a time (or exact overlapping range)
+    // without ever buffering the entire video into Worker memory!
+    const allForMedia = await this.repo.listMediaObjectsForMediaId(meta.museumId, meta.mediaId);
+    const variantRecords = allForMedia.filter((r) => r.variant === meta.variant);
+    const orderedChunks = selectNewestCompleteChunkSet(variantRecords);
+    if (!orderedChunks || orderedChunks[0]?.objectKey !== objectKey) {
+      return {
+        status: 404,
+        errorBody: { ok: false, code: "MEDIA_NOT_FOUND", message: "Chunked media incomplete." },
+      };
+    }
+
+    let totalSize = 0;
+    const ranges = orderedChunks.map((chunk) => {
+      const start = totalSize;
+      totalSize += chunk.sizeBytes;
+      return { chunk, start, end: totalSize - 1 };
+    });
+
+    if (rangeHeader) {
+      const parsedRange = parseSingleByteRange(rangeHeader, totalSize);
+      if (!parsedRange.ok) {
+        return {
+          status: 416,
+          headers: { "Content-Range": `bytes */${totalSize}` },
+          errorBody: { ok: false, code: "RANGE_NOT_SATISFIABLE", message: "Invalid byte range." },
+        };
+      }
+      const { start, end } = parsedRange;
+      const overlapping = ranges.filter((r) => r.end >= start && r.start <= end);
+      const outLen = end - start + 1;
+      const objectsStore = this.objects;
+      let cursorIdx = 0;
+
+      const stream = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          if (cursorIdx >= overlapping.length) {
+            controller.close();
+            return;
+          }
+          const seg = overlapping[cursorIdx++]!;
+          const obj = await objectsStore.getObject(seg.chunk.objectKey);
+          if (!obj) {
+            controller.error(new Error("Chunk missing in private object store"));
+            return;
+          }
+          const localStart = Math.max(0, start - seg.start);
+          const localEnd = Math.min(obj.bytes.byteLength - 1, end - seg.start);
+          if (localEnd >= localStart) {
+            controller.enqueue(obj.bytes.subarray(localStart, localEnd + 1));
+          }
+        },
+      });
+
+      return {
+        status: 206,
+        stream,
+        mimeType: meta.mimeType,
+        headers: {
+          "Cache-Control": "private, max-age=240, no-transform",
+          "Accept-Ranges": "bytes",
+          "Content-Range": `bytes ${start}-${end}/${totalSize}`,
+          "Content-Length": String(outLen),
+        },
+      };
+    }
+
+    const objectsStore = this.objects;
+    let chunkCursor = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (chunkCursor >= orderedChunks.length) {
+          controller.close();
+          return;
+        }
+        const chunk = orderedChunks[chunkCursor++]!;
+        const obj = await objectsStore.getObject(chunk.objectKey);
+        if (!obj) {
+          controller.error(new Error("Chunk missing in private object store"));
+          return;
+        }
+        controller.enqueue(obj.bytes);
+      },
+    });
+
     return {
       status: 200,
-      bytes: stored.bytes,
-      mimeType: stored.mimeType,
+      stream,
+      mimeType: meta.mimeType,
       headers: {
         "Cache-Control": "private, max-age=240, no-transform",
+        "Accept-Ranges": "bytes",
+        "Content-Length": String(totalSize),
       },
     };
   }
@@ -1517,31 +1961,46 @@ export class MuseumApiService {
     const expiresAt = new Date(exp).toISOString();
     const cleanBase = normalizeBaseUrl(baseUrl);
 
-    // Prefer newest ready object per (mediaId, variant) deterministically
-    const sorted = [...items].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    const out: Record<string, Partial<Record<MediaVariantName, SignedDownloadDescriptor>>> = {};
-    for (const item of sorted) {
+    const byPair = new Map<string, MediaObjectRecord[]>();
+    for (const item of items) {
       if (item.status !== "ready") continue;
+      const key = `${item.mediaId}\0${item.variant}`;
+      let list = byPair.get(key);
+      if (!list) {
+        list = [];
+        byPair.set(key, list);
+      }
+      list.push(item);
+    }
+
+    const out: Record<string, Partial<Record<MediaVariantName, SignedDownloadDescriptor>>> = {};
+    for (const group of byPair.values()) {
+      const complete = selectNewestCompleteChunkSet(group);
+      if (!complete) continue; // Never expose incomplete chunked videos!
+      const primary = complete[0]!;
+      const totalSize = complete.reduce((acc, c) => acc + c.sizeBytes, 0);
+
       const token = await signTokenPayload(this.signingSecret, {
         kind: "download",
         museumId,
-        objectKey: item.objectKey,
+        objectKey: primary.objectKey,
         scope,
         ...(shareId ? { shareId } : {}),
         exp,
       } satisfies DownloadTokenPayload);
 
-      const entry = (out[item.mediaId] ??= {});
-      entry[item.variant] = {
-        url: `${cleanBase}/api/media/object/${encodeURIComponent(item.objectKey)}`,
+      const entry = (out[primary.mediaId] ??= {});
+      entry[primary.variant] = {
+        url: `${cleanBase}/api/media/object/${encodeURIComponent(primary.objectKey)}`,
         token,
         expiresAt,
-        mimeType: item.mimeType,
-        sizeBytes: item.sizeBytes,
-        ...(item.width !== undefined ? { width: item.width } : {}),
-        ...(item.height !== undefined ? { height: item.height } : {}),
-        exifStripped: item.exifStripped,
-        metadataSanitized: item.metadataSanitized,
+        mimeType: primary.mimeType,
+        sizeBytes: totalSize,
+        ...(complete.length > 1 ? { chunkCount: complete.length } : {}),
+        ...(primary.width !== undefined ? { width: primary.width } : {}),
+        ...(primary.height !== undefined ? { height: primary.height } : {}),
+        exifStripped: primary.exifStripped,
+        metadataSanitized: primary.metadataSanitized,
       };
     }
     return out;

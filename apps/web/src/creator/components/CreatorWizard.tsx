@@ -846,6 +846,14 @@ export function CreatorWizard() {
             setPublishState({ status: "error", messageKey: "share.errStorageRequired" });
             return;
           }
+          if (err.code === "FILE_TOO_LARGE") {
+            setPublishState({ status: "error", messageKey: "share.errFileTooLarge" });
+            return;
+          }
+          if (err.code === "MUSEUM_QUOTA_EXCEEDED") {
+            setPublishState({ status: "error", messageKey: "share.errQuotaExceeded" });
+            return;
+          }
         }
         setPublishState({ status: "error", messageKey: "share.errGeneric" });
       }

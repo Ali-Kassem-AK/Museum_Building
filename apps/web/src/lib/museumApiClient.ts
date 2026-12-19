@@ -1,5 +1,10 @@
 import {
+  MAX_MUSEUM_STORAGE_BYTES,
+  MAX_VIDEO_TOTAL_BYTES,
   MuseumSchema,
+  VARIANT_MAX_BYTES,
+  VIDEO_CHUNK_BYTES,
+  formatMiB,
   type Locale,
   type Museum,
 } from "@our-museum/shared";
@@ -45,6 +50,7 @@ export interface SignedMediaDescriptor {
   expiresAt: string;
   mimeType: string;
   sizeBytes: number;
+  chunkCount?: number;
   width?: number;
   height?: number;
   exifStripped: boolean;
@@ -388,8 +394,46 @@ export async function publishCreatorMuseum(
     );
   }
 
-  const totalSteps =
-    3 + uploadTasks.reduce((sum, t) => sum + t.variants.length, 0) + uploadTasks.length;
+  // Step 0C: Pre-flight size & museum storage quota validation using centralized `@our-museum/shared` caps
+  let totalPlannedBytes = 0;
+  let totalUploadUnits = 0;
+  for (const task of uploadTasks) {
+    for (const item of task.variants) {
+      totalPlannedBytes += item.blob.size;
+      if (item.variant === "video") {
+        if (item.blob.size > MAX_VIDEO_TOTAL_BYTES) {
+          throw new MuseumApiError(
+            "FILE_TOO_LARGE",
+            `Video exceeds maximum allowed size (${formatMiB(MAX_VIDEO_TOTAL_BYTES)}).`,
+            413,
+          );
+        }
+        totalUploadUnits +=
+          item.blob.size > VIDEO_CHUNK_BYTES
+            ? Math.ceil(item.blob.size / VIDEO_CHUNK_BYTES)
+            : 1;
+      } else {
+        const limit = VARIANT_MAX_BYTES[item.variant];
+        if (item.blob.size > limit) {
+          throw new MuseumApiError(
+            "FILE_TOO_LARGE",
+            `Media variant ${item.variant} exceeds maximum allowed size (${formatMiB(limit)}).`,
+            413,
+          );
+        }
+        totalUploadUnits += 1;
+      }
+    }
+  }
+  if (totalPlannedBytes > MAX_MUSEUM_STORAGE_BYTES) {
+    throw new MuseumApiError(
+      "MUSEUM_QUOTA_EXCEEDED",
+      `Total museum media (${formatMiB(totalPlannedBytes)}) exceeds the ${formatMiB(MAX_MUSEUM_STORAGE_BYTES)} quota.`,
+      413,
+    );
+  }
+
+  const totalSteps = 3 + totalUploadUnits + uploadTasks.length;
   let completedSteps = 0;
   const report = () => {
     completedSteps += 1;
@@ -499,65 +543,85 @@ export async function publishCreatorMuseum(
     const uploadedIds: string[] = [];
 
     for (const item of task.variants) {
-      const mimeType = item.blob.type || "application/octet-stream";
-      const reqUrl = await apiJson<{
-        ok: boolean;
-        uploadId?: string;
-        uploadUrl?: string;
-        uploadToken?: string;
-        code?: string;
-        message?: string;
-      }>(`${cleanBase}/api/museums/${encodeURIComponent(museumId)}/media/upload-url`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${ownerToken}`,
-        },
-        body: JSON.stringify({
-          mediaId: task.mediaId,
-          variant: item.variant,
-          mimeType,
-          sizeBytes: item.blob.size,
-        }),
-        signal,
-      });
+      const mimeType =
+        (item.blob.type || "").split(";")[0]?.trim() ||
+        (item.variant === "video" ? "video/mp4" : "application/octet-stream");
+      const useChunked = item.variant === "video" && item.blob.size > VIDEO_CHUNK_BYTES;
+      const totalChunks = useChunked ? Math.ceil(item.blob.size / VIDEO_CHUNK_BYTES) : 1;
 
-      if (
-        reqUrl.status >= 400 ||
-        !reqUrl.data.ok ||
-        !reqUrl.data.uploadId ||
-        !reqUrl.data.uploadUrl ||
-        !reqUrl.data.uploadToken
-      ) {
-        throw new MuseumApiError(
-          reqUrl.data.code ?? "UPLOAD_URL_FAILED",
-          reqUrl.data.message ?? "Could not start media upload.",
-          reqUrl.status,
-        );
-      }
+      for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex += 1) {
+        if (signal?.aborted) {
+          throw new MuseumApiError("CANCELLED", "Upload cancelled.");
+        }
+        const chunkBlob = useChunked
+          ? item.blob.slice(
+              chunkIndex * VIDEO_CHUNK_BYTES,
+              Math.min(item.blob.size, (chunkIndex + 1) * VIDEO_CHUNK_BYTES),
+            )
+          : item.blob;
 
-      const bytes = await item.blob.arrayBuffer();
-      const putRes = await apiJson<{ ok: boolean; code?: string; message?: string }>(
-        reqUrl.data.uploadUrl,
-        {
-          method: "PUT",
+        const reqUrl = await apiJson<{
+          ok: boolean;
+          uploadId?: string;
+          uploadUrl?: string;
+          uploadToken?: string;
+          code?: string;
+          message?: string;
+        }>(`${cleanBase}/api/museums/${encodeURIComponent(museumId)}/media/upload-url`, {
+          method: "POST",
           headers: {
-            "Content-Type": mimeType,
-            "X-Upload-Token": reqUrl.data.uploadToken,
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${ownerToken}`,
           },
-          body: bytes,
+          body: JSON.stringify({
+            mediaId: task.mediaId,
+            variant: item.variant,
+            mimeType,
+            sizeBytes: chunkBlob.size,
+            ...(useChunked
+              ? { chunkIndex, totalChunks, totalSizeBytes: item.blob.size }
+              : {}),
+          }),
           signal,
-        },
-      );
-      if (putRes.status >= 400 || !putRes.data.ok) {
-        throw new MuseumApiError(
-          putRes.data.code ?? "MEDIA_UPLOAD_FAILED",
-          putRes.data.message ?? "Could not upload media file.",
-          putRes.status,
+        });
+
+        if (
+          reqUrl.status >= 400 ||
+          !reqUrl.data.ok ||
+          !reqUrl.data.uploadId ||
+          !reqUrl.data.uploadUrl ||
+          !reqUrl.data.uploadToken
+        ) {
+          throw new MuseumApiError(
+            reqUrl.data.code ?? "UPLOAD_URL_FAILED",
+            reqUrl.data.message ?? "Could not start media upload.",
+            reqUrl.status,
+          );
+        }
+
+        const bytes = await chunkBlob.arrayBuffer();
+        const putRes = await apiJson<{ ok: boolean; code?: string; message?: string }>(
+          reqUrl.data.uploadUrl,
+          {
+            method: "PUT",
+            headers: {
+              "Content-Type": mimeType,
+              "X-Upload-Token": reqUrl.data.uploadToken,
+            },
+            body: bytes,
+            signal,
+          },
         );
+        if (putRes.status >= 400 || !putRes.data.ok) {
+          throw new MuseumApiError(
+            putRes.data.code ?? "MEDIA_UPLOAD_FAILED",
+            putRes.data.message ?? "Could not upload media file.",
+            putRes.status,
+          );
+        }
+        uploadedIds.push(reqUrl.data.uploadId);
+        report();
       }
-      uploadedIds.push(reqUrl.data.uploadId);
-      report();
     }
 
     const finRes = await apiJson<{ ok: boolean; code?: string; message?: string }>(
@@ -899,27 +963,57 @@ export function createRemoteMuseumMediaResolver(params: {
     return desc;
   }
 
+  let lastVideoErrorCode: string | null = null;
+
   async function fetchSignedBlob(
     mediaId: string,
     variant: MediaBlobVariantKey,
     signal?: AbortSignal,
   ): Promise<Blob | null> {
     const desc = await resolveDescriptor(mediaId, variant);
-    if (!desc || signal?.aborted) return null;
+    if (!desc) {
+      if (variant === "video") lastVideoErrorCode = "MISSING_DESCRIPTOR";
+      return null;
+    }
+    if (signal?.aborted) return null;
     try {
       const res = await fetch(desc.url, {
         method: "GET",
         headers: { "X-Media-Token": desc.token },
         signal,
       });
-      if (!res.ok) return null;
-      return await res.blob();
+      if (!res.ok) {
+        if (variant === "video") lastVideoErrorCode = `HTTP_${res.status}`;
+        return null;
+      }
+      const rawBlob = await res.blob();
+      if (rawBlob.size === 0) {
+        if (variant === "video") lastVideoErrorCode = "EMPTY_BLOB";
+        return null;
+      }
+      // Guarantee an explicit Content-Type on the resulting Blob so HTMLVideoElement & browsers
+      // always recognize the exact container MIME type (`video/mp4`, `video/webm`, etc.).
+      const headerMime = res.headers.get("content-type")?.split(";")[0]?.trim();
+      const expectedMime = headerMime || desc.mimeType;
+      const typedBlob =
+        rawBlob.type && rawBlob.type.toLowerCase() === expectedMime.toLowerCase()
+          ? rawBlob
+          : new Blob([rawBlob], { type: expectedMime });
+      if (variant === "video") lastVideoErrorCode = null;
+      return typedBlob;
     } catch {
+      if (variant === "video" && !signal?.aborted) {
+        lastVideoErrorCode = "NETWORK_ERROR";
+      }
       return null;
     }
   }
 
   return {
+    getLastVideoErrorCode() {
+      return lastVideoErrorCode;
+    },
+
     async loadImageCanvas(artwork, tier, signal) {
       const primary: MediaBlobVariantKey =
         tier === "full1k" ? "large" : tier === "poster" ? "poster" : "thumb";

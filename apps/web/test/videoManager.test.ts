@@ -219,8 +219,81 @@ describe("Phase 3 — Centralized Video Playback & Cinema Concurrency Manager", 
 
     expect(manager.getItem("vid_unsupported")?.state).toBe("error");
     expect(manager.getItem("vid_blocked")?.state).toBe("paused");
-    expect(manager.getStats().failedVideos).toBe(2);
+    expect(manager.getItem("vid_blocked")?.errorReason).toBe("autoplay_blocked");
+    expect(manager.getItem("vid_blocked")?.hasSurface).toBe(true);
+    expect(manager.getStats().failedVideos).toBe(1);
     expect(manager.getStats().playingVideos).toBe(0);
+
+    manager.disposeAll();
+  });
+
+  it("preserves user-gesture Play via primeSurfaceInGesture, recovers from autoplay_blocked, and retries transient load timeouts", async () => {
+    let primedCount = 0;
+    let attemptCount = 0;
+    let allowPlay = false;
+
+    const factory: VideoSurfaceFactory<string> = {
+      primeSurfaceInGesture: (id) => {
+        if (id === "vid_slow_retry") primedCount += 1;
+        return null;
+      },
+      createSurface: async (id) => {
+        if (id === "vid_slow_retry") {
+          attemptCount += 1;
+          if (attemptCount === 1) {
+            return { surface: null, reason: "load_timeout" as const };
+          }
+        }
+        return {
+          muted: true,
+          playsInline: true,
+          texture: `tex:${id}`,
+          async play() {
+            if (id === "vid_gesture" && !allowPlay) {
+              const err = new Error("Autoplay blocked by browser policy");
+              err.name = "NotAllowedError";
+              throw err;
+            }
+          },
+          pause() {},
+          dispose() {},
+        };
+      },
+    };
+
+    const manager = new VideoPlaybackManager<string>({
+      entries: [
+        { id: "vid_gesture", position: [1, 1.5, 0] },
+        { id: "vid_slow_retry", position: [2, 1.5, 0] },
+      ],
+      factory,
+      callbacks: { onSurfaceChange: () => {} },
+    });
+
+    // Initial approach: vid_gesture hits autoplay_blocked (keeps surface alive!), vid_slow_retry hits transient timeout
+    manager.update(0, 1.5, 0);
+    await flushMicrotasks();
+    expect(manager.getItem("vid_gesture")?.state).toBe("paused");
+    expect(manager.getItem("vid_gesture")?.errorReason).toBe("autoplay_blocked");
+    expect(manager.getItem("vid_gesture")?.hasSurface).toBe(true);
+    expect(manager.getItem("vid_slow_retry")?.state).toBe("error");
+    expect(manager.getItem("vid_slow_retry")?.errorReason).toBe("load_timeout");
+
+    // User clicks Play on vid_gesture -> reuses live surface directly inside gesture and starts playing!
+    allowPlay = true;
+    expect(manager.togglePlay("vid_gesture")).toBe(true);
+    await flushMicrotasks();
+    expect(manager.getItem("vid_gesture")?.state).toBe("playing");
+    expect(manager.getItem("vid_gesture")?.errorReason).toBeNull();
+
+    // User clicks Retry/Play on vid_slow_retry (no surface yet!) -> primes synchronously in gesture and starts playing!
+    manager.togglePlay("vid_slow_retry");
+    expect(manager.getItem("vid_slow_retry")?.state).toBe("preparing");
+    await flushMicrotasks();
+    expect(primedCount).toBe(1);
+    expect(attemptCount).toBe(2);
+    expect(manager.getItem("vid_slow_retry")?.state).toBe("playing");
+    expect(manager.getItem("vid_slow_retry")?.errorReason).toBeNull();
 
     manager.disposeAll();
   });

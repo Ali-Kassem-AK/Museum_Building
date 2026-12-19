@@ -1,15 +1,18 @@
 /**
  * Centralized global video playback & concurrency manager for Our Museum.
  *
- * Enforces the hard Phase 3 / AGENTS.md invariants across ALL wall video artworks
+ * Enforces the hard Phase 3 / Phase 5 invariants across ALL wall video artworks
  * AND the cinema room screen:
  * - Maximum 2 simultaneously playing videos globally (`maxConcurrentPlaying = 2`).
  * - Far away: display poster only (zero `<video>` element or GPU VideoTexture allocated).
  * - Approaching: prepare muted `playsInline` video (iOS-safe).
  * - Nearby: auto-play muted when within the top-2 priority slots.
+ * - Autoplay-blocked videos keep their prepared surface alive and report `autoplay_blocked`
+ *   so an explicit user Play tap starts playback immediately inside the user gesture.
+ * - Slow or transiently failed video loads retry safely with bounded backoff instead of
+ *   permanently locking a video while nearby.
  * - Unmute requires a deliberate user gesture (`setMuted(id, false)` / `toggleMute(id)`).
  * - Leaving range or switching scenes pauses playback and releases video & GPU resources.
- * - Unsupported codecs, load failures, and rejected `play()` promises fail safely without crashing.
  */
 
 export type VideoPlaybackState =
@@ -18,6 +21,14 @@ export type VideoPlaybackState =
   | "playing"
   | "paused"
   | "error";
+
+export type VideoErrorReason =
+  | "autoplay_blocked"
+  | "codec_unsupported"
+  | "load_timeout"
+  | "load_failed"
+  | "stalled"
+  | null;
 
 export interface ManagedVideoSurface<TVideoTexture = unknown> {
   /** Whether the underlying video element is muted. */
@@ -30,9 +41,9 @@ export interface ManagedVideoSurface<TVideoTexture = unknown> {
   pause: () => void;
   /** GPU texture bound to the video frame (null if failed or disposed). */
   texture: TVideoTexture | null;
-  /** Releases video element, clears src, and disposes GPU VideoTexture. */
+  /** Releases video element, clears src, removes listeners, and disposes GPU VideoTexture. */
   dispose: () => void;
-  /** Optional raw HTMLVideoElement for modal preview synchronization. */
+  /** Optional raw HTMLVideoElement for modal preview synchronization & diagnostics. */
   element?: HTMLVideoElement | null;
 }
 
@@ -56,6 +67,10 @@ export interface VideoManagerConfig {
   unloadDistM: number;
   /** Distance (m) within which the nearby video HUD control pill appears. */
   controlRadiusM: number;
+  /** Automatic retry delay (ms) after a slow/transient load failure while still nearby. */
+  retryDelayMs: number;
+  /** Maximum automatic retries for transient load failures before requiring manual Play/Retry. */
+  maxAutoRetries: number;
 }
 
 export const DEFAULT_VIDEO_MANAGER_CONFIG: Readonly<VideoManagerConfig> = {
@@ -64,14 +79,38 @@ export const DEFAULT_VIDEO_MANAGER_CONFIG: Readonly<VideoManagerConfig> = {
   playDistM: 7.2,
   unloadDistM: 14.5,
   controlRadiusM: 7.2,
+  retryDelayMs: 3000,
+  maxAutoRetries: 2,
 };
 
+export interface SurfaceCreateFailure {
+  surface: null;
+  reason: Exclude<VideoErrorReason, null | "autoplay_blocked">;
+}
+
+export interface SurfaceCreateSuccess<TVideoTexture> {
+  surface: ManagedVideoSurface<TVideoTexture>;
+  reason?: null;
+}
+
+export type VideoSurfaceCreateResult<TVideoTexture> =
+  | ManagedVideoSurface<TVideoTexture>
+  | SurfaceCreateSuccess<TVideoTexture>
+  | SurfaceCreateFailure
+  | null;
+
 export interface VideoSurfaceFactory<TVideoTexture = unknown> {
+  /**
+   * Optional synchronous hook invoked INSIDE a user Play click when no surface exists yet,
+   * creating/unlocking an `HTMLVideoElement` while browser user activation is active.
+   */
+  primeSurfaceInGesture?: (entryId: string) => HTMLVideoElement | null;
   /** Resolves or creates a muted, playsInline video surface & GPU texture for an entry. */
   createSurface: (
     entryId: string,
     signal: AbortSignal,
-  ) => Promise<ManagedVideoSurface<TVideoTexture> | null>;
+    primedElement?: HTMLVideoElement | null,
+  ) => Promise<VideoSurfaceCreateResult<TVideoTexture>>;
 }
 
 export interface VideoManagerCallbacks<TVideoTexture = unknown> {
@@ -94,6 +133,7 @@ export interface VideoItemSnapshot {
   distanceM: number;
   userPaused: boolean;
   hasSurface: boolean;
+  errorReason: VideoErrorReason;
 }
 
 export interface VideoManagerStats {
@@ -112,6 +152,7 @@ export interface VideoManagerStats {
 interface InternalVideoRecord<TVideoTexture> {
   entry: ManagedVideoEntry;
   state: VideoPlaybackState;
+  errorReason: VideoErrorReason;
   distanceM: number;
   surface: ManagedVideoSurface<TVideoTexture> | null;
   muted: boolean;
@@ -122,8 +163,43 @@ interface InternalVideoRecord<TVideoTexture> {
   /** Monotonic version for cancelling stale async surface creation. */
   loadVersion: number;
   loadController: AbortController | null;
-  /** Prevents hot-looping after an unrecoverable codec/source error until player leaves & returns. */
-  failedWhileNear: boolean;
+  /** True only for unrecoverable errors (e.g., unsupported codec) until visitor leaves or taps Retry. */
+  unrecoverableWhileNear: boolean;
+  /** Bounded automatic retry counter & timestamp for transient slow-load failures. */
+  autoRetryCount: number;
+  nextRetryAtMs: number;
+  /** True when autoplay was blocked by browser policy so automatic update ticks don't spam play(). */
+  autoplayBlocked: boolean;
+}
+
+function classifyPlayRejection(err: unknown): VideoErrorReason {
+  const name =
+    err && typeof err === "object" && "name" in err
+      ? String((err as { name?: unknown }).name ?? "")
+      : "";
+  const msg =
+    err && typeof err === "object" && "message" in err
+      ? String((err as { message?: unknown }).message ?? "").toLowerCase()
+      : "";
+  if (name === "NotAllowedError" || msg.includes("notallowed") || msg.includes("autoplay")) {
+    return "autoplay_blocked";
+  }
+  if (name === "NotSupportedError" || msg.includes("notsupported") || msg.includes("not supported")) {
+    return "codec_unsupported";
+  }
+  if (name === "AbortError") return null;
+  return "load_failed";
+}
+
+function normalizeCreateResult<TVideoTexture>(
+  result: VideoSurfaceCreateResult<TVideoTexture>,
+): { surface: ManagedVideoSurface<TVideoTexture> | null; reason: VideoErrorReason } {
+  if (!result) return { surface: null, reason: "load_failed" };
+  if (typeof result === "object" && "surface" in result) {
+    if (result.surface) return { surface: result.surface, reason: null };
+    return { surface: null, reason: result.reason ?? "load_failed" };
+  }
+  return { surface: result, reason: null };
 }
 
 export class VideoPlaybackManager<TVideoTexture = unknown> {
@@ -131,6 +207,7 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
   private readonly factory: VideoSurfaceFactory<TVideoTexture>;
   private readonly callbacks: VideoManagerCallbacks<TVideoTexture>;
   private readonly records = new Map<string, InternalVideoRecord<TVideoTexture>>();
+  private readonly nowFn: () => number;
 
   private peakConcurrentPlaying = 0;
   private failedVideos = 0;
@@ -142,8 +219,10 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
     factory: VideoSurfaceFactory<TVideoTexture>;
     callbacks: VideoManagerCallbacks<TVideoTexture>;
     config?: Partial<VideoManagerConfig>;
+    nowFn?: () => number;
   }) {
-    const requestedMax = options.config?.maxConcurrentPlaying ?? DEFAULT_VIDEO_MANAGER_CONFIG.maxConcurrentPlaying;
+    const requestedMax =
+      options.config?.maxConcurrentPlaying ?? DEFAULT_VIDEO_MANAGER_CONFIG.maxConcurrentPlaying;
     // Hard architectural cap: never allow more than 2 simultaneous videos globally
     const clampedMax = Math.max(1, Math.min(2, Math.floor(requestedMax)));
     this.config = {
@@ -153,11 +232,13 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
     };
     this.factory = options.factory;
     this.callbacks = options.callbacks;
+    this.nowFn = options.nowFn ?? (() => Date.now());
 
     for (const entry of options.entries) {
       this.records.set(entry.id, {
         entry,
         state: "far",
+        errorReason: null,
         distanceM: Number.POSITIVE_INFINITY,
         surface: null,
         muted: true,
@@ -165,7 +246,10 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
         userRequestedPlay: false,
         loadVersion: 0,
         loadController: null,
-        failedWhileNear: false,
+        unrecoverableWhileNear: false,
+        autoRetryCount: 0,
+        nextRetryAtMs: 0,
+        autoplayBlocked: false,
       });
     }
   }
@@ -176,6 +260,7 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
   public update(playerX: number, playerY: number, playerZ: number): void {
     if (this.destroyed) return;
     let changed = false;
+    const nowMs = this.nowFn();
 
     for (const rec of this.records.values()) {
       const [vx, vy, vz] = rec.entry.position;
@@ -186,26 +271,33 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
         if (rec.surface || rec.loadController || rec.state !== "far") {
           this.releaseRecordResources(rec, "far");
           rec.userPaused = false;
-          rec.failedWhileNear = false;
+          rec.unrecoverableWhileNear = false;
+          rec.autoRetryCount = 0;
+          rec.nextRetryAtMs = 0;
+          rec.autoplayBlocked = false;
+          rec.errorReason = null;
           changed = true;
         }
         continue;
       }
 
-      // Prepare surface when approaching within prepareDistM
+      // Prepare surface when approaching within prepareDistM (or retrying after backoff)
+      const canRetryTransient =
+        rec.autoRetryCount <= this.config.maxAutoRetries && nowMs >= rec.nextRetryAtMs;
       if (
         rec.entry.hasVideoSource !== false &&
-        !rec.failedWhileNear &&
+        !rec.unrecoverableWhileNear &&
         !rec.surface &&
         !rec.loadController &&
+        canRetryTransient &&
         (rec.distanceM <= this.config.prepareDistM || rec.userRequestedPlay)
       ) {
-        this.beginPrepare(rec);
+        this.beginPrepare(rec, null);
         changed = true;
       }
     }
 
-    if (this.reconcilePlaybackBudget()) {
+    if (this.reconcilePlaybackBudget(false)) {
       changed = true;
     }
 
@@ -216,6 +308,8 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
 
   /**
    * Deliberate user gesture: toggle play/pause for a video artwork or cinema screen.
+   * Calls `play()` synchronously on an existing `<video>` OR primes a gesture-unlocked
+   * `<video>` element synchronously before async loading begins.
    */
   public togglePlay(entryId: string): boolean {
     if (this.destroyed) return false;
@@ -226,21 +320,65 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
       rec.userPaused = true;
       rec.userRequestedPlay = false;
       this.pauseRecord(rec);
-      this.reconcilePlaybackBudget();
+      this.reconcilePlaybackBudget(false);
       this.callbacks.onStateSummaryChange?.();
       return false;
     }
 
-    // User explicitly requested play
+    // User explicitly requested Play inside a real click/tap gesture!
     rec.userPaused = false;
     rec.userRequestedPlay = true;
-    rec.failedWhileNear = false;
+    rec.unrecoverableWhileNear = false;
+    rec.autoplayBlocked = false;
+    rec.autoRetryCount = 0;
+    rec.nextRetryAtMs = 0;
+    rec.errorReason = null;
+
     if (!rec.surface && !rec.loadController) {
-      this.beginPrepare(rec);
+      // Prime a gesture-unlocked HTMLVideoElement synchronously inside this click handler!
+      const primed = this.factory.primeSurfaceInGesture?.(entryId) ?? null;
+      this.beginPrepare(rec, primed);
     }
-    this.reconcilePlaybackBudget();
+
+    // Reconcile synchronously so if `rec.surface` already exists, `surface.play()` fires
+    // INSIDE this exact user gesture call stack!
+    this.reconcilePlaybackBudget(true);
     this.callbacks.onStateSummaryChange?.();
     return this.getItem(entryId)?.state === "playing";
+  }
+
+  /**
+   * Reports live runtime events from the underlying `<video>` element (`playing`, `stalled`, `error`).
+   */
+  public reportRuntimeEvent(
+    entryId: string,
+    event: "playing" | "stalled" | "error",
+    reason?: VideoErrorReason,
+  ): void {
+    if (this.destroyed) return;
+    const rec = this.records.get(entryId);
+    if (!rec || !rec.surface) return;
+
+    if (event === "playing") {
+      rec.autoplayBlocked = false;
+      rec.errorReason = null;
+      if (rec.state !== "playing") {
+        rec.state = "playing";
+        this.callbacks.onSurfaceChange(entryId, "playing", rec.surface.texture, rec.muted);
+      }
+      this.callbacks.onStateSummaryChange?.();
+    } else if (event === "stalled") {
+      rec.errorReason = "stalled";
+      this.callbacks.onStateSummaryChange?.();
+    } else if (event === "error") {
+      this.failedVideos += 1;
+      rec.errorReason = reason ?? "load_failed";
+      rec.unrecoverableWhileNear = rec.errorReason === "codec_unsupported";
+      rec.userRequestedPlay = false;
+      rec.state = "error";
+      this.callbacks.onSurfaceChange(entryId, "error", null, true);
+      this.callbacks.onStateSummaryChange?.();
+    }
   }
 
   /**
@@ -253,7 +391,6 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
     if (!rec) return true;
 
     if (!muted) {
-      // Mute all other videos so only the selected piece has sound
       for (const other of this.records.values()) {
         if (other.entry.id !== entryId && !other.muted) {
           other.muted = true;
@@ -297,32 +434,39 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
     const rec = this.records.get(entryId);
     if (!rec) return;
     rec.userRequestedPlay = false;
-    this.reconcilePlaybackBudget();
+    this.reconcilePlaybackBudget(false);
     this.callbacks.onStateSummaryChange?.();
   }
 
-  private beginPrepare(rec: InternalVideoRecord<TVideoTexture>): void {
+  private beginPrepare(
+    rec: InternalVideoRecord<TVideoTexture>,
+    primedElement: HTMLVideoElement | null,
+  ): void {
     const controller = new AbortController();
     const version = rec.loadVersion + 1;
     rec.loadVersion = version;
     rec.loadController = controller;
     rec.state = "preparing";
+    rec.errorReason = null;
     this.callbacks.onSurfaceChange(rec.entry.id, "preparing", null, rec.muted);
 
-    void this.loadSurfaceAsync(rec, version, controller);
+    void this.loadSurfaceAsync(rec, version, controller, primedElement);
   }
 
   private async loadSurfaceAsync(
     rec: InternalVideoRecord<TVideoTexture>,
     version: number,
     controller: AbortController,
+    primedElement: HTMLVideoElement | null,
   ): Promise<void> {
-    let surface: ManagedVideoSurface<TVideoTexture> | null = null;
+    let rawResult: VideoSurfaceCreateResult<TVideoTexture> = null;
     try {
-      surface = await this.factory.createSurface(rec.entry.id, controller.signal);
+      rawResult = await this.factory.createSurface(rec.entry.id, controller.signal, primedElement);
     } catch {
-      surface = null;
+      rawResult = { surface: null, reason: "load_failed" };
     }
+
+    const { surface, reason } = normalizeCreateResult(rawResult);
 
     // Abort / stale / disposed guard
     if (this.destroyed || controller.signal.aborted || rec.loadVersion !== version) {
@@ -341,9 +485,16 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
 
     if (!surface) {
       this.failedVideos += 1;
-      rec.failedWhileNear = true;
+      const errReason = reason ?? "load_failed";
+      rec.errorReason = errReason;
       rec.userRequestedPlay = false;
       rec.state = "error";
+      if (errReason === "codec_unsupported") {
+        rec.unrecoverableWhileNear = true;
+      } else {
+        rec.autoRetryCount += 1;
+        rec.nextRetryAtMs = this.nowFn() + this.config.retryDelayMs * rec.autoRetryCount;
+      }
       this.callbacks.onSurfaceChange(rec.entry.id, "error", null, true);
       this.callbacks.onStateSummaryChange?.();
       return;
@@ -354,9 +505,12 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
     surface.muted = rec.muted;
     rec.surface = surface;
     rec.state = "paused";
+    rec.errorReason = null;
+    rec.autoRetryCount = 0;
+    rec.nextRetryAtMs = 0;
     this.callbacks.onSurfaceChange(rec.entry.id, "paused", surface.texture, rec.muted);
 
-    this.reconcilePlaybackBudget();
+    this.reconcilePlaybackBudget(false);
     this.callbacks.onStateSummaryChange?.();
   }
 
@@ -365,7 +519,7 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
    * pausing any displaced or out-of-range videos BEFORE starting new ones so the global
    * playing count NEVER exceeds 2 at any instant.
    */
-  private reconcilePlaybackBudget(): boolean {
+  private reconcilePlaybackBudget(fromUserGesture: boolean): boolean {
     let changed = false;
 
     const eligible: InternalVideoRecord<TVideoTexture>[] = [];
@@ -373,6 +527,7 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
       const wantPlay =
         rec.surface !== null &&
         !rec.userPaused &&
+        (!rec.autoplayBlocked || fromUserGesture) &&
         (rec.userRequestedPlay || rec.distanceM <= this.config.playDistM);
 
       if (wantPlay) {
@@ -383,7 +538,6 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
       }
     }
 
-    // Priority: 1) explicitly user-requested / unmuted, 2) cinema screen, 3) closest distance
     eligible.sort((a, b) => {
       const scoreA =
         (a.userRequestedPlay ? -1000 : 0) +
@@ -419,7 +573,6 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
       }
     }
 
-    // Update peak concurrency metric
     let playingCount = 0;
     for (const rec of this.records.values()) {
       if (rec.state === "playing") playingCount += 1;
@@ -437,33 +590,58 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
     surface.playsInline = true;
     surface.muted = rec.muted;
     rec.state = "playing";
+    rec.errorReason = null;
     this.callbacks.onSurfaceChange(rec.entry.id, "playing", surface.texture, rec.muted);
 
     const version = rec.loadVersion;
     try {
       const promise = surface.play();
       if (promise && typeof promise.catch === "function") {
-        promise.catch(() => {
+        promise.catch((err: unknown) => {
           if (this.destroyed || rec.loadVersion !== version) return;
-          // Autoplay blocked or codec play failure: fall back cleanly to paused/poster without crashing
-          this.failedVideos += 1;
+          const reason = classifyPlayRejection(err);
+          if (reason === null) return; // Normal AbortError from rapid pause/leave
           rec.userRequestedPlay = false;
-          if (rec.state === "playing") {
+
+          if (reason === "autoplay_blocked") {
+            // Keep surface & texture alive; show explicit Play prompt without throwing away the video!
+            rec.autoplayBlocked = true;
+            rec.errorReason = "autoplay_blocked";
             rec.state = "paused";
             try {
               surface.pause();
             } catch {
               // Ignore pause errors
             }
-            this.callbacks.onSurfaceChange(rec.entry.id, "paused", null, true);
+            this.callbacks.onSurfaceChange(rec.entry.id, "paused", surface.texture, rec.muted);
             this.callbacks.onStateSummaryChange?.();
+            return;
           }
+
+          this.failedVideos += 1;
+          rec.errorReason = reason;
+          if (reason === "codec_unsupported") {
+            rec.unrecoverableWhileNear = true;
+            rec.state = "error";
+            this.callbacks.onSurfaceChange(rec.entry.id, "error", null, true);
+          } else {
+            rec.state = "paused";
+            try {
+              surface.pause();
+            } catch {
+              // Ignore pause errors
+            }
+            this.callbacks.onSurfaceChange(rec.entry.id, "paused", surface.texture, rec.muted);
+          }
+          this.callbacks.onStateSummaryChange?.();
         });
       }
-    } catch {
+    } catch (err) {
       this.failedVideos += 1;
+      const reason = classifyPlayRejection(err) ?? "load_failed";
+      rec.errorReason = reason;
       rec.state = "error";
-      rec.failedWhileNear = true;
+      rec.unrecoverableWhileNear = reason === "codec_unsupported";
       this.callbacks.onSurfaceChange(rec.entry.id, "error", null, true);
     }
   }
@@ -527,6 +705,7 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
       distanceM: rec.distanceM,
       userPaused: rec.userPaused,
       hasSurface: rec.surface !== null,
+      errorReason: rec.errorReason,
     };
   }
 
@@ -534,9 +713,13 @@ export class VideoPlaybackManager<TVideoTexture = unknown> {
     return this.records.get(entryId)?.surface?.element ?? null;
   }
 
+  public getAllVideoItems(): VideoItemSnapshot[] {
+    return Array.from(this.records.keys(), (id) => this.getItem(id)!).filter(Boolean);
+  }
+
   /**
    * Returns the closest active/nearby video within `controlRadiusM` so the HUD can offer
-   * non-intrusive Play/Pause & Mute/Unmute controls.
+   * non-intrusive Play/Pause, Mute/Unmute, Retry, and status controls.
    */
   public getNearestControllableVideo(): VideoItemSnapshot | null {
     let best: InternalVideoRecord<TVideoTexture> | null = null;

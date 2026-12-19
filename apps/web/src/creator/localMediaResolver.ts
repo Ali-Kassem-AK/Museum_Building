@@ -20,6 +20,8 @@ export interface ArtworkMediaResolver {
     signal?: AbortSignal,
   ) => Promise<string | null>;
   loadVoiceNoteUrl?: (artwork: MuseumArtwork) => Promise<string | null>;
+  /** Optional non-sensitive diagnostic code for the most recent video fetch failure (never contains tokens or filenames). */
+  getLastVideoErrorCode?: () => string | null;
 }
 
 function blobToCanvas(blob: Blob, signal?: AbortSignal): Promise<HTMLCanvasElement | null> {

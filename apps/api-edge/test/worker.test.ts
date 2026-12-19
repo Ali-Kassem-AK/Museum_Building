@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
+import { MAX_MUSEUM_STORAGE_BYTES, VIDEO_CHUNK_BYTES } from "@our-museum/shared";
 import { VARIANT_MAX_BYTES } from "../../api/src/core/mediaSanitizer.js";
 import { MuseumApiService, UPLOAD_CLAIM_LEASE_MS } from "../../api/src/core/service.js";
 import { D1MuseumRepository, KvPrivateObjectStore } from "../src/d1Repo.js";
@@ -546,7 +547,8 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
       env,
     );
     expect(validLimitRes.status).toBe(200);
-    expect(kvEntries.has(up1.objectKey)).toBe(true);
+    const validLimitBody = (await validLimitRes.json()) as { objectKey: string };
+    expect(kvEntries.has(validLimitBody.objectKey)).toBe(true);
 
     // 8. Oversized JSON payload on a control route (> 64 KiB on /api/share/inspect) -> 413!
     const hugeJson = JSON.stringify({ shareToken: "a".repeat(MAX_CONTROL_JSON_BYTES + 100) });
@@ -670,7 +672,8 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     releaseFirstStream();
     const res1 = await p1;
     expect(res1.status).toBe(200);
-    expect(kvEntries.has(up.objectKey)).toBe(true);
+    const res1Body = (await res1.json()) as { objectKey: string };
+    expect(kvEntries.has(res1Body.objectKey)).toBe(true);
 
     // 2. Interrupted stream releases its atomic claim so a clean retry succeeds without locking
     const upRetry = await reqUp("m_interrupted");
@@ -803,7 +806,7 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
           "127.0.0.1",
         );
         expect(up.status).toBe(200);
-        keys.push(d.objectKey);
+        keys.push((up.body as { objectKey: string }).objectKey);
         uploadIds.push(d.uploadId);
       }
       const fin = await service.finalizeMedia(museumId, mediaId, `Bearer ${ownerToken}`, { uploadIds });
@@ -948,5 +951,509 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     expect(musCountFinal.c).toBe(0);
     expect(mediaCountFinal.c).toBe(0);
     expect(outboxCountFinal.c).toBe(0);
+  });
+
+  it("fences upload claims by claim_id and staging_object_key so stale attempts never overwrite, release, or delete a winning attempt", async () => {
+    const { env, kvEntries } = makeEnv();
+    let nowMs = 1_760_000_000_000;
+    const repo = new D1MuseumRepository(env.MUSEUM_DB);
+    const objects = new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV);
+    const svc = new MuseumApiService({
+      repo,
+      objects,
+      signingSecret: env.API_SIGNING_SECRET,
+      nowFn: () => nowMs,
+    });
+
+    const created = await svc.createMuseum(loadFixtureEmptyMuseum(), "127.0.0.1");
+    expect(created.status).toBe(201);
+    const { museumId, ownerToken } = created.body as { museumId: string; ownerToken: string };
+
+    const req = await svc.requestUploadUrl(
+      museumId,
+      `Bearer ${ownerToken}`,
+      { mediaId: "m_fence", variant: "thumb", mimeType: "image/jpeg", sizeBytes: 512 },
+      "127.0.0.1",
+      "https://our-museum-api.workers.dev",
+    );
+    expect(req.status).toBe(201);
+    const { uploadId, uploadToken } = req.body as { uploadId: string; uploadToken: string };
+
+    // Attempt 1 claims upload
+    const attempt1 = await svc.preAuthorizeUpload(uploadId, uploadToken, "127.0.0.1");
+    expect(attempt1.ok).toBe(true);
+    if (!attempt1.ok) throw new Error("Expected attempt 1 claim");
+
+    // Advance past 60s lease while Attempt 1 is still stalled -> Attempt 2 reclaims with a NEW claimId & stagingObjectKey!
+    nowMs += UPLOAD_CLAIM_LEASE_MS + 1_000;
+    const attempt2 = await svc.preAuthorizeUpload(uploadId, uploadToken, "127.0.0.1");
+    expect(attempt2.ok).toBe(true);
+    if (!attempt2.ok) throw new Error("Expected attempt 2 reclaim");
+    expect(attempt2.claimId).not.toBe(attempt1.claimId);
+    expect(attempt2.stagingObjectKey).not.toBe(attempt1.stagingObjectKey);
+
+    // Attempt 1 tries to release its stale claim -> MUST return false and NOT disturb Attempt 2's active claim!
+    expect(await svc.releaseUploadClaim(uploadId, attempt1.claimId)).toBe(false);
+    // Attempt 1 tries to renew its stale claim -> MUST return false!
+    expect(await svc.renewUploadClaim(uploadId, attempt1.claimId)).toBe(false);
+
+    // Attempt 1 finishes late with stale bytes -> MUST be rejected with 409, clean up ONLY its own staging key,
+    // and NEVER touch Attempt 2's claim!
+    const staleJpeg = makeExactSizeJpeg(512, 32, 32);
+    const staleComplete = await svc.completeAuthorizedUpload(
+      attempt1.record,
+      staleJpeg,
+      "image/jpeg",
+      attempt1.claimId,
+      attempt1.stagingObjectKey,
+    );
+    expect(staleComplete.status).toBe(409);
+    expect((staleComplete.body as { code: string }).code).toBe("UPLOAD_ALREADY_USED");
+    expect(kvEntries.has(attempt1.stagingObjectKey)).toBe(false);
+
+    // Attempt 2 completes cleanly with its winning bytes (64x64) -> 200 and exact winner bytes stored in KV!
+    const winnerJpeg = makeExactSizeJpeg(640, 64, 64);
+    const winComplete = await svc.completeAuthorizedUpload(
+      attempt2.record,
+      winnerJpeg,
+      "image/jpeg",
+      attempt2.claimId,
+      attempt2.stagingObjectKey,
+    );
+    expect(winComplete.status).toBe(200);
+    expect((winComplete.body as { width: number; height: number }).width).toBe(64);
+    expect(kvEntries.has(attempt2.stagingObjectKey)).toBe(true);
+    expect(kvEntries.get(attempt2.stagingObjectKey)?.value.byteLength).toBe(winnerJpeg.byteLength);
+
+    // Even if Attempt 1 somehow called complete AFTER Attempt 2 won -> still 409 and winner KV object stays intact!
+    const lateComplete = await svc.completeAuthorizedUpload(
+      attempt1.record,
+      staleJpeg,
+      "image/jpeg",
+      attempt1.claimId,
+      attempt1.stagingObjectKey,
+    );
+    expect(lateComplete.status).toBe(409);
+    expect(kvEntries.has(attempt2.stagingObjectKey)).toBe(true);
+    expect(kvEntries.get(attempt2.stagingObjectKey)?.value.byteLength).toBe(winnerJpeg.byteLength);
+    expect(kvEntries.has(attempt1.stagingObjectKey)).toBe(false);
+
+    // Heartbeat lease renewal: a legitimate slow upload renewing every 25s stays protected past 60s
+    const reqSlow = await svc.requestUploadUrl(
+      museumId,
+      `Bearer ${ownerToken}`,
+      { mediaId: "m_slow", variant: "thumb", mimeType: "image/jpeg", sizeBytes: 512 },
+      "127.0.0.1",
+      "https://our-museum-api.workers.dev",
+    );
+    const slowData = reqSlow.body as { uploadId: string; uploadToken: string };
+    const slowClaim = await svc.preAuthorizeUpload(slowData.uploadId, slowData.uploadToken, "127.0.0.1");
+    expect(slowClaim.ok).toBe(true);
+    if (!slowClaim.ok) throw new Error("Expected slow claim");
+
+    nowMs += 40_000;
+    expect(await svc.renewUploadClaim(slowData.uploadId, slowClaim.claimId)).toBe(true);
+    nowMs += 40_000; // 80s total elapsed, but renewed 40s ago -> still within 60s lease!
+    const intruder = await svc.preAuthorizeUpload(slowData.uploadId, slowData.uploadToken, "127.0.0.1");
+    expect(intruder.ok).toBe(false);
+    if (!intruder.ok) expect(intruder.response.status).toBe(409);
+  });
+
+  it("prevents orphaned media rows/objects when museum deletion races with upload-URL creation in either order", async () => {
+    const { env, rawDb, kvEntries } = makeEnv();
+    const repo = new D1MuseumRepository(env.MUSEUM_DB);
+    const objects = new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV);
+    const nowMs = 1_760_000_000_000;
+    const svc = new MuseumApiService({
+      repo,
+      objects,
+      signingSecret: env.API_SIGNING_SECRET,
+      nowFn: () => nowMs,
+    });
+
+    // Interleaving A: beginMuseumDeletionCascade wins BEFORE createMediaObjectIfMuseumActive
+    const cA = await svc.createMuseum(loadFixtureEmptyMuseum(), "127.0.0.1");
+    const { museumId: mA, ownerToken: tokA } = cA.body as { museumId: string; ownerToken: string };
+    await repo.beginMuseumDeletionCascade(mA, new Date(nowMs).toISOString());
+
+    // Direct atomic insert must reject cleanly
+    const atomicRejected = await repo.createMediaObjectIfMuseumActive({
+      uploadId: "upl_race_a",
+      museumId: mA,
+      mediaId: "m_race_a",
+      variant: "thumb",
+      objectKey: "obj_race_a",
+      status: "pending",
+      mimeType: "image/jpeg",
+      sizeBytes: 128,
+      exifStripped: false,
+      metadataSanitized: false,
+      createdAt: new Date(nowMs).toISOString(),
+      expiresAtMs: nowMs + 60_000,
+    });
+    expect(atomicRejected).toBe(false);
+
+    // Service-level upload-url request against a deleting museum returns 404/409 and creates 0 rows
+    const reqA = await svc.requestUploadUrl(
+      mA,
+      `Bearer ${tokA}`,
+      { mediaId: "m_race_a", variant: "thumb", mimeType: "image/jpeg", sizeBytes: 128 },
+      "127.0.0.1",
+      "https://our-museum-api.workers.dev",
+    );
+    expect([404, 409]).toContain(reqA.status);
+    // Finish deleting mA
+    const delA = await svc.deleteMuseum(mA, `Bearer ${tokA}`);
+    expect(delA.status).toBe(200);
+
+    // Interleaving B: createMediaObjectIfMuseumActive runs right BEFORE beginMuseumDeletionCascade
+    const cB = await svc.createMuseum(loadFixtureEmptyMuseum(), "127.0.0.1");
+    const { museumId: mB, ownerToken: tokB } = cB.body as { museumId: string; ownerToken: string };
+    const reqB = await svc.requestUploadUrl(
+      mB,
+      `Bearer ${tokB}`,
+      { mediaId: "m_race_b", variant: "thumb", mimeType: "image/jpeg", sizeBytes: 256 },
+      "127.0.0.1",
+      "https://our-museum-api.workers.dev",
+    );
+    expect(reqB.status).toBe(201);
+    const upB = reqB.body as { uploadId: string; uploadToken: string };
+    const putB = await svc.handleSignedUpload(
+      upB.uploadId,
+      upB.uploadToken,
+      makeExactSizeJpeg(256, 32, 32),
+      "image/jpeg",
+      "127.0.0.1",
+    );
+    expect(putB.status).toBe(200);
+    expect(kvEntries.size).toBe(1);
+
+    // Delete museum immediately captures that newly-created media object atomically and drains KV
+    const delB = await svc.deleteMuseum(mB, `Bearer ${tokB}`);
+    expect(delB.status).toBe(200);
+    expect(kvEntries.size).toBe(0);
+    expect((rawDb.prepare("SELECT COUNT(*) as c FROM museums").get() as { c: number }).c).toBe(0);
+    expect((rawDb.prepare("SELECT COUNT(*) as c FROM media_objects").get() as { c: number }).c).toBe(0);
+    expect((rawDb.prepare("SELECT COUNT(*) as c FROM pending_object_deletions").get() as { c: number }).c).toBe(0);
+  });
+
+  it("never returns 200 from deleteMedia() while >200 pending deletions remain across batches", async () => {
+    const { env, rawDb, kvEntries, failDeleteKeys } = makeEnv();
+    const repo = new D1MuseumRepository(env.MUSEUM_DB);
+    const objects = new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV);
+    const nowMs = 1_760_000_000_000;
+    const svc = new MuseumApiService({
+      repo,
+      objects,
+      signingSecret: env.API_SIGNING_SECRET,
+      nowFn: () => nowMs,
+    });
+
+    const created = await svc.createMuseum(loadFixtureEmptyMuseum(), "127.0.0.1");
+    const { museumId, ownerToken } = created.body as { museumId: string; ownerToken: string };
+
+    // Enqueue 250 pending deletions for the SAME (museumId, mediaId), with the 250th key failing KV deletion
+    const mediaId = "m_many_objects";
+    const entries = [];
+    for (let i = 0; i < 250; i += 1) {
+      const key = `obj_bulk_${String(i).padStart(3, "0")}`;
+      await objects.putObject(key, new Uint8Array([i & 0xff]), "application/octet-stream");
+      entries.push({ objectKey: key, museumId, mediaId, reason: "delete_media" as const });
+    }
+    await repo.enqueuePendingObjectDeletions(entries, new Date(nowMs).toISOString());
+    failDeleteKeys.add("obj_bulk_249");
+
+    // First deleteMedia drains 249 across multiple batches, sees 1 remaining, and MUST return 503 (never 200)!
+    const resFail = await svc.deleteMedia(museumId, mediaId, `Bearer ${ownerToken}`);
+    expect(resFail.status).toBe(503);
+    expect((resFail.body as { code: string; pendingDeletionCount: number }).code).toBe("DELETION_INCOMPLETE");
+    expect((resFail.body as { pendingDeletionCount: number }).pendingDeletionCount).toBe(1);
+    expect(kvEntries.size).toBe(1);
+    expect(await repo.countPendingObjectDeletions(museumId, mediaId)).toBe(1);
+
+    // Once KV recovers, retry drains the final item and returns 200 with 0 remaining!
+    failDeleteKeys.clear();
+    const resOk = await svc.deleteMedia(museumId, mediaId, `Bearer ${ownerToken}`);
+    expect(resOk.status).toBe(200);
+    expect(kvEntries.size).toBe(0);
+    expect((rawDb.prepare("SELECT COUNT(*) as c FROM pending_object_deletions").get() as { c: number }).c).toBe(0);
+  });
+
+  it("supports chunked private video storage, HTTP Range 206 streaming, codec rejection, 500 MiB quota, and full multi-chunk deletion", async () => {
+    const { env, rawDb, kvEntries, failDeleteKeys } = makeEnv();
+    const repo = new D1MuseumRepository(env.MUSEUM_DB);
+    const objects = new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV);
+    const nowMs = Date.now();
+    const svc = new MuseumApiService({
+      repo,
+      objects,
+      signingSecret: env.API_SIGNING_SECRET,
+      nowFn: () => nowMs,
+    });
+
+    const fixtureRaw = JSON.parse(
+      readFileSync(resolve(process.cwd(), "../../packages/shared/examples/museum.example.json"), "utf8"),
+    ) as Record<string, unknown>;
+    const templateArt = (fixtureRaw.artworks as Array<Record<string, unknown>>)[0]!;
+    const emptyMuseum = { ...fixtureRaw, artworks: [], audioNotes: [] };
+
+    const created = await svc.createMuseum(emptyMuseum, "127.0.0.1");
+    expect(created.status).toBe(201);
+    const { museumId, ownerToken } = created.body as { museumId: string; ownerToken: string };
+
+    // 1. Codec & container policy: QuickTime .mov (`ftypqt  `) and HEVC (`hvc1`) MUST be rejected!
+    const qtBytes = new Uint8Array([
+      0x00, 0x00, 0x00, 0x14, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74, 0x20, 0x20, 0x00, 0x00, 0x00, 0x00,
+      0x71, 0x74, 0x20, 0x20,
+    ]);
+    const qtReq = await svc.requestUploadUrl(
+      museumId,
+      `Bearer ${ownerToken}`,
+      { mediaId: "m_qt", variant: "video", mimeType: "video/mp4", sizeBytes: qtBytes.length },
+      "127.0.0.1",
+      "https://our-museum-api.workers.dev",
+    );
+    const qtUp = qtReq.body as { uploadId: string; uploadToken: string };
+    const qtRes = await svc.handleSignedUpload(qtUp.uploadId, qtUp.uploadToken, qtBytes, "video/mp4", "127.0.0.1");
+    expect(qtRes.status).toBe(400);
+    expect((qtRes.body as { code: string }).code).toBe("UNSUPPORTED_VIDEO_CODEC");
+
+    const hevcBytes = new Uint8Array([
+      0x00, 0x00, 0x00, 0x14, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00, 0x00, 0x02, 0x00,
+      0x69, 0x73, 0x6f, 0x6d,
+      // Valid stsd box layout: 'stsd' + version/flags(4) + count(4) + entry_size(4) + 'hvc1'
+      0x73, 0x74, 0x73, 0x64,
+      0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x01,
+      0x00, 0x00, 0x00, 0x10,
+      0x68, 0x76, 0x63, 0x31,
+    ]);
+    const hevcReq = await svc.requestUploadUrl(
+      museumId,
+      `Bearer ${ownerToken}`,
+      { mediaId: "m_hevc", variant: "video", mimeType: "video/mp4", sizeBytes: hevcBytes.length },
+      "127.0.0.1",
+      "https://our-museum-api.workers.dev",
+    );
+    const hevcUp = hevcReq.body as { uploadId: string; uploadToken: string };
+    const hevcRes = await svc.handleSignedUpload(hevcUp.uploadId, hevcUp.uploadToken, hevcBytes, "video/mp4", "127.0.0.1");
+    expect(hevcRes.status).toBe(400);
+    expect((hevcRes.body as { code: string }).code).toBe("UNSUPPORTED_VIDEO_CODEC");
+
+    // 2. Per-museum 500 MiB storage quota enforcement (create a dedicated museum nearly at quota)
+    const quotaMus = await svc.createMuseum(emptyMuseum, "127.0.0.1");
+    const { museumId: qMusId, ownerToken: qTok } = quotaMus.body as {
+      museumId: string;
+      ownerToken: string;
+    };
+    await repo.createMediaObject({
+      uploadId: "upl_existing_big",
+      museumId: qMusId,
+      mediaId: "m_existing_big",
+      variant: "video",
+      objectKey: "obj_existing_big",
+      status: "ready",
+      mimeType: "video/mp4",
+      sizeBytes: MAX_MUSEUM_STORAGE_BYTES - 1024,
+      exifStripped: false,
+      metadataSanitized: false,
+      createdAt: new Date(nowMs).toISOString(),
+      expiresAtMs: nowMs + 86_400_000,
+    });
+    const quotaReq = await svc.requestUploadUrl(
+      qMusId,
+      `Bearer ${qTok}`,
+      {
+        mediaId: "m_quota_over",
+        variant: "video",
+        mimeType: "video/mp4",
+        sizeBytes: VIDEO_CHUNK_BYTES,
+        chunkIndex: 0,
+        totalChunks: 2,
+        totalSizeBytes: VIDEO_CHUNK_BYTES * 2,
+      },
+      "127.0.0.1",
+      "https://our-museum-api.workers.dev",
+    );
+    expect(quotaReq.status).toBe(413);
+    expect((quotaReq.body as { code: string }).code).toBe("MUSEUM_QUOTA_EXCEEDED");
+
+    // 3. Upload a real 3-chunk H.264/MP4 payload OUT OF ORDER (chunks 2, 0, 1) + poster
+    const chunk0 = new Uint8Array(64);
+    // Valid MP4 ftyp isom header in chunk 0
+    chunk0.set([
+      0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d,
+      0x00, 0x00, 0x02, 0x00, 0x69, 0x73, 0x6f, 0x6d, 0x61, 0x76, 0x63, 0x31,
+    ]);
+    for (let i = 24; i < 64; i += 1) chunk0[i] = i;
+    const chunk1 = new Uint8Array(48).map((_, i) => 100 + i);
+    const chunk2 = new Uint8Array(32).map((_, i) => 200 + i);
+    const fullVideo = new Uint8Array(chunk0.length + chunk1.length + chunk2.length);
+    fullVideo.set(chunk0, 0);
+    fullVideo.set(chunk1, chunk0.length);
+    fullVideo.set(chunk2, chunk0.length + chunk1.length);
+
+    // Poster upload
+    const posterJpeg = makeExactSizeJpeg(512, 64, 64);
+    const posterReq = await svc.requestUploadUrl(
+      museumId,
+      `Bearer ${ownerToken}`,
+      { mediaId: "m_vid_chunked", variant: "poster", mimeType: "image/jpeg", sizeBytes: posterJpeg.length },
+      "127.0.0.1",
+      "https://our-museum-api.workers.dev",
+    );
+    const posterUp = posterReq.body as { uploadId: string; uploadToken: string };
+    expect((await svc.handleSignedUpload(posterUp.uploadId, posterUp.uploadToken, posterJpeg, "image/jpeg", "127.0.0.1")).status).toBe(200);
+
+    const chunkUploadIds: string[] = [];
+    const chunkCommittedKeys: string[] = [];
+    const uploadOrder: Array<[number, Uint8Array]> = [
+      [2, chunk2],
+      [0, chunk0],
+      [1, chunk1],
+    ];
+    for (const [idx, bytes] of uploadOrder) {
+      const cr = await svc.requestUploadUrl(
+        museumId,
+        `Bearer ${ownerToken}`,
+        {
+          mediaId: "m_vid_chunked",
+          variant: "video",
+          mimeType: "video/mp4",
+          sizeBytes: bytes.length,
+          chunkIndex: idx,
+          totalChunks: 3,
+          totalSizeBytes: fullVideo.length,
+        },
+        "127.0.0.1",
+        "https://our-museum-api.workers.dev",
+      );
+      expect(cr.status).toBe(201);
+      const cd = cr.body as { uploadId: string; uploadToken: string };
+      const putC = await svc.handleSignedUpload(cd.uploadId, cd.uploadToken, bytes, "video/mp4", "127.0.0.1");
+      expect(putC.status).toBe(200);
+      chunkUploadIds.push(cd.uploadId);
+      chunkCommittedKeys.push((putC.body as { objectKey: string }).objectKey);
+    }
+
+    // Missing chunk on finalize -> 400 INCOMPLETE_CHUNKS!
+    const badFin = await svc.finalizeMedia(museumId, "m_vid_chunked", `Bearer ${ownerToken}`, {
+      uploadIds: [posterUp.uploadId, chunkUploadIds[0]!, chunkUploadIds[1]!],
+    });
+    expect(badFin.status).toBe(400);
+    expect((badFin.body as { code: string }).code).toBe("INCOMPLETE_CHUNKS");
+
+    // Duplicate chunkIndex on finalize -> 400 DUPLICATE_CHUNK!
+    const dupFin = await svc.finalizeMedia(museumId, "m_vid_chunked", `Bearer ${ownerToken}`, {
+      uploadIds: [posterUp.uploadId, chunkUploadIds[0]!, chunkUploadIds[0]!, chunkUploadIds[1]!],
+    });
+    expect(dupFin.status).toBe(400);
+
+    // Valid finalize of poster + all 3 chunks -> 200!
+    const okFin = await svc.finalizeMedia(museumId, "m_vid_chunked", `Bearer ${ownerToken}`, {
+      uploadIds: [posterUp.uploadId, ...chunkUploadIds],
+    });
+    expect(okFin.status).toBe(200);
+
+    // Commit museum referencing the video artwork (ensure its slot accepts video!) and share it
+    const layoutRaw = fixtureRaw.layout as { slots: Array<Record<string, unknown>> };
+    const videoMuseumDoc = {
+      ...fixtureRaw,
+      layout: {
+        ...layoutRaw,
+        slots: layoutRaw.slots.map((s) =>
+          s.id === templateArt.slotId ? { ...s, kind: "video" } : s,
+        ),
+      },
+      artworks: [
+        {
+          ...templateArt,
+          id: "art_vid_1",
+          audioNoteId: undefined,
+          media: {
+            mediaId: "m_vid_chunked",
+            kind: "video",
+            width: 1280,
+            height: 720,
+            durationSec: 4,
+          },
+        },
+      ],
+      audioNotes: [],
+    };
+    const commitRes = await svc.updateMuseum(museumId, `Bearer ${ownerToken}`, videoMuseumDoc);
+    expect(commitRes.status).toBe(200);
+
+    const shareRes = await svc.upsertShareLink(museumId, `Bearer ${ownerToken}`, {}, "127.0.0.1");
+    expect(shareRes.status).toBe(201);
+    const { shareToken } = shareRes.body as { shareToken: string };
+
+    const unlockRes = await svc.unlockShare({ shareToken }, "127.0.0.1", "https://our-museum-api.workers.dev");
+    expect(unlockRes.status).toBe(200);
+    const videoDesc = (
+      unlockRes.body as {
+        mediaUrls: Record<string, Record<string, { url: string; token: string; sizeBytes: number }>>;
+      }
+    ).mediaUrls.m_vid_chunked!.video!;
+    expect(videoDesc.sizeBytes).toBe(fullVideo.length);
+
+    // Full download via Worker fetch -> exact reassembled concatenated bytes (chunk 0 + chunk 1 + chunk 2)!
+    const fullGet = await worker.fetch(
+      new Request(videoDesc.url, {
+        method: "GET",
+        headers: { "X-Media-Token": videoDesc.token },
+      }),
+      env,
+    );
+    expect(fullGet.status).toBe(200);
+    expect(fullGet.headers.get("Content-Type")).toBe("video/mp4");
+    expect(fullGet.headers.get("Accept-Ranges")).toBe("bytes");
+    expect(Number(fullGet.headers.get("Content-Length"))).toBe(fullVideo.length);
+    const gotFull = new Uint8Array(await fullGet.arrayBuffer());
+    expect(Array.from(gotFull)).toEqual(Array.from(fullVideo));
+
+    // Cross-chunk HTTP Range request (bytes 50..120 spans chunk0 -> chunk1 -> chunk2!) -> 206 Partial Content!
+    const rangeGet = await worker.fetch(
+      new Request(videoDesc.url, {
+        method: "GET",
+        headers: {
+          "X-Media-Token": videoDesc.token,
+          Range: "bytes=50-120",
+        },
+      }),
+      env,
+    );
+    expect(rangeGet.status).toBe(206);
+    expect(rangeGet.headers.get("Content-Range")).toBe(`bytes 50-120/${fullVideo.length}`);
+    const gotRange = new Uint8Array(await rangeGet.arrayBuffer());
+    expect(Array.from(gotRange)).toEqual(Array.from(fullVideo.slice(50, 121)));
+
+    // Invalid range -> 416 Range Not Satisfiable
+    const badRange = await worker.fetch(
+      new Request(videoDesc.url, {
+        method: "GET",
+        headers: {
+          "X-Media-Token": videoDesc.token,
+          Range: `bytes=${fullVideo.length + 10}-`,
+        },
+      }),
+      env,
+    );
+    expect(badRange.status).toBe(416);
+
+    // Delete chunked video with a transient KV failure on chunk 2 -> 503, then retry -> ALL 3 chunks + poster removed!
+    failDeleteKeys.add(chunkCommittedKeys[0]!);
+    const delFail = await svc.deleteMedia(museumId, "m_vid_chunked", `Bearer ${ownerToken}`);
+    expect(delFail.status).toBe(503);
+    expect(kvEntries.has(chunkCommittedKeys[0]!)).toBe(true);
+
+    failDeleteKeys.clear();
+    const delOk = await svc.deleteMedia(museumId, "m_vid_chunked", `Bearer ${ownerToken}`);
+    expect(delOk.status).toBe(200);
+    for (const k of chunkCommittedKeys) {
+      expect(kvEntries.has(k)).toBe(false);
+    }
+    expect(kvEntries.size).toBe(0);
+    expect((rawDb.prepare("SELECT COUNT(*) as c FROM pending_object_deletions").get() as { c: number }).c).toBe(0);
   });
 });

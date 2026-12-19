@@ -9,6 +9,8 @@ import type { ArtworkMediaResolver } from "../creator/localMediaResolver.js";
 export interface LookCloserArtworkContext {
   artwork: MuseumArtwork;
   isCinemaScreen: boolean;
+  /** Exact managed surface id (`artwork.id` or `cinema:<artwork.id>`). */
+  surfaceId?: string;
   /** Optional live video snapshot when inspecting a video artwork or cinema screen. */
   videoState?: VideoItemSnapshot | null;
   /** Optional already-resolved high-res preview data URL or blob URL (for tests / Phase 5 media). */
@@ -80,6 +82,11 @@ export function LookCloserModal({
   const videoRef = useRef<HTMLVideoElement>(null);
   const [generatedPreviewUrl, setGeneratedPreviewUrl] = useState<string | null>(null);
   const [voiceNoteUrl, setVoiceNoteUrl] = useState<string | null>(null);
+  const [fallbackVideoUrl, setFallbackVideoUrl] = useState<string | null>(null);
+  const [modalVideoLoading, setModalVideoLoading] = useState(false);
+  const [modalVideoError, setModalVideoError] = useState<"autoplay_blocked" | "codec_unsupported" | "load_failed" | null>(null);
+  const [modalVideoPlaying, setModalVideoPlaying] = useState(false);
+  const [modalVideoReloadNonce, setModalVideoReloadNonce] = useState(0);
 
   // Close cleanly on Escape without leaking keystrokes into WalkInputController
   useEffect(() => {
@@ -181,25 +188,80 @@ export function LookCloserModal({
     };
   }, [context, mediaResolver]);
 
-  const videoSrc = useMemo(() => {
+  const activeSurfaceId = context?.surfaceId ?? context?.artwork.id ?? "";
+
+  const sharedVideoSrc = useMemo(() => {
     if (!context || context.artwork.media.kind !== "video") return null;
-    return getVideoSrc?.(context.artwork.id) ?? null;
-  }, [context, getVideoSrc]);
+    return getVideoSrc?.(activeSurfaceId) ?? getVideoSrc?.(context.artwork.id) ?? null;
+  }, [context, getVideoSrc, activeSurfaceId]);
+
+  // If 3D surface hasn't prepared a Blob URL yet (e.g. opened from far away), load the video
+  // directly via `mediaResolver.loadVideoUrl()` so Look Closer ALWAYS plays real video!
+  useEffect(() => {
+    if (!context || context.artwork.media.kind !== "video" || sharedVideoSrc) {
+      setFallbackVideoUrl(null);
+      setModalVideoLoading(false);
+      return;
+    }
+    if (!mediaResolver) {
+      setFallbackVideoUrl(null);
+      setModalVideoLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    let ownedUrl: string | null = null;
+    const ac = new AbortController();
+    setModalVideoLoading(true);
+    setModalVideoError(null);
+
+    void mediaResolver.loadVideoUrl(context.artwork, ac.signal).then((url) => {
+      if (cancelled) {
+        if (url) URL.revokeObjectURL(url);
+        return;
+      }
+      setModalVideoLoading(false);
+      if (url) {
+        ownedUrl = url;
+        setFallbackVideoUrl(url);
+      } else {
+        setModalVideoError("load_failed");
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      ac.abort();
+      if (ownedUrl) {
+        URL.revokeObjectURL(ownedUrl);
+      }
+    };
+  }, [context, sharedVideoSrc, mediaResolver, modalVideoReloadNonce]);
+
+  const videoSrc = sharedVideoSrc ?? fallbackVideoUrl;
 
   // Sync modal video preview element play/mute state safely
   useEffect(() => {
     const el = videoRef.current;
-    if (!el || !context || context.artwork.media.kind !== "video") return;
+    if (!el || !context || context.artwork.media.kind !== "video" || !videoSrc) return;
     el.muted = context.videoState?.muted ?? true;
     el.playsInline = true;
     if (context.videoState?.state === "playing") {
       const p = el.play();
       if (p && typeof p.catch === "function") {
-        p.catch(() => {
-          // Ignore autoplay restriction; user can press Play button
+        p.catch((err: unknown) => {
+          const name =
+            err && typeof err === "object" && "name" in err
+              ? String((err as { name?: unknown }).name ?? "")
+              : "";
+          if (name === "NotAllowedError") {
+            setModalVideoError("autoplay_blocked");
+          } else if (name === "NotSupportedError") {
+            setModalVideoError("codec_unsupported");
+          }
         });
       }
-    } else {
+    } else if (context.videoState?.userPaused) {
       el.pause();
     }
   }, [context, videoSrc]);
@@ -216,9 +278,58 @@ export function LookCloserModal({
   });
   const frameLabel = locale === "ar" ? frameStyle.label.ar ?? frameStyle.label.en : frameStyle.label.en;
   const isVideo = artwork.media.kind === "video";
-  const isPlaying = videoState?.state === "playing";
+  const isPlaying = videoState?.state === "playing" || modalVideoPlaying;
   const isMuted = videoState?.muted ?? true;
+  const effectiveErrorReason = modalVideoError ?? videoState?.errorReason ?? null;
+  const isVideoPreparing =
+    isVideo && (modalVideoLoading || (!videoSrc && videoState?.state === "preparing"));
   const aspectRatio = artwork.media.width / Math.max(1, artwork.media.height);
+
+  // Synchronous user-gesture Play/Pause so mobile & desktop browsers ALWAYS honor Play clicks
+  const handleModalPlayClick = () => {
+    setModalVideoError(null);
+    const el = videoRef.current;
+    if (el) {
+      if (isPlaying) {
+        el.pause();
+        setModalVideoPlaying(false);
+      } else {
+        el.playsInline = true;
+        el.muted = isMuted;
+        const p = el.play();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            setModalVideoPlaying(true);
+            setModalVideoError(null);
+          }).catch((err: unknown) => {
+            const name =
+              err && typeof err === "object" && "name" in err
+                ? String((err as { name?: unknown }).name ?? "")
+                : "";
+            setModalVideoPlaying(false);
+            if (name === "NotAllowedError") {
+              setModalVideoError("autoplay_blocked");
+            } else if (name === "NotSupportedError") {
+              setModalVideoError("codec_unsupported");
+            } else {
+              setModalVideoError("load_failed");
+            }
+          });
+        }
+      }
+    } else if (effectiveErrorReason === "load_failed" || effectiveErrorReason === "load_timeout") {
+      setModalVideoReloadNonce((n) => n + 1);
+    }
+    onToggleVideoPlay?.(activeSurfaceId);
+  };
+
+  const handleModalMuteClick = () => {
+    const el = videoRef.current;
+    if (el) {
+      el.muted = !isMuted;
+    }
+    onToggleVideoMute?.(activeSurfaceId);
+  };
 
   return (
     <div
@@ -267,6 +378,16 @@ export function LookCloserModal({
               muted={isMuted}
               playsInline
               loop
+              onPlay={() => {
+                setModalVideoPlaying(true);
+                setModalVideoError(null);
+              }}
+              onPause={() => setModalVideoPlaying(false)}
+              onError={(e) => {
+                const code = e.currentTarget.error?.code;
+                setModalVideoPlaying(false);
+                setModalVideoError(code === 4 || code === 3 ? "codec_unsupported" : "load_failed");
+              }}
               data-testid="look-closer-video"
               className="max-w-full max-h-full rounded-xl object-contain"
               style={{ aspectRatio: String(aspectRatio) }}
@@ -377,26 +498,30 @@ export function LookCloserModal({
               </div>
             )}
 
-            {/* Video playback controls inside Look Closer */}
+            {/* Video playback controls & honest status inside Look Closer */}
             {isVideo && (
               <div className="flex flex-col gap-2 pt-1">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     data-testid="look-closer-video-play"
-                    onClick={() => onToggleVideoPlay?.(artwork.id)}
+                    onClick={handleModalPlayClick}
                     className="flex-1 min-h-[44px] rounded-full px-3 text-xs sm:text-sm font-bold transition-transform active:scale-95"
                     style={{
                       background: "var(--om-primary-deep)",
                       color: "#ffffff",
                     }}
                   >
-                    {isPlaying ? t(locale, "artwork.videoPause") : t(locale, "artwork.videoPlay")}
+                    {isPlaying
+                      ? t(locale, "artwork.videoPause")
+                      : effectiveErrorReason === "load_failed" || effectiveErrorReason === "load_timeout"
+                        ? t(locale, "artwork.videoRetry")
+                        : t(locale, "artwork.videoPlay")}
                   </button>
                   <button
                     type="button"
                     data-testid="look-closer-video-mute"
-                    onClick={() => onToggleVideoMute?.(artwork.id)}
+                    onClick={handleModalMuteClick}
                     aria-pressed={!isMuted}
                     className="flex-1 min-h-[44px] rounded-full px-3 text-xs sm:text-sm font-bold border transition-transform active:scale-95"
                     style={{
@@ -408,7 +533,28 @@ export function LookCloserModal({
                     {isMuted ? t(locale, "artwork.videoUnmute") : t(locale, "artwork.videoMute")}
                   </button>
                 </div>
-                {isPlaying && isMuted && (
+                {isVideoPreparing && (
+                  <p data-testid="look-closer-video-status" className="text-[11px] m-0 font-semibold" style={{ color: "var(--om-ink-muted)" }}>
+                    {t(locale, "artwork.videoPreparing")}
+                  </p>
+                )}
+                {!isVideoPreparing && effectiveErrorReason === "autoplay_blocked" && (
+                  <p data-testid="look-closer-video-status" className="text-[11px] m-0 font-semibold" style={{ color: "var(--om-primary-deep)" }}>
+                    {t(locale, "artwork.videoAutoplayBlocked")}
+                  </p>
+                )}
+                {!isVideoPreparing && effectiveErrorReason === "codec_unsupported" && (
+                  <p data-testid="look-closer-video-status" className="text-[11px] m-0 font-semibold" style={{ color: "#9f1239" }}>
+                    {t(locale, "artwork.videoUnsupportedCodec")}
+                  </p>
+                )}
+                {!isVideoPreparing &&
+                  (effectiveErrorReason === "load_failed" || effectiveErrorReason === "load_timeout") && (
+                    <p data-testid="look-closer-video-status" className="text-[11px] m-0 font-semibold" style={{ color: "#9f1239" }}>
+                      {t(locale, "artwork.videoLoadFailed")}
+                    </p>
+                  )}
+                {isPlaying && isMuted && !effectiveErrorReason && (
                   <p className="text-[11px] m-0" style={{ color: "var(--om-ink-muted)" }}>
                     {t(locale, "artwork.videoMutedHint")}
                   </p>

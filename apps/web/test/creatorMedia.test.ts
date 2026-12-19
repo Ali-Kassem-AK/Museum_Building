@@ -55,6 +55,15 @@ describe("Phase 4 — Media Validation, Compression Sizing & EXIF/GPS Stripping"
       validateMediaFileMeta({ name: "doc.pdf", size: 1024, type: "application/pdf" }),
     ).toThrow(MediaProcessingError);
 
+    // QuickTime .mov is explicitly rejected with UNSUPPORTED_VIDEO_CODEC (never silently accepted!)
+    try {
+      validateMediaFileMeta({ name: "iphone_clip.mov", size: 2048, type: "video/quicktime" });
+      expect.unreachable("Should reject QuickTime .mov");
+    } catch (err) {
+      expect(err).toBeInstanceOf(MediaProcessingError);
+      expect((err as MediaProcessingError).code).toBe("UNSUPPORTED_VIDEO_CODEC");
+    }
+
     try {
       validateMediaFileMeta({ name: "huge.jpg", size: MAX_IMAGE_FILE_BYTES + 1, type: "image/jpeg" });
       expect.unreachable("Should reject oversized image");

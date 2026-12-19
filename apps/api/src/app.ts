@@ -106,8 +106,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       "Content-Type",
       "X-Upload-Token",
       "X-Media-Token",
+      "Range",
     ],
-    exposedHeaders: ["Retry-After", "Content-Type"],
+    exposedHeaders: ["Retry-After", "Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"],
     credentials: false,
   });
 
@@ -295,24 +296,36 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     return reply.code(res.status).send(res.body);
   });
 
-  // ── Private Signed Media Download Route (header-authorized) ─────────────────
+  // ── Private Signed Media Download Route (header-authorized + Range/chunk streaming) ─
   app.get<{ Params: { objectKey: string } }>(
     "/api/media/object/:objectKey",
     async (req, reply) => {
       const token = (req.headers["x-media-token"] as string | undefined) ?? undefined;
+      const rangeHeader = (req.headers.range as string | undefined) ?? undefined;
       const res = await service.downloadSignedMedia(
         req.params.objectKey,
         token,
         req.ip || "local",
+        rangeHeader,
       );
       if (res.headers) {
         for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
       }
-      if (res.status !== 200 || !res.bytes) {
+      if ((res.status !== 200 && res.status !== 206) || (!res.bytes && !res.stream)) {
         return reply.code(res.status).send(res.errorBody);
       }
       reply.type(res.mimeType ?? "application/octet-stream");
-      return reply.code(200).send(Buffer.from(res.bytes));
+      if (res.stream) {
+        const reader = res.stream.getReader();
+        const chunks: Uint8Array[] = [];
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) chunks.push(value);
+        }
+        return reply.code(res.status).send(Buffer.concat(chunks));
+      }
+      return reply.code(res.status).send(Buffer.from(res.bytes!));
     },
   );
 

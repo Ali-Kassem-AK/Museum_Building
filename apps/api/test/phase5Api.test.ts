@@ -202,7 +202,7 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     expect(upBody.height).toBe(480);
 
     // Confirm private object bytes in storage do NOT contain the GPS string!
-    const stored = await objects.getObject(objectKey);
+    const stored = await objects.getObject(upBody.objectKey as string);
     expect(stored).not.toBeNull();
     const storedText = new TextDecoder("latin1").decode(stored!.bytes);
     expect(storedText).not.toContain("GPS_COORDS");
@@ -335,13 +335,15 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
       headers: { Authorization: `Bearer ${ownerToken}` },
       payload: { mediaId: "m_shared", variant: "large", mimeType: "image/jpeg", sizeBytes: jpeg.length },
     });
-    const { uploadId, uploadToken, objectKey } = upReq.json();
-    await app.inject({
+    const { uploadId, uploadToken } = upReq.json();
+    const putLargeRes = await app.inject({
       method: "PUT",
       url: `/api/media/upload/${uploadId}`,
       headers: { "Content-Type": "image/jpeg", "X-Upload-Token": uploadToken },
       payload: Buffer.from(jpeg),
     });
+    expect(putLargeRes.statusCode).toBe(200);
+    const committedObjectKey = (putLargeRes.json() as { objectKey: string }).objectKey;
     await app.inject({
       method: "POST",
       url: `/api/museums/${museumId}/media/m_shared/finalize`,
@@ -428,16 +430,17 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     expect(signedDesc).toBeDefined();
 
     // Private media download without token -> 401
+    const dlUrlPath = new URL(signedDesc.url as string).pathname;
     const noTok = await app.inject({
       method: "GET",
-      url: `/api/media/object/${encodeURIComponent(objectKey)}`,
+      url: dlUrlPath,
     });
     expect(noTok.statusCode).toBe(401);
 
     // Private media download WITH valid signed header -> 200 sanitized image bytes
     const dlOk = await app.inject({
       method: "GET",
-      url: `/api/media/object/${encodeURIComponent(objectKey)}`,
+      url: dlUrlPath,
       headers: { "X-Media-Token": signedDesc.token },
     });
     expect(dlOk.statusCode).toBe(200);
@@ -462,7 +465,7 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
 
     const afterRevMedia = await app.inject({
       method: "GET",
-      url: `/api/media/object/${encodeURIComponent(objectKey)}`,
+      url: dlUrlPath,
       headers: { "X-Media-Token": signedDesc.token },
     });
     expect(afterRevMedia.statusCode).toBe(410);
@@ -485,7 +488,7 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     expect(expiredInspect.json().code).toBe("SHARE_EXPIRED");
 
     // Delete Everything removes BOTH museum metadata AND private object storage!
-    expect(objects.listKeys()).toContain(objectKey);
+    expect(objects.listKeys()).toContain(committedObjectKey);
     const del = await app.inject({
       method: "DELETE",
       url: `/api/museums/${museumId}`,
@@ -576,14 +579,15 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
           payload: { mediaId, variant, mimeType: "image/jpeg", sizeBytes: jpeg.length },
         });
         const data = req.json();
-        keys.push(data.objectKey);
         uploadIds.push(data.uploadId);
-        await app.inject({
+        const putMediaRes = await app.inject({
           method: "PUT",
           url: `/api/media/upload/${data.uploadId}`,
           headers: { "Content-Type": "image/jpeg", "X-Upload-Token": data.uploadToken },
           payload: Buffer.from(jpeg),
         });
+        expect(putMediaRes.statusCode).toBe(200);
+        keys.push((putMediaRes.json() as { objectKey: string }).objectKey);
       }
       await app.inject({
         method: "POST",

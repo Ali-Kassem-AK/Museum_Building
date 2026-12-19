@@ -1,41 +1,37 @@
+import {
+  MAX_ORIGINAL_IMAGE_BYTES,
+  MAX_ORIGINAL_IMAGE_DIM_PX,
+  MAX_VIDEO_DURATION_SEC,
+  MAX_VIDEO_TOTAL_BYTES,
+  MIN_IMAGE_DIM_PX,
+  SUPPORTED_IMAGE_INPUT_MIMES,
+  SUPPORTED_VIDEO_MIMES,
+  formatMiB,
+} from "@our-museum/shared";
 import { encodeBlurHash } from "../artwork/blurhash.js";
 
 /**
  * Client-side media validation, compression, thumbnail generation, BlurHash + dominant color
- * extraction, and guaranteed EXIF/GPS metadata stripping for Phase 4.
+ * extraction, codec verification, and EXIF/GPS metadata stripping for Phase 4/5.
  *
- * Privacy guarantee:
- * - Images are re-encoded onto a fresh HTML5 Canvas (stripping all APP1/EXIF/GPS/XMP/IPTC tags).
- * - Additionally provides a pure binary `stripJpegExifSegments()` utility so raw JPEG bytes can
- *   be stripped & verified in both browser and Node/Vitest environments.
- * - Private user media never touches logs, URLs, Git, or analytics.
+ * All size and format limits are imported from `@our-museum/shared` so client validation
+ * matches the server and Cloudflare KV chunked storage architecture exactly.
  */
 
-export const MAX_IMAGE_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
-export const MAX_VIDEO_FILE_BYTES = 150 * 1024 * 1024; // 150 MB
-export const MAX_VIDEO_DURATION_SEC = 180; // 3 minutes
-export const MIN_IMAGE_DIM_PX = 32;
-export const MAX_IMAGE_DIM_PX = 16_000;
+export const MAX_IMAGE_FILE_BYTES = MAX_ORIGINAL_IMAGE_BYTES;
+export const MAX_VIDEO_FILE_BYTES = MAX_VIDEO_TOTAL_BYTES;
+export { MAX_VIDEO_DURATION_SEC, MIN_IMAGE_DIM_PX };
+export const MAX_IMAGE_DIM_PX = MAX_ORIGINAL_IMAGE_DIM_PX;
 export const TARGET_LARGE_MAX_DIM = 1024;
 export const TARGET_THUMB_MAX_DIM = 256;
 export const TARGET_POSTER_MAX_DIM = 512;
 
-export const ALLOWED_IMAGE_MIMES = new Set([
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-]);
-
-export const ALLOWED_VIDEO_MIMES = new Set([
-  "video/mp4",
-  "video/webm",
-  "video/quicktime",
-]);
+export const ALLOWED_IMAGE_MIMES = new Set<string>(SUPPORTED_IMAGE_INPUT_MIMES);
+export const ALLOWED_VIDEO_MIMES = new Set<string>(SUPPORTED_VIDEO_MIMES);
 
 export type MediaValidationErrorCode =
   | "UNSUPPORTED_TYPE"
+  | "UNSUPPORTED_VIDEO_CODEC"
   | "FILE_TOO_LARGE"
   | "DIMENSIONS_INVALID"
   | "VIDEO_TOO_LONG"
@@ -201,33 +197,41 @@ export function validateMediaFileMeta(file: {
   size: number;
   type: string;
 }): "image" | "video" {
-  const mime = file.type.toLowerCase();
+  const mime = file.type.toLowerCase().split(";")[0]?.trim() ?? "";
   const ext = file.name.toLowerCase().split(".").pop() ?? "";
+
+  // Explicitly reject QuickTime (.mov) with clear codec guidance instead of silently storing unplayable files
+  if (mime === "video/quicktime" || ext === "mov") {
+    throw new MediaProcessingError(
+      "UNSUPPORTED_VIDEO_CODEC",
+      "QuickTime (.mov) videos are not supported across browsers. Please export as MP4 (H.264 / AAC) or WebM.",
+    );
+  }
 
   const isImage =
     ALLOWED_IMAGE_MIMES.has(mime) ||
     (!mime && ["jpg", "jpeg", "png", "webp", "gif"].includes(ext));
   const isVideo =
     ALLOWED_VIDEO_MIMES.has(mime) ||
-    (!mime && ["mp4", "webm", "mov"].includes(ext));
+    (!mime && ["mp4", "webm"].includes(ext));
 
   if (!isImage && !isVideo) {
     throw new MediaProcessingError(
       "UNSUPPORTED_TYPE",
-      "Unsupported file type. Please choose JPG, PNG, WebP images or MP4/WebM videos.",
+      "Unsupported file type. Please choose JPG, PNG, WebP images or MP4 (H.264) / WebM videos.",
     );
   }
 
   if (isImage && file.size > MAX_IMAGE_FILE_BYTES) {
     throw new MediaProcessingError(
       "FILE_TOO_LARGE",
-      "This photo is larger than 25 MB.",
+      `This photo exceeds the maximum allowed size (${formatMiB(MAX_IMAGE_FILE_BYTES)}).`,
     );
   }
   if (isVideo && file.size > MAX_VIDEO_FILE_BYTES) {
     throw new MediaProcessingError(
       "FILE_TOO_LARGE",
-      "This video is larger than 150 MB.",
+      `This video exceeds the maximum allowed size (${formatMiB(MAX_VIDEO_FILE_BYTES)}).`,
     );
   }
   if (file.size <= 0) {
@@ -523,52 +527,93 @@ export async function processVideoFile(
   const video = document.createElement("video");
   video.muted = true;
   video.playsInline = true;
-  video.preload = "metadata";
+  video.preload = "auto";
+
+  const declaredMime = (file.type || "").toLowerCase().split(";")[0]?.trim() || "";
+  if (declaredMime && typeof video.canPlayType === "function") {
+    const canPlay = video.canPlayType(declaredMime);
+    if (canPlay === "") {
+      URL.revokeObjectURL(url);
+      throw new MediaProcessingError(
+        "UNSUPPORTED_VIDEO_CODEC",
+        `This browser cannot play ${declaredMime}. Please export as MP4 (H.264 / AAC) or WebM.`,
+      );
+    }
+  }
 
   try {
     await new Promise<void>((resolve, reject) => {
       const cleanup = () => {
-        video.removeEventListener("loadeddata", onLoaded);
+        video.removeEventListener("loadeddata", onFrameReady);
+        video.removeEventListener("canplay", onFrameReady);
         video.removeEventListener("loadedmetadata", onMeta);
         video.removeEventListener("error", onError);
         signal?.removeEventListener("abort", onAbort);
         window.clearTimeout(timer);
       };
-      const onLoaded = () => {
-        cleanup();
-        resolve();
+      const onFrameReady = () => {
+        if (video.videoWidth > 0 && video.videoHeight > 0 && video.readyState >= 2) {
+          cleanup();
+          resolve();
+        }
       };
       const onMeta = () => {
-        // Seek tiny offset so poster isn't blank if supported
-        if (video.readyState >= 2) {
+        if (video.videoWidth > 0 && video.videoHeight > 0 && video.readyState >= 2) {
           cleanup();
           resolve();
         }
       };
       const onError = () => {
         cleanup();
-        reject(new MediaProcessingError("DECODE_FAILED", "Could not read this video."));
+        const errCode = video.error?.code;
+        if (errCode === 4 || errCode === 3) {
+          reject(
+            new MediaProcessingError(
+              "UNSUPPORTED_VIDEO_CODEC",
+              "This video codec cannot play in this browser. Please export as MP4 (H.264 / AAC) or WebM.",
+            ),
+          );
+        } else {
+          reject(new MediaProcessingError("DECODE_FAILED", "Could not read this video."));
+        }
       };
       const onAbort = () => {
         cleanup();
         reject(new MediaProcessingError("CANCELLED", "Processing cancelled."));
       };
+      // Generous 15s readiness window for larger files; never accept undecodable streams silently!
       const timer = window.setTimeout(() => {
         cleanup();
-        if (video.videoWidth > 0 && video.videoHeight > 0) resolve();
-        else reject(new MediaProcessingError("DECODE_FAILED", "Timed out reading video metadata."));
-      }, 6000);
+        if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+          resolve();
+        } else {
+          reject(
+            new MediaProcessingError(
+              "UNSUPPORTED_VIDEO_CODEC",
+              "Could not decode a video frame. Please export as MP4 (H.264 / AAC) or WebM.",
+            ),
+          );
+        }
+      }, 15_000);
 
-      video.addEventListener("loadeddata", onLoaded, { once: true });
-      video.addEventListener("loadedmetadata", onMeta, { once: true });
+      video.addEventListener("loadeddata", onFrameReady);
+      video.addEventListener("canplay", onFrameReady);
+      video.addEventListener("loadedmetadata", onMeta);
       video.addEventListener("error", onError, { once: true });
       signal?.addEventListener("abort", onAbort, { once: true });
       video.src = url;
       video.load();
     });
 
-    const natW = video.videoWidth || 1280;
-    const natH = video.videoHeight || 720;
+    if (video.videoWidth <= 0 || video.videoHeight <= 0 || video.readyState < 2) {
+      throw new MediaProcessingError(
+        "UNSUPPORTED_VIDEO_CODEC",
+        "No playable video track was found. Please export as MP4 (H.264 / AAC) or WebM.",
+      );
+    }
+
+    const natW = video.videoWidth;
+    const natH = video.videoHeight;
     const duration = Number.isFinite(video.duration) ? Math.round(video.duration * 10) / 10 : 0;
 
     if (duration > MAX_VIDEO_DURATION_SEC) {

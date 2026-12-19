@@ -49,8 +49,9 @@ function corsHeadersForOrigin(origin: string | null, allowed: string[]): Record<
     base["Access-Control-Allow-Origin"] = origin;
     base["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS";
     base["Access-Control-Allow-Headers"] =
-      "Authorization, Content-Type, X-Upload-Token, X-Media-Token";
-    base["Access-Control-Expose-Headers"] = "Retry-After, Content-Type";
+      "Authorization, Content-Type, X-Upload-Token, X-Media-Token, Range";
+    base["Access-Control-Expose-Headers"] =
+      "Retry-After, Content-Type, Content-Length, Content-Range, Accept-Ranges";
     base["Access-Control-Max-Age"] = "600";
   }
   return base;
@@ -85,6 +86,7 @@ export type BodyReadResult =
 export async function readBinaryBodyWithLimit(
   request: Request,
   maxBytes: number,
+  options: { onHeartbeat?: () => Promise<boolean> | boolean; heartbeatIntervalMs?: number } = {},
 ): Promise<BodyReadResult> {
   const rawLen = request.headers.get("Content-Length");
   if (rawLen !== null) {
@@ -124,6 +126,8 @@ export async function readBinaryBodyWithLimit(
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
+  let lastHeartbeatAt = Date.now();
+  const heartbeatIntervalMs = options.heartbeatIntervalMs ?? 20_000;
 
   try {
     for (;;) {
@@ -141,6 +145,19 @@ export async function readBinaryBodyWithLimit(
         };
       }
       chunks.push(value);
+      if (options.onHeartbeat && Date.now() - lastHeartbeatAt >= heartbeatIntervalMs) {
+        lastHeartbeatAt = Date.now();
+        const stillOwned = await options.onHeartbeat();
+        if (!stillOwned) {
+          await reader.cancel().catch(() => {});
+          return {
+            ok: false,
+            status: 409,
+            code: "UPLOAD_ALREADY_USED",
+            message: "Signed upload session was superseded while uploading.",
+          };
+        }
+      }
     }
   } catch {
     try {
@@ -317,10 +334,12 @@ export default {
         return jsonResponse(auth.response.status, auth.response.body, baseHeaders, auth.response.headers);
       }
 
-      const bodyRes = await readBinaryBodyWithLimit(request, auth.maxBytes);
+      const bodyRes = await readBinaryBodyWithLimit(request, auth.maxBytes, {
+        onHeartbeat: () => service.renewUploadClaim(auth.record.uploadId, auth.claimId),
+      });
       if (!bodyRes.ok) {
-        // Release the atomic `uploading` claim so an interrupted/oversized request never locks the session
-        await service.releaseUploadClaim(auth.record.uploadId);
+        // Release strictly THIS attempt's fenced `claimId` so a stale request never affects a winner
+        await service.releaseUploadClaim(auth.record.uploadId, auth.claimId);
         return jsonResponse(
           bodyRes.status,
           { ok: false, code: bodyRes.code, message: bodyRes.message },
@@ -328,7 +347,13 @@ export default {
         );
       }
 
-      const res = await service.completeAuthorizedUpload(auth.record, bodyRes.bytes, declaredMime);
+      const res = await service.completeAuthorizedUpload(
+        auth.record,
+        bodyRes.bytes,
+        declaredMime,
+        auth.claimId,
+        auth.stagingObjectKey,
+      );
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
@@ -337,8 +362,9 @@ export default {
     if (method === "GET" && objMatch) {
       const objectKey = decodeURIComponent(objMatch[1]!);
       const mediaToken = request.headers.get("X-Media-Token");
-      const res = await service.downloadSignedMedia(objectKey, mediaToken, clientIp);
-      if (res.status !== 200 || !res.bytes) {
+      const rangeHeader = request.headers.get("Range");
+      const res = await service.downloadSignedMedia(objectKey, mediaToken, clientIp, rangeHeader);
+      if ((res.status !== 200 && res.status !== 206) || (!res.bytes && !res.stream)) {
         return jsonResponse(res.status, res.errorBody, baseHeaders, res.headers);
       }
       const headers = new Headers({
@@ -346,7 +372,7 @@ export default {
         ...baseHeaders,
         ...(res.headers ?? {}),
       });
-      return new Response(res.bytes, { status: 200, headers });
+      return new Response(res.stream ?? res.bytes!, { status: res.status, headers });
     }
 
     // /api/museums/:museumId/...

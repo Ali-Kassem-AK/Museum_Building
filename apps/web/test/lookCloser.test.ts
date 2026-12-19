@@ -136,6 +136,7 @@ describe("Phase 3 — Look Closer Artwork Modal & Input Safety", () => {
             distanceM: 3,
             userPaused: false,
             hasSurface: true,
+            errorReason: null,
           },
         },
         locale: "en",

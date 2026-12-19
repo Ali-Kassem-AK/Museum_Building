@@ -584,4 +584,94 @@ describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence",
     expect(methodsCalled.some((m) => m.startsWith("PUT https://api.example.test/api/museums/"))).toBe(false);
     expect(methodsCalled.some((m) => m.endsWith("/share"))).toBe(false);
   });
+
+  it("splits >10 MiB videos into ordered private chunks on publish and rejects over-limit files pre-flight", async () => {
+    const storage = createTestStorage("persistent");
+    // 11 MiB synthetic video (> VIDEO_CHUNK_BYTES = 10 MiB -> MUST split into 2 chunks!)
+    const videoSize = 11 * 1024 * 1024;
+    await storage.putMediaBlob("cm_h1", "poster", new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" }));
+    await storage.putMediaBlob("cm_h1", "video", new Blob([new Uint8Array(videoSize)], { type: "video/mp4" }));
+
+    const uploadUrlBodies: Array<Record<string, unknown>> = [];
+    const finalizedUploadIds: string[][] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (method === "POST" && url.endsWith("/api/museums")) {
+        return jsonRes(201, {
+          ok: true,
+          museumId: "mus_chunked_pub",
+          ownerToken: "om_own_dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        });
+      }
+      if (method === "POST" && url.endsWith("/media/upload-url")) {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        uploadUrlBodies.push(body);
+        const idx = body.chunkIndex ?? 0;
+        return jsonRes(201, {
+          ok: true,
+          uploadId: `upl_${String(body.variant)}_${String(idx)}`,
+          uploadUrl: `https://api.example.test/api/media/upload/upl_${String(body.variant)}_${String(idx)}`,
+          uploadToken: "tok",
+        });
+      }
+      if (method === "PUT" && url.includes("/api/media/upload/")) {
+        return jsonRes(200, { ok: true });
+      }
+      if (method === "POST" && url.endsWith("/finalize")) {
+        const body = JSON.parse(String(init?.body)) as { uploadIds: string[] };
+        finalizedUploadIds.push(body.uploadIds);
+        return jsonRes(200, { ok: true });
+      }
+      if (method === "PUT" && url.endsWith("/api/museums/mus_chunked_pub")) {
+        return jsonRes(200, { ok: true, revision: 2 });
+      }
+      if (method === "POST" && url.endsWith("/api/museums/mus_chunked_pub/share")) {
+        return jsonRes(201, {
+          ok: true,
+          shareToken: "om_sh_9999999999888888888877777777776666666666",
+          passcodeRequired: false,
+          expiresAt: null,
+        });
+      }
+      throw new Error(`Unexpected call: ${method} ${url}`);
+    });
+
+    const published = await publishCreatorMuseum({
+      apiBaseUrl: "https://api.example.test",
+      draft: makeReadyDraft("video"),
+      locale: "en",
+      storage,
+    });
+    expect(published.active).toBe(true);
+
+    // 1 poster + 2 video chunks = 3 upload-url calls
+    expect(uploadUrlBodies).toHaveLength(3);
+    const vidCalls = uploadUrlBodies.filter((b) => b.variant === "video");
+    expect(vidCalls).toHaveLength(2);
+    expect(vidCalls[0]).toMatchObject({ chunkIndex: 0, totalChunks: 2, totalSizeBytes: videoSize });
+    expect(vidCalls[1]).toMatchObject({ chunkIndex: 1, totalChunks: 2, totalSizeBytes: videoSize });
+    expect(finalizedUploadIds[0]).toEqual(["upl_poster_0", "upl_video_0", "upl_video_1"]);
+
+    // Pre-flight check rejects >150 MiB video BEFORE any network call!
+    const oversizedStorage = createTestStorage("persistent");
+    await oversizedStorage.putMediaBlob("cm_h1", "poster", new Blob([new Uint8Array([1, 2])], { type: "image/jpeg" }));
+    // Fake Blob with >150 MiB size property
+    const hugeBlob = new Blob([new Uint8Array([1])], { type: "video/mp4" });
+    Object.defineProperty(hugeBlob, "size", { value: 151 * 1024 * 1024 });
+    await oversizedStorage.putMediaBlob("cm_h1", "video", hugeBlob);
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    fetchSpy.mockClear();
+    await expect(
+      publishCreatorMuseum({
+        apiBaseUrl: "https://api.example.test",
+        draft: makeReadyDraft("video"),
+        locale: "en",
+        storage: oversizedStorage,
+      }),
+    ).rejects.toMatchObject({ code: "FILE_TOO_LARGE" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });
