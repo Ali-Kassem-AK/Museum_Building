@@ -14,7 +14,7 @@ Phase 6 extends the existing zero-cost production architecture (see `D28` in `DE
 - **Museum API & Ticket/Voice Authority (`apps/api-edge` -> `our-museum-api`):**
   - `POST /api/museums/:museumId/realtime/ticket` — validates 256-bit owner Bearer token, derives museum bounds/spawn/artwork IDs from D1, mints a 60 s single-use HMAC-SHA256 room ticket (`role: "host"`).
   - `POST /api/share/realtime-ticket` — validates 160-bit guest share token (and passcode if set), verifies share is active/not expired/not revoked, mints a 60 s single-use ticket (`role: "guest"`).
-  - `POST /api/museums/:museumId/voice/ticket` & `POST /api/share/voice-ticket` — same auth checks, enforces `max_participants: 2` via LiveKit Twirp `RoomService.CreateRoom`, and mints minimal audio-only HS256 LiveKit participant JWTs (`canPublishSources: ["microphone"]`, `canPublishData: false`, 30 min TTL).
+  - `POST /api/museums/:museumId/voice/ticket` & `POST /api/share/voice-ticket` — same auth checks, enforces `max_participants: 2` via LiveKit Twirp `RoomService.CreateRoom`, and mints minimal audio-only HS256 LiveKit participant JWTs (`canPublishSources: ["microphone"]`, `canPublishData: false`, 10-minute / 600 s TTL; internal admin Twirp JWTs use a 60 s TTL).
   - Service Binding `REALTIME_SERVICE` -> `our-museum-realtime` + timestamped HMAC `X-Internal-Auth` header triggers immediate guest eviction on **Stop Sharing** (`revokeGuest` + LiveKit `RemoveParticipant`) and full room closure on **Delete Everything** (`closeRoom` + LiveKit `DeleteRoom`).
 - **Production Realtime Room Authority (`apps/realtime-edge` -> `our-museum-realtime`):**
   - Isolated per-museum Durable Object (`museum:<museumId>`) using Cloudflare SQLite storage + Hibernatable WebSockets (`apps/realtime-edge/src/museumRoom.ts`).
@@ -68,6 +68,8 @@ LiveKit Cloud's free **Build** plan is **\$0/month with no credit card required*
 
 ## 5. Automated Test Commands
 
+### Deterministic Offline CI Suites (Run in GitHub Actions)
+
 ```powershell
 # Full workspace validation, lint, typecheck, unit/integration tests, and production build
 pnpm run validate
@@ -84,6 +86,18 @@ pnpm --filter @our-museum/web run test
 # Python backend parity suites
 pytest apps/ai
 pytest apps/media
+```
+
+### Live Deployed Dual-Context Browser E2E Suite (Manual / Pre-Release Only)
+
+Separated from deterministic CI because it targets live deployed services (`AliiiS/museum-web` + Cloudflare Workers). See `tests/e2e/README.md` for one-time Playwright setup:
+
+```powershell
+# Default: exercises live multiplayer + graceful voice fallback (no LiveKit creds required)
+pnpm run test:e2e:phase6
+
+# Opt-in after LiveKit Cloud Build secrets are configured on our-museum-api:
+python tests/e2e/phase6_multiplayer_e2e.py --voice-mode live
 ```
 
 ---

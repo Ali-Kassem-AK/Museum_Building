@@ -14,6 +14,7 @@
     "build:packages": "pnpm --filter @our-museum/shared build && pnpm --filter @our-museum/layout build && pnpm --filter @our-museum/ui build",
     "typecheck": "pnpm run build:packages && pnpm -r --if-present typecheck",
     "test": "pnpm run build:packages && pnpm -r --if-present test",
+    "test:e2e:phase6": "python tests/e2e/phase6_multiplayer_e2e.py",
     "build": "pnpm run build:packages && pnpm -r --filter \"./apps/*\" --if-present build",
     "dev:web": "pnpm --filter @our-museum/web dev",
     "dev:realtime": "pnpm --filter @our-museum/realtime dev",

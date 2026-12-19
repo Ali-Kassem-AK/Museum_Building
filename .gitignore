@@ -14,3 +14,4 @@ __pycache__/
 .pytest_cache/
 coverage/
 package-lock.json
+tests/e2e/.artifacts/
