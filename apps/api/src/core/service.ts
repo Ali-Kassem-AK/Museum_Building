@@ -45,6 +45,7 @@ import type {
  */
 
 export const UPLOAD_URL_TTL_MS = 5 * 60 * 1000; // 5 minutes
+export const UPLOAD_CLAIM_LEASE_MS = 60 * 1000; // 60-second active upload claim lease
 export const DOWNLOAD_URL_TTL_MS = 5 * 60 * 1000; // 5 minutes
 export const PASSCODE_MAX_ATTEMPTS = 5;
 export const PASSCODE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
@@ -250,6 +251,7 @@ export class MuseumApiService {
   private async verifyOwner(
     museumId: string,
     authHeader: string | null | undefined,
+    includeDeleting = false,
   ): Promise<
     | { ok: true; record: MuseumRecord }
     | { ok: false; response: ServiceResponse }
@@ -264,7 +266,9 @@ export class MuseumApiService {
         },
       };
     }
-    const record = await this.repo.getMuseum(museumId);
+    const record = includeDeleting
+      ? await this.repo.getMuseumIncludingDeleting(museumId)
+      : await this.repo.getMuseum(museumId);
     if (!record) {
       return {
         ok: false,
@@ -288,14 +292,61 @@ export class MuseumApiService {
   }
 
   /**
-   * Sweeps expired unfinalized uploads (pending/uploaded past TTL) from both metadata & object store.
+   * Attempts private object deletion for `keys`, removing ONLY confirmed-deleted keys from
+   * `pending_object_deletions` and recording failures for automatic retry.
    */
-  public async cleanupExpiredUploads(): Promise<number> {
-    const expiredKeys = await this.repo.deleteExpiredUnfinalizedUploads(this.nowFn());
-    if (expiredKeys.length > 0) {
-      await this.objects.deleteObjects(expiredKeys);
+  private async drainObjectKeys(
+    keys: string[],
+  ): Promise<{ deletedCount: number; failedCount: number }> {
+    if (keys.length === 0) return { deletedCount: 0, failedCount: 0 };
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const outcome = await this.objects.deleteObjects(keys);
+    if (outcome.deletedKeys.length > 0) {
+      await this.repo.markObjectDeletionsCompleted(outcome.deletedKeys);
     }
-    return expiredKeys.length;
+    if (outcome.failed.length > 0) {
+      await this.repo.recordObjectDeletionFailures(outcome.failed, nowIso);
+    }
+    return {
+      deletedCount: outcome.deletedKeys.length,
+      failedCount: outcome.failed.length,
+    };
+  }
+
+  /**
+   * Drains up to `batchSize` queued private-object deletions from `pending_object_deletions`
+   * and sweeps any deleting museum tombstones whose objects are now fully removed.
+   */
+  public async drainPendingObjectDeletions(batchSize = 100): Promise<{
+    deletedCount: number;
+    failedCount: number;
+    remainingPendingCount: number;
+    sweptTombstones: number;
+  }> {
+    const pending = await this.repo.listPendingObjectDeletions({ limit: batchSize });
+    const { deletedCount, failedCount } = await this.drainObjectKeys(
+      pending.map((p) => p.objectKey),
+    );
+    const sweptTombstones = await this.repo.sweepFinalizedDeletingMuseums();
+    const remainingPendingCount = await this.repo.countPendingObjectDeletions();
+    return {
+      deletedCount,
+      failedCount,
+      remainingPendingCount,
+      sweptTombstones,
+    };
+  }
+
+  /**
+   * Atomically moves up to `batchSize` expired unfinalized uploads into `pending_object_deletions`
+   * and drains queued private-object deletions (retrying any previously failed KV deletions).
+   */
+  public async cleanupExpiredUploads(batchSize = 100): Promise<number> {
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
+    await this.repo.enqueueExpiredUnfinalizedUploads(nowMs, nowIso, batchSize);
+    const drained = await this.drainPendingObjectDeletions(batchSize);
+    return drained.deletedCount;
   }
 
   /**
@@ -443,17 +494,18 @@ export class MuseumApiService {
   }
 
   /**
-   * Prunes `ready` remote media objects that are no longer referenced by the committed museum
-   * document, as well as older superseded `ready` duplicates for the same `(mediaId, variant)`.
+   * Atomically moves obsolete/superseded `ready` media objects into `pending_object_deletions`
+   * (immediately removing them from `media_objects`), then attempts immediate KV deletion.
+   * Any failed KV deletions remain durably queued for automatic retry.
    */
   private async pruneObsoleteReadyMedia(
     museumId: string,
     committedDoc: Museum,
-  ): Promise<number> {
+  ): Promise<{ deletedCount: number; pendingCount: number }> {
     const required = requiredVariantsForMuseum(committedDoc);
     const allObjects = await this.repo.listMediaObjectsForMuseum(museumId);
     const readyObjects = allObjects.filter((o) => o.status === "ready");
-    if (readyObjects.length === 0) return 0;
+    if (readyObjects.length === 0) return { deletedCount: 0, pendingCount: 0 };
 
     // Pick the single newest `ready` record for each active (mediaId, variant)
     const newestKept = new Map<string, MediaObjectRecord>();
@@ -468,17 +520,30 @@ export class MuseumApiService {
     }
     const keptUploadIds = new Set(Array.from(newestKept.values(), (o) => o.uploadId));
     const obsolete = readyObjects.filter((o) => !keptUploadIds.has(o.uploadId));
-    if (obsolete.length === 0) return 0;
+    if (obsolete.length === 0) return { deletedCount: 0, pendingCount: 0 };
 
-    await this.repo.deleteMediaObjectsByUploadIds(obsolete.map((o) => o.uploadId));
-    await this.objects.deleteObjects(obsolete.map((o) => o.objectKey));
-    return obsolete.length;
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const keys = await this.repo.enqueueMediaDeletionByUploadIds(
+      obsolete.map((o) => ({
+        uploadId: o.uploadId,
+        objectKey: o.objectKey,
+        museumId: o.museumId,
+        mediaId: o.mediaId,
+      })),
+      "obsolete_media",
+      nowIso,
+    );
+    const drained = await this.drainObjectKeys(keys);
+    return {
+      deletedCount: drained.deletedCount,
+      pendingCount: drained.failedCount,
+    };
   }
 
   /**
    * PUT /api/museums/:museumId — Owner-authenticated atomic save/update of museum document.
    * Refuses to overwrite the museum if referenced media variants are not yet `ready`, and
-   * prunes obsolete/superseded remote media objects after committing the new revision.
+   * prunes obsolete/superseded remote media objects via the durable deletion outbox.
    */
   public async updateMuseum(
     museumId: string,
@@ -529,7 +594,7 @@ export class MuseumApiService {
       updatedAt: nowIso,
     });
 
-    const prunedMediaCount = await this.pruneObsoleteReadyMedia(museumId, doc);
+    const pruneOutcome = await this.pruneObsoleteReadyMedia(museumId, doc);
 
     return {
       status: 200,
@@ -538,32 +603,53 @@ export class MuseumApiService {
         museumId,
         revision: nextRevision,
         updatedAt: nowIso,
-        prunedMediaCount,
+        prunedMediaCount: pruneOutcome.deletedCount,
+        pendingMediaDeletions: pruneOutcome.pendingCount,
       },
     };
   }
 
   /**
    * DELETE /api/museums/:museumId — Delete Everything (metadata, share links, AND all private media objects).
+   * Atomically revokes guest/object access and records all keys in `pending_object_deletions`
+   * before attempting KV deletion. Never reports HTTP 200 while any private object remains undeleted.
    */
   public async deleteMuseum(
     museumId: string,
     authHeader: string | null | undefined,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyOwner(museumId, authHeader, true);
     if (!auth.ok) return auth.response;
 
-    const { deletedObjectKeys } = await this.repo.deleteMuseumCascade(museumId);
-    if (deletedObjectKeys.length > 0) {
-      await this.objects.deleteObjects(deletedObjectKeys);
+    const nowIso = new Date(this.nowFn()).toISOString();
+    await this.repo.beginMuseumDeletionCascade(museumId, nowIso);
+
+    const pending = await this.repo.listPendingObjectDeletions({ museumId, limit: 200 });
+    const drained = await this.drainObjectKeys(pending.map((p) => p.objectKey));
+    const remaining = await this.repo.countPendingObjectDeletions(museumId);
+
+    if (remaining > 0) {
+      return {
+        status: 503,
+        body: {
+          ok: false,
+          code: "DELETION_INCOMPLETE",
+          message:
+            "Museum access was revoked, but some private media objects could not be deleted yet and are queued for automatic retry.",
+          museumId,
+          deletedObjectsCount: drained.deletedCount,
+          pendingDeletionCount: remaining,
+        },
+      };
     }
 
+    await this.repo.finalizeMuseumDeletion(museumId);
     return {
       status: 200,
       body: {
         ok: true,
         museumId,
-        deletedObjectsCount: deletedObjectKeys.length,
+        deletedObjectsCount: drained.deletedCount,
       },
     };
   }
@@ -735,6 +821,24 @@ export class MuseumApiService {
       };
     }
 
+    // Atomically claim pending -> uploading (or reclaim an expired uploading lease) BEFORE reading body bytes
+    const nowMs = this.nowFn();
+    const claimed = await this.repo.claimPendingUpload(
+      uploadId,
+      payload.museumId,
+      payload.objectKey,
+      nowMs,
+      UPLOAD_CLAIM_LEASE_MS,
+    );
+    if (claimed) {
+      return {
+        ok: true,
+        record: claimed,
+        maxBytes: VARIANT_MAX_BYTES[claimed.variant],
+      };
+    }
+
+    // Atomic claim failed — inspect current record to return the exact diagnostic status
     const rec = await this.repo.getMediaObjectByUploadId(uploadId);
     if (!rec || rec.museumId !== payload.museumId || rec.objectKey !== payload.objectKey) {
       return {
@@ -745,16 +849,7 @@ export class MuseumApiService {
         },
       };
     }
-    if (rec.status !== "pending") {
-      return {
-        ok: false,
-        response: {
-          status: 409,
-          body: { ok: false, code: "UPLOAD_ALREADY_USED", message: "Signed upload URL was already used." },
-        },
-      };
-    }
-    if (rec.expiresAtMs <= this.nowFn()) {
+    if (rec.expiresAtMs <= nowMs) {
       await this.cleanupExpiredUploads();
       return {
         ok: false,
@@ -764,17 +859,33 @@ export class MuseumApiService {
         },
       };
     }
-
     return {
-      ok: true,
-      record: rec,
-      maxBytes: VARIANT_MAX_BYTES[rec.variant],
+      ok: false,
+      response: {
+        status: 409,
+        body: {
+          ok: false,
+          code: "UPLOAD_ALREADY_USED",
+          message:
+            rec.status === "uploading"
+              ? "Signed upload URL is currently in use."
+              : "Signed upload URL was already used.",
+        },
+      },
     };
   }
 
   /**
-   * Completes a pre-authorized upload by validating/sanitizing the buffered payload and writing
-   * it into private object storage.
+   * Releases an active `uploading` claim back to `pending` when an upload request fails cleanly
+   * (interrupted stream, invalid Content-Length, oversized stream, or validation rejection).
+   */
+  public async releaseUploadClaim(uploadId: string): Promise<void> {
+    await this.repo.releaseUploadClaim(uploadId);
+  }
+
+  /**
+   * Completes a pre-authorized (atomically claimed) upload by validating/sanitizing the buffered
+   * payload, writing it into private object storage, and atomically transitioning `uploading -> uploaded`.
    */
   public async completeAuthorizedUpload(
     rec: MediaObjectRecord,
@@ -788,13 +899,19 @@ export class MuseumApiService {
       declaredMime ?? rec.mimeType,
     );
     if (!sanitized.ok) {
+      await this.repo.releaseUploadClaim(rec.uploadId);
       return {
         status: sanitized.code === "FILE_TOO_LARGE" ? 413 : 400,
         body: { ok: false, code: sanitized.code, message: sanitized.message },
       };
     }
 
-    await this.objects.putObject(rec.objectKey, sanitized.bytes, sanitized.mimeType);
+    try {
+      await this.objects.putObject(rec.objectKey, sanitized.bytes, sanitized.mimeType);
+    } catch (err) {
+      await this.repo.releaseUploadClaim(rec.uploadId);
+      throw err;
+    }
 
     const updated: MediaObjectRecord = {
       ...rec,
@@ -806,8 +923,32 @@ export class MuseumApiService {
       sha256: sanitized.sha256,
       exifStripped: sanitized.exifStripped,
       metadataSanitized: sanitized.metadataSanitized,
+      claimExpiresAtMs: null,
     };
-    await this.repo.updateMediaObject(updated);
+    const committed = await this.repo.completeClaimedUpload(updated);
+    if (!committed) {
+      const nowIso = new Date(this.nowFn()).toISOString();
+      await this.repo.enqueuePendingObjectDeletions(
+        [
+          {
+            objectKey: rec.objectKey,
+            museumId: rec.museumId,
+            mediaId: rec.mediaId,
+            reason: "upload_claim_lost",
+          },
+        ],
+        nowIso,
+      );
+      await this.drainObjectKeys([rec.objectKey]);
+      return {
+        status: 409,
+        body: {
+          ok: false,
+          code: "UPLOAD_ALREADY_USED",
+          message: "Signed upload session was superseded or expired.",
+        },
+      };
+    }
 
     return {
       status: 200,
@@ -918,6 +1059,8 @@ export class MuseumApiService {
 
   /**
    * DELETE /api/museums/:museumId/media/:mediaId — Delete an individual media item & its private objects.
+   * Atomically removes `media_objects` rows & enqueues keys into `pending_object_deletions`
+   * before deleting from private object storage. Never reports HTTP 200 if KV deletion fails.
    */
   public async deleteMedia(
     museumId: string,
@@ -927,16 +1070,32 @@ export class MuseumApiService {
     const auth = await this.verifyOwner(museumId, authHeader);
     if (!auth.ok) return auth.response;
 
-    const deletedKeys = await this.repo.deleteMediaObjectsByMediaId(museumId, mediaId);
-    if (deletedKeys.length > 0) {
-      await this.objects.deleteObjects(deletedKeys);
+    const nowIso = new Date(this.nowFn()).toISOString();
+    await this.repo.enqueueMediaDeletionByMediaId(museumId, mediaId, nowIso);
+
+    const pending = await this.repo.listPendingObjectDeletions({ museumId, mediaId, limit: 200 });
+    const drained = await this.drainObjectKeys(pending.map((p) => p.objectKey));
+    if (drained.failedCount > 0) {
+      return {
+        status: 503,
+        body: {
+          ok: false,
+          code: "DELETION_INCOMPLETE",
+          message:
+            "Media access was revoked, but private object deletion failed temporarily and is queued for automatic retry.",
+          mediaId,
+          deletedObjectsCount: drained.deletedCount,
+          pendingDeletionCount: drained.failedCount,
+        },
+      };
     }
+
     return {
       status: 200,
       body: {
         ok: true,
         mediaId,
-        deletedObjectsCount: deletedKeys.length,
+        deletedObjectsCount: drained.deletedCount,
       },
     };
   }

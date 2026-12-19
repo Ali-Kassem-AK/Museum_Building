@@ -319,6 +319,8 @@ export default {
 
       const bodyRes = await readBinaryBodyWithLimit(request, auth.maxBytes);
       if (!bodyRes.ok) {
+        // Release the atomic `uploading` claim so an interrupted/oversized request never locks the session
+        await service.releaseUploadClaim(auth.record.uploadId);
         return jsonResponse(
           bodyRes.status,
           { ok: false, code: bodyRes.code, message: bodyRes.message },

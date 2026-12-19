@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { VARIANT_MAX_BYTES } from "../../api/src/core/mediaSanitizer.js";
-import { MuseumApiService } from "../../api/src/core/service.js";
+import { MuseumApiService, UPLOAD_CLAIM_LEASE_MS } from "../../api/src/core/service.js";
 import { D1MuseumRepository, KvPrivateObjectStore } from "../src/d1Repo.js";
 import worker, { MAX_CONTROL_JSON_BYTES, type Env } from "../src/index.js";
 
@@ -103,8 +103,12 @@ function createSqliteD1Shim(): { db: D1Database; raw: DatabaseSync } {
 function createMockKv(): {
   kv: KVNamespace;
   entries: Map<string, { value: ArrayBuffer; metadata?: unknown }>;
+  failDeleteKeys: Set<string>;
+  setFailAllDeletes: (flag: boolean) => void;
 } {
   const entries = new Map<string, { value: ArrayBuffer; metadata?: unknown }>();
+  const failDeleteKeys = new Set<string>();
+  let failAllDeletes = false;
   const kv = {
     async put(key: string, value: ArrayBuffer | string, opts?: { metadata?: unknown }) {
       const buf: ArrayBuffer =
@@ -123,19 +127,31 @@ function createMockKv(): {
       };
     },
     async delete(key: string) {
+      if (failAllDeletes || failDeleteKeys.has(key)) {
+        throw new Error(`Simulated KV delete error for ${key}`);
+      }
       entries.delete(key);
     },
   } as unknown as KVNamespace;
-  return { kv, entries };
+  return {
+    kv,
+    entries,
+    failDeleteKeys,
+    setFailAllDeletes: (flag: boolean) => {
+      failAllDeletes = flag;
+    },
+  };
 }
 
 function makeEnv(): {
   env: Env;
   rawDb: DatabaseSync;
   kvEntries: Map<string, { value: ArrayBuffer; metadata?: unknown }>;
+  failDeleteKeys: Set<string>;
+  setFailAllDeletes: (flag: boolean) => void;
 } {
   const { db, raw } = createSqliteD1Shim();
-  const { kv, entries } = createMockKv();
+  const { kv, entries, failDeleteKeys, setFailAllDeletes } = createMockKv();
   return {
     env: {
       MUSEUM_DB: db,
@@ -145,6 +161,8 @@ function makeEnv(): {
     },
     rawDb: raw,
     kvEntries: entries,
+    failDeleteKeys,
+    setFailAllDeletes,
   };
 }
 
@@ -541,5 +559,394 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
       env,
     );
     expect(hugeJsonRes.status).toBe(413);
+  });
+
+  it("enforces genuinely single-use signed upload tokens under concurrency and safely recovers interrupted or crashed claims", async () => {
+    const { env, kvEntries } = makeEnv();
+
+    const createRes = await worker.fetch(
+      new Request("https://our-museum-api.workers.dev/api/museums", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(loadFixtureEmptyMuseum()),
+      }),
+      env,
+    );
+    const { museumId, ownerToken } = (await createRes.json()) as {
+      museumId: string;
+      ownerToken: string;
+    };
+
+    const reqUp = async (mediaId: string) => {
+      const res = await worker.fetch(
+        new Request(`https://our-museum-api.workers.dev/api/museums/${museumId}/media/upload-url`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${ownerToken}`,
+          },
+          body: JSON.stringify({
+            mediaId,
+            variant: "thumb",
+            mimeType: "image/jpeg",
+            sizeBytes: 256,
+          }),
+        }),
+        env,
+      );
+      expect(res.status).toBe(201);
+      return (await res.json()) as { uploadId: string; uploadToken: string; objectKey: string };
+    };
+
+    // 1. Two simultaneous PUT requests with the EXACT same valid upload token
+    const up = await reqUp("m_concurrent");
+    const jpegBytes = makeExactSizeJpeg(512, 64, 64);
+
+    let releaseFirstStream!: () => void;
+    const firstStreamGate = new Promise<void>((res) => {
+      releaseFirstStream = res;
+    });
+    let firstPulled = 0;
+    const firstStream = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          if (firstPulled === 0) {
+            firstPulled += 1;
+            await firstStreamGate;
+            controller.enqueue(jpegBytes);
+            controller.close();
+          }
+        },
+      },
+      { highWaterMark: 0 },
+    );
+
+    let secondPulled = 0;
+    const secondStream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          secondPulled += 1;
+          controller.enqueue(jpegBytes);
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+
+    const p1 = worker.fetch(
+      new Request(`https://our-museum-api.workers.dev/api/media/upload/${up.uploadId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "image/jpeg",
+          "X-Upload-Token": up.uploadToken,
+        },
+        body: firstStream,
+        duplex: "half",
+      } as RequestInit),
+      env,
+    );
+
+    const p2 = worker.fetch(
+      new Request(`https://our-museum-api.workers.dev/api/media/upload/${up.uploadId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "image/jpeg",
+          "X-Upload-Token": up.uploadToken,
+        },
+        body: secondStream,
+        duplex: "half",
+      } as RequestInit),
+      env,
+    );
+
+    // Wait for the losing concurrent request to resolve BEFORE releasing the winner's stream!
+    const res2 = await p2;
+    expect(res2.status).toBe(409);
+    expect(((await res2.json()) as { code: string }).code).toBe("UPLOAD_ALREADY_USED");
+    // Rejected concurrent duplicate MUST NOT read a single byte of its body stream!
+    expect(secondPulled).toBe(0);
+
+    // Now release the winner's stream and confirm it completes cleanly
+    releaseFirstStream();
+    const res1 = await p1;
+    expect(res1.status).toBe(200);
+    expect(kvEntries.has(up.objectKey)).toBe(true);
+
+    // 2. Interrupted stream releases its atomic claim so a clean retry succeeds without locking
+    const upRetry = await reqUp("m_interrupted");
+    const brokenStream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          controller.error(new Error("Connection reset mid-upload"));
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const brokenRes = await worker.fetch(
+      new Request(`https://our-museum-api.workers.dev/api/media/upload/${upRetry.uploadId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "image/jpeg",
+          "X-Upload-Token": upRetry.uploadToken,
+        },
+        body: brokenStream,
+        duplex: "half",
+      } as RequestInit),
+      env,
+    );
+    expect(brokenRes.status).toBe(400);
+    expect(((await brokenRes.json()) as { code: string }).code).toBe("BODY_READ_FAILED");
+
+    const retryOk = await worker.fetch(
+      new Request(`https://our-museum-api.workers.dev/api/media/upload/${upRetry.uploadId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "image/jpeg",
+          "X-Upload-Token": upRetry.uploadToken,
+        },
+        body: jpegBytes,
+      }),
+      env,
+    );
+    expect(retryOk.status).toBe(200);
+
+    // 3. Crashed worker lease expiry: if a worker dies while status='uploading', a retry after leaseMs reclaims cleanly
+    let nowMs = 1_760_000_000_000;
+    const repo = new D1MuseumRepository(env.MUSEUM_DB);
+    const objects = new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV);
+    const svc = new MuseumApiService({
+      repo,
+      objects,
+      signingSecret: env.API_SIGNING_SECRET,
+      nowFn: () => nowMs,
+    });
+
+    const leaseReq = await svc.requestUploadUrl(
+      museumId,
+      `Bearer ${ownerToken}`,
+      { mediaId: "m_crash_lease", variant: "thumb", mimeType: "image/jpeg", sizeBytes: 256 },
+      "127.0.0.1",
+      "https://our-museum-api.workers.dev",
+    );
+    expect(leaseReq.status).toBe(201);
+    const leaseData = leaseReq.body as { uploadId: string; uploadToken: string };
+
+    // Worker 1 claims the upload and then crashes (never calls completeAuthorizedUpload or releaseUploadClaim)
+    const claim1 = await svc.preAuthorizeUpload(leaseData.uploadId, leaseData.uploadToken, "127.0.0.1");
+    expect(claim1.ok).toBe(true);
+
+    // Immediate concurrent attempt during active lease is rejected with 409
+    const claim2 = await svc.preAuthorizeUpload(leaseData.uploadId, leaseData.uploadToken, "127.0.0.1");
+    expect(claim2.ok).toBe(false);
+    if (!claim2.ok) expect(claim2.response.status).toBe(409);
+
+    // Advance clock past UPLOAD_CLAIM_LEASE_MS (still within 5-min upload URL TTL) -> reclaim succeeds!
+    nowMs += UPLOAD_CLAIM_LEASE_MS + 1000;
+    const claim3 = await svc.preAuthorizeUpload(leaseData.uploadId, leaseData.uploadToken, "127.0.0.1");
+    expect(claim3.ok).toBe(true);
+    if (claim3.ok) {
+      const done = await svc.completeAuthorizedUpload(claim3.record, jpegBytes, "image/jpeg");
+      expect(done.status).toBe(200);
+    }
+  });
+
+  it("recovers cleanly from KV deletion failures across expired uploads, obsolete pruning, deleteMedia, and Delete Everything", async () => {
+    const { env, rawDb, kvEntries, failDeleteKeys, setFailAllDeletes } = makeEnv();
+    const repo = new D1MuseumRepository(env.MUSEUM_DB);
+    const objects = new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV);
+    const nowMs = 1_760_000_000_000;
+    const service = new MuseumApiService({
+      repo,
+      objects,
+      signingSecret: env.API_SIGNING_SECRET,
+      nowFn: () => nowMs,
+    });
+
+    const fixtureRaw = JSON.parse(
+      readFileSync(resolve(process.cwd(), "../../packages/shared/examples/museum.example.json"), "utf8"),
+    ) as Record<string, unknown>;
+    const templateArt = (fixtureRaw.artworks as Array<Record<string, unknown>>)[0]!;
+    const emptyMuseum = { ...fixtureRaw, artworks: [], audioNotes: [] };
+    const docWithMedia = (mediaId: string) => ({
+      ...fixtureRaw,
+      artworks: [
+        {
+          ...templateArt,
+          id: `art_${mediaId}`,
+          audioNoteId: undefined,
+          media: { ...(templateArt.media as Record<string, unknown>), mediaId },
+        },
+      ],
+      audioNotes: [],
+    });
+
+    const jpeg = makeExactSizeJpeg(512, 64, 64);
+
+    const uploadPair = async (museumId: string, ownerToken: string, mediaId: string) => {
+      const keys: string[] = [];
+      const uploadIds: string[] = [];
+      for (const variant of ["thumb", "large"] as const) {
+        const r = await service.requestUploadUrl(
+          museumId,
+          `Bearer ${ownerToken}`,
+          { mediaId, variant, mimeType: "image/jpeg", sizeBytes: jpeg.length },
+          "127.0.0.1",
+          "https://our-museum-api.workers.dev",
+        );
+        expect(r.status).toBe(201);
+        const d = r.body as { uploadId: string; uploadToken: string; objectKey: string };
+        const up = await service.handleSignedUpload(
+          d.uploadId,
+          d.uploadToken,
+          jpeg,
+          "image/jpeg",
+          "127.0.0.1",
+        );
+        expect(up.status).toBe(200);
+        keys.push(d.objectKey);
+        uploadIds.push(d.uploadId);
+      }
+      const fin = await service.finalizeMedia(museumId, mediaId, `Bearer ${ownerToken}`, { uploadIds });
+      expect(fin.status).toBe(200);
+      return keys;
+    };
+
+    // --- Scenario A: Expired upload cleanup with transient KV failure ---
+    await objects.putObject("obj_exp_fail_1", new Uint8Array([1, 2]), "image/jpeg");
+    await repo.createMediaObject({
+      uploadId: "upl_exp_fail_1",
+      museumId: "mus_exp",
+      mediaId: "m_exp",
+      variant: "thumb",
+      objectKey: "obj_exp_fail_1",
+      status: "uploaded",
+      mimeType: "image/jpeg",
+      sizeBytes: 2,
+      exifStripped: false,
+      metadataSanitized: false,
+      createdAt: new Date(nowMs - 600_000).toISOString(),
+      expiresAtMs: nowMs - 10_000,
+    });
+    failDeleteKeys.add("obj_exp_fail_1");
+    expect(await service.cleanupExpiredUploads()).toBe(0);
+    // Outbox preserved the failed object key while KV still holds it
+    expect(kvEntries.has("obj_exp_fail_1")).toBe(true);
+    expect(await repo.countPendingObjectDeletions()).toBe(1);
+
+    // KV recovers -> next cleanup deletes the KV object and clears the outbox
+    failDeleteKeys.clear();
+    expect(await service.cleanupExpiredUploads()).toBe(1);
+    expect(kvEntries.has("obj_exp_fail_1")).toBe(false);
+    expect(await repo.countPendingObjectDeletions()).toBe(0);
+
+    // --- Scenario B: Obsolete-media pruning on PUT with transient KV failure ---
+    const c1 = await service.createMuseum(emptyMuseum, "127.0.0.1");
+    const { museumId: m1, ownerToken: tok1 } = c1.body as { museumId: string; ownerToken: string };
+    const oldKeys = await uploadPair(m1, tok1, "m_old");
+    expect((await service.updateMuseum(m1, `Bearer ${tok1}`, docWithMedia("m_old"))).status).toBe(200);
+
+    const newKeys = await uploadPair(m1, tok1, "m_new");
+    failDeleteKeys.add(oldKeys[0]!);
+    failDeleteKeys.add(oldKeys[1]!);
+    const upd = await service.updateMuseum(m1, `Bearer ${tok1}`, docWithMedia("m_new"));
+    expect(upd.status).toBe(200);
+    const updBody = upd.body as { prunedMediaCount: number; pendingMediaDeletions: number };
+    expect(updBody.prunedMediaCount).toBe(0);
+    expect(updBody.pendingMediaDeletions).toBe(2);
+    // Old media is immediately removed from media_objects (unexposed) and queued in outbox
+    expect(await repo.getMediaObjectByKey(oldKeys[0]!)).toBeNull();
+    expect(await repo.countPendingObjectDeletions()).toBe(2);
+
+    // KV recovers -> cleanup drains both obsolete keys while keeping newKeys intact
+    failDeleteKeys.clear();
+    expect(await service.cleanupExpiredUploads()).toBe(2);
+    expect(kvEntries.has(oldKeys[0]!)).toBe(false);
+    expect(kvEntries.has(oldKeys[1]!)).toBe(false);
+    expect(kvEntries.has(newKeys[0]!)).toBe(true);
+    expect(kvEntries.has(newKeys[1]!)).toBe(true);
+    expect(await repo.countPendingObjectDeletions()).toBe(0);
+
+    // --- Scenario C: deleteMedia with transient KV failure ---
+    const extraKeys = await uploadPair(m1, tok1, "m_extra");
+    failDeleteKeys.add(extraKeys[0]!);
+    const delMediaFail = await service.deleteMedia(m1, "m_extra", `Bearer ${tok1}`);
+    // MUST NOT report 200 success while private object remains undeleted!
+    expect(delMediaFail.status).toBe(503);
+    expect((delMediaFail.body as { code: string }).code).toBe("DELETION_INCOMPLETE");
+    expect(kvEntries.has(extraKeys[0]!)).toBe(true);
+    expect(kvEntries.has(extraKeys[1]!)).toBe(false);
+    // Removed from media_objects immediately (cannot be served while pending)
+    expect(await repo.getMediaObjectByKey(extraKeys[0]!)).toBeNull();
+
+    // KV recovers -> owner retry completes deletion and returns 200!
+    failDeleteKeys.clear();
+    const delMediaOk = await service.deleteMedia(m1, "m_extra", `Bearer ${tok1}`);
+    expect(delMediaOk.status).toBe(200);
+    expect(kvEntries.has(extraKeys[0]!)).toBe(false);
+    expect(await repo.countPendingObjectDeletions()).toBe(0);
+
+    // --- Scenario D: Delete Everything with transient KV failure (owner retry + cron recovery) ---
+    const sh1 = await service.upsertShareLink(m1, `Bearer ${tok1}`, {}, "127.0.0.1");
+    expect(sh1.status).toBe(201);
+    const { shareToken } = sh1.body as { shareToken: string };
+    const unlocked = await service.unlockShare(
+      { shareToken },
+      "127.0.0.1",
+      "https://our-museum-api.workers.dev",
+    );
+    expect(unlocked.status).toBe(200);
+    const signedMediaToken = (
+      unlocked.body as { mediaUrls: Record<string, Record<string, { token: string }>> }
+    ).mediaUrls.m_new!.large!.token;
+
+    // Fail KV delete on 1 of the 2 remaining objects during Delete Everything
+    failDeleteKeys.add(newKeys[1]!);
+    const delMusFail = await service.deleteMuseum(m1, `Bearer ${tok1}`);
+    expect(delMusFail.status).toBe(503);
+    expect((delMusFail.body as { code: string }).code).toBe("DELETION_INCOMPLETE");
+    expect(kvEntries.has(newKeys[0]!)).toBe(false);
+    expect(kvEntries.has(newKeys[1]!)).toBe(true);
+
+    // While deletion is pending, guest access AND signed media downloads MUST be blocked!
+    expect((await service.inspectShare({ shareToken }, "127.0.0.1")).status).toBe(404);
+    expect(
+      (await service.downloadSignedMedia(newKeys[1]!, signedMediaToken, "127.0.0.1")).status,
+    ).toBe(404);
+    // Owner cannot read or re-share the deleting museum either
+    expect((await service.getOwnerMuseum(m1, `Bearer ${tok1}`, "https://our-museum-api.workers.dev")).status).toBe(404);
+    expect((await service.upsertShareLink(m1, `Bearer ${tok1}`, {}, "127.0.0.1")).status).toBe(404);
+
+    // KV recovers -> owner retries DELETE /api/museums/:id -> completes & removes tombstone!
+    failDeleteKeys.clear();
+    const delMusOk = await service.deleteMuseum(m1, `Bearer ${tok1}`);
+    expect(delMusOk.status).toBe(200);
+    expect(kvEntries.size).toBe(0);
+    expect(await repo.countPendingObjectDeletions()).toBe(0);
+    const musCount1 = rawDb.prepare("SELECT COUNT(*) as c FROM museums").get() as { c: number };
+    expect(musCount1.c).toBe(0);
+
+    // --- Scenario E: Delete Everything failure recovered purely by background cron cleanup ---
+    const c2 = await service.createMuseum(emptyMuseum, "127.0.0.1");
+    const { museumId: m2, ownerToken: tok2 } = c2.body as { museumId: string; ownerToken: string };
+    await uploadPair(m2, tok2, "m_cron");
+    expect((await service.updateMuseum(m2, `Bearer ${tok2}`, docWithMedia("m_cron"))).status).toBe(200);
+
+    setFailAllDeletes(true);
+    const delM2Fail = await service.deleteMuseum(m2, `Bearer ${tok2}`);
+    expect(delM2Fail.status).toBe(503);
+    expect(kvEntries.size).toBe(2);
+    expect(await repo.countPendingObjectDeletions()).toBe(2);
+
+    // Cron runs after KV recovers -> deletes all KV objects, clears outbox, AND sweeps tombstone!
+    setFailAllDeletes(false);
+    expect(await service.cleanupExpiredUploads()).toBe(2);
+    expect(kvEntries.size).toBe(0);
+    expect(await repo.countPendingObjectDeletions()).toBe(0);
+    const musCountFinal = rawDb.prepare("SELECT COUNT(*) as c FROM museums").get() as { c: number };
+    const mediaCountFinal = rawDb.prepare("SELECT COUNT(*) as c FROM media_objects").get() as { c: number };
+    const outboxCountFinal = rawDb.prepare("SELECT COUNT(*) as c FROM pending_object_deletions").get() as { c: number };
+    expect(musCountFinal.c).toBe(0);
+    expect(mediaCountFinal.c).toBe(0);
+    expect(outboxCountFinal.c).toBe(0);
   });
 });

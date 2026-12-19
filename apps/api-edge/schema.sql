@@ -6,7 +6,8 @@ CREATE TABLE IF NOT EXISTS museums (
   document_json TEXT NOT NULL,
   revision INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  deleting_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS media_objects (
@@ -24,7 +25,8 @@ CREATE TABLE IF NOT EXISTS media_objects (
   exif_stripped INTEGER NOT NULL DEFAULT 0,
   metadata_sanitized INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
-  expires_at_ms INTEGER NOT NULL
+  expires_at_ms INTEGER NOT NULL,
+  claim_expires_at_ms INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_media_museum ON media_objects (museum_id);
@@ -49,3 +51,18 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   count INTEGER NOT NULL,
   reset_at_ms INTEGER NOT NULL
 );
+
+-- Durable deletion outbox so KV deletion failures NEVER orphan private objects
+CREATE TABLE IF NOT EXISTS pending_object_deletions (
+  object_key TEXT PRIMARY KEY,
+  museum_id TEXT,
+  media_id TEXT,
+  reason TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pending_del_created ON pending_object_deletions (attempts, created_at);
+CREATE INDEX IF NOT EXISTS idx_pending_del_museum ON pending_object_deletions (museum_id);
