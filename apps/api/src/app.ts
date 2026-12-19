@@ -8,7 +8,8 @@ import {
   type MuseumRepository,
   type PrivateObjectStore,
 } from "./core/ports.js";
-import { MuseumApiService } from "./core/service.js";
+import { LiveKitCloudService, type LiveKitServicePort } from "./core/livekit.js";
+import { MuseumApiService, type RealtimeRoomAdminPort } from "./core/service.js";
 
 const DEFAULT_ORIGINS = [
   "https://aliiis-museum-web.static.hf.space",
@@ -46,6 +47,9 @@ export interface BuildAppOptions {
   repo?: MuseumRepository;
   objects?: PrivateObjectStore;
   signingSecret?: string;
+  realtimeTicketSecret?: string;
+  realtimeAdmin?: RealtimeRoomAdminPort;
+  livekit?: LiveKitServicePort;
   nowFn?: () => number;
   allowedOrigins?: string[];
   publicBaseUrl?: string;
@@ -67,10 +71,23 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     process.env.API_SIGNING_SECRET ??
     `dev_${generateId("secret", 24)}`;
 
+  const realtimeTicketSecret =
+    options.realtimeTicketSecret ?? process.env.REALTIME_TICKET_SECRET ?? signingSecret;
+  const livekit =
+    options.livekit ??
+    new LiveKitCloudService({
+      url: process.env.LIVEKIT_URL,
+      apiKey: process.env.LIVEKIT_API_KEY,
+      apiSecret: process.env.LIVEKIT_API_SECRET,
+    });
+
   const service = new MuseumApiService({
     repo,
     objects,
     signingSecret,
+    realtimeTicketSecret,
+    ...(options.realtimeAdmin ? { realtimeAdmin: options.realtimeAdmin } : {}),
+    livekit,
     ...(options.nowFn ? { nowFn: options.nowFn } : {}),
   });
 
@@ -290,6 +307,57 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       req.ip || "local",
       getRequestBaseUrl(req, options.publicBaseUrl),
     );
+    if (res.headers) {
+      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+    }
+    return reply.code(res.status).send(res.body);
+  });
+
+  // ── Phase 6 Authenticated Realtime & LiveKit Voice Tickets ──────────────────
+  app.post<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId/realtime/ticket",
+    { bodyLimit: MAX_CONTROL_JSON_BYTES },
+    async (req, reply) => {
+      const res = await service.issueOwnerRealtimeTicket(
+        req.params.museumId,
+        req.headers.authorization,
+        req.body,
+        req.ip || "local",
+      );
+      if (res.headers) {
+        for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+      }
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.post("/api/share/realtime-ticket", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
+    const res = await service.issueGuestRealtimeTicket(req.body, req.ip || "local");
+    if (res.headers) {
+      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+    }
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.post<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId/voice/ticket",
+    { bodyLimit: MAX_CONTROL_JSON_BYTES },
+    async (req, reply) => {
+      const res = await service.issueOwnerVoiceTicket(
+        req.params.museumId,
+        req.headers.authorization,
+        req.body,
+        req.ip || "local",
+      );
+      if (res.headers) {
+        for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+      }
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.post("/api/share/voice-ticket", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
+    const res = await service.issueGuestVoiceTicket(req.body, req.ip || "local");
     if (res.headers) {
       for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
     }

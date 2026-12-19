@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "@our-museum/ui";
 import { useAppStore } from "../../store.js";
-import { getApiBaseUrl } from "../../lib/endpoints.js";
+import { getApiBaseUrl, getRealtimeEndpoints } from "../../lib/endpoints.js";
 import {
   MuseumApiError,
   REMOTE_PUBLISH_STATE_ID,
   deleteRemoteMuseumEverything,
   publishCreatorMuseum,
+  requestOwnerRealtimeTicket,
+  requestOwnerVoiceTicket,
   stopSharingRemoteMuseum,
   wakeBackendWithBackoff,
   type RemotePublishRecord,
@@ -768,6 +770,33 @@ export function CreatorWizard() {
         voiceMediaByNoteId[noteId] = rec.mediaId;
       }
       const mediaResolver = createLocalDraftMediaResolver(storage, voiceMediaByNoteId);
+      const rtEndpoints = getRealtimeEndpoints();
+      const hostDisplayName =
+        latestDraft.title.trim().slice(0, 24) || t(locale, "guest.characterHim");
+      const multiplayer =
+        apiBaseUrl && rtEndpoints && remotePublish && remotePublish.active
+          ? {
+              museumId: remotePublish.museumId,
+              realtimeWsBaseUrl: rtEndpoints.wsUrl.replace(/\/ws$/, ""),
+              selfRole: "host" as const,
+              displayName: hostDisplayName,
+              characterBase: "male" as const,
+              fetchTicket: (prefs?: { characterBase?: "female" | "male"; displayName?: string }) =>
+                requestOwnerRealtimeTicket(
+                  apiBaseUrl,
+                  remotePublish.museumId,
+                  remotePublish.ownerToken,
+                  prefs,
+                ),
+              fetchVoiceTicket: (displayName?: string) =>
+                requestOwnerVoiceTicket(
+                  apiBaseUrl,
+                  remotePublish.museumId,
+                  remotePublish.ownerToken,
+                  displayName,
+                ),
+            }
+          : undefined;
 
       enterCreatorPreview(
         activeLayout,
@@ -778,11 +807,14 @@ export function CreatorWizard() {
           themeFrames: theme.frames,
           spotlightColor: theme.lighting.artworkSpot.color,
           mediaResolver,
+          initialCharacter: "male",
+          museumTitle: latestDraft.title.trim() || t(locale, "app.name"),
+          ...(multiplayer ? { multiplayer } : {}),
           ...(saveFailed ? { draftFallback: reconciledDraft } : {}),
         },
       );
     },
-    [enterCreatorPreview, sizeValidation, storage, syncPersistenceIndicator],
+    [apiBaseUrl, enterCreatorPreview, locale, remotePublish, sizeValidation, storage, syncPersistenceIndicator],
   );
 
   // Phase 5: Save & Publish museum + processed private media to backend and obtain real share link

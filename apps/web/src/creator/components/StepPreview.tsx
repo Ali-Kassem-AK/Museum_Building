@@ -351,6 +351,15 @@ export function StepPreview({
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
+                          data-testid="share-walk-together-btn"
+                          onClick={onWalkIn3D}
+                          className="min-h-[44px] rounded-full px-5 text-xs sm:text-sm font-bold text-white shadow-sm transition-transform active:scale-95"
+                          style={{ background: "#059669" }}
+                        >
+                          {t(locale, "mp.walkTogetherBtn")}
+                        </button>
+                        <button
+                          type="button"
                           data-testid="share-copy-btn"
                           onClick={() => void handleCopyLink()}
                           className="min-h-[44px] rounded-full px-5 text-xs sm:text-sm font-bold text-white"

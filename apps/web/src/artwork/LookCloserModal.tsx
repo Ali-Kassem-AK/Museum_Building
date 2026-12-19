@@ -27,6 +27,10 @@ export interface LookCloserModalProps {
   onToggleVideoMute?: (artworkId: string) => void;
   /** Optional getter for the active video blob/src URL managed by VideoPlaybackManager. */
   getVideoSrc?: (artworkId: string) => string | null;
+  /** Optional Phase 6 multiplayer callback to point partner's attention to this artwork. */
+  onPointAtArtwork?: (artworkId: string) => void;
+  /** Whether this artwork is currently highlighted for the partner. */
+  isPointed?: boolean;
 }
 
 /**
@@ -77,6 +81,8 @@ export function LookCloserModal({
   onToggleVideoPlay,
   onToggleVideoMute,
   getVideoSrc,
+  onPointAtArtwork,
+  isPointed = false,
 }: LookCloserModalProps) {
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -563,18 +569,34 @@ export function LookCloserModal({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full min-h-[44px] rounded-full px-4 text-sm font-bold border transition-transform active:scale-95"
-            style={{
-              background: "var(--om-surface-soft)",
-              borderColor: "var(--om-border-soft)",
-              color: "var(--om-ink)",
-            }}
-          >
-            {t(locale, "artwork.close")}
-          </button>
+          <div className="flex flex-col gap-2">
+            {onPointAtArtwork && (
+              <button
+                type="button"
+                data-testid="look-closer-point-btn"
+                onClick={() => onPointAtArtwork(artwork.id)}
+                className="w-full min-h-[44px] rounded-full px-4 text-sm font-bold text-white transition-transform active:scale-95"
+                style={{
+                  background: isPointed ? "#059669" : "var(--om-primary-deep)",
+                }}
+              >
+                {isPointed ? t(locale, "mp.pointArtworkClear") : t(locale, "mp.pointArtworkBtn")}
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="look-closer-close"
+              onClick={onClose}
+              className="w-full min-h-[44px] rounded-full px-4 text-sm font-bold border transition-transform active:scale-95"
+              style={{
+                background: "var(--om-surface-soft)",
+                borderColor: "var(--om-border-soft)",
+                color: "var(--om-ink)",
+              }}
+            >
+              {t(locale, "artwork.close")}
+            </button>
+          </div>
         </div>
       </div>
     </div>

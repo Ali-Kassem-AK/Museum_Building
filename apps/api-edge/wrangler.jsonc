@@ -17,6 +17,12 @@
       "id": "e2cfcc31530f4c6991aab3305c91c7c8"
     }
   ],
+  "services": [
+    {
+      "binding": "REALTIME_SERVICE",
+      "service": "our-museum-realtime"
+    }
+  ],
   "triggers": {
     "crons": ["0 */6 * * *"]
   },

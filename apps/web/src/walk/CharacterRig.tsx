@@ -12,10 +12,12 @@ export function CharacterRig({
   base,
   walkStateRef,
   animPoseRef,
+  forceVisibleRef,
 }: {
   base: CharacterBase;
   walkStateRef: MutableRefObject<WalkStepSnapshot>;
   animPoseRef: MutableRefObject<CharacterPose>;
+  forceVisibleRef?: MutableRefObject<boolean>;
 }) {
   const rootRef = useRef<THREE.Group>(null);
   const bodyRef = useRef<THREE.Group>(null);
@@ -30,12 +32,13 @@ export function CharacterRig({
     if (!root) return;
     const snap = walkStateRef.current;
     const pose = animPoseRef.current;
+    const shouldShow = snap.showCharacter || Boolean(forceVisibleRef?.current);
 
-    root.visible = snap.showCharacter;
+    root.visible = shouldShow;
     root.position.set(snap.playerPos.x, snap.playerPos.y, snap.playerPos.z);
     root.rotation.y = snap.characterRotYRad;
 
-    if (!snap.showCharacter) return;
+    if (!shouldShow) return;
 
     if (bodyRef.current) {
       bodyRef.current.position.y = pose.torsoBobY;

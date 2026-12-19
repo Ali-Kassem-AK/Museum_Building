@@ -11,7 +11,7 @@ import {
 } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type * as THREE from "three";
-import type { MuseumArtwork, MuseumCollider } from "@our-museum/shared";
+import type { MuseumArtwork, MuseumCollider, MuseumEmoteId } from "@our-museum/shared";
 import { t } from "@our-museum/ui";
 import { useAppStore } from "../store.js";
 import type {
@@ -20,6 +20,25 @@ import type {
 } from "../artwork/ArtworkLayer.js";
 import type { LookCloserArtworkContext } from "../artwork/LookCloserModal.js";
 import type { VideoItemSnapshot } from "../artwork/videoManager.js";
+import { getCreatorStorage, type CreatorStorageAdapter } from "../creator/storageAdapter.js";
+import {
+  MuseumMultiplayerClient,
+  type MultiplayerClientState,
+} from "../multiplayer/realtimeClient.js";
+import { RemotePartnerInterpolator } from "../multiplayer/remotePlayerInterpolator.js";
+import {
+  captureTogetherSelfie,
+  downloadSelfieKeepsake,
+  listLocalSelfieKeepsakes,
+  loadSelfieKeepsakeBlob,
+  saveSelfieKeepsakeLocally,
+  shareOrDownloadSelfieKeepsake,
+  type SavedSelfieKeepsake,
+} from "../multiplayer/selfieCapture.js";
+import {
+  MuseumVoiceClient,
+  type VoiceClientSnapshot,
+} from "../multiplayer/voiceClient.js";
 
 // Lazy-loaded chunks so ordinary #walk (PHASE1_TEST_ROOM) never pays upfront cost
 // while both Creator Wizard "Walk it in 3D" and dev #layout-debug reuse the exact same real 3D scene.
@@ -38,6 +57,24 @@ const ArtworkLayer = lazy(() =>
 const LookCloserModal = lazy(() =>
   import("../artwork/LookCloserModal.js").then((m) => ({
     default: m.LookCloserModal,
+  })),
+);
+
+const RemotePartnerRig = lazy(() =>
+  import("../multiplayer/RemotePartnerRig.js").then((m) => ({
+    default: m.RemotePartnerRig,
+  })),
+);
+
+const ArtworkPointerMarker = lazy(() =>
+  import("../multiplayer/ArtworkPointerMarker.js").then((m) => ({
+    default: m.ArtworkPointerMarker,
+  })),
+);
+
+const MultiplayerHud = lazy(() =>
+  import("../multiplayer/MultiplayerHud.js").then((m) => ({
+    default: m.MultiplayerHud,
   })),
 );
 import { copyText } from "../lib/clipboard.js";
@@ -162,6 +199,23 @@ declare global {
       openArtworkById?: (artworkId: string) => boolean;
       toggleVideoPlay?: (surfaceId: string) => boolean;
       toggleVideoMute?: (surfaceId: string) => boolean;
+      multiplayer?: {
+        status: string;
+        selfRole: string;
+        partner: MultiplayerClientState["partner"];
+        followState: MultiplayerClientState["followState"];
+        pointedArtwork: MultiplayerClientState["pointedArtwork"];
+        chatCount: number;
+        rttMs: number | null;
+        avgRttMs: number | null;
+        movesSentCount: number;
+        reconnectCount: number;
+        voiceStatus: VoiceClientSnapshot["status"];
+        voiceMuted: boolean;
+        savedKeepsakesCount: number;
+        simulateNetworkDrop: () => void;
+        reconnectNow: () => void;
+      } | null;
       report: string;
     };
   }
@@ -292,6 +346,9 @@ function WalkRigLoop({
   perfRef,
   debugOpen,
   onPerfSample,
+  mpClientRef,
+  forceLocalVisibleRef,
+  sceneBridgeRef,
 }: {
   characterBase: CharacterBase;
   targetFov: number;
@@ -306,13 +363,23 @@ function WalkRigLoop({
   perfRef: MutableRefObject<WalkPerfSnapshot>;
   debugOpen: boolean;
   onPerfSample: (sample: WalkPerfSnapshot) => void;
+  mpClientRef: MutableRefObject<MuseumMultiplayerClient | null>;
+  forceLocalVisibleRef: MutableRefObject<boolean>;
+  sceneBridgeRef: MutableRefObject<{ gl: THREE.WebGLRenderer; scene: THREE.Scene } | null>;
 }) {
-  const { camera, gl } = useThree();
+  const { camera, gl, scene } = useThree();
   const samplesRef = useRef<number[]>([]);
   const frameCountRef = useRef(0);
   const startedAtRef = useRef(performance.now());
   const lastReportRef = useRef(performance.now());
   const allTimeMinRef = useRef(Number.POSITIVE_INFINITY);
+
+  useEffect(() => {
+    sceneBridgeRef.current = { gl, scene };
+    return () => {
+      sceneBridgeRef.current = null;
+    };
+  }, [gl, scene, sceneBridgeRef]);
 
   // Apply responsive FOV and far-clip cleanly when viewport or scene scale changes
   useEffect(() => {
@@ -347,9 +414,22 @@ function WalkRigLoop({
     camera.position.set(snap.cameraPos.x, snap.cameraPos.y, snap.cameraPos.z);
     camera.lookAt(snap.cameraLookAt.x, snap.cameraLookAt.y, snap.cameraLookAt.z);
 
+    // 3b. Phase 6 multiplayer 10-15 Hz outbound movement sync (zero React state updates)
+    const now = performance.now();
+    mpClientRef.current?.sendMoveIfDue(
+      {
+        x: snap.playerPos.x,
+        y: snap.playerPos.y,
+        z: snap.playerPos.z,
+        rotY: (snap.characterRotYRad * 180) / Math.PI,
+        animState: pose.state,
+        cameraMode: snap.cameraMode,
+      },
+      now,
+    );
+
     // 4. Lightweight 250ms telemetry sampling (only triggers React state when debug drawer is open)
     frameCountRef.current += 1;
-    const now = performance.now();
     const elapsed = now - lastReportRef.current;
     if (elapsed >= 250) {
       const fps = Math.round((frameCountRef.current * 1000) / elapsed);
@@ -394,6 +474,7 @@ function WalkRigLoop({
       base={characterBase}
       walkStateRef={walkStateRef}
       animPoseRef={animPoseRef}
+      forceVisibleRef={forceLocalVisibleRef}
     />
   );
 }
@@ -440,6 +521,40 @@ export function WalkDemo() {
     snapshot: VideoItemSnapshot;
     artwork: MuseumArtwork;
   } | null>(null);
+
+  // Phase 6 Multiplayer, Voice & Selfie Together state (only active when walkSession.multiplayer exists)
+  const [mpState, setMpState] = useState<MultiplayerClientState | null>(null);
+  const [voiceState, setVoiceState] = useState<VoiceClientSnapshot>({
+    status: "idle",
+    muted: true,
+    pttActive: false,
+    localSpeaking: false,
+    remoteSpeaking: false,
+    canPlaybackAudio: true,
+  });
+  const [selfieCapturing, setSelfieCapturing] = useState(false);
+  const [selfiePreview, setSelfiePreview] = useState<{
+    dataUrl: string;
+    blob: Blob;
+    withPartner: boolean;
+  } | null>(null);
+  const [selfieError, setSelfieError] = useState(false);
+  const [savedKeepsakes, setSavedKeepsakes] = useState<SavedSelfieKeepsake[]>([]);
+  const [partnerHeartNonce, setPartnerHeartNonce] = useState(0);
+
+  const mpClientRef = useRef<MuseumMultiplayerClient | null>(null);
+  const voiceClientRef = useRef<MuseumVoiceClient | null>(null);
+  const partnerInterpRef = useRef<RemotePartnerInterpolator>(new RemotePartnerInterpolator());
+  const forceLocalVisibleRef = useRef<boolean>(false);
+  const sceneBridgeRef = useRef<{ gl: THREE.WebGLRenderer; scene: THREE.Scene } | null>(null);
+  const keepsakeStorageRef = useRef<CreatorStorageAdapter | null>(null);
+  const mpStateRef = useRef<MultiplayerClientState | null>(null);
+  const voiceStateRef = useRef<VoiceClientSnapshot>(voiceState);
+  const savedKeepsakesCountRef = useRef<number>(0);
+
+  mpStateRef.current = mpState;
+  voiceStateRef.current = voiceState;
+  savedKeepsakesCountRef.current = savedKeepsakes.length;
 
   const canvasSurfaceRef = useRef<HTMLDivElement>(null);
   const artworkBridgeRef = useRef<ArtworkSystemBridge | null>(null);
@@ -599,16 +714,199 @@ export function WalkDemo() {
     audioRef.current.unlock();
   }, []);
 
+  // Phase 6 Multiplayer + Voice lifecycle (strictly bound to walkSession.multiplayer)
+  const mpConfig = walkSession?.multiplayer ?? null;
+  useEffect(() => {
+    const partnerInterp = partnerInterpRef.current;
+    if (!mpConfig) {
+      mpClientRef.current?.dispose();
+      mpClientRef.current = null;
+      voiceClientRef.current?.dispose();
+      voiceClientRef.current = null;
+      partnerInterp.setSnapshot(null);
+      setMpState(null);
+      return;
+    }
+
+    const storage = keepsakeStorageRef.current ?? getCreatorStorage();
+    keepsakeStorageRef.current = storage;
+    void listLocalSelfieKeepsakes(storage).then((list) => setSavedKeepsakes(list)).catch(() => {});
+
+    const voiceClient = new MuseumVoiceClient((snap) => {
+      setVoiceState(snap);
+      mpClientRef.current?.sendVoiceState(
+        snap.status === "connected",
+        snap.muted,
+        snap.localSpeaking,
+      );
+    });
+    voiceClientRef.current = voiceClient;
+
+    const client = new MuseumMultiplayerClient(mpConfig, {
+      onStateChange: (next) => {
+        setMpState(next);
+        if (next.lastHeart && next.lastHeart.senderRole !== next.selfRole) {
+          setPartnerHeartNonce(next.lastHeart.nonce);
+        }
+        // Immediately disconnect voice if sharing was revoked or museum deleted
+        if (next.status === "revoked" || next.status === "deleted") {
+          void voiceClient.disconnect();
+        }
+      },
+      onRemotePlayerSnapshot: (partner) => {
+        partnerInterp.setSnapshot(partner);
+      },
+      onRestoredPose: (selfSnap) => {
+        const yawRad = (selfSnap.rotY * Math.PI) / 180 - Math.PI;
+        const snap = controllerRef.current.resetPose({
+          x: selfSnap.x,
+          z: selfSnap.z,
+          yawRad,
+          mode: selfSnap.cameraMode,
+        });
+        walkStateRef.current = snap;
+        setCameraMode(selfSnap.cameraMode);
+      },
+    });
+    mpClientRef.current = client;
+    setMpState(client.getState());
+    client.connect();
+
+    const onPageHide = () => {
+      client.disconnect("client_leave");
+      void voiceClient.disconnect();
+    };
+    window.addEventListener("pagehide", onPageHide);
+
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      client.dispose();
+      mpClientRef.current = null;
+      voiceClient.dispose();
+      voiceClientRef.current = null;
+      partnerInterp.setSnapshot(null);
+      setMpState(null);
+    };
+  }, [mpConfig]);
+
   const handleToggleCamera = useCallback(() => {
     ensureAudioUnlocked();
     const next = controllerRef.current.toggleCameraMode();
     setCameraMode(next);
+    mpClientRef.current?.sendProfile({ cameraMode: next });
   }, [ensureAudioUnlocked]);
 
   const handleToggleCharacter = useCallback(() => {
     ensureAudioUnlocked();
-    setCharacterBase((prev) => (prev === "female" ? "male" : "female"));
+    setCharacterBase((prev) => {
+      const next = prev === "female" ? "male" : "female";
+      mpClientRef.current?.sendProfile({ characterBase: next });
+      return next;
+    });
   }, [ensureAudioUnlocked]);
+
+  const handleLookTowardWorldPoint = useCallback((tx: number, tz: number) => {
+    const snap = walkStateRef.current;
+    const dx = tx - snap.playerPos.x;
+    const dz = tz - snap.playerPos.z;
+    if (Math.hypot(dx, dz) < 0.05) return;
+    // WalkController camera forward is (-sin(yaw), 0, -cos(yaw))
+    const yawRad = Math.atan2(-dx, -dz);
+    const updated = controllerRef.current.resetPose({
+      x: snap.playerPos.x,
+      z: snap.playerPos.z,
+      yawRad,
+      mode: snap.cameraMode,
+    });
+    walkStateRef.current = updated;
+  }, []);
+
+  const handleFaceLeader = useCallback(() => {
+    const partner = partnerInterpRef.current.getState();
+    if (!partner.visible) return;
+    handleLookTowardWorldPoint(partner.x, partner.z);
+  }, [handleLookTowardWorldPoint]);
+
+  const handleLookAtPointedArtwork = useCallback(
+    (artworkId: string) => {
+      const sess = walkSessionRef.current;
+      if (!sess) return;
+      const art = (sess.artworks ?? []).find((a) => a.id === artworkId);
+      if (!art) return;
+      const slot = sess.layout.slots.find((s) => s.id === art.slotId);
+      if (!slot) return;
+      handleLookTowardWorldPoint(slot.position[0], slot.position[2]);
+    },
+    [handleLookTowardWorldPoint],
+  );
+
+  const handleCaptureSelfie = useCallback(async () => {
+    const bridge = sceneBridgeRef.current;
+    if (!bridge || selfieCapturing) return;
+    setSelfieCapturing(true);
+    setSelfieError(false);
+    try {
+      const localSnap = walkStateRef.current;
+      const partner = partnerInterpRef.current.getState();
+      const captured = await captureTogetherSelfie({
+        gl: bridge.gl,
+        scene: bridge.scene,
+        localPos: {
+          x: localSnap.playerPos.x,
+          y: localSnap.playerPos.y,
+          z: localSnap.playerPos.z,
+          rotYRad: localSnap.characterRotYRad,
+        },
+        partnerPos: partner.visible
+          ? {
+              x: partner.x,
+              y: partner.y,
+              z: partner.z,
+              rotYRad: (partner.rotYDeg * Math.PI) / 180,
+            }
+          : null,
+        setForceLocalVisible: (force) => {
+          forceLocalVisibleRef.current = force;
+        },
+        museumTitle: walkSessionRef.current?.museumTitle,
+      });
+
+      setSelfiePreview({
+        dataUrl: captured.dataUrl,
+        blob: captured.blob,
+        withPartner: captured.withPartner,
+      });
+
+      const storage = keepsakeStorageRef.current ?? getCreatorStorage();
+      keepsakeStorageRef.current = storage;
+      await saveSelfieKeepsakeLocally(
+        storage,
+        captured,
+        walkSessionRef.current?.museumTitle ?? "Our Museum",
+      );
+      const updated = await listLocalSelfieKeepsakes(storage);
+      setSavedKeepsakes(updated);
+    } catch {
+      setSelfieError(true);
+    } finally {
+      setSelfieCapturing(false);
+    }
+  }, [selfieCapturing]);
+
+  const handleOpenSavedKeepsake = useCallback(async (mediaId: string) => {
+    const storage = keepsakeStorageRef.current ?? getCreatorStorage();
+    keepsakeStorageRef.current = storage;
+    const blob = await loadSelfieKeepsakeBlob(storage, mediaId);
+    if (!blob) return;
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error("Read error"));
+      reader.readAsDataURL(blob);
+    });
+    setSelfieError(false);
+    setSelfiePreview({ dataUrl, blob, withPartner: true });
+  }, []);
 
   const handleToggleMute = useCallback(() => {
     const nextMuted = audioRef.current.toggleMute();
@@ -930,6 +1228,25 @@ export function WalkDemo() {
                 artworkBridgeRef.current?.toggleVideoMute(id) ?? true,
             }
           : {}),
+        multiplayer: mpStateRef.current
+          ? {
+              status: mpStateRef.current.status,
+              selfRole: mpStateRef.current.selfRole,
+              partner: mpStateRef.current.partner,
+              followState: mpStateRef.current.followState,
+              pointedArtwork: mpStateRef.current.pointedArtwork,
+              chatCount: mpStateRef.current.chatMessages.length,
+              rttMs: mpStateRef.current.rttMs,
+              avgRttMs: mpStateRef.current.avgRttMs,
+              movesSentCount: mpStateRef.current.movesSentCount,
+              reconnectCount: mpStateRef.current.reconnectCount,
+              voiceStatus: voiceStateRef.current.status,
+              voiceMuted: voiceStateRef.current.muted,
+              savedKeepsakesCount: savedKeepsakesCountRef.current,
+              simulateNetworkDrop: () => mpClientRef.current?.disconnect("network_drop"),
+              reconnectNow: () => mpClientRef.current?.connect(),
+            }
+          : null,
         report: buildReport(),
       };
     };
@@ -1067,6 +1384,27 @@ export function WalkDemo() {
                 onSelectArtwork={handleSelectArtwork}
                 onNearbyVideoChange={handleNearbyVideoChange}
               />
+              {walkSession.multiplayer && mpState && (
+                <>
+                  <RemotePartnerRig
+                    interpolatorRef={partnerInterpRef}
+                    characterBase={mpState.partner?.characterBase ?? (mpState.selfRole === "host" ? "female" : "male")}
+                    badgeLabel={
+                      mpState.partner
+                        ? `${mpState.partner.displayName} · ${mpState.partner.cameraMode === "first" ? "1P" : "3P"}${mpState.partner.voiceSpeaking ? " 🎙️" : ""}`
+                        : ""
+                    }
+                    voiceSpeaking={Boolean(mpState.partner?.voiceSpeaking)}
+                    activeEmote={mpState.partner?.emoteId ?? null}
+                    heartBurstNonce={partnerHeartNonce}
+                  />
+                  <ArtworkPointerMarker
+                    layout={walkSession.layout}
+                    artworks={walkSession.artworks ?? []}
+                    pointedArtwork={mpState.pointedArtwork}
+                  />
+                </>
+              )}
             </Suspense>
           ) : (
             <TestRoomGeometry />
@@ -1085,6 +1423,9 @@ export function WalkDemo() {
             perfRef={perfRef}
             debugOpen={debugMode && debugOpen}
             onPerfSample={setPerfDisplay}
+            mpClientRef={mpClientRef}
+            forceLocalVisibleRef={forceLocalVisibleRef}
+            sceneBridgeRef={sceneBridgeRef}
           />
         </Canvas>
       </div>
@@ -1437,6 +1778,91 @@ export function WalkDemo() {
         </div>
       )}
 
+      {/* Phase 6 Multiplayer, Voice, Chat, Emotes, Follow-Me & Selfie HUD */}
+      {walkSession?.multiplayer && mpState && !lookCloser && (
+        <Suspense fallback={null}>
+          <MultiplayerHud
+            locale={locale}
+            debugMode={debugMode}
+            mpState={mpState}
+            voiceState={voiceState}
+            selfieCapturing={selfieCapturing}
+            selfiePreview={selfiePreview}
+            selfieError={selfieError}
+            savedKeepsakes={savedKeepsakes}
+            onConnectVoice={() => {
+              ensureAudioUnlocked();
+              const cfg = walkSession.multiplayer;
+              if (cfg) {
+                void voiceClientRef.current?.connect(() => cfg.fetchVoiceTicket(cfg.displayName));
+              }
+            }}
+            onToggleVoiceMute={() => {
+              ensureAudioUnlocked();
+              void voiceClientRef.current?.toggleMute();
+            }}
+            onSetPtt={(active) => {
+              ensureAudioUnlocked();
+              void voiceClientRef.current?.setPushToTalk(active);
+            }}
+            onDisconnectVoice={() => {
+              void voiceClientRef.current?.disconnect();
+            }}
+            onUnlockVoiceAudio={() => {
+              ensureAudioUnlocked();
+              void voiceClientRef.current?.unlockAudioPlayback();
+            }}
+            onSendChat={(text) => {
+              mpClientRef.current?.sendChat(text);
+            }}
+            onSendEmote={(emoteId: MuseumEmoteId) => {
+              mpClientRef.current?.sendEmote(emoteId);
+            }}
+            onSendHeart={() => {
+              mpClientRef.current?.sendHeart();
+            }}
+            onRequestFollow={() => {
+              mpClientRef.current?.requestFollow();
+            }}
+            onRespondFollow={(accept) => {
+              mpClientRef.current?.respondFollow(accept);
+            }}
+            onStopFollow={() => {
+              mpClientRef.current?.stopFollow();
+            }}
+            onFaceLeader={handleFaceLeader}
+            onLookAtPointedArtwork={handleLookAtPointedArtwork}
+            onOpenPointedArtwork={(artworkId) => {
+              artworkBridgeRef.current?.openArtworkById(artworkId);
+            }}
+            onClearPointedArtwork={() => {
+              mpClientRef.current?.pointArtwork(null);
+            }}
+            onCaptureSelfie={() => {
+              void handleCaptureSelfie();
+            }}
+            onCloseSelfiePreview={() => {
+              setSelfiePreview(null);
+              setSelfieError(false);
+            }}
+            onDownloadSelfie={() => {
+              if (selfiePreview) downloadSelfieKeepsake(selfiePreview.blob);
+            }}
+            onShareSelfie={() => {
+              if (selfiePreview) {
+                void shareOrDownloadSelfieKeepsake(
+                  selfiePreview.blob,
+                  walkSession.museumTitle ?? "Our Museum Keepsake",
+                );
+              }
+            }}
+            onOpenSavedKeepsake={(mediaId) => {
+              void handleOpenSavedKeepsake(mediaId);
+            }}
+          />
+        </Suspense>
+      )}
+
       {/* Phase 3/4 "Look Closer" artwork detail modal (EN + AR RTL, accessible, pauses walk controls) */}
       {walkSession && lookCloser && (
         <Suspense fallback={null}>
@@ -1449,6 +1875,15 @@ export function WalkDemo() {
             onToggleVideoPlay={handleToggleVideoPlay}
             onToggleVideoMute={handleToggleVideoMute}
             getVideoSrc={(id) => artworkBridgeRef.current?.getVideoSrc(id) ?? null}
+            onPointAtArtwork={
+              walkSession.multiplayer && mpState?.status === "connected"
+                ? (artworkId) => {
+                    const alreadyPointed = mpState.pointedArtwork?.artworkId === artworkId;
+                    mpClientRef.current?.pointArtwork(alreadyPointed ? null : artworkId);
+                  }
+                : undefined
+            }
+            isPointed={mpState?.pointedArtwork?.artworkId === lookCloser.artwork.id}
           />
         </Suspense>
       )}

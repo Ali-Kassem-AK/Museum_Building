@@ -4,6 +4,7 @@ import { applyLocaleToDocument } from "@our-museum/ui";
 import type { ThemeFrameEntry } from "./artwork/frameStyles.js";
 import type { CreatorDraft } from "./creator/creatorDraft.js";
 import type { ArtworkMediaResolver } from "./creator/localMediaResolver.js";
+import type { MultiplayerSessionConfig } from "./multiplayer/realtimeClient.js";
 import { parseHashRoute, parseVisitTokenFromHash } from "./lib/viewport.js";
 
 export type ViewMode =
@@ -34,6 +35,10 @@ export interface GeneratedWalkSession {
   mediaResolver?: ArtworkMediaResolver;
   /** Optional guest-selected starting avatar ("female" | "male"). */
   initialCharacter?: "female" | "male";
+  /** Optional museum display title (used on local Selfie Together keepsakes). */
+  museumTitle?: string;
+  /** Optional Phase 6 authenticated multiplayer + voice session (when visiting a published museum). */
+  multiplayer?: MultiplayerSessionConfig;
 }
 
 /**
@@ -101,6 +106,9 @@ interface AppState {
       spotlightColor?: string;
       mediaResolver?: ArtworkMediaResolver;
       draftFallback?: CreatorDraft;
+      initialCharacter?: "female" | "male";
+      museumTitle?: string;
+      multiplayer?: MultiplayerSessionConfig;
     },
   ) => void;
   enterGuestMuseum: (
@@ -113,6 +121,8 @@ interface AppState {
       spotlightColor?: string;
       mediaResolver?: ArtworkMediaResolver;
       initialCharacter?: "female" | "male";
+      museumTitle?: string;
+      multiplayer?: MultiplayerSessionConfig;
     },
   ) => void;
   exitWalk: () => void;
@@ -195,6 +205,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...(options?.themeFrames ? { themeFrames: options.themeFrames } : {}),
         ...(options?.spotlightColor ? { spotlightColor: options.spotlightColor } : {}),
         ...(options?.mediaResolver ? { mediaResolver: options.mediaResolver } : {}),
+        ...(options?.initialCharacter ? { initialCharacter: options.initialCharacter } : {}),
+        ...(options?.museumTitle ? { museumTitle: options.museumTitle } : {}),
+        ...(options?.multiplayer ? { multiplayer: options.multiplayer } : {}),
       },
       walkReturnView: "create",
       creatorDraftFallback: options?.draftFallback ?? null,
@@ -213,6 +226,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...(options?.spotlightColor ? { spotlightColor: options.spotlightColor } : {}),
         ...(options?.mediaResolver ? { mediaResolver: options.mediaResolver } : {}),
         ...(options?.initialCharacter ? { initialCharacter: options.initialCharacter } : {}),
+        ...(options?.museumTitle ? { museumTitle: options.museumTitle } : {}),
+        ...(options?.multiplayer ? { multiplayer: options.multiplayer } : {}),
       },
       walkReturnView: "visit",
       creatorDraftFallback: null,

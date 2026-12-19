@@ -1,0 +1,363 @@
+import { DatabaseSync } from "node:sqlite";
+import { describe, expect, it } from "vitest";
+import {
+  MUSEUM_RT_RECONNECT_GRACE_MS,
+  signInternalRealtimeAuthHeader,
+  signMuseumRealtimeTicket,
+  verifyInternalRealtimeAuthHeader,
+  type MuseumRealtimeRole,
+  type MuseumRtServerMessage,
+} from "@our-museum/shared";
+import { MuseumMultiplayerController } from "../src/museumRoom.js";
+import type { RoomContextLike, RoomSqlStorageLike } from "../src/room.js";
+
+const TEST_SECRET = "phase6-test-realtime-ticket-secret-0123456789abcdef";
+
+class FakeWebSocket {
+  public attachment: unknown = null;
+  public accepted = false;
+  public closed: { code: number; reason: string } | null = null;
+  public sent: MuseumRtServerMessage[] = [];
+
+  accept(): void {
+    this.accepted = true;
+  }
+  send(data: string): void {
+    this.sent.push(JSON.parse(data) as MuseumRtServerMessage);
+  }
+  close(code = 1000, reason = ""): void {
+    this.closed = { code, reason };
+  }
+  serializeAttachment(value: unknown): void {
+    this.attachment = structuredClone(value);
+  }
+  deserializeAttachment(): unknown {
+    return this.attachment;
+  }
+}
+
+function createHarness() {
+  const db = new DatabaseSync(":memory:");
+  let nowMs = 1_765_000_000_000;
+  const sockets: Array<{ ws: FakeWebSocket; tags: string[] }> = [];
+
+  const sql: RoomSqlStorageLike = {
+    exec<T = Record<string, unknown>>(query: string, ...bindings: unknown[]) {
+      const stmt = db.prepare(query);
+      const isSelect = /^\s*SELECT/i.test(query);
+      if (isSelect) {
+        const rows = stmt.all(...(bindings as never[])) as T[];
+        return { toArray: () => rows };
+      }
+      stmt.run(...(bindings as never[]));
+      return { toArray: () => [] as T[] };
+    },
+  };
+
+  const ctx: RoomContextLike = {
+    acceptWebSocket(ws: WebSocket, tags: string[] = []) {
+      const fake = ws as unknown as FakeWebSocket;
+      fake.accept();
+      sockets.push({ ws: fake, tags });
+    },
+    getWebSockets(tag?: string) {
+      return sockets
+        .filter((s) => !s.ws.closed && (!tag || s.tags.includes(tag)))
+        .map((s) => s.ws as unknown as WebSocket);
+    },
+  };
+
+  const makeController = () => new MuseumMultiplayerController(ctx, sql, TEST_SECRET, () => nowMs);
+
+  const connectClient = (controller: MuseumMultiplayerController, museumId: string) => {
+    const client = new FakeWebSocket();
+    const server = new FakeWebSocket();
+    controller.handleWebSocketUpgrade(museumId, () => [
+      client as unknown as WebSocket,
+      server as unknown as WebSocket,
+    ]);
+    return server;
+  };
+
+  const mintTicket = async (
+    museumId: string,
+    role: MuseumRealtimeRole,
+    opts?: {
+      jti?: string;
+      iat?: number;
+      exp?: number;
+      secret?: string;
+      artworkIds?: string[];
+      displayName?: string;
+      characterBase?: "male" | "female";
+    },
+  ) => {
+    const iat = opts?.iat ?? nowMs;
+    const exp = opts?.exp ?? nowMs + 60_000;
+    return signMuseumRealtimeTicket(opts?.secret ?? TEST_SECRET, {
+      kind: "rt_ticket",
+      jti: opts?.jti ?? `jti_${role}_${Math.random().toString(36).slice(2, 10)}`,
+      museumId,
+      role,
+      displayName: opts?.displayName ?? (role === "host" ? "Ahmed" : "Sara"),
+      characterBase: opts?.characterBase ?? (role === "host" ? "male" : "female"),
+      spawn: role === "host" ? { x: 1, z: 1, rotY: 0 } : { x: 2, z: 1, rotY: 180 },
+      bounds: { minX: -20, maxX: 20, minZ: -20, maxZ: 20 },
+      artworkIds: opts?.artworkIds ?? ["art_1", "art_2"],
+      iat,
+      exp,
+    });
+  };
+
+  return {
+    db,
+    ctx,
+    sql,
+    getNow: () => nowMs,
+    advanceMs: (ms: number) => {
+      nowMs += ms;
+    },
+    makeController,
+    connectClient,
+    mintTicket,
+  };
+}
+
+describe("Phase 6 — Authenticated Private Museum Durable Object Room", () => {
+  it("enforces auth-first handshake, rejects invalid/expired/replayed/cross-museum tickets, and connects host + guest cleanly", async () => {
+    const h = createHarness();
+    const ctrl = h.makeController();
+    const museumId = "mus_alpha_1";
+
+    // 1. Unauthenticated socket sending move before auth is rejected & closed
+    const unauth = h.connectClient(ctrl, museumId);
+    expect(unauth.sent).toHaveLength(0); // Zero state leaked before auth!
+    await ctrl.handleMessage(
+      unauth as unknown as WebSocket,
+      JSON.stringify({ type: "move", x: 0, y: 0, z: 0, rotY: 0, animState: "idle", cameraMode: "first", seq: 1 }),
+    );
+    expect(unauth.closed?.code).toBe(4002);
+    expect(unauth.sent[0]).toMatchObject({ type: "error", code: "auth_required" });
+
+    // 2. Invalid signature ticket rejected
+    const badSigWs = h.connectClient(ctrl, museumId);
+    const badSigTicket = await h.mintTicket(museumId, "guest", { secret: "wrong-secret-0123456789abcdef" });
+    await ctrl.handleMessage(badSigWs as unknown as WebSocket, JSON.stringify({ type: "auth", ticket: badSigTicket }));
+    expect(badSigWs.closed?.code).toBe(4003);
+    expect(badSigWs.sent[0]).toMatchObject({ type: "error", code: "invalid_ticket" });
+
+    // 3. Expired ticket rejected
+    const expWs = h.connectClient(ctrl, museumId);
+    const expTicket = await h.mintTicket(museumId, "guest", { exp: h.getNow() - 1000 });
+    await ctrl.handleMessage(expWs as unknown as WebSocket, JSON.stringify({ type: "auth", ticket: expTicket }));
+    expect(expWs.closed?.code).toBe(4003);
+    expect(expWs.sent[0]).toMatchObject({ type: "error", code: "ticket_expired" });
+
+    // 4. Ticket for Museum B presented to Museum A rejected (room isolation!)
+    const wrongMusWs = h.connectClient(ctrl, museumId);
+    const otherTicket = await h.mintTicket("mus_beta_2", "guest");
+    await ctrl.handleMessage(wrongMusWs as unknown as WebSocket, JSON.stringify({ type: "auth", ticket: otherTicket }));
+    expect(wrongMusWs.closed?.code).toBe(4003);
+    expect(wrongMusWs.sent[0]).toMatchObject({ type: "error", code: "ticket_museum_mismatch" });
+
+    // 5. Valid Host + Guest join -> both receive welcome & see each other
+    const hostWs = h.connectClient(ctrl, museumId);
+    const hostTicket = await h.mintTicket(museumId, "host", { jti: "jti_host_once" });
+    await ctrl.handleMessage(hostWs as unknown as WebSocket, JSON.stringify({ type: "auth", ticket: hostTicket }));
+    expect(hostWs.closed).toBeNull();
+    expect(hostWs.sent[0]).toMatchObject({ type: "welcome", selfRole: "host", restored: false });
+
+    // 6. Replaying the exact same ticket fails with ticket_replayed!
+    const replayWs = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(replayWs as unknown as WebSocket, JSON.stringify({ type: "auth", ticket: hostTicket }));
+    expect(replayWs.closed?.code).toBe(4003);
+    expect(replayWs.sent[0]).toMatchObject({ type: "error", code: "ticket_replayed" });
+
+    // 7. Valid Guest joins -> Host immediately receives player_joined + state
+    const guestWs = h.connectClient(ctrl, museumId);
+    const guestTicket = await h.mintTicket(museumId, "guest");
+    await ctrl.handleMessage(guestWs as unknown as WebSocket, JSON.stringify({ type: "auth", ticket: guestTicket }));
+    expect(guestWs.closed).toBeNull();
+    expect(guestWs.sent[0]).toMatchObject({ type: "welcome", selfRole: "guest" });
+    const hostJoinedMsg = hostWs.sent.find((m) => m.type === "player_joined");
+    expect(hostJoinedMsg).toBeDefined();
+
+    // 8. Duplicate Guest connection replaces previous Guest socket cleanly without creating 3 players!
+    const guestWs2 = h.connectClient(ctrl, museumId);
+    const guestTicket2 = await h.mintTicket(museumId, "guest");
+    await ctrl.handleMessage(guestWs2 as unknown as WebSocket, JSON.stringify({ type: "auth", ticket: guestTicket2 }));
+    expect(guestWs.closed?.code).toBe(4005);
+    expect(guestWs2.sent[0]).toMatchObject({ type: "welcome", selfRole: "guest", restored: true });
+    const welcome2 = guestWs2.sent[0] as Extract<MuseumRtServerMessage, { type: "welcome" }>;
+    expect(welcome2.players).toHaveLength(2);
+  });
+
+  it("validates movement, chat, emotes, follow-me, artwork pointing, and survives DO hibernation reconnect", async () => {
+    const h = createHarness();
+    const ctrl = h.makeController();
+    const museumId = "mus_sync_1";
+
+    const hostWs = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      hostWs as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await h.mintTicket(museumId, "host") }),
+    );
+    const guestWs = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      guestWs as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await h.mintTicket(museumId, "guest") }),
+    );
+    hostWs.sent.length = 0;
+    guestWs.sent.length = 0;
+
+    // 1. Valid movement updates partner; out-of-bounds & stale seq rejected/ignored
+    await ctrl.handleMessage(
+      hostWs as unknown as WebSocket,
+      JSON.stringify({ type: "move", x: 5.5, y: 0, z: -3.2, rotY: 90, animState: "walk", cameraMode: "third", seq: 2 }),
+    );
+    const stateToGuest = guestWs.sent.find((m) => m.type === "state") as Extract<MuseumRtServerMessage, { type: "state" }>;
+    expect(stateToGuest.players.find((p) => p.role === "host")).toMatchObject({
+      x: 5.5,
+      z: -3.2,
+      animState: "walk",
+      cameraMode: "third",
+      lastAckSeq: 2,
+    });
+
+    // Out of bounds rejected
+    hostWs.sent.length = 0;
+    await ctrl.handleMessage(
+      hostWs as unknown as WebSocket,
+      JSON.stringify({ type: "move", x: 150, y: 0, z: 0, rotY: 0, animState: "walk", cameraMode: "first", seq: 3 }),
+    );
+    expect(hostWs.sent[0]).toMatchObject({ type: "error", code: "invalid_message" });
+
+    // Oversized frame rejected
+    hostWs.sent.length = 0;
+    await ctrl.handleMessage(
+      hostWs as unknown as WebSocket,
+      JSON.stringify({ type: "chat", text: "a".repeat(3000) }),
+    );
+    expect(hostWs.sent[0]).toMatchObject({ type: "error", code: "message_too_large" });
+
+    // 2. Bilingual EN + AR + emoji chat & sliding-window rate limit (6 per 10s)
+    guestWs.sent.length = 0;
+    await ctrl.handleMessage(
+      hostWs as unknown as WebSocket,
+      JSON.stringify({ type: "chat", text: "أهلاً يا حبيبتي ❤️ Welcome!" }),
+    );
+    const chatMsg = guestWs.sent.find((m) => m.type === "chat") as Extract<MuseumRtServerMessage, { type: "chat" }>;
+    expect(chatMsg.message.text).toBe("أهلاً يا حبيبتي ❤️ Welcome!");
+    expect(chatMsg.message.senderRole).toBe("host");
+
+    for (let i = 0; i < 5; i += 1) {
+      await ctrl.handleMessage(hostWs as unknown as WebSocket, JSON.stringify({ type: "chat", text: `m${i}` }));
+    }
+    hostWs.sent.length = 0;
+    await ctrl.handleMessage(hostWs as unknown as WebSocket, JSON.stringify({ type: "chat", text: "spam7" }));
+    expect(hostWs.sent[0]).toMatchObject({ type: "error", code: "rate_limited" });
+
+    // 3. Emote allowlist + cooldown & quick heart
+    guestWs.sent.length = 0;
+    await ctrl.handleMessage(hostWs as unknown as WebSocket, JSON.stringify({ type: "emote", emoteId: "wave" }));
+    expect(guestWs.sent.some((m) => m.type === "emote" && m.emoteId === "wave")).toBe(true);
+    hostWs.sent.length = 0;
+    await ctrl.handleMessage(hostWs as unknown as WebSocket, JSON.stringify({ type: "emote", emoteId: "dance" }));
+    expect(hostWs.sent[0]).toMatchObject({ type: "error", code: "rate_limited" });
+
+    // 4. Follow-me flow (invite -> accept -> active -> stop)
+    guestWs.sent.length = 0;
+    await ctrl.handleMessage(hostWs as unknown as WebSocket, JSON.stringify({ type: "follow_request" }));
+    expect(guestWs.sent.find((m) => m.type === "follow_state")).toMatchObject({
+      followState: { status: "pending", leaderRole: "host", followerRole: "guest" },
+    });
+    hostWs.sent.length = 0;
+    await ctrl.handleMessage(guestWs as unknown as WebSocket, JSON.stringify({ type: "follow_respond", accept: true }));
+    expect(hostWs.sent.find((m) => m.type === "follow_state")).toMatchObject({
+      followState: { status: "active", leaderRole: "host", followerRole: "guest" },
+    });
+
+    // 5. Point-at-artwork validates real artworkIds and rejects forged IDs
+    guestWs.sent.length = 0;
+    await ctrl.handleMessage(hostWs as unknown as WebSocket, JSON.stringify({ type: "point_artwork", artworkId: "art_1" }));
+    expect(guestWs.sent.find((m) => m.type === "artwork_pointer")).toMatchObject({
+      pointedArtwork: { artworkId: "art_1", senderRole: "host" },
+    });
+    h.advanceMs(500);
+    hostWs.sent.length = 0;
+    await ctrl.handleMessage(hostWs as unknown as WebSocket, JSON.stringify({ type: "point_artwork", artworkId: "forged_999" }));
+    expect(hostWs.sent[0]).toMatchObject({ type: "error", code: "invalid_artwork" });
+
+    // 6. Disconnect + simulated Durable Object hibernation (brand-new controller instance!) restores Host pose
+    ctrl.handleClose(hostWs as unknown as WebSocket, 1006, "network_drop");
+    hostWs.close(1006, "network_drop");
+    // Departing leader clears active Follow-Me & pointed artwork so partner is never stuck!
+    expect(guestWs.sent.some((m) => m.type === "player_left" && m.role === "host")).toBe(true);
+    expect(guestWs.sent.some((m) => m.type === "follow_state" && m.followState.status === "idle")).toBe(true);
+    expect(guestWs.sent.some((m) => m.type === "artwork_pointer" && m.pointedArtwork === null)).toBe(true);
+
+    h.advanceMs(Math.floor(MUSEUM_RT_RECONNECT_GRACE_MS / 2));
+    const hibernatedCtrl = h.makeController();
+    const hostReWs = h.connectClient(hibernatedCtrl, museumId);
+    await hibernatedCtrl.handleMessage(
+      hostReWs as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await h.mintTicket(museumId, "host") }),
+    );
+    const welcomeBack = hostReWs.sent[0] as Extract<MuseumRtServerMessage, { type: "welcome" }>;
+    expect(welcomeBack.restored).toBe(true);
+    expect(welcomeBack.players.find((p) => p.role === "host")).toMatchObject({
+      x: 5.5,
+      z: -3.2,
+      cameraMode: "third",
+    });
+  });
+
+  it("evicts guest on Stop Sharing, closes room on Delete Everything, and verifies internal HMAC headers", async () => {
+    const h = createHarness();
+    const ctrl = h.makeController();
+    const museumId = "mus_revoke_1";
+
+    const hostWs = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      hostWs as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await h.mintTicket(museumId, "host") }),
+    );
+    const guestWs = h.connectClient(ctrl, museumId);
+    const preRevokeTicket = await h.mintTicket(museumId, "guest", { iat: h.getNow() });
+    await ctrl.handleMessage(
+      guestWs as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await h.mintTicket(museumId, "guest") }),
+    );
+    hostWs.sent.length = 0;
+
+    // Stop Sharing -> evicts live guest & rejects any already-issued guest ticket!
+    const revRes = ctrl.revokeGuest(museumId);
+    expect(revRes.evicted).toBe(true);
+    expect(guestWs.closed?.code).toBe(4003);
+    expect(hostWs.sent.some((m) => m.type === "player_left" && m.reason === "revoked")).toBe(true);
+
+    const lateGuestWs = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      lateGuestWs as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: preRevokeTicket }),
+    );
+    expect(lateGuestWs.closed?.code).toBe(4003);
+    expect(lateGuestWs.sent[0]).toMatchObject({ type: "error", code: "share_revoked" });
+
+    // Delete Everything -> closes all active sockets & rejects future joins
+    const closeRes = ctrl.closeRoom(museumId);
+    expect(closeRes.disconnectedCount).toBe(1);
+    expect(hostWs.closed?.code).toBe(4004);
+
+    const afterDelWs = h.connectClient(ctrl, museumId);
+    expect(afterDelWs.closed?.code).toBe(4004);
+    expect(afterDelWs.sent[0]).toMatchObject({ type: "error", code: "museum_deleted" });
+
+    // Verify internal HMAC auth header helper rejects tampered/wrong actions
+    const validHdr = await signInternalRealtimeAuthHeader(TEST_SECRET, "revoke_guest", museumId, h.getNow());
+    expect(await verifyInternalRealtimeAuthHeader(TEST_SECRET, validHdr, "revoke_guest", museumId, h.getNow())).toBe(true);
+    expect(await verifyInternalRealtimeAuthHeader(TEST_SECRET, validHdr, "close_room", museumId, h.getNow())).toBe(false);
+    expect(await verifyInternalRealtimeAuthHeader(TEST_SECRET, validHdr, "revoke_guest", "mus_other", h.getNow())).toBe(false);
+    expect(await verifyInternalRealtimeAuthHeader("wrong-secret", validHdr, "revoke_guest", museumId, h.getNow())).toBe(false);
+  });
+});

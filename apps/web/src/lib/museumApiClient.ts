@@ -1051,3 +1051,151 @@ export function createRemoteMuseumMediaResolver(params: {
     },
   };
 }
+
+// ── Phase 6 — Authenticated Realtime & LiveKit Voice Ticket Fetchers ──────────
+
+export interface RealtimeTicketResponse {
+  ok: true;
+  museumId: string;
+  role: "host" | "guest";
+  displayName: string;
+  characterBase: "female" | "male";
+  ticket: string;
+  expiresAt: string;
+}
+
+export type RealtimeTicketResult =
+  | RealtimeTicketResponse
+  | { ok: false; code: string; status: number };
+
+export interface VoiceTicketResponse {
+  ok: true;
+  livekitUrl: string;
+  token: string;
+  roomName: string;
+  identity: "host" | "guest";
+  expiresAt: string;
+}
+
+export type VoiceTicketResult =
+  | VoiceTicketResponse
+  | { ok: false; code: string; status: number };
+
+export async function requestOwnerRealtimeTicket(
+  apiBaseUrl: string,
+  museumId: string,
+  ownerToken: string,
+  prefs?: { characterBase?: "female" | "male"; displayName?: string },
+  signal?: AbortSignal,
+): Promise<RealtimeTicketResult> {
+  try {
+    const res = await apiJson<Partial<RealtimeTicketResponse> & { ok?: boolean; code?: string }>(
+      `${apiBaseUrl.replace(/\/+$/, "")}/api/museums/${encodeURIComponent(museumId)}/realtime/ticket`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${ownerToken}`,
+        },
+        body: JSON.stringify(prefs ?? {}),
+        signal,
+      },
+    );
+    if (res.status === 200 && res.data.ok && res.data.ticket && res.data.museumId && res.data.role) {
+      return res.data as RealtimeTicketResponse;
+    }
+    return { ok: false, code: res.data.code ?? "TICKET_FAILED", status: res.status };
+  } catch {
+    return { ok: false, code: "OFFLINE", status: 0 };
+  }
+}
+
+export async function requestGuestRealtimeTicket(
+  apiBaseUrl: string,
+  shareToken: string,
+  passcode?: string,
+  prefs?: { characterBase?: "female" | "male"; displayName?: string },
+  signal?: AbortSignal,
+): Promise<RealtimeTicketResult> {
+  try {
+    const res = await apiJson<Partial<RealtimeTicketResponse> & { ok?: boolean; code?: string }>(
+      `${apiBaseUrl.replace(/\/+$/, "")}/api/share/realtime-ticket`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shareToken,
+          ...(passcode ? { passcode } : {}),
+          ...(prefs?.characterBase ? { characterBase: prefs.characterBase } : {}),
+          ...(prefs?.displayName ? { displayName: prefs.displayName } : {}),
+        }),
+        signal,
+      },
+    );
+    if (res.status === 200 && res.data.ok && res.data.ticket && res.data.museumId && res.data.role) {
+      return res.data as RealtimeTicketResponse;
+    }
+    return { ok: false, code: res.data.code ?? "TICKET_FAILED", status: res.status };
+  } catch {
+    return { ok: false, code: "OFFLINE", status: 0 };
+  }
+}
+
+export async function requestOwnerVoiceTicket(
+  apiBaseUrl: string,
+  museumId: string,
+  ownerToken: string,
+  displayName?: string,
+  signal?: AbortSignal,
+): Promise<VoiceTicketResult> {
+  try {
+    const res = await apiJson<Partial<VoiceTicketResponse> & { ok?: boolean; code?: string }>(
+      `${apiBaseUrl.replace(/\/+$/, "")}/api/museums/${encodeURIComponent(museumId)}/voice/ticket`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${ownerToken}`,
+        },
+        body: JSON.stringify(displayName ? { displayName } : {}),
+        signal,
+      },
+    );
+    if (res.status === 200 && res.data.ok && res.data.token && res.data.livekitUrl) {
+      return res.data as VoiceTicketResponse;
+    }
+    return { ok: false, code: res.data.code ?? "VOICE_UNAVAILABLE", status: res.status };
+  } catch {
+    return { ok: false, code: "OFFLINE", status: 0 };
+  }
+}
+
+export async function requestGuestVoiceTicket(
+  apiBaseUrl: string,
+  shareToken: string,
+  passcode?: string,
+  displayName?: string,
+  signal?: AbortSignal,
+): Promise<VoiceTicketResult> {
+  try {
+    const res = await apiJson<Partial<VoiceTicketResponse> & { ok?: boolean; code?: string }>(
+      `${apiBaseUrl.replace(/\/+$/, "")}/api/share/voice-ticket`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shareToken,
+          ...(passcode ? { passcode } : {}),
+          ...(displayName ? { displayName } : {}),
+        }),
+        signal,
+      },
+    );
+    if (res.status === 200 && res.data.ok && res.data.token && res.data.livekitUrl) {
+      return res.data as VoiceTicketResponse;
+    }
+    return { ok: false, code: res.data.code ?? "VOICE_UNAVAILABLE", status: res.status };
+  } catch {
+    return { ok: false, code: "OFFLINE", status: 0 };
+  }
+}

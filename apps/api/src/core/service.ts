@@ -5,12 +5,20 @@ import {
   MAX_SINGLE_KV_OBJECT_BYTES,
   MAX_VIDEO_CHUNKS,
   MAX_VIDEO_TOTAL_BYTES,
+  MUSEUM_RT_TICKET_TTL_MS,
+  MuseumCharacterBaseSchema,
+  MuseumDisplayNameSchema,
   MuseumSchema,
   VARIANT_MAX_BYTES,
   VIDEO_CHUNK_BYTES,
+  deriveMuseumRealtimeBounds,
+  signMuseumRealtimeTicket,
   type MediaVariantName,
   type Museum,
+  type MuseumCharacterBase,
+  type MuseumRealtimeRole,
 } from "@our-museum/shared";
+import type { LiveKitServicePort } from "./livekit.js";
 import {
   constantTimeEqual,
   generateId,
@@ -154,10 +162,36 @@ interface DownloadTokenPayload {
   exp: number;
 }
 
+const OwnerRealtimeTicketSchema = z
+  .object({
+    characterBase: MuseumCharacterBaseSchema.optional(),
+    displayName: MuseumDisplayNameSchema.optional(),
+  })
+  .strict()
+  .optional();
+
+const GuestRealtimeTicketSchema = z
+  .object({
+    shareToken: z.string().min(16).max(160),
+    passcode: z.string().max(64).optional(),
+    characterBase: MuseumCharacterBaseSchema.optional(),
+    displayName: MuseumDisplayNameSchema.optional(),
+  })
+  .strict();
+
+export interface RealtimeRoomAdminPort {
+  evictGuest(museumId: string): Promise<boolean>;
+  closeRoom(museumId: string): Promise<boolean>;
+}
+
 export interface MuseumApiServiceConfig {
   repo: MuseumRepository;
   objects: PrivateObjectStore;
   signingSecret: string;
+  /** Separate server-side HMAC secret shared with `our-museum-realtime` for Phase 6 room tickets & eviction. */
+  realtimeTicketSecret?: string;
+  realtimeAdmin?: RealtimeRoomAdminPort;
+  livekit?: LiveKitServicePort;
   nowFn?: () => number;
 }
 
@@ -321,12 +355,18 @@ export class MuseumApiService {
   private readonly repo: MuseumRepository;
   private readonly objects: PrivateObjectStore;
   private readonly signingSecret: string;
+  private readonly realtimeTicketSecret: string;
+  private readonly realtimeAdmin?: RealtimeRoomAdminPort;
+  private readonly livekit?: LiveKitServicePort;
   private readonly nowFn: () => number;
 
   constructor(config: MuseumApiServiceConfig) {
     this.repo = config.repo;
     this.objects = config.objects;
     this.signingSecret = config.signingSecret;
+    this.realtimeTicketSecret = config.realtimeTicketSecret ?? config.signingSecret;
+    this.realtimeAdmin = config.realtimeAdmin;
+    this.livekit = config.livekit;
     this.nowFn = config.nowFn ?? (() => Date.now());
   }
 
@@ -744,6 +784,12 @@ export class MuseumApiService {
 
     const nowIso = new Date(this.nowFn()).toISOString();
     await this.repo.beginMuseumDeletionCascade(museumId, nowIso);
+
+    // Immediately close live multiplayer room & LiveKit voice room (best-effort; D1 deletion never fails on room notice)
+    await Promise.allSettled([
+      this.realtimeAdmin?.closeRoom(museumId),
+      this.livekit?.deleteRoom(museumId),
+    ]);
 
     const { deletedCount, remainingCount } = await this.drainScopedPendingDeletions({ museumId });
 
@@ -1539,12 +1585,411 @@ export class MuseumApiService {
 
     const nowIso = new Date(this.nowFn()).toISOString();
     const revoked = await this.repo.revokeShareLink(museumId, nowIso);
+    // Immediately disconnect active guest from Durable Object room & LiveKit voice room
+    const [rtRes, lkRes] = await Promise.allSettled([
+      this.realtimeAdmin?.evictGuest(museumId),
+      this.livekit?.removeParticipant(museumId, "guest"),
+    ]);
     return {
       status: 200,
       body: {
         ok: true,
         revoked,
         revokedAt: revoked ? nowIso : null,
+        realtimeGuestEvicted: rtRes.status === "fulfilled" ? Boolean(rtRes.value) : false,
+        voiceGuestRemoved: lkRes.status === "fulfilled" ? Boolean(lkRes.value) : false,
+      },
+    };
+  }
+
+  private async verifyGuestShareAccess(
+    shareToken: string,
+    passcode: string | undefined,
+    clientIp: string,
+  ): Promise<
+    | { ok: true; share: ShareLinkRecord; museumRecord: MuseumRecord }
+    | { ok: false; response: ServiceResponse }
+  > {
+    const tokenHash = await sha256Hex(shareToken);
+    const share = await this.repo.getShareLinkByTokenHash(tokenHash);
+    if (!share) {
+      return {
+        ok: false,
+        response: { status: 404, body: { ok: false, code: "SHARE_INVALID", message: "Invalid museum link." } },
+      };
+    }
+    if (share.revokedAt) {
+      return {
+        ok: false,
+        response: {
+          status: 410,
+          body: { ok: false, code: "SHARE_REVOKED", message: "Sharing was stopped by the creator." },
+        },
+      };
+    }
+    if (share.expiresAt && Date.parse(share.expiresAt) <= this.nowFn()) {
+      return {
+        ok: false,
+        response: {
+          status: 410,
+          body: { ok: false, code: "SHARE_EXPIRED", message: "This museum link has expired." },
+        },
+      };
+    }
+
+    if (share.passcodeHash) {
+      const provided = passcode?.trim() ?? "";
+      if (!provided) {
+        return {
+          ok: false,
+          response: {
+            status: 401,
+            body: { ok: false, code: "PASSCODE_REQUIRED", message: "Passcode required." },
+          },
+        };
+      }
+      const passBucket = `passcode:${share.id}:${clientIp}`;
+      const attemptRl = await this.repo.consumeRateLimit(
+        passBucket,
+        PASSCODE_MAX_ATTEMPTS,
+        PASSCODE_WINDOW_MS,
+        this.nowFn(),
+      );
+      if (!attemptRl.allowed) {
+        return {
+          ok: false,
+          response: {
+            status: 429,
+            headers: { "Retry-After": String(attemptRl.retryAfterSec) },
+            body: {
+              ok: false,
+              code: "PASSCODE_RATE_LIMITED",
+              message: "Too many wrong passcode attempts. Please wait before trying again.",
+              retryAfterSec: attemptRl.retryAfterSec,
+            },
+          },
+        };
+      }
+      const passOk = await verifyPasscode(provided, share.passcodeHash);
+      if (!passOk) {
+        if (attemptRl.remaining === 0) {
+          return {
+            ok: false,
+            response: {
+              status: 429,
+              headers: { "Retry-After": String(attemptRl.retryAfterSec) },
+              body: {
+                ok: false,
+                code: "PASSCODE_RATE_LIMITED",
+                message: "Too many wrong passcode attempts. Please wait before trying again.",
+                retryAfterSec: attemptRl.retryAfterSec,
+              },
+            },
+          };
+        }
+        return {
+          ok: false,
+          response: {
+            status: 401,
+            body: {
+              ok: false,
+              code: "WRONG_PASSCODE",
+              message: "That passcode doesn't match.",
+              remainingAttempts: attemptRl.remaining,
+            },
+          },
+        };
+      }
+      await this.repo.resetRateLimit(passBucket);
+    }
+
+    const museumRecord = await this.repo.getMuseum(share.museumId);
+    if (!museumRecord) {
+      return {
+        ok: false,
+        response: { status: 404, body: { ok: false, code: "SHARE_INVALID", message: "Museum not found." } },
+      };
+    }
+
+    return { ok: true, share, museumRecord };
+  }
+
+  private async mintSignedRealtimeTicketForMuseum(
+    museumRecord: MuseumRecord,
+    role: MuseumRealtimeRole,
+    overrideCharacter?: MuseumCharacterBase,
+    overrideDisplayName?: string,
+  ): Promise<ServiceResponse> {
+    const doc = museumRecord.document;
+    const nowMs = this.nowFn();
+    const expMs = nowMs + MUSEUM_RT_TICKET_TTL_MS;
+
+    const sp =
+      doc.layout.spawnPoints.find((s) => s.role === role) ??
+      doc.layout.spawnPoints[0] ?? {
+        position: [0, 0, 0] as [number, number, number],
+        rotationY: 0,
+      };
+
+    const defaultChar: MuseumCharacterBase =
+      role === "host"
+        ? (doc.characters?.host?.base ?? "male")
+        : (doc.characters?.guest?.base ?? "female");
+    const defaultName =
+      role === "host"
+        ? doc.characters?.host?.displayName || doc.meta.creatorName || "Host"
+        : doc.characters?.guest?.displayName || doc.meta.recipientName || "Guest";
+
+    const displayName = (overrideDisplayName ?? defaultName).trim().slice(0, 32) || (role === "host" ? "Host" : "Guest");
+    const characterBase = overrideCharacter ?? defaultChar;
+    const bounds = deriveMuseumRealtimeBounds(doc.layout.minimap.bounds);
+    const artworkIds = doc.artworks.slice(0, 600).map((a) => a.id);
+
+    const ticket = await signMuseumRealtimeTicket(this.realtimeTicketSecret, {
+      kind: "rt_ticket",
+      jti: generateId("rtt", 12),
+      museumId: museumRecord.id,
+      role,
+      displayName,
+      characterBase,
+      spawn: {
+        x: sp.position[0],
+        z: sp.position[2],
+        rotY: sp.rotationY,
+      },
+      bounds,
+      artworkIds,
+      iat: nowMs,
+      exp: expMs,
+    });
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        museumId: museumRecord.id,
+        role,
+        displayName,
+        characterBase,
+        ticket,
+        expiresAt: new Date(expMs).toISOString(),
+      },
+    };
+  }
+
+  /**
+   * POST /api/museums/:museumId/realtime/ticket — Short-lived (60 s) signed multiplayer ticket for Owner.
+   */
+  public async issueOwnerRealtimeTicket(
+    museumId: string,
+    authHeader: string | null | undefined,
+    rawBody: unknown,
+    clientIp: string,
+  ): Promise<ServiceResponse> {
+    const rl = await this.repo.consumeRateLimit(
+      `rt_ticket:${clientIp}`,
+      60,
+      5 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: { ok: false, code: "RATE_LIMITED", message: "Too many connection attempts. Please wait." },
+      };
+    }
+
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+
+    const parsed = OwnerRealtimeTicketSchema.safeParse(rawBody ?? {});
+    if (!parsed.success) {
+      return { status: 400, body: { ok: false, code: "INVALID_REQUEST", message: "Invalid ticket request." } };
+    }
+
+    return this.mintSignedRealtimeTicketForMuseum(
+      auth.record,
+      "host",
+      parsed.data?.characterBase,
+      parsed.data?.displayName,
+    );
+  }
+
+  /**
+   * POST /api/share/realtime-ticket — Short-lived (60 s) signed multiplayer ticket for authenticated Guest.
+   */
+  public async issueGuestRealtimeTicket(
+    rawBody: unknown,
+    clientIp: string,
+  ): Promise<ServiceResponse> {
+    const rl = await this.repo.consumeRateLimit(
+      `rt_ticket:${clientIp}`,
+      60,
+      5 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: { ok: false, code: "RATE_LIMITED", message: "Too many connection attempts. Please wait." },
+      };
+    }
+
+    const parsed = GuestRealtimeTicketSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return { status: 404, body: { ok: false, code: "SHARE_INVALID", message: "Invalid museum link." } };
+    }
+
+    const verified = await this.verifyGuestShareAccess(
+      parsed.data.shareToken,
+      parsed.data.passcode,
+      clientIp,
+    );
+    if (!verified.ok) return verified.response;
+
+    return this.mintSignedRealtimeTicketForMuseum(
+      verified.museumRecord,
+      "guest",
+      parsed.data.characterBase,
+      parsed.data.displayName,
+    );
+  }
+
+  /**
+   * POST /api/museums/:museumId/voice/ticket — LiveKit voice-only participant token for Owner.
+   */
+  public async issueOwnerVoiceTicket(
+    museumId: string,
+    authHeader: string | null | undefined,
+    rawBody: unknown,
+    clientIp: string,
+  ): Promise<ServiceResponse> {
+    const rl = await this.repo.consumeRateLimit(
+      `voice_ticket:${clientIp}`,
+      30,
+      5 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: { ok: false, code: "RATE_LIMITED", message: "Too many voice connection attempts." },
+      };
+    }
+
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+
+    const parsed = OwnerRealtimeTicketSchema.safeParse(rawBody ?? {});
+    if (!parsed.success) {
+      return { status: 400, body: { ok: false, code: "INVALID_REQUEST", message: "Invalid voice request." } };
+    }
+
+    if (!this.livekit || !this.livekit.isConfigured()) {
+      return {
+        status: 503,
+        body: {
+          ok: false,
+          code: "VOICE_NOT_CONFIGURED",
+          message: "Voice chat is not configured on this server yet. Text chat is still available.",
+        },
+      };
+    }
+
+    const doc = auth.record.document;
+    const displayName =
+      (parsed.data?.displayName ?? doc.characters?.host?.displayName ?? doc.meta.creatorName ?? "Host")
+        .trim()
+        .slice(0, 32) || "Host";
+
+    const res = await this.livekit.issueParticipantToken(museumId, "host", displayName, this.nowFn());
+    if (!res.ok) {
+      return { status: res.status, body: { ok: false, code: res.code, message: res.message } };
+    }
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        livekitUrl: res.livekitUrl,
+        token: res.token,
+        roomName: res.roomName,
+        identity: res.identity,
+        expiresAt: res.expiresAt,
+      },
+    };
+  }
+
+  /**
+   * POST /api/share/voice-ticket — LiveKit voice-only participant token for authenticated Guest.
+   */
+  public async issueGuestVoiceTicket(
+    rawBody: unknown,
+    clientIp: string,
+  ): Promise<ServiceResponse> {
+    const rl = await this.repo.consumeRateLimit(
+      `voice_ticket:${clientIp}`,
+      30,
+      5 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: { ok: false, code: "RATE_LIMITED", message: "Too many voice connection attempts." },
+      };
+    }
+
+    const parsed = GuestRealtimeTicketSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return { status: 404, body: { ok: false, code: "SHARE_INVALID", message: "Invalid museum link." } };
+    }
+
+    const verified = await this.verifyGuestShareAccess(
+      parsed.data.shareToken,
+      parsed.data.passcode,
+      clientIp,
+    );
+    if (!verified.ok) return verified.response;
+
+    if (!this.livekit || !this.livekit.isConfigured()) {
+      return {
+        status: 503,
+        body: {
+          ok: false,
+          code: "VOICE_NOT_CONFIGURED",
+          message: "Voice chat is not configured on this server yet. Text chat is still available.",
+        },
+      };
+    }
+
+    const doc = verified.museumRecord.document;
+    const displayName =
+      (parsed.data.displayName ?? doc.characters?.guest?.displayName ?? doc.meta.recipientName ?? "Guest")
+        .trim()
+        .slice(0, 32) || "Guest";
+
+    const res = await this.livekit.issueParticipantToken(
+      verified.museumRecord.id,
+      "guest",
+      displayName,
+      this.nowFn(),
+    );
+    if (!res.ok) {
+      return { status: res.status, body: { ok: false, code: res.code, message: res.message } };
+    }
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        livekitUrl: res.livekitUrl,
+        token: res.token,
+        roomName: res.roomName,
+        identity: res.identity,
+        expiresAt: res.expiresAt,
       },
     };
   }

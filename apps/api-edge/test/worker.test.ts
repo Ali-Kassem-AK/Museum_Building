@@ -225,7 +225,7 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     const body = (await res.json()) as { ok: boolean; service: string; phase: number };
     expect(body.ok).toBe(true);
     expect(body.service).toBe("museum-api-edge");
-    expect(body.phase).toBe(5);
+    expect(body.phase).toBe(6);
 
     const robots = await worker.fetch(
       new Request("https://our-museum-api.workers.dev/robots.txt"),

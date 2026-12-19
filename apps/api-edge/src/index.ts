@@ -1,5 +1,6 @@
-import { SchemaVersionSchema } from "@our-museum/shared";
-import { MuseumApiService } from "../../api/src/core/service.js";
+import { SchemaVersionSchema, signInternalRealtimeAuthHeader } from "@our-museum/shared";
+import { LiveKitCloudService } from "../../api/src/core/livekit.js";
+import { MuseumApiService, type RealtimeRoomAdminPort } from "../../api/src/core/service.js";
 import { D1MuseumRepository, KvPrivateObjectStore } from "./d1Repo.js";
 
 /**
@@ -18,6 +19,14 @@ export interface Env {
   MUSEUM_DB: D1Database;
   MUSEUM_MEDIA_KV: KVNamespace;
   API_SIGNING_SECRET: string;
+  /** Dedicated HMAC secret shared with `our-museum-realtime` for short-lived tickets & eviction. */
+  REALTIME_TICKET_SECRET?: string;
+  /** Cloudflare Worker Service Binding to `our-museum-realtime` for authenticated room revocation. */
+  REALTIME_SERVICE?: Fetcher;
+  /** Optional LiveKit Cloud Build (free) server-side credentials (never exposed to clients). */
+  LIVEKIT_URL?: string;
+  LIVEKIT_API_KEY?: string;
+  LIVEKIT_API_SECRET?: string;
   CORS_ORIGINS?: string;
 }
 
@@ -201,11 +210,55 @@ async function readJsonBodyWithLimit(request: Request, maxBytes: number): Promis
   }
 }
 
+function buildRealtimeAdmin(env: Env, ticketSecret: string): RealtimeRoomAdminPort | undefined {
+  if (!env.REALTIME_SERVICE) return undefined;
+  const rt = env.REALTIME_SERVICE;
+  const callInternal = async (
+    action: "revoke_guest" | "close_room",
+    pathSuffix: "revoke-guest" | "close",
+    museumId: string,
+  ): Promise<boolean> => {
+    try {
+      const authHeader = await signInternalRealtimeAuthHeader(ticketSecret, action, museumId);
+      const res = await rt.fetch(
+        `https://our-museum-realtime.internal/internal/rooms/${encodeURIComponent(museumId)}/${pathSuffix}`,
+        {
+          method: "POST",
+          headers: {
+            "X-Internal-Auth": authHeader,
+            "Content-Type": "application/json",
+          },
+          body: "{}",
+        },
+      );
+      return res.ok;
+    } catch {
+      return false;
+    }
+  };
+  return {
+    evictGuest: (museumId) => callInternal("revoke_guest", "revoke-guest", museumId),
+    closeRoom: (museumId) => callInternal("close_room", "close", museumId),
+  };
+}
+
 function buildService(env: Env): MuseumApiService {
+  const realtimeTicketSecret =
+    env.REALTIME_TICKET_SECRET && env.REALTIME_TICKET_SECRET.length >= 16
+      ? env.REALTIME_TICKET_SECRET
+      : env.API_SIGNING_SECRET;
+  const livekit = new LiveKitCloudService({
+    url: env.LIVEKIT_URL,
+    apiKey: env.LIVEKIT_API_KEY,
+    apiSecret: env.LIVEKIT_API_SECRET,
+  });
   return new MuseumApiService({
     repo: new D1MuseumRepository(env.MUSEUM_DB),
     objects: new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV),
     signingSecret: env.API_SIGNING_SECRET,
+    realtimeTicketSecret,
+    realtimeAdmin: buildRealtimeAdmin(env, realtimeTicketSecret),
+    livekit,
   });
 }
 
@@ -253,10 +306,11 @@ export default {
         {
           ok: true,
           service: "museum-api-edge",
-          version: "0.2.0",
+          version: "0.3.0",
           contractVersion: SchemaVersionSchema.parse("1.0.0"),
-          phase: 5,
+          phase: 6,
           storage: "cloudflare-d1-kv-private",
+          voiceConfigured: Boolean(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET),
         },
         baseHeaders,
       );
@@ -312,6 +366,34 @@ export default {
         );
       }
       const res = await service.unlockShare(bodyRes.value, clientIp, baseUrl);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
+    // POST /api/share/realtime-ticket (Phase 6 guest short-lived room ticket)
+    if (method === "POST" && path === "/api/share/realtime-ticket") {
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
+      }
+      const res = await service.issueGuestRealtimeTicket(bodyRes.value, clientIp);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
+    // POST /api/share/voice-ticket (Phase 6 guest LiveKit voice token)
+    if (method === "POST" && path === "/api/share/voice-ticket") {
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
+      }
+      const res = await service.issueGuestVoiceTicket(bodyRes.value, clientIp);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
@@ -464,6 +546,38 @@ export default {
     if (method === "POST" && revokeMatch) {
       const museumId = decodeURIComponent(revokeMatch[1]!);
       const res = await service.revokeShareLink(museumId, authHeader);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
+    // POST /api/museums/:museumId/realtime/ticket (Phase 6 owner short-lived room ticket)
+    const ownerRtMatch = /^\/api\/museums\/([^/]+)\/realtime\/ticket$/.exec(path);
+    if (method === "POST" && ownerRtMatch) {
+      const museumId = decodeURIComponent(ownerRtMatch[1]!);
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
+      }
+      const res = await service.issueOwnerRealtimeTicket(museumId, authHeader, bodyRes.value, clientIp);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
+    // POST /api/museums/:museumId/voice/ticket (Phase 6 owner LiveKit voice token)
+    const ownerVoiceMatch = /^\/api\/museums\/([^/]+)\/voice\/ticket$/.exec(path);
+    if (method === "POST" && ownerVoiceMatch) {
+      const museumId = decodeURIComponent(ownerVoiceMatch[1]!);
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
+      }
+      const res = await service.issueOwnerVoiceTicket(museumId, authHeader, bodyRes.value, clientIp);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 

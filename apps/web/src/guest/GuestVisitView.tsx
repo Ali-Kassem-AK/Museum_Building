@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Museum } from "@our-museum/shared";
 import { t } from "@our-museum/ui";
 import { getThemePackById } from "../creator/themeCatalog.js";
-import { getApiBaseUrl } from "../lib/endpoints.js";
+import { getApiBaseUrl, getRealtimeEndpoints } from "../lib/endpoints.js";
 import {
   createRemoteMuseumMediaResolver,
   inspectGuestShareLink,
+  requestGuestRealtimeTicket,
+  requestGuestVoiceTicket,
   unlockGuestShareLink,
   wakeBackendWithBackoff,
   type SignedMediaMap,
@@ -201,6 +203,31 @@ export function GuestVisitView() {
         : undefined,
     });
 
+    const rtEndpoints = getRealtimeEndpoints();
+    const titleText =
+      (locale === "ar"
+        ? museum.meta.title.ar ?? museum.meta.title.en
+        : museum.meta.title.en ?? museum.meta.title.ar) ?? t(locale, "app.name");
+    const guestDisplayName =
+      museum.characters?.guest?.displayName ||
+      museum.meta.recipientName ||
+      (selectedCharacter === "female" ? t(locale, "guest.characterHer") : t(locale, "guest.characterHim"));
+
+    const multiplayer =
+      apiBase && rtEndpoints
+        ? {
+            museumId: museum.id,
+            realtimeWsBaseUrl: rtEndpoints.wsUrl.replace(/\/ws$/, ""),
+            selfRole: "guest" as const,
+            displayName: guestDisplayName,
+            characterBase: selectedCharacter,
+            fetchTicket: (prefs?: { characterBase?: "female" | "male"; displayName?: string }) =>
+              requestGuestRealtimeTicket(apiBase, visitToken, passcodeUsed, prefs),
+            fetchVoiceTicket: (displayName?: string) =>
+              requestGuestVoiceTicket(apiBase, visitToken, passcodeUsed, displayName),
+          }
+        : undefined;
+
     enterGuestMuseum(museum.layout, spawn, {
       artworks: museum.artworks,
       themeId: museum.theme.themeId,
@@ -208,6 +235,8 @@ export function GuestVisitView() {
       spotlightColor: theme.lighting.artworkSpot.color,
       mediaResolver,
       initialCharacter: selectedCharacter,
+      museumTitle: titleText,
+      ...(multiplayer ? { multiplayer } : {}),
     });
   };
 

@@ -1,0 +1,385 @@
+import { z } from "zod";
+
+/**
+ * Phase 6 — Authenticated Private Museum Multiplayer Protocol (`@our-museum/shared`).
+ *
+ * Strictly separated from Phase 0 Spike B (`realtime.ts`) so existing Spike B tests
+ * and diagnostics remain 100% intact while Phase 6 delivers museum-isolated, ticket-
+ * authenticated, 2-participant rooms over Cloudflare SQLite Durable Objects.
+ */
+
+export const MUSEUM_RT_MAX_PLAYERS = 2;
+export const MUSEUM_RT_MOVE_HZ_LIMIT = 18;
+export const MUSEUM_RT_MOVE_BURST = 4;
+export const MUSEUM_RT_MIN_MOVE_INTERVAL_MS = 50;
+export const MUSEUM_RT_SEND_INTERVAL_MS = 75; // ~13.3 Hz steady-state target (10-15 Hz budget)
+export const MUSEUM_RT_MAX_SPEED_MPS = 9.5; // Generous margin above 5.0 m/s sprint to allow jitter without enabling teleports
+export const MUSEUM_RT_RECONNECT_GRACE_MS = 60_000;
+export const MUSEUM_RT_STALE_SOCKET_TIMEOUT_MS = 25_000;
+export const MUSEUM_RT_AUTH_TIMEOUT_MS = 5_000;
+export const MUSEUM_RT_TICKET_TTL_MS = 60_000;
+export const MUSEUM_RT_MAX_FRAME_BYTES = 2_048;
+
+export const MUSEUM_RT_CHAT_MAX_LENGTH = 280;
+export const MUSEUM_RT_CHAT_WINDOW_MS = 10_000;
+export const MUSEUM_RT_CHAT_MAX_PER_WINDOW = 6;
+export const MUSEUM_RT_EMOTE_COOLDOWN_MS = 1_200;
+export const MUSEUM_RT_HEART_COOLDOWN_MS = 400;
+export const MUSEUM_RT_POINTER_COOLDOWN_MS = 350;
+export const MUSEUM_RT_DISPLAY_NAME_MAX = 32;
+
+export const MuseumRealtimeRoleSchema = z.enum(["host", "guest"]);
+export type MuseumRealtimeRole = z.infer<typeof MuseumRealtimeRoleSchema>;
+
+export const MuseumCharacterBaseSchema = z.enum(["female", "male"]);
+export type MuseumCharacterBase = z.infer<typeof MuseumCharacterBaseSchema>;
+
+export const MuseumCameraModeSchema = z.enum(["first", "third"]);
+export type MuseumCameraMode = z.infer<typeof MuseumCameraModeSchema>;
+
+export const MuseumAnimStateSchema = z.enum(["idle", "walk", "run"]);
+export type MuseumAnimState = z.infer<typeof MuseumAnimStateSchema>;
+
+export const MUSEUM_EMOTE_IDS = ["wave", "heart", "happy", "dance", "sit"] as const;
+export const MuseumEmoteIdSchema = z.enum(MUSEUM_EMOTE_IDS);
+export type MuseumEmoteId = z.infer<typeof MuseumEmoteIdSchema>;
+
+export const MuseumRoomIdSchema = z
+  .string()
+  .trim()
+  .min(4)
+  .max(64)
+  .regex(/^[A-Za-z0-9_-]+$/);
+
+function stripControlChars(input: string): string {
+  let out = "";
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    if (code >= 0x20 && code !== 0x7f) {
+      out += input[i]!;
+    }
+  }
+  return out;
+}
+
+function hasForbiddenControlChars(input: string): boolean {
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    if ((code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export const MuseumDisplayNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MUSEUM_RT_DISPLAY_NAME_MAX)
+  .transform((s) => stripControlChars(s));
+
+export const MuseumBoundsSchema = z
+  .object({
+    minX: z.number().finite().min(-500).max(500),
+    maxX: z.number().finite().min(-500).max(500),
+    minZ: z.number().finite().min(-500).max(500),
+    maxZ: z.number().finite().min(-500).max(500),
+  })
+  .strict()
+  .refine((b) => b.maxX > b.minX && b.maxZ > b.minZ, "Bounds max must exceed min");
+export type MuseumRealtimeBounds = z.infer<typeof MuseumBoundsSchema>;
+
+/**
+ * Signed short-lived ticket payload minted by `our-museum-api` and verified by `our-museum-realtime`.
+ * Never sent in URLs; transmitted only in the initial WebSocket `auth` frame.
+ */
+export const MuseumRealtimeTicketPayloadSchema = z
+  .object({
+    kind: z.literal("rt_ticket"),
+    jti: z.string().min(8).max(64),
+    museumId: MuseumRoomIdSchema,
+    role: MuseumRealtimeRoleSchema,
+    displayName: z.string().min(1).max(MUSEUM_RT_DISPLAY_NAME_MAX),
+    characterBase: MuseumCharacterBaseSchema,
+    spawn: z
+      .object({
+        x: z.number().finite().min(-500).max(500),
+        z: z.number().finite().min(-500).max(500),
+        rotY: z.number().finite().min(-360).max(360),
+      })
+      .strict(),
+    bounds: MuseumBoundsSchema,
+    /** Valid artwork ids for server-side `point_artwork` validation (capped at 600). */
+    artworkIds: z.array(z.string().min(1).max(64)).max(600),
+    iat: z.number().int().positive(),
+    exp: z.number().int().positive(),
+  })
+  .strict();
+export type MuseumRealtimeTicketPayload = z.infer<typeof MuseumRealtimeTicketPayloadSchema>;
+
+// --- Client -> Server Messages ---
+
+export const MuseumRtAuthMessageSchema = z
+  .object({
+    type: z.literal("auth"),
+    ticket: z.string().min(20).max(16_384),
+    /** Optional client preference for avatar base & name; role/museumId are NEVER client-supplied. */
+    characterBase: MuseumCharacterBaseSchema.optional(),
+    displayName: MuseumDisplayNameSchema.optional(),
+  })
+  .strict();
+
+export const MuseumRtMoveMessageSchema = z
+  .object({
+    type: z.literal("move"),
+    x: z.number().finite().min(-500).max(500),
+    y: z.number().finite().min(-2).max(10).default(0),
+    z: z.number().finite().min(-500).max(500),
+    rotY: z.number().finite().min(-360).max(360),
+    animState: MuseumAnimStateSchema,
+    cameraMode: MuseumCameraModeSchema,
+    seq: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+    clientTime: z.number().finite().optional(),
+  })
+  .strict();
+
+export const MuseumRtProfileMessageSchema = z
+  .object({
+    type: z.literal("profile"),
+    characterBase: MuseumCharacterBaseSchema.optional(),
+    displayName: MuseumDisplayNameSchema.optional(),
+    cameraMode: MuseumCameraModeSchema.optional(),
+  })
+  .strict();
+
+export const MuseumRtChatMessageSchema = z
+  .object({
+    type: z.literal("chat"),
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MUSEUM_RT_CHAT_MAX_LENGTH)
+      .refine((s) => !hasForbiddenControlChars(s), "Invalid control characters"),
+  })
+  .strict();
+
+export const MuseumRtEmoteMessageSchema = z
+  .object({
+    type: z.literal("emote"),
+    emoteId: MuseumEmoteIdSchema,
+  })
+  .strict();
+
+export const MuseumRtHeartMessageSchema = z
+  .object({
+    type: z.literal("heart"),
+  })
+  .strict();
+
+export const MuseumRtFollowRequestSchema = z
+  .object({
+    type: z.literal("follow_request"),
+  })
+  .strict();
+
+export const MuseumRtFollowRespondSchema = z
+  .object({
+    type: z.literal("follow_respond"),
+    accept: z.boolean(),
+  })
+  .strict();
+
+export const MuseumRtFollowStopSchema = z
+  .object({
+    type: z.literal("follow_stop"),
+  })
+  .strict();
+
+export const MuseumRtPointArtworkSchema = z
+  .object({
+    type: z.literal("point_artwork"),
+    artworkId: z.string().min(1).max(64).nullable(),
+  })
+  .strict();
+
+export const MuseumRtVoiceStateSchema = z
+  .object({
+    type: z.literal("voice_state"),
+    connected: z.boolean(),
+    muted: z.boolean(),
+    speaking: z.boolean().optional(),
+  })
+  .strict();
+
+export const MuseumRtRttPingSchema = z
+  .object({
+    type: z.literal("rtt_ping"),
+    t: z.number().finite(),
+  })
+  .strict();
+
+export const MuseumRtClientMessageSchema = z.discriminatedUnion("type", [
+  MuseumRtAuthMessageSchema,
+  MuseumRtMoveMessageSchema,
+  MuseumRtProfileMessageSchema,
+  MuseumRtChatMessageSchema,
+  MuseumRtEmoteMessageSchema,
+  MuseumRtHeartMessageSchema,
+  MuseumRtFollowRequestSchema,
+  MuseumRtFollowRespondSchema,
+  MuseumRtFollowStopSchema,
+  MuseumRtPointArtworkSchema,
+  MuseumRtVoiceStateSchema,
+  MuseumRtRttPingSchema,
+]);
+export type MuseumRtClientMessage = z.infer<typeof MuseumRtClientMessageSchema>;
+
+// --- Server -> Client Shared State Snapshots ---
+
+export interface MuseumRtPlayerSnapshot {
+  role: MuseumRealtimeRole;
+  displayName: string;
+  characterBase: MuseumCharacterBase;
+  cameraMode: MuseumCameraMode;
+  animState: MuseumAnimState;
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+  lastAckSeq: number;
+  emoteId: MuseumEmoteId | null;
+  emoteUntilMs: number;
+  voiceConnected: boolean;
+  voiceMuted: boolean;
+  voiceSpeaking: boolean;
+}
+
+export interface MuseumRtFollowState {
+  status: "idle" | "pending" | "active";
+  leaderRole: MuseumRealtimeRole | null;
+  followerRole: MuseumRealtimeRole | null;
+  updatedAt: number;
+}
+
+export interface MuseumRtPointedArtwork {
+  artworkId: string;
+  senderRole: MuseumRealtimeRole;
+  senderName: string;
+  ts: number;
+}
+
+export interface MuseumRtChatItem {
+  id: string;
+  senderRole: MuseumRealtimeRole;
+  senderName: string;
+  text: string;
+  ts: number;
+}
+
+export type MuseumRtErrorCode =
+  | "auth_required"
+  | "invalid_ticket"
+  | "ticket_expired"
+  | "ticket_replayed"
+  | "ticket_museum_mismatch"
+  | "share_revoked"
+  | "museum_deleted"
+  | "room_full"
+  | "invalid_message"
+  | "rate_limited"
+  | "invalid_artwork"
+  | "message_too_large";
+
+export type MuseumRtServerMessage =
+  | {
+      type: "welcome";
+      museumId: string;
+      selfRole: MuseumRealtimeRole;
+      restored: boolean;
+      serverTime: number;
+      players: MuseumRtPlayerSnapshot[];
+      followState: MuseumRtFollowState;
+      pointedArtwork: MuseumRtPointedArtwork | null;
+    }
+  | {
+      type: "state";
+      museumId: string;
+      serverTime: number;
+      players: MuseumRtPlayerSnapshot[];
+    }
+  | {
+      type: "player_joined";
+      museumId: string;
+      player: MuseumRtPlayerSnapshot;
+      serverTime: number;
+    }
+  | {
+      type: "player_left";
+      museumId: string;
+      role: MuseumRealtimeRole;
+      reason: "disconnected" | "revoked" | "deleted" | "stale";
+      serverTime: number;
+    }
+  | {
+      type: "chat";
+      museumId: string;
+      message: MuseumRtChatItem;
+    }
+  | {
+      type: "emote";
+      museumId: string;
+      senderRole: MuseumRealtimeRole;
+      senderName: string;
+      emoteId: MuseumEmoteId;
+      ts: number;
+    }
+  | {
+      type: "heart";
+      museumId: string;
+      senderRole: MuseumRealtimeRole;
+      senderName: string;
+      ts: number;
+    }
+  | {
+      type: "follow_state";
+      museumId: string;
+      followState: MuseumRtFollowState;
+    }
+  | {
+      type: "artwork_pointer";
+      museumId: string;
+      pointedArtwork: MuseumRtPointedArtwork | null;
+    }
+  | {
+      type: "rtt_pong";
+      t: number;
+      serverTime: number;
+    }
+  | {
+      type: "error";
+      code: MuseumRtErrorCode;
+      message: string;
+    };
+
+/**
+ * Helper to derive safe server-authoritative movement bounds from a generated MuseumLayout's
+ * minimap bounds (adding a small 1.5m outer margin while clamping to safe finite limits).
+ */
+export function deriveMuseumRealtimeBounds(minimapBounds: {
+  min: [number, number];
+  max: [number, number];
+}): MuseumRealtimeBounds {
+  const pad = 2.0;
+  const minX = Math.max(-490, Math.min(minimapBounds.min[0], minimapBounds.max[0]) - pad);
+  const maxX = Math.min(490, Math.max(minimapBounds.min[0], minimapBounds.max[0]) + pad);
+  const minZ = Math.max(-490, Math.min(minimapBounds.min[1], minimapBounds.max[1]) - pad);
+  const maxZ = Math.min(490, Math.max(minimapBounds.min[1], minimapBounds.max[1]) + pad);
+  return {
+    minX: Number(minX.toFixed(3)),
+    maxX: Number(Math.max(maxX, minX + 4).toFixed(3)),
+    minZ: Number(minZ.toFixed(3)),
+    maxZ: Number(Math.max(maxZ, minZ + 4).toFixed(3)),
+  };
+}
