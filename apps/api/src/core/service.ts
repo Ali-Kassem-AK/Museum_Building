@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  AiRecommendRequestSchema,
   GUESTBOOK_MAX_ENTRIES,
   GUESTBOOK_MAX_TEXT_LENGTH,
   GuestShareGuestbookListSchema,
@@ -27,6 +28,12 @@ import {
   type MuseumCharacterBase,
   type MuseumRealtimeRole,
 } from "@our-museum/shared";
+import {
+  AiRecommendationMetrics,
+  executeRecommendationPipeline,
+  type AiMetricsSnapshot,
+  type AiRecommendationProviderPort,
+} from "./aiRecommendations.js";
 import type { LiveKitServicePort } from "./livekit.js";
 import {
   constantTimeEqual,
@@ -211,6 +218,8 @@ export interface MuseumApiServiceConfig {
   realtimeTicketSecret?: string;
   realtimeAdmin?: RealtimeRoomAdminPort;
   livekit?: LiveKitServicePort;
+  aiProvider?: AiRecommendationProviderPort;
+  aiMetrics?: AiRecommendationMetrics;
   nowFn?: () => number;
 }
 
@@ -401,6 +410,8 @@ export class MuseumApiService {
   private readonly realtimeTicketSecret: string;
   private readonly realtimeAdmin?: RealtimeRoomAdminPort;
   private readonly livekit?: LiveKitServicePort;
+  private readonly aiProvider?: AiRecommendationProviderPort;
+  private readonly aiMetrics: AiRecommendationMetrics;
   private readonly nowFn: () => number;
 
   constructor(config: MuseumApiServiceConfig) {
@@ -410,7 +421,71 @@ export class MuseumApiService {
     this.realtimeTicketSecret = config.realtimeTicketSecret ?? config.signingSecret;
     this.realtimeAdmin = config.realtimeAdmin;
     this.livekit = config.livekit;
+    this.aiProvider = config.aiProvider;
+    this.aiMetrics = config.aiMetrics ?? new AiRecommendationMetrics();
     this.nowFn = config.nowFn ?? (() => Date.now());
+  }
+
+  getAiMetricsSnapshot(): AiMetricsSnapshot {
+    return this.aiMetrics.snapshot();
+  }
+
+  /**
+   * Phase 8 — Creator AI Recommendations (Groq `qwen/qwen3.8-27b` + guaranteed rule-based fallback).
+   *
+   * Security & privacy guarantees:
+   * - Rate-limited per client IP (12 requests / 5 minutes) via existing repository rate limiter.
+   * - Strictly validates input against `AiRecommendRequestSchema` (rejects unexpected/photo fields).
+   * - Never logs user descriptions, API keys, or personal data.
+   * - Always returns `photoAnalysisUsed: false` and a strictly validated recommendation payload.
+   */
+  async recommendMuseum(rawBody: unknown, clientIp: string): Promise<ServiceResponse> {
+    const now = this.nowFn();
+    const rl = await this.repo.consumeRateLimit(
+      `ai_recommend:${clientIp}`,
+      12,
+      5 * 60 * 1000,
+      now,
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: {
+          ok: false,
+          code: "AI_RATE_LIMITED",
+          message: "Too many idea requests right now. Please wait a moment and try again.",
+          retryAfterSec: rl.retryAfterSec,
+        },
+      };
+    }
+
+    const parsed = AiRecommendRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      const issues = parsed.error.issues
+        .slice(0, 6)
+        .map((i) => `${i.path.join(".") || "request"}: ${i.message}`);
+      return {
+        status: 400,
+        body: {
+          ok: false,
+          code: "INVALID_AI_REQUEST",
+          message: "Please write a short museum description and try again.",
+          issues,
+        },
+      };
+    }
+
+    const result = await executeRecommendationPipeline(
+      parsed.data,
+      this.aiProvider,
+      this.aiMetrics,
+      this.nowFn,
+    );
+    return {
+      status: 200,
+      body: result,
+    };
   }
 
   private async verifyOwner(

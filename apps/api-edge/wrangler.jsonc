@@ -27,6 +27,7 @@
     "crons": ["0 */6 * * *"]
   },
   "vars": {
-    "CORS_ORIGINS": "https://aliiis-museum-web.static.hf.space,https://aliiis-museum-web.hf.space,http://localhost:5173,http://localhost:7860,http://127.0.0.1:5173,http://127.0.0.1:7860"
+    "CORS_ORIGINS": "https://aliiis-museum-web.static.hf.space,https://aliiis-museum-web.hf.space,http://localhost:5173,http://localhost:7860,http://127.0.0.1:5173,http://127.0.0.1:7860",
+    "GROQ_MODEL": "qwen/qwen3.8-27b"
   }
 }

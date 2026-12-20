@@ -4,6 +4,13 @@ import {
   type GuestbookEntry,
   type InternalRealtimeAction,
 } from "@our-museum/shared";
+import {
+  AiRecommendationMetrics,
+  GroqRecommendationProvider,
+  isAiDisabledFlag,
+  resolveGroqModel,
+  type AiRecommendationProviderPort,
+} from "../../api/src/core/aiRecommendations.js";
 import { LiveKitCloudService } from "../../api/src/core/livekit.js";
 import { MuseumApiService, type RealtimeRoomAdminPort } from "../../api/src/core/service.js";
 import { D1MuseumRepository, KvPrivateObjectStore } from "./d1Repo.js";
@@ -32,8 +39,18 @@ export interface Env {
   LIVEKIT_URL?: string;
   LIVEKIT_API_KEY?: string;
   LIVEKIT_API_SECRET?: string;
+  /** Phase 8 server-side Groq secret (Cloudflare Worker encrypted secret, never exposed to clients). */
+  GROQ_API_KEY?: string;
+  /** Exact Groq model ID (defaults to `qwen/qwen3.8-27b`). */
+  GROQ_MODEL?: string;
+  /** Optional kill switch (`"true"` / `"1"`) to force rule-based fallback mode. */
+  AI_DISABLED?: string;
+  /** Test-only hook for deterministic mocked AI provider injection in unit tests. */
+  __TEST_AI_PROVIDER__?: AiRecommendationProviderPort;
   CORS_ORIGINS?: string;
 }
+
+const workerAiMetrics = new AiRecommendationMetrics();
 
 const DEFAULT_ORIGINS = [
   "https://aliiis-museum-web.static.hf.space",
@@ -88,6 +105,7 @@ function jsonResponse(
 
 export const MAX_MUSEUM_JSON_BYTES = 2 * 1024 * 1024; // 2 MiB (accommodates 500-photo campus layouts)
 export const MAX_CONTROL_JSON_BYTES = 64 * 1024; // 64 KiB for share/upload-url/finalize control payloads
+export const MAX_AI_JSON_BYTES = 16 * 1024; // 16 KiB cap for text-only AI recommendation requests
 
 export type BodyReadResult =
   | { ok: true; bytes: Uint8Array }
@@ -262,6 +280,13 @@ function buildService(env: Env): MuseumApiService {
     apiKey: env.LIVEKIT_API_KEY,
     apiSecret: env.LIVEKIT_API_SECRET,
   });
+  const aiProvider =
+    env.__TEST_AI_PROVIDER__ ??
+    new GroqRecommendationProvider({
+      apiKey: env.GROQ_API_KEY,
+      model: env.GROQ_MODEL,
+      disabled: isAiDisabledFlag(env.AI_DISABLED),
+    });
   return new MuseumApiService({
     repo: new D1MuseumRepository(env.MUSEUM_DB),
     objects: new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV),
@@ -269,6 +294,8 @@ function buildService(env: Env): MuseumApiService {
     realtimeTicketSecret,
     realtimeAdmin: buildRealtimeAdmin(env, realtimeTicketSecret),
     livekit,
+    aiProvider,
+    aiMetrics: workerAiMetrics,
   });
 }
 
@@ -311,16 +338,22 @@ export default {
     }
 
     if (method === "GET" && path === "/health") {
+      const aiDisabled = isAiDisabledFlag(env.AI_DISABLED);
+      const aiConfigured = Boolean(env.GROQ_API_KEY && env.GROQ_API_KEY.trim().length >= 12) && !aiDisabled;
       return jsonResponse(
         200,
         {
           ok: true,
           service: "museum-api-edge",
-          version: "0.4.0",
+          version: "0.5.0",
           contractVersion: SchemaVersionSchema.parse("1.0.0"),
-          phase: 7,
+          phase: 8,
           storage: "cloudflare-d1-kv-private",
           voiceConfigured: Boolean(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET),
+          aiConfigured,
+          aiDisabled,
+          aiModel: resolveGroqModel(env.GROQ_MODEL),
+          aiMetrics: workerAiMetrics.snapshot(),
         },
         baseHeaders,
       );
@@ -336,6 +369,20 @@ export default {
 
     const service = buildService(env);
     const authHeader = request.headers.get("Authorization");
+
+    // POST /api/ai/recommend (Phase 8 creator AI recommendations — Groq qwen/qwen3.8-27b + fallback)
+    if (method === "POST" && path === "/api/ai/recommend") {
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_AI_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
+      }
+      const res = await service.recommendMuseum(bodyRes.value, clientIp);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
 
     // POST /api/museums
     if (method === "POST" && path === "/api/museums") {
@@ -521,6 +568,20 @@ export default {
       }
     }
 
+    // POST /api/ai/recommend (Phase 8 creator AI recommendations — Groq qwen/qwen3.8-27b + fallback)
+    if (method === "POST" && path === "/api/ai/recommend") {
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_AI_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
+      }
+      const res = await service.recommendMuseum(bodyRes.value, clientIp);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
     // POST /api/museums/:museumId/media/upload-url
     const uploadUrlMatch = /^\/api\/museums\/([^/]+)\/media\/upload-url$/.exec(path);
     if (method === "POST" && uploadUrlMatch) {
@@ -534,6 +595,20 @@ export default {
         );
       }
       const res = await service.requestUploadUrl(museumId, authHeader, bodyRes.value, clientIp, baseUrl);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
+    // POST /api/ai/recommend (Phase 8 creator AI recommendations — Groq qwen/qwen3.8-27b + fallback)
+    if (method === "POST" && path === "/api/ai/recommend") {
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_AI_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
+      }
+      const res = await service.recommendMuseum(bodyRes.value, clientIp);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
@@ -563,6 +638,20 @@ export default {
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
+    // POST /api/ai/recommend (Phase 8 creator AI recommendations — Groq qwen/qwen3.8-27b + fallback)
+    if (method === "POST" && path === "/api/ai/recommend") {
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_AI_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
+      }
+      const res = await service.recommendMuseum(bodyRes.value, clientIp);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
     // POST /api/museums/:museumId/share
     const shareMatch = /^\/api\/museums\/([^/]+)\/share$/.exec(path);
     if (method === "POST" && shareMatch) {
@@ -579,11 +668,39 @@ export default {
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
+    // POST /api/ai/recommend (Phase 8 creator AI recommendations — Groq qwen/qwen3.8-27b + fallback)
+    if (method === "POST" && path === "/api/ai/recommend") {
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_AI_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
+      }
+      const res = await service.recommendMuseum(bodyRes.value, clientIp);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
     // POST /api/museums/:museumId/share/revoke
     const revokeMatch = /^\/api\/museums\/([^/]+)\/share\/revoke$/.exec(path);
     if (method === "POST" && revokeMatch) {
       const museumId = decodeURIComponent(revokeMatch[1]!);
       const res = await service.revokeShareLink(museumId, authHeader);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
+    // POST /api/ai/recommend (Phase 8 creator AI recommendations — Groq qwen/qwen3.8-27b + fallback)
+    if (method === "POST" && path === "/api/ai/recommend") {
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_AI_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
+      }
+      const res = await service.recommendMuseum(bodyRes.value, clientIp);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
@@ -600,6 +717,20 @@ export default {
         );
       }
       const res = await service.issueOwnerRealtimeTicket(museumId, authHeader, bodyRes.value, clientIp);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
+    // POST /api/ai/recommend (Phase 8 creator AI recommendations — Groq qwen/qwen3.8-27b + fallback)
+    if (method === "POST" && path === "/api/ai/recommend") {
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_AI_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
+      }
+      const res = await service.recommendMuseum(bodyRes.value, clientIp);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 

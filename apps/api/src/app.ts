@@ -8,6 +8,12 @@ import {
   type MuseumRepository,
   type PrivateObjectStore,
 } from "./core/ports.js";
+import {
+  AiRecommendationMetrics,
+  GroqRecommendationProvider,
+  isAiDisabledFlag,
+  type AiRecommendationProviderPort,
+} from "./core/aiRecommendations.js";
 import { LiveKitCloudService, type LiveKitServicePort } from "./core/livekit.js";
 import { MuseumApiService, type RealtimeRoomAdminPort } from "./core/service.js";
 
@@ -50,6 +56,8 @@ export interface BuildAppOptions {
   realtimeTicketSecret?: string;
   realtimeAdmin?: RealtimeRoomAdminPort;
   livekit?: LiveKitServicePort;
+  aiProvider?: AiRecommendationProviderPort;
+  aiMetrics?: AiRecommendationMetrics;
   nowFn?: () => number;
   allowedOrigins?: string[];
   publicBaseUrl?: string;
@@ -80,6 +88,14 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       apiKey: process.env.LIVEKIT_API_KEY,
       apiSecret: process.env.LIVEKIT_API_SECRET,
     });
+  const aiProvider =
+    options.aiProvider ??
+    new GroqRecommendationProvider({
+      apiKey: process.env.GROQ_API_KEY,
+      model: process.env.GROQ_MODEL,
+      disabled: isAiDisabledFlag(process.env.AI_DISABLED),
+    });
+  const aiMetrics = options.aiMetrics ?? new AiRecommendationMetrics();
 
   const service = new MuseumApiService({
     repo,
@@ -88,6 +104,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     realtimeTicketSecret,
     ...(options.realtimeAdmin ? { realtimeAdmin: options.realtimeAdmin } : {}),
     livekit,
+    aiProvider,
+    aiMetrics,
     ...(options.nowFn ? { nowFn: options.nowFn } : {}),
   });
 
@@ -155,11 +173,23 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     return {
       ok: true,
       service: "museum-api",
-      version: "0.2.0",
+      version: "0.5.0",
       contractVersion: SchemaVersionSchema.parse("1.0.0"),
       uptimeSec: Math.round((Date.now() - startedAt) / 100) / 10,
-      phase: 5,
+      phase: 8,
+      aiConfigured: aiProvider.isConfigured,
+      aiModel: aiProvider.model,
     };
+  });
+
+  // ── Phase 8 AI Recommendations Route ────────────────────────────────────────
+  const MAX_AI_JSON_BYTES = 16 * 1024;
+  app.post("/api/ai/recommend", { bodyLimit: MAX_AI_JSON_BYTES }, async (req, reply) => {
+    const res = await service.recommendMuseum(req.body, req.ip || "local");
+    if (res.headers) {
+      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+    }
+    return reply.code(res.status).send(res.body);
   });
 
   // ── Creator (Owner) Routes ──────────────────────────────────────────────────
