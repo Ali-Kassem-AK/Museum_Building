@@ -1,11 +1,32 @@
 import { create } from "zustand";
-import type { Locale, MuseumArtwork, MuseumLayout } from "@our-museum/shared";
+import type {
+  GuestbookEntry,
+  Locale,
+  MuseumArtwork,
+  MuseumLayout,
+  MuseumWallText,
+} from "@our-museum/shared";
 import { applyLocaleToDocument } from "@our-museum/ui";
 import type { ThemeFrameEntry } from "./artwork/frameStyles.js";
 import type { CreatorDraft } from "./creator/creatorDraft.js";
 import type { ArtworkMediaResolver } from "./creator/localMediaResolver.js";
+import type {
+  GuestbookDeleteResult,
+  GuestbookListResult,
+  GuestbookSubmitResult,
+} from "./lib/museumApiClient.js";
 import type { MultiplayerSessionConfig } from "./multiplayer/realtimeClient.js";
 import { parseHashRoute, parseVisitTokenFromHash } from "./lib/viewport.js";
+
+export interface WalkGuestbookActions {
+  viewerRole: "host" | "guest" | "preview";
+  submitEntry?: (slotId: string, text: string, color?: string) => Promise<GuestbookSubmitResult>;
+  deleteEntry?: (entryId: string) => Promise<GuestbookDeleteResult>;
+  refreshEntries?: () => Promise<GuestbookListResult>;
+  toggleAllowGuestbook?: (
+    allow: boolean,
+  ) => Promise<{ ok: true; allowGuestbook: boolean } | { ok: false; code: string }>;
+}
 
 export type ViewMode =
   | "home"
@@ -39,6 +60,14 @@ export interface GeneratedWalkSession {
   museumTitle?: string;
   /** Optional Phase 6 authenticated multiplayer + voice session (when visiting a published museum). */
   multiplayer?: MultiplayerSessionConfig;
+  /** Optional Phase 7 wall texts rendered in 3D on text slots. */
+  wallTexts?: MuseumWallText[];
+  /** Optional Phase 7 initial persistent guestbook entries. */
+  guestbookEntries?: GuestbookEntry[];
+  /** Optional Phase 7 guestbook write permission setting. */
+  allowGuestbook?: boolean;
+  /** Optional Phase 7 live persistent guestbook API actions. */
+  guestbookActions?: WalkGuestbookActions;
 }
 
 /**
@@ -109,6 +138,10 @@ interface AppState {
       initialCharacter?: "female" | "male";
       museumTitle?: string;
       multiplayer?: MultiplayerSessionConfig;
+      wallTexts?: MuseumWallText[];
+      guestbookEntries?: GuestbookEntry[];
+      allowGuestbook?: boolean;
+      guestbookActions?: WalkGuestbookActions;
     },
   ) => void;
   enterGuestMuseum: (
@@ -123,6 +156,10 @@ interface AppState {
       initialCharacter?: "female" | "male";
       museumTitle?: string;
       multiplayer?: MultiplayerSessionConfig;
+      wallTexts?: MuseumWallText[];
+      guestbookEntries?: GuestbookEntry[];
+      allowGuestbook?: boolean;
+      guestbookActions?: WalkGuestbookActions;
     },
   ) => void;
   exitWalk: () => void;
@@ -208,6 +245,10 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...(options?.initialCharacter ? { initialCharacter: options.initialCharacter } : {}),
         ...(options?.museumTitle ? { museumTitle: options.museumTitle } : {}),
         ...(options?.multiplayer ? { multiplayer: options.multiplayer } : {}),
+        ...(options?.wallTexts ? { wallTexts: options.wallTexts } : {}),
+        ...(options?.guestbookEntries ? { guestbookEntries: options.guestbookEntries } : {}),
+        ...(options?.allowGuestbook !== undefined ? { allowGuestbook: options.allowGuestbook } : {}),
+        ...(options?.guestbookActions ? { guestbookActions: options.guestbookActions } : {}),
       },
       walkReturnView: "create",
       creatorDraftFallback: options?.draftFallback ?? null,
@@ -228,6 +269,10 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...(options?.initialCharacter ? { initialCharacter: options.initialCharacter } : {}),
         ...(options?.museumTitle ? { museumTitle: options.museumTitle } : {}),
         ...(options?.multiplayer ? { multiplayer: options.multiplayer } : {}),
+        ...(options?.wallTexts ? { wallTexts: options.wallTexts } : {}),
+        ...(options?.guestbookEntries ? { guestbookEntries: options.guestbookEntries } : {}),
+        ...(options?.allowGuestbook !== undefined ? { allowGuestbook: options.allowGuestbook } : {}),
+        ...(options?.guestbookActions ? { guestbookActions: options.guestbookActions } : {}),
       },
       walkReturnView: "visit",
       creatorDraftFallback: null,

@@ -1,9 +1,13 @@
 import {
   ArtworkSchema,
+  OCCASION_TEMPLATE_IDS,
+  WallTextSchema,
   type LocalizedText,
   type MuseumArtwork,
   type MuseumLayout,
   type MuseumSlot,
+  type MuseumWallText,
+  type OccasionTemplateId,
 } from "@our-museum/shared";
 import {
   LayoutGenerationError,
@@ -22,6 +26,7 @@ export type CreatorStepId =
   | "theme"
   | "upload"
   | "arrange"
+  | "walls"
   | "preview";
 
 export const CREATOR_STEP_ORDER: readonly CreatorStepId[] = [
@@ -30,6 +35,7 @@ export const CREATOR_STEP_ORDER: readonly CreatorStepId[] = [
   "theme",
   "upload",
   "arrange",
+  "walls",
   "preview",
 ];
 
@@ -102,6 +108,14 @@ export interface CreatorDraft {
   shuffleCount: number;
   /** Cached generated layout matching current counts + theme + seed. */
   layout: MuseumLayout | null;
+  /** Phase 7 — Selected occasion template id (data-driven starter presets). */
+  occasionTemplateId: OccasionTemplateId;
+  /** Phase 7 — Optional loved-one / recipient name used on welcome wall. */
+  recipientName: string;
+  /** Phase 7 — Creator-authored wall texts bound to text slots in `layout.slots`. */
+  wallTexts: MuseumWallText[];
+  /** Phase 7 — Whether the guest can submit persistent entries to the Guestbook Wall. */
+  allowGuestbook: boolean;
 }
 
 export interface SizeValidationResult {
@@ -143,6 +157,10 @@ export function createInitialCreatorDraft(seed = 202640): CreatorDraft {
     hasManualArrangement: false,
     shuffleCount: 0,
     layout: null,
+    occasionTemplateId: "custom",
+    recipientName: "",
+    wallTexts: [],
+    allowGuestbook: true,
   };
 }
 
@@ -210,6 +228,14 @@ export function sanitizeLoadedDraft(raw: unknown): CreatorDraft | null {
     layout: obj.layout && typeof obj.layout === "object" && Array.isArray(obj.layout.rooms)
       ? obj.layout
       : null,
+    occasionTemplateId: OCCASION_TEMPLATE_IDS.includes(obj.occasionTemplateId as OccasionTemplateId)
+      ? (obj.occasionTemplateId as OccasionTemplateId)
+      : "custom",
+    recipientName: typeof obj.recipientName === "string" ? obj.recipientName.slice(0, 60) : "",
+    wallTexts: Array.isArray(obj.wallTexts)
+      ? obj.wallTexts.filter((wt): wt is MuseumWallText => WallTextSchema.safeParse(wt).success)
+      : [],
+    allowGuestbook: typeof obj.allowGuestbook === "boolean" ? obj.allowGuestbook : true,
   };
 }
 
@@ -364,4 +390,80 @@ export function buildMuseumArtworksFromDraft(draft: CreatorDraft): MuseumArtwork
   }
 
   return result;
+}
+
+/**
+ * Reconciles `draft.wallTexts` whenever `layout` regenerates:
+ * - Rebinds `welcome`, `loveLetter` (`message`), and `guestbookTitle` (`guestbook`) onto
+ *   their reserved special slots in the new layout.
+ * - Preserves custom wall texts whose `slotId` still exists as a free `text` slot, or
+ *   reassigns them deterministically to the next available regular `text` slot.
+ * - Never overlaps artworks or duplicate text slots.
+ */
+export function reconcileWallTextsWithLayout(
+  wallTexts: readonly MuseumWallText[],
+  layout: MuseumLayout,
+): MuseumWallText[] {
+  const slotById = new Map<string, MuseumSlot>();
+  for (const s of layout.slots) slotById.set(s.id, s);
+
+  const welcomeSlot = layout.slots.find((s) => s.special === "welcome");
+  const messageSlot = layout.slots.find((s) => s.special === "message");
+  const guestbookSlot = layout.slots.find((s) => s.special === "guestbook");
+  const regularTextSlots = layout.slots.filter((s) => s.kind === "text" && !s.special);
+
+  const used = new Set<string>();
+  const out: MuseumWallText[] = [];
+
+  for (const wt of wallTexts) {
+    let targetSlotId: string | null = null;
+    if (wt.role === "welcome" && welcomeSlot && !used.has(welcomeSlot.id)) {
+      targetSlotId = welcomeSlot.id;
+    } else if (wt.role === "loveLetter" && messageSlot && !used.has(messageSlot.id)) {
+      targetSlotId = messageSlot.id;
+    } else if (wt.role === "guestbookTitle" && guestbookSlot && !used.has(guestbookSlot.id)) {
+      targetSlotId = guestbookSlot.id;
+    } else {
+      const existing = slotById.get(wt.slotId);
+      if (existing && (existing.kind === "text" || existing.kind === "any") && !used.has(existing.id)) {
+        targetSlotId = existing.id;
+      } else {
+        const free = regularTextSlots.find((s) => !used.has(s.id));
+        if (free) targetSlotId = free.id;
+      }
+    }
+
+    if (!targetSlotId) continue;
+    used.add(targetSlotId);
+    out.push(targetSlotId === wt.slotId ? wt : { ...wt, slotId: targetSlotId });
+  }
+
+  return out;
+}
+
+/**
+ * Produces strictly `WallTextSchema`-validated `MuseumWallText[]` bound to valid text slots
+ * in `draft.layout`, filtering out empty entries.
+ */
+export function buildMuseumWallTextsFromDraft(draft: CreatorDraft): MuseumWallText[] {
+  if (!draft.layout) return [];
+  const reconciled = reconcileWallTextsWithLayout(draft.wallTexts, draft.layout);
+  const out: MuseumWallText[] = [];
+  for (const wt of reconciled) {
+    const en = wt.text.en?.trim() ?? "";
+    const ar = wt.text.ar?.trim() ?? "";
+    if (!en && !ar) continue;
+    const cleaned: MuseumWallText = {
+      ...wt,
+      text: {
+        ...(en ? { en } : {}),
+        ...(ar ? { ar } : {}),
+      },
+    };
+    const parsed = WallTextSchema.safeParse(cleaned);
+    if (parsed.success) {
+      out.push(parsed.data);
+    }
+  }
+  return out;
 }

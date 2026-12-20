@@ -11,7 +11,13 @@ import {
 } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type * as THREE from "three";
-import type { MuseumArtwork, MuseumCollider, MuseumEmoteId } from "@our-museum/shared";
+import type {
+  GuestbookEntry,
+  MuseumArtwork,
+  MuseumCollider,
+  MuseumEmoteId,
+  MuseumWallText,
+} from "@our-museum/shared";
 import { t } from "@our-museum/ui";
 import { useAppStore } from "../store.js";
 import type {
@@ -20,6 +26,7 @@ import type {
 } from "../artwork/ArtworkLayer.js";
 import type { LookCloserArtworkContext } from "../artwork/LookCloserModal.js";
 import type { VideoItemSnapshot } from "../artwork/videoManager.js";
+import type { WallTextDiagnosticsSnapshot } from "../wallText/WallTextLayer.js";
 import { getCreatorStorage, type CreatorStorageAdapter } from "../creator/storageAdapter.js";
 import {
   MuseumMultiplayerClient,
@@ -76,6 +83,18 @@ const ArtworkPointerMarker = lazy(() =>
 const MultiplayerHud = lazy(() =>
   import("../multiplayer/MultiplayerHud.js").then((m) => ({
     default: m.MultiplayerHud,
+  })),
+);
+
+const WallTextLayer = lazy(() =>
+  import("../wallText/WallTextLayer.js").then((m) => ({
+    default: m.WallTextLayer,
+  })),
+);
+
+const GuestbookModal = lazy(() =>
+  import("../wallText/GuestbookModal.js").then((m) => ({
+    default: m.GuestbookModal,
   })),
 );
 import { copyText } from "../lib/clipboard.js";
@@ -189,6 +208,14 @@ declare global {
       } | null;
       artwork: ArtworkDiagnosticsSnapshot | null;
       lookCloserOpen: boolean;
+      wallTexts?: WallTextDiagnosticsSnapshot | null;
+      guestbook?: {
+        open: boolean;
+        allowGuestbook: boolean;
+        count: number;
+        entries: GuestbookEntry[];
+      };
+      openGuestbook?: () => void;
       layoutSlots?: Array<{
         id: string;
         kind: string;
@@ -232,6 +259,7 @@ declare global {
 
 const DEG_TO_RAD = Math.PI / 180;
 const EMPTY_ARTWORKS: MuseumArtwork[] = [];
+const EMPTY_WALL_TEXTS: MuseumWallText[] = [];
 
 function TestRoomGeometry() {
   const room = PHASE1_TEST_ROOM;
@@ -559,6 +587,26 @@ export function WalkDemo() {
   const [selfieError, setSelfieError] = useState(false);
   const [savedKeepsakes, setSavedKeepsakes] = useState<SavedSelfieKeepsake[]>([]);
   const [heartNoncesById, setHeartNoncesById] = useState<Record<string, number>>({});
+  // Phase 7 — Wall texts & live persistent Guestbook state
+  const [guestbookEntries, setGuestbookEntries] = useState<GuestbookEntry[]>(
+    () => walkSession?.guestbookEntries ?? [],
+  );
+  const [allowGuestbook, setAllowGuestbook] = useState<boolean>(
+    () => walkSession?.allowGuestbook ?? true,
+  );
+  const [guestbookOpen, setGuestbookOpen] = useState(false);
+  const [guestbookWallPage, setGuestbookWallPage] = useState(0);
+  const [guestbookSubmitting, setGuestbookSubmitting] = useState(false);
+  const [guestbookDeletingId, setGuestbookDeletingId] = useState<string | null>(null);
+  const [guestbookError, setGuestbookError] = useState<string | null>(null);
+
+  const wallTextDiagRef = useRef<WallTextDiagnosticsSnapshot | null>(null);
+  const guestbookEntriesRef = useRef<GuestbookEntry[]>(guestbookEntries);
+  const allowGuestbookRef = useRef<boolean>(allowGuestbook);
+  const guestbookOpenRef = useRef<boolean>(guestbookOpen);
+  guestbookEntriesRef.current = guestbookEntries;
+  allowGuestbookRef.current = allowGuestbook;
+  guestbookOpenRef.current = guestbookOpen;
 
   const mpClientRef = useRef<MuseumMultiplayerClient | null>(null);
   const voiceClientRef = useRef<MuseumVoiceClient | null>(null);
@@ -592,8 +640,13 @@ export function WalkDemo() {
     for (const art of walkSession.artworks ?? []) {
       ids.add(art.slotId);
     }
+    for (const wt of walkSession.wallTexts ?? []) {
+      ids.add(wt.slotId);
+    }
     const cinemaSlot = walkSession.layout.slots.find((s) => s.special === "cinemaScreen");
     if (cinemaSlot) ids.add(cinemaSlot.id);
+    const guestbookSlot = walkSession.layout.slots.find((s) => s.special === "guestbook");
+    if (guestbookSlot) ids.add(guestbookSlot.id);
     return ids;
   }, [walkSession]);
   const inputRef = useRef<WalkInputController>(new WalkInputController());
@@ -656,6 +709,11 @@ export function WalkDemo() {
     }
     setLookCloser(null);
     setNearbyVideo(null);
+    setGuestbookEntries(walkSession?.guestbookEntries ?? []);
+    setAllowGuestbook(walkSession?.allowGuestbook ?? true);
+    setGuestbookOpen(false);
+    setGuestbookWallPage(0);
+    setGuestbookError(null);
   }, [activeSpawn.x, activeSpawn.z, activeSpawn.yawRad, walkSession]);
 
   // Keep debug flag synchronized if user edits hash (?debug=1)
@@ -794,6 +852,26 @@ export function WalkDemo() {
         });
         walkStateRef.current = snap;
         setCameraMode(selfSnap.cameraMode);
+      },
+      onGuestbookAdded: (entry) => {
+        setGuestbookEntries((prev) => {
+          if (prev.some((e) => e.id === entry.id)) return prev;
+          return [...prev, entry];
+        });
+      },
+      onGuestbookDeleted: (entryId) => {
+        setGuestbookEntries((prev) => prev.filter((e) => e.id !== entryId));
+      },
+      onRoomSynced: (reconnected) => {
+        if (!reconnected) return;
+        const refresh = walkSessionRef.current?.guestbookActions?.refreshEntries;
+        if (!refresh) return;
+        void refresh().then((res) => {
+          if (res.ok) {
+            setGuestbookEntries(res.guestbookEntries);
+            setAllowGuestbook(res.allowGuestbook);
+          }
+        });
       },
     });
     mpClientRef.current = client;
@@ -1070,7 +1148,7 @@ export function WalkDemo() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (gateActiveRef.current || lookCloserRef.current || isTyping(e.target)) return;
+      if (gateActiveRef.current || lookCloserRef.current || guestbookOpenRef.current || isTyping(e.target)) return;
       ensureAudioUnlocked();
       const k = e.key.toLowerCase();
       if (k === "v" && !e.repeat) {
@@ -1109,6 +1187,7 @@ export function WalkDemo() {
       if (
         !gateActiveRef.current &&
         !lookCloserRef.current &&
+        !guestbookOpenRef.current &&
         surface &&
         document.pointerLockElement === surface
       ) {
@@ -1231,6 +1310,17 @@ export function WalkDemo() {
           : null,
         artwork: artworkBridgeRef.current?.getDiagnostics() ?? null,
         lookCloserOpen: lookCloserRef.current !== null,
+        wallTexts: wallTextDiagRef.current,
+        guestbook: {
+          open: guestbookOpenRef.current,
+          allowGuestbook: allowGuestbookRef.current,
+          count: guestbookEntriesRef.current.length,
+          entries: guestbookEntriesRef.current,
+        },
+        openGuestbook: () => {
+          inputRef.current.clearAll();
+          setGuestbookOpen(true);
+        },
         layoutSlots: sess
           ? sess.layout.slots.map((s) => ({
               id: s.id,
@@ -1309,7 +1399,7 @@ export function WalkDemo() {
   // Drag-to-look + deliberate tap-to-Look-Closer handlers on the 3D surface
   // (isolated by pointerId from virtual joystick; ignores drags >= 8px so looking never opens modal)
   const onSurfacePointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (lookCloserRef.current) return;
+    if (lookCloserRef.current || guestbookOpenRef.current) return;
     ensureAudioUnlocked();
     const surface = canvasSurfaceRef.current;
     if (surface && document.pointerLockElement === surface) return;
@@ -1427,6 +1517,25 @@ export function WalkDemo() {
                 onSelectArtwork={handleSelectArtwork}
                 onNearbyVideoChange={handleNearbyVideoChange}
               />
+              <WallTextLayer
+                layout={walkSession.layout}
+                wallTexts={walkSession.wallTexts ?? EMPTY_WALL_TEXTS}
+                guestbookEntries={guestbookEntries}
+                allowGuestbook={allowGuestbook}
+                locale={locale}
+                guestbookPage={guestbookWallPage}
+                onOpenGuestbook={() => {
+                  inputRef.current.clearAll();
+                  if (document.pointerLockElement) {
+                    document.exitPointerLock?.();
+                  }
+                  setGuestbookError(null);
+                  setGuestbookOpen(true);
+                }}
+                onDiagnostics={(snap) => {
+                  wallTextDiagRef.current = snap;
+                }}
+              />
               {walkSession.multiplayer && mpState && (
                 <>
                   {mpState.remotePlayers.map((remote) => {
@@ -1514,8 +1623,46 @@ export function WalkDemo() {
           </button>
         </div>
 
-        {/* End cluster: View (1P/3P), Character (Her/Him), Sound (On/Muted), Desktop-only Mouse Look */}
+        {/* End cluster: Guestbook, View (1P/3P), Character (Her/Him), Sound (On/Muted), Desktop-only Mouse Look */}
         <div className="pointer-events-auto flex items-center gap-1.5">
+          {walkSession && (
+            <button
+              type="button"
+              data-testid="walk-guestbook-btn"
+              onClick={() => {
+                inputRef.current.clearAll();
+                if (document.pointerLockElement) {
+                  document.exitPointerLock?.();
+                }
+                setGuestbookError(null);
+                setGuestbookOpen(true);
+                const refresh = walkSession.guestbookActions?.refreshEntries;
+                if (refresh) {
+                  void refresh().then((res) => {
+                    if (res.ok) {
+                      setGuestbookEntries(res.guestbookEntries);
+                      setAllowGuestbook(res.allowGuestbook);
+                    }
+                  });
+                }
+              }}
+              aria-label={t(locale, "guestbook.hudBtn")}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 text-xs sm:text-sm font-bold backdrop-blur-md transition-transform active:scale-95"
+              style={glassPillStyle}
+            >
+              <span aria-hidden="true">✍️</span>
+              <span className="hidden sm:inline">{t(locale, "guestbook.hudBtn")}</span>
+              {guestbookEntries.length > 0 && (
+                <span
+                  data-testid="walk-guestbook-badge"
+                  className="rounded-full px-1.5 py-0.2 text-[10px] font-extrabold text-white"
+                  style={{ background: "var(--om-primary-deep)" }}
+                >
+                  {guestbookEntries.length}
+                </span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={handleToggleCamera}
@@ -1904,6 +2051,94 @@ export function WalkDemo() {
             onOpenSavedKeepsake={(mediaId) => {
               void handleOpenSavedKeepsake(mediaId);
             }}
+          />
+        </Suspense>
+      )}
+
+      {/* Phase 7 Persistent Guestbook Wall companion modal */}
+      {walkSession && guestbookOpen && (
+        <Suspense fallback={null}>
+          <GuestbookModal
+            locale={locale}
+            entries={guestbookEntries}
+            allowGuestbook={allowGuestbook}
+            viewerRole={walkSession.guestbookActions?.viewerRole ?? "preview"}
+            canSubmit={Boolean(walkSession.guestbookActions?.submitEntry)}
+            submitting={guestbookSubmitting}
+            deletingId={guestbookDeletingId}
+            errorMessage={guestbookError}
+            wallPage={guestbookWallPage}
+            onChangeWallPage={setGuestbookWallPage}
+            onClose={() => {
+              setGuestbookOpen(false);
+              setGuestbookError(null);
+            }}
+            onSubmitEntry={async (noteText, noteColor) => {
+              const submit = walkSession.guestbookActions?.submitEntry;
+              const gbSlot = walkSession.layout.slots.find((s) => s.special === "guestbook");
+              if (!submit || !gbSlot) return false;
+              setGuestbookSubmitting(true);
+              setGuestbookError(null);
+              try {
+                const res = await submit(gbSlot.id, noteText, noteColor);
+                if (res.ok) {
+                  setGuestbookEntries(res.guestbookEntries);
+                  return true;
+                }
+                if (res.code === "GUESTBOOK_DISABLED") {
+                  setAllowGuestbook(false);
+                  setGuestbookError(t(locale, "guestbook.errDisabled"));
+                } else if (res.code === "GUESTBOOK_FULL") {
+                  setGuestbookError(t(locale, "guestbook.errFull"));
+                } else if (res.code === "RATE_LIMITED") {
+                  setGuestbookError(t(locale, "guestbook.errRateLimited"));
+                } else if (
+                  res.code === "INVALID_GUESTBOOK_TEXT" ||
+                  res.code === "GUESTBOOK_TEXT_TOO_LONG"
+                ) {
+                  setGuestbookError(t(locale, "guestbook.errInvalid"));
+                } else {
+                  setGuestbookError(t(locale, "guestbook.errGeneric"));
+                }
+                return false;
+              } finally {
+                setGuestbookSubmitting(false);
+              }
+            }}
+            onDeleteEntry={
+              walkSession.guestbookActions?.deleteEntry
+                ? async (entryId) => {
+                    const del = walkSession.guestbookActions?.deleteEntry;
+                    if (!del) return;
+                    setGuestbookDeletingId(entryId);
+                    setGuestbookError(null);
+                    try {
+                      const res = await del(entryId);
+                      if (res.ok) {
+                        setGuestbookEntries(res.guestbookEntries);
+                      } else {
+                        setGuestbookError(t(locale, "guestbook.errGeneric"));
+                      }
+                    } finally {
+                      setGuestbookDeletingId(null);
+                    }
+                  }
+                : undefined
+            }
+            onToggleAllowGuestbook={
+              walkSession.guestbookActions?.toggleAllowGuestbook
+                ? async (allow) => {
+                    const toggle = walkSession.guestbookActions?.toggleAllowGuestbook;
+                    if (!toggle) return;
+                    const res = await toggle(allow);
+                    if (res.ok) {
+                      setAllowGuestbook(res.allowGuestbook);
+                    } else {
+                      setGuestbookError(t(locale, "guestbook.errGeneric"));
+                    }
+                  }
+                : undefined
+            }
           />
         </Suspense>
       )}

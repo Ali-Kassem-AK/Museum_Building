@@ -211,6 +211,9 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
             host_page.wait_for_selector('[data-testid="step-arrange"]', timeout=15000)
             host_page.click('[data-testid="creator-next-btn"]')
 
+            host_page.wait_for_selector('[data-testid="step-walls"]', timeout=15000)
+            host_page.click('[data-testid="creator-next-btn"]')
+
             host_page.wait_for_selector('[data-testid="step-preview"]', timeout=15000)
             host_page.click('[data-testid="share-publish-btn"]')
             host_page.wait_for_selector('[data-testid="share-active-panel"]', timeout=45000)

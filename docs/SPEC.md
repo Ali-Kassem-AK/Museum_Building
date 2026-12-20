@@ -15,7 +15,7 @@
 - **Mobile-first 3D:** 30+ FPS on a mid-range phone, first load < 8 MB, < 150 draw calls, GPU texture memory < 256 MB, max 2 concurrent videos (`playsinline`, muted until user tap).
 - **Deterministic layout:** `generateLayout(inputs, seed)` runs once, stores the output in the museum document, and both phones load identical geometry.
 - **Data-driven themes:** Adding a theme requires only a theme JSON pack + licensed/CC0 assets, no code changes.
-- **English + Arabic (RTL):** Every user-visible string lives in i18n files; wall text supports Arabic shaping and RTL.
+- **English + Arabic (RTL):** Every user-visible string lives in i18n files; wall text supports genuine connected Arabic shaping, RTL/BiDi, mixed AR+EN, diacritics, and color emoji across 11 data-driven visual styles and 9 occasion templates (see `docs/PHASE7_WALL_TEXTS.md`).
 - **Privacy:** Private bucket, EXIF/GPS stripped, short-lived signed URLs, unguessable >= 128-bit share tokens, `X-Robots-Tag: noindex`, no photos sent to AI without explicit opt-in.
 - **Warm, non-technical UX:** Friendly copy, big >= 44 px touch targets, designed loading/empty/error states, never showing raw errors or stack traces.
 

@@ -5,9 +5,11 @@ import { getThemePackById } from "../creator/themeCatalog.js";
 import { getApiBaseUrl, getRealtimeEndpoints } from "../lib/endpoints.js";
 import {
   createRemoteMuseumMediaResolver,
+  fetchGuestGuestbookEntries,
   inspectGuestShareLink,
   requestGuestRealtimeTicket,
   requestGuestVoiceTicket,
+  submitGuestGuestbookEntry,
   unlockGuestShareLink,
   wakeBackendWithBackoff,
   type SignedMediaMap,
@@ -228,6 +230,18 @@ export function GuestVisitView() {
           }
         : undefined;
 
+    const guestbookActions = apiBase
+      ? {
+          viewerRole: "guest" as const,
+          submitEntry: (slotId: string, text: string, color?: string) =>
+            submitGuestGuestbookEntry(apiBase, visitToken, slotId, text, {
+              passcode: passcodeUsed,
+              color,
+            }),
+          refreshEntries: () => fetchGuestGuestbookEntries(apiBase, visitToken, passcodeUsed),
+        }
+      : { viewerRole: "guest" as const };
+
     enterGuestMuseum(museum.layout, spawn, {
       artworks: museum.artworks,
       themeId: museum.theme.themeId,
@@ -236,6 +250,10 @@ export function GuestVisitView() {
       mediaResolver,
       initialCharacter: selectedCharacter,
       museumTitle: titleText,
+      wallTexts: museum.wallTexts,
+      guestbookEntries: museum.guestbookEntries ?? [],
+      allowGuestbook: museum.settings?.allowGuestbook === true,
+      guestbookActions,
       ...(multiplayer ? { multiplayer } : {}),
     });
   };

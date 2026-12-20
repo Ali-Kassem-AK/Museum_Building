@@ -5,11 +5,14 @@ import {
   VARIANT_MAX_BYTES,
   VIDEO_CHUNK_BYTES,
   formatMiB,
+  getOccasionTemplate,
+  type GuestbookEntry,
   type Locale,
   type Museum,
 } from "@our-museum/shared";
 import {
   buildMuseumArtworksFromDraft,
+  buildMuseumWallTextsFromDraft,
   type CreatorDraft,
 } from "../creator/creatorDraft.js";
 import type { ArtworkMediaResolver } from "../creator/localMediaResolver.js";
@@ -183,6 +186,7 @@ export function buildMuseumDocumentFromDraft(
 
   const theme = getThemePackById(draft.themeId);
   const artworks = buildMuseumArtworksFromDraft(draft);
+  const wallTexts = buildMuseumWallTextsFromDraft(draft);
   const assignedArtworkIds = new Set(artworks.map((a) => a.id));
 
   const audioNotes: NonNullable<Museum["audioNotes"]> = [];
@@ -206,12 +210,34 @@ export function buildMuseumDocumentFromDraft(
         : { en: titleTrimmed }
       : { en: "Our Museum", ar: "متحفنا" };
 
+  const occasionSpec = getOccasionTemplate(draft.occasionTemplateId);
+  const recipientTrimmed = draft.recipientName.trim().slice(0, 60);
+  const totalTextSlots = draft.layout.slots.filter(
+    (s) => s.kind === "text" || s.kind === "any",
+  ).length;
+  const adjustedLayout =
+    wallTexts.length > draft.layout.generation.inputs.textWallCount &&
+    wallTexts.length <= totalTextSlots
+      ? {
+          ...draft.layout,
+          generation: {
+            ...draft.layout.generation,
+            inputs: {
+              ...draft.layout.generation.inputs,
+              textWallCount: wallTexts.length,
+            },
+          },
+        }
+      : draft.layout;
+
   const candidate: Museum = {
     schemaVersion: "1.0.0",
     id: museumId,
     meta: {
       title: titleObj,
       ...(draft.purposeText.trim() ? { purposeText: draft.purposeText.trim().slice(0, 2000) } : {}),
+      occasion: occasionSpec.museumOccasion,
+      ...(recipientTrimmed ? { recipientName: recipientTrimmed } : {}),
       language: locale,
       createdAt: draft.updatedAt || nowIso,
       updatedAt: nowIso,
@@ -225,13 +251,13 @@ export function buildMuseumDocumentFromDraft(
       host: { base: "male" },
       guest: { base: "female" },
     },
-    layout: draft.layout,
+    layout: adjustedLayout,
     artworks,
-    wallTexts: [],
+    wallTexts,
     ...(audioNotes.length > 0 ? { audioNotes } : {}),
     settings: {
       defaultView: "first",
-      allowGuestbook: true,
+      allowGuestbook: draft.allowGuestbook,
     },
   };
 
@@ -1197,5 +1223,234 @@ export async function requestGuestVoiceTicket(
     return { ok: false, code: res.data.code ?? "VOICE_UNAVAILABLE", status: res.status };
   } catch {
     return { ok: false, code: "OFFLINE", status: 0 };
+  }
+}
+
+// ── Phase 7 Persistent Guestbook API Client Helpers ─────────────────────────
+
+export type GuestbookSubmitResult =
+  | {
+      ok: true;
+      entry: GuestbookEntry;
+      revision: number;
+      guestbookEntries: GuestbookEntry[];
+    }
+  | { ok: false; code: string; status: number };
+
+export type GuestbookListResult =
+  | {
+      ok: true;
+      revision: number;
+      allowGuestbook: boolean;
+      guestbookEntries: GuestbookEntry[];
+    }
+  | { ok: false; code: string; status: number };
+
+export type GuestbookDeleteResult =
+  | { ok: true; entryId: string; revision: number; guestbookEntries: GuestbookEntry[] }
+  | { ok: false; code: string; status: number };
+
+export async function submitGuestGuestbookEntry(
+  apiBaseUrl: string,
+  shareToken: string,
+  slotId: string,
+  text: string,
+  options: { passcode?: string; color?: string } = {},
+): Promise<GuestbookSubmitResult> {
+  try {
+    const res = await apiJson<{
+      ok?: boolean;
+      entry?: GuestbookEntry;
+      revision?: number;
+      guestbookEntries?: GuestbookEntry[];
+      code?: string;
+    }>(`${apiBaseUrl.replace(/\/+$/, "")}/api/share/guestbook`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        shareToken,
+        ...(options.passcode ? { passcode: options.passcode } : {}),
+        slotId,
+        text,
+        ...(options.color ? { color: options.color } : {}),
+      }),
+    });
+    if ((res.status === 201 || res.status === 200) && res.data.ok && res.data.entry) {
+      return {
+        ok: true,
+        entry: res.data.entry,
+        revision: res.data.revision ?? 1,
+        guestbookEntries: res.data.guestbookEntries ?? [res.data.entry],
+      };
+    }
+    return { ok: false, code: res.data.code ?? "GUESTBOOK_FAILED", status: res.status };
+  } catch {
+    return { ok: false, code: "OFFLINE", status: 0 };
+  }
+}
+
+export async function fetchGuestGuestbookEntries(
+  apiBaseUrl: string,
+  shareToken: string,
+  passcode?: string,
+): Promise<GuestbookListResult> {
+  try {
+    const res = await apiJson<{
+      ok?: boolean;
+      revision?: number;
+      allowGuestbook?: boolean;
+      guestbookEntries?: GuestbookEntry[];
+      code?: string;
+    }>(`${apiBaseUrl.replace(/\/+$/, "")}/api/share/guestbook/list`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        shareToken,
+        ...(passcode ? { passcode } : {}),
+      }),
+    });
+    if (res.status === 200 && res.data.ok) {
+      return {
+        ok: true,
+        revision: res.data.revision ?? 1,
+        allowGuestbook: Boolean(res.data.allowGuestbook),
+        guestbookEntries: res.data.guestbookEntries ?? [],
+      };
+    }
+    return { ok: false, code: res.data.code ?? "GUESTBOOK_LIST_FAILED", status: res.status };
+  } catch {
+    return { ok: false, code: "OFFLINE", status: 0 };
+  }
+}
+
+export async function submitOwnerGuestbookEntry(
+  apiBaseUrl: string,
+  museumId: string,
+  ownerToken: string,
+  slotId: string,
+  text: string,
+  color?: string,
+): Promise<GuestbookSubmitResult> {
+  try {
+    const res = await apiJson<{
+      ok?: boolean;
+      entry?: GuestbookEntry;
+      revision?: number;
+      guestbookEntries?: GuestbookEntry[];
+      code?: string;
+    }>(`${apiBaseUrl.replace(/\/+$/, "")}/api/museums/${encodeURIComponent(museumId)}/guestbook`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${ownerToken}`,
+      },
+      body: JSON.stringify({
+        slotId,
+        text,
+        ...(color ? { color } : {}),
+      }),
+    });
+    if ((res.status === 201 || res.status === 200) && res.data.ok && res.data.entry) {
+      return {
+        ok: true,
+        entry: res.data.entry,
+        revision: res.data.revision ?? 1,
+        guestbookEntries: res.data.guestbookEntries ?? [res.data.entry],
+      };
+    }
+    return { ok: false, code: res.data.code ?? "GUESTBOOK_FAILED", status: res.status };
+  } catch {
+    return { ok: false, code: "OFFLINE", status: 0 };
+  }
+}
+
+export async function fetchOwnerGuestbookEntries(
+  apiBaseUrl: string,
+  museumId: string,
+  ownerToken: string,
+): Promise<GuestbookListResult> {
+  try {
+    const res = await apiJson<{
+      ok?: boolean;
+      revision?: number;
+      allowGuestbook?: boolean;
+      guestbookEntries?: GuestbookEntry[];
+      code?: string;
+    }>(`${apiBaseUrl.replace(/\/+$/, "")}/api/museums/${encodeURIComponent(museumId)}/guestbook`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${ownerToken}` },
+    });
+    if (res.status === 200 && res.data.ok) {
+      return {
+        ok: true,
+        revision: res.data.revision ?? 1,
+        allowGuestbook: Boolean(res.data.allowGuestbook),
+        guestbookEntries: res.data.guestbookEntries ?? [],
+      };
+    }
+    return { ok: false, code: res.data.code ?? "GUESTBOOK_LIST_FAILED", status: res.status };
+  } catch {
+    return { ok: false, code: "OFFLINE", status: 0 };
+  }
+}
+
+export async function deleteOwnerGuestbookEntry(
+  apiBaseUrl: string,
+  museumId: string,
+  ownerToken: string,
+  entryId: string,
+): Promise<GuestbookDeleteResult> {
+  try {
+    const res = await apiJson<{
+      ok?: boolean;
+      entryId?: string;
+      revision?: number;
+      guestbookEntries?: GuestbookEntry[];
+      code?: string;
+    }>(
+      `${apiBaseUrl.replace(/\/+$/, "")}/api/museums/${encodeURIComponent(museumId)}/guestbook/${encodeURIComponent(entryId)}`,
+      {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${ownerToken}` },
+      },
+    );
+    if (res.status === 200 && res.data.ok) {
+      return {
+        ok: true,
+        entryId: res.data.entryId ?? entryId,
+        revision: res.data.revision ?? 1,
+        guestbookEntries: res.data.guestbookEntries ?? [],
+      };
+    }
+    return { ok: false, code: res.data.code ?? "DELETE_FAILED", status: res.status };
+  } catch {
+    return { ok: false, code: "OFFLINE", status: 0 };
+  }
+}
+
+export async function updateOwnerAllowGuestbook(
+  apiBaseUrl: string,
+  museumId: string,
+  ownerToken: string,
+  allowGuestbook: boolean,
+): Promise<{ ok: true; allowGuestbook: boolean } | { ok: false; code: string }> {
+  try {
+    const res = await apiJson<{ ok?: boolean; allowGuestbook?: boolean; code?: string }>(
+      `${apiBaseUrl.replace(/\/+$/, "")}/api/museums/${encodeURIComponent(museumId)}/settings`,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${ownerToken}`,
+        },
+        body: JSON.stringify({ allowGuestbook }),
+      },
+    );
+    if (res.status === 200 && res.data.ok) {
+      return { ok: true, allowGuestbook: Boolean(res.data.allowGuestbook) };
+    }
+    return { ok: false, code: res.data.code ?? "SETTINGS_FAILED" };
+  } catch {
+    return { ok: false, code: "OFFLINE" };
   }
 }

@@ -12,6 +12,7 @@ import {
   type MuseumRtChatItem,
   type MuseumRtErrorCode,
   type MuseumRtFollowState,
+  type MuseumRtGuestbookEntry,
   type MuseumRtPlayerSnapshot,
   type MuseumRtPointedArtwork,
   type MuseumRtPoseDelta,
@@ -118,6 +119,12 @@ export interface MultiplayerClientListeners {
   onRemotePoseUpdate?: (player: MuseumRtPlayerSnapshot, serverTime: number) => void;
   /** Full roster sync on welcome/state/join/leave (updates 3D interpolator registry directly). */
   onRemoteRosterSync?: (players: MuseumRtPlayerSnapshot[], serverTime: number) => void;
+  /** Phase 7 — Confirmed persisted guestbook entry broadcast from D1 -> realtime room. */
+  onGuestbookAdded?: (entry: MuseumRtGuestbookEntry, revision: number) => void;
+  /** Phase 7 — Confirmed owner guestbook entry deletion broadcast from D1 -> realtime room. */
+  onGuestbookDeleted?: (entryId: string, revision: number) => void;
+  /** Fired on every successful room join/rejoin so clients can refresh persistent guestbook state. */
+  onRoomSynced?: (reconnected: boolean) => void;
   /** Legacy 2-player callback kept for backward compatibility. */
   onRemotePlayerSnapshot?: (partner: MuseumRtPlayerSnapshot | null, serverTime: number) => void;
   onRestoredPose?: (selfPlayer: MuseumRtPlayerSnapshot) => void;
@@ -510,6 +517,7 @@ export class MuseumMultiplayerClient {
       }
       this.listeners.onRemoteRosterSync?.(roster.remotePlayers, msg.serverTime);
       this.listeners.onRemotePlayerSnapshot?.(roster.partner, msg.serverTime);
+      this.listeners.onRoomSynced?.(wasReconnecting);
       this.startPingLoop();
       return;
     }
@@ -615,6 +623,16 @@ export class MuseumMultiplayerClient {
 
     if (msg.type === "artwork_pointer") {
       this.emitState({ pointedArtwork: msg.pointedArtwork });
+      return;
+    }
+
+    if (msg.type === "guestbook_added") {
+      this.listeners.onGuestbookAdded?.(msg.entry, msg.revision);
+      return;
+    }
+
+    if (msg.type === "guestbook_deleted") {
+      this.listeners.onGuestbookDeleted?.(msg.entryId, msg.revision);
       return;
     }
 

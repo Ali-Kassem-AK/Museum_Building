@@ -1,15 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  getOccasionTemplate,
+  getWallTextStyle,
+  type GuestbookEntry,
+  type MuseumWallText,
+  type OccasionTemplateId,
+} from "@our-museum/shared";
 import { t } from "@our-museum/ui";
 import { useAppStore } from "../../store.js";
 import { getApiBaseUrl, getRealtimeEndpoints } from "../../lib/endpoints.js";
 import {
   MuseumApiError,
   REMOTE_PUBLISH_STATE_ID,
+  deleteOwnerGuestbookEntry,
   deleteRemoteMuseumEverything,
+  fetchOwnerGuestbookEntries,
   publishCreatorMuseum,
   requestOwnerRealtimeTicket,
   requestOwnerVoiceTicket,
   stopSharingRemoteMuseum,
+  submitOwnerGuestbookEntry,
+  updateOwnerAllowGuestbook,
   wakeBackendWithBackoff,
   type RemotePublishRecord,
 } from "../../lib/museumApiClient.js";
@@ -26,7 +37,9 @@ import {
   ACTIVE_CREATOR_DRAFT_ID,
   CREATOR_STEP_ORDER,
   buildMuseumArtworksFromDraft,
+  buildMuseumWallTextsFromDraft,
   createInitialCreatorDraft,
+  reconcileWallTextsWithLayout,
   sanitizeLoadedDraft,
   validateAndGenerateDraftLayout,
   type CreatorArtworkRecord,
@@ -66,6 +79,7 @@ import { StepPurpose } from "./StepPurpose.js";
 import { StepSize } from "./StepSize.js";
 import { StepTheme } from "./StepTheme.js";
 import { StepUpload, type UploadQueueItem } from "./StepUpload.js";
+import { StepWalls } from "./StepWalls.js";
 
 const UPLOAD_BATCH_CONCURRENCY = 3;
 const AUTOSAVE_DEBOUNCE_MS = 350;
@@ -729,6 +743,159 @@ export function CreatorWizard() {
     [commitUndoableDraft],
   );
 
+  // Phase 7 — Words on the Walls handlers (undoable & autosaved)
+  const handleSelectOccasionTemplate = useCallback(
+    (templateId: OccasionTemplateId, applyStarters: boolean) => {
+      const tpl = getOccasionTemplate(templateId);
+      commitUndoableDraft("occasion-template", (prev) => {
+        if (!applyStarters) {
+          return {
+            ...prev,
+            occasionTemplateId: templateId,
+            updatedAt: new Date().toISOString(),
+          };
+        }
+        const activeL = sizeValidation.ok ? sizeValidation.layout : prev.layout;
+        const welcomeSlot = activeL?.slots.find((s) => s.special === "welcome");
+        const messageSlot = activeL?.slots.find((s) => s.special === "message");
+        const guestbookSlot = activeL?.slots.find((s) => s.special === "guestbook");
+        const mainStyle = getWallTextStyle(tpl.recommendedStyleId);
+        const finalStyle = getWallTextStyle(tpl.recommendedFinalStyleId);
+        const recipient = prev.recipientName.trim();
+
+        const nextWalls = [...prev.wallTexts];
+        const upsertStarter = (
+          slotId: string | undefined,
+          role: MuseumWallText["role"],
+          enText: string,
+          arText: string,
+          stId: string,
+          stColor: string,
+          stFont: string,
+          stAnim: MuseumWallText["animation"],
+        ) => {
+          if (!slotId) return;
+          const idx = nextWalls.findIndex((w) => w.slotId === slotId);
+          const built: MuseumWallText = {
+            id: idx >= 0 ? nextWalls[idx]!.id : `wt_${slotId}`,
+            slotId,
+            role,
+            text: { en: enText, ar: arText },
+            styleId: stId,
+            occasionTemplateId: templateId,
+            fontId: stFont,
+            color: stColor,
+            scale: 1,
+            direction: "auto",
+            animation: stAnim,
+          };
+          if (idx >= 0) nextWalls[idx] = built;
+          else nextWalls.push(built);
+        };
+
+        const welcomeEn = recipient
+          ? `${tpl.exampleWelcome.en}\n— ${recipient}`
+          : tpl.exampleWelcome.en;
+        const welcomeAr = recipient
+          ? `${tpl.exampleWelcome.ar}\n— ${recipient}`
+          : tpl.exampleWelcome.ar;
+
+        upsertStarter(
+          welcomeSlot?.id,
+          "welcome",
+          welcomeEn,
+          welcomeAr,
+          mainStyle.id,
+          tpl.primaryColor,
+          locale === "ar" ? tpl.recommendedFontAr : tpl.recommendedFontEn,
+          tpl.suggestedAnimation,
+        );
+        upsertStarter(
+          messageSlot?.id,
+          "loveLetter",
+          tpl.exampleFinal.en,
+          tpl.exampleFinal.ar,
+          finalStyle.id,
+          finalStyle.primaryColor,
+          locale === "ar" ? finalStyle.defaultFontAr : finalStyle.defaultFontEn,
+          finalStyle.defaultAnimation,
+        );
+        upsertStarter(
+          guestbookSlot?.id,
+          "guestbookTitle",
+          tpl.exampleGuestbookTitle.en,
+          tpl.exampleGuestbookTitle.ar,
+          "handwritten-ink",
+          "#5E2A42",
+          locale === "ar" ? "aref-ruqaa" : "playfair",
+          "none",
+        );
+
+        return {
+          ...prev,
+          occasionTemplateId: templateId,
+          wallTexts: nextWalls,
+          updatedAt: new Date().toISOString(),
+        };
+      });
+    },
+    [commitUndoableDraft, locale, sizeValidation],
+  );
+
+  const handleChangeRecipientName = useCallback(
+    (name: string) => {
+      applyNonUndoableDraft((prev) => ({
+        ...prev,
+        recipientName: name.slice(0, 60),
+        updatedAt: new Date().toISOString(),
+      }));
+    },
+    [applyNonUndoableDraft],
+  );
+
+  const handleUpsertWallText = useCallback(
+    (wallText: MuseumWallText) => {
+      commitUndoableDraft("upsert-wall-text", (prev) => {
+        const idx = prev.wallTexts.findIndex((w) => w.slotId === wallText.slotId);
+        const nextWalls =
+          idx >= 0
+            ? prev.wallTexts.map((w, i) => (i === idx ? wallText : w))
+            : [...prev.wallTexts, wallText];
+        return {
+          ...prev,
+          wallTexts: nextWalls,
+          updatedAt: new Date().toISOString(),
+        };
+      });
+    },
+    [commitUndoableDraft],
+  );
+
+  const handleDeleteWallText = useCallback(
+    (slotId: string) => {
+      commitUndoableDraft("delete-wall-text", (prev) => {
+        if (!prev.wallTexts.some((w) => w.slotId === slotId)) return prev;
+        return {
+          ...prev,
+          wallTexts: prev.wallTexts.filter((w) => w.slotId !== slotId),
+          updatedAt: new Date().toISOString(),
+        };
+      });
+    },
+    [commitUndoableDraft],
+  );
+
+  const handleToggleAllowGuestbook = useCallback(
+    (allow: boolean) => {
+      commitUndoableDraft("toggle-guestbook", (prev) => ({
+        ...prev,
+        allowGuestbook: allow,
+        updatedAt: new Date().toISOString(),
+      }));
+    },
+    [commitUndoableDraft],
+  );
+
   // Safe async 3D preview entry: catches draft save errors honestly, never pretends save succeeded
   const handleWalkIn3D = useCallback(
     async (allowUnsaved = false) => {
@@ -761,8 +928,10 @@ export function CreatorWizard() {
         ...latestDraft,
         layout: activeLayout,
         artworks: reconcileArtworksWithLayout(latestDraft.artworks, activeLayout),
+        wallTexts: reconcileWallTextsWithLayout(latestDraft.wallTexts, activeLayout),
       };
       const museumArtworks = buildMuseumArtworksFromDraft(reconciledDraft);
+      const museumWallTexts = buildMuseumWallTextsFromDraft(reconciledDraft);
       const spawn = resolveHostSpawn(activeLayout);
       const theme = getThemePackById(latestDraft.themeId);
       const voiceMediaByNoteId: Record<string, string> = {};
@@ -798,11 +967,74 @@ export function CreatorWizard() {
             }
           : undefined;
 
+      let initialGuestbookEntries: GuestbookEntry[] = [];
+      let initialAllowGuestbook = reconciledDraft.allowGuestbook;
+      if (apiBaseUrl && remotePublish) {
+        const gbRes = await fetchOwnerGuestbookEntries(
+          apiBaseUrl,
+          remotePublish.museumId,
+          remotePublish.ownerToken,
+        );
+        if (gbRes.ok) {
+          initialGuestbookEntries = gbRes.guestbookEntries;
+          initialAllowGuestbook = gbRes.allowGuestbook;
+        }
+      }
+
+      const guestbookActions =
+        apiBaseUrl && remotePublish
+          ? {
+              viewerRole: "host" as const,
+              submitEntry: (slotId: string, text: string, color?: string) =>
+                submitOwnerGuestbookEntry(
+                  apiBaseUrl,
+                  remotePublish.museumId,
+                  remotePublish.ownerToken,
+                  slotId,
+                  text,
+                  color,
+                ),
+              deleteEntry: (entryId: string) =>
+                deleteOwnerGuestbookEntry(
+                  apiBaseUrl,
+                  remotePublish.museumId,
+                  remotePublish.ownerToken,
+                  entryId,
+                ),
+              refreshEntries: () =>
+                fetchOwnerGuestbookEntries(
+                  apiBaseUrl,
+                  remotePublish.museumId,
+                  remotePublish.ownerToken,
+                ),
+              toggleAllowGuestbook: async (allow: boolean) => {
+                const res = await updateOwnerAllowGuestbook(
+                  apiBaseUrl,
+                  remotePublish.museumId,
+                  remotePublish.ownerToken,
+                  allow,
+                );
+                if (res.ok) {
+                  applyNonUndoableDraft((prev) => ({
+                    ...prev,
+                    allowGuestbook: res.allowGuestbook,
+                    updatedAt: new Date().toISOString(),
+                  }));
+                }
+                return res;
+              },
+            }
+          : { viewerRole: "preview" as const };
+
       enterCreatorPreview(
         activeLayout,
         { x: spawn.x, z: spawn.z, yawRad: spawn.yawRad },
         {
           artworks: museumArtworks,
+          wallTexts: museumWallTexts,
+          guestbookEntries: initialGuestbookEntries,
+          allowGuestbook: initialAllowGuestbook,
+          guestbookActions,
           themeId: latestDraft.themeId,
           themeFrames: theme.frames,
           spotlightColor: theme.lighting.artworkSpot.color,
@@ -814,7 +1046,16 @@ export function CreatorWizard() {
         },
       );
     },
-    [apiBaseUrl, enterCreatorPreview, locale, remotePublish, sizeValidation, storage, syncPersistenceIndicator],
+    [
+      apiBaseUrl,
+      applyNonUndoableDraft,
+      enterCreatorPreview,
+      locale,
+      remotePublish,
+      sizeValidation,
+      storage,
+      syncPersistenceIndicator,
+    ],
   );
 
   // Phase 5: Save & Publish museum + processed private media to backend and obtain real share link
@@ -836,6 +1077,7 @@ export function CreatorWizard() {
         ...latestDraft,
         layout: activeLayout,
         artworks: reconcileArtworksWithLayout(latestDraft.artworks, activeLayout),
+        wallTexts: reconcileWallTextsWithLayout(latestDraft.wallTexts, activeLayout),
       };
 
       setPublishState({ status: "waking" });
@@ -1150,7 +1392,7 @@ export function CreatorWizard() {
         </div>
 
         {/* Clickable step progress pills */}
-        <nav aria-label="Wizard steps" className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+        <nav aria-label="Wizard steps" className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
           {CREATOR_STEP_ORDER.map((stepId, idx) => {
             const isCurrent = stepId === draft.currentStep;
             const isDone = idx < stepIndex;
@@ -1309,6 +1551,23 @@ export function CreatorWizard() {
             onDeleteVoiceNote={handleDeleteVoiceNote}
             onUndo={handleUndo}
             onRedo={handleRedo}
+          />
+        )}
+
+        {draft.currentStep === "walls" && activeLayout && (
+          <StepWalls
+            locale={locale}
+            draft={draft}
+            layout={activeLayout}
+            canUndo={editorState.canUndo}
+            canRedo={editorState.canRedo}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            onSelectOccasionTemplate={handleSelectOccasionTemplate}
+            onChangeRecipientName={handleChangeRecipientName}
+            onUpsertWallText={handleUpsertWallText}
+            onDeleteWallText={handleDeleteWallText}
+            onToggleAllowGuestbook={handleToggleAllowGuestbook}
           />
         )}
 

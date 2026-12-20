@@ -1,6 +1,10 @@
 import type { MuseumLayout } from "@our-museum/shared";
 import { reconcileArtworksWithLayout } from "./arrangeEngine.js";
-import type { CreatorArtworkRecord, CreatorDraft } from "./creatorDraft.js";
+import {
+  reconcileWallTextsWithLayout,
+  type CreatorArtworkRecord,
+  type CreatorDraft,
+} from "./creatorDraft.js";
 import { BoundedHistory } from "./history.js";
 import { collectDraftMediaIds } from "./mediaGc.js";
 import type { UploadCommitOutcome } from "./uploadPipeline.js";
@@ -123,10 +127,12 @@ export class CreatorDraftController {
         return prev;
       }
       const reconciled = reconcileArtworksWithLayout(prev.artworks, nextLayout);
+      const reconciledWallTexts = reconcileWallTextsWithLayout(prev.wallTexts, nextLayout);
       return {
         ...prev,
         layout: nextLayout,
         artworks: reconciled,
+        wallTexts: reconciledWallTexts,
       };
     });
   }
