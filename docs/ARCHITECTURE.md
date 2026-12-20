@@ -1,4 +1,4 @@
-# Our Museum — System Architecture (v0.5)
+# Our Museum — System Architecture (v0.6)
 
 ## 1. Intended Five-Service Logical Topology
 Our Museum is organized as a pnpm monorepo around five logical services (each exposing `GET /health` and sharing types from `@our-museum/shared`), backed by private object storage, database, and LiveKit WebRTC voice:
@@ -19,16 +19,16 @@ Phones (Android Chrome / iOS Safari) & Desktop
 
 *(Some backend services may later consolidate onto Cloudflare Workers where appropriate while preserving these logical boundaries.)*
 
-## 2. Active Zero-Cost, No-Card Hosting Architecture (Phase 0–7)
+## 2. Active Zero-Cost, No-Card Hosting Architecture (Phase 0–8)
 Both Hugging Face Docker Spaces (requires HF PRO \$9/mo), Render (required a \$1 card verification hold), and Cloudflare R2 (`code 10042`, requires dashboard payment method) were rejected to keep the project strictly **\$0/month with no credit card**:
 - **Frontend (`museum-web`):** Free **Hugging Face Static Space** (`AliiiS/museum-web`, `sdk: static`, live origin `https://aliiis-museum-web.static.hf.space`), built with Vite (`base: "./"`) and staged via `scripts/stage-static-web.mjs`. Heavy subsystems (`livekit-client`, `WallTextLayer`, `WallTextPreview3D`, `GuestbookModal`, `CreatorWizard`, `ArtworkLayer`) are dynamically code-split and web fonts load lazily on demand.
-- **Phase 5–7 Museum API, Private Media, Ticket/Voice Minting & Persistent Guestbook (`apps/api-edge` → `our-museum-api`):** **Cloudflare Workers Free** + **Cloudflare D1 Free** (`our-museum-db`, SQLite with optimistic-concurrency CAS on `revision`) + **Private Cloudflare Workers KV** (`MUSEUM_MEDIA_KV`, zero public URL, 10 MiB chunked video up to 150 MiB / 500 MiB museum quota) + **Service Binding** (`REALTIME_SERVICE` → `our-museum-realtime`), deployed on free `*.workers.dev`:
+- **Phase 5–8 Museum API, Private Media, Ticket/Voice Minting, Persistent Guestbook & AI Recommendations (`apps/api-edge` → `our-museum-api`):** **Cloudflare Workers Free** + **Cloudflare D1 Free** (`our-museum-db`, SQLite with optimistic-concurrency CAS on `revision` and atomic rate limiting) + **Private Cloudflare Workers KV** (`MUSEUM_MEDIA_KV`, zero public URL, 10 MiB chunked video up to 150 MiB / 500 MiB museum quota) + **Service Binding** (`REALTIME_SERVICE` → `our-museum-realtime`) + server-side **Groq `qwen/qwen3.8-27b` adapter** (`POST /api/ai/recommend`, `6.5 s` timeout, strict JSON Schema + Zod validation, EN+AR multi-signal rule-based fallback, zero photo transmission), deployed on free `*.workers.dev`:
   `https://our-museum-api.our-museum-realtime-edge.workers.dev`
-  *(Shares pure Web-Standard core `apps/api/src/core/` with Fastify `apps/api`; Python FastAPI `apps/media` provides local/container media sanitization parity.)*
+  *(Shares pure Web-Standard core `apps/api/src/core/` with Fastify `apps/api`; Python FastAPI `apps/ai` implements the official `groq` Python SDK with contract parity, and `apps/media` provides local/container media sanitization parity.)*
 - **Phase 6–7 Production Realtime (`apps/realtime-edge` → `our-museum-realtime`):** **Cloudflare Workers Free** + **SQLite-backed Durable Objects** (`MuseumRoom`) with **Hibernatable WebSockets** (`ctx.acceptWebSocket` + `ws.serializeAttachment`), isolated per-museum rooms (`museum:<museumId>`), short-lived HMAC ticket auth inside the first WS `auth` frame (zero tokens in URLs), Protocol v2 compact delta `pose`/`poses` (0 SQLite hot-path ops, scalable 2–32 players), 60 s hibernation-safe reconnect restore, and authenticated internal endpoints (`/internal/rooms/:id/(revoke-guest|close|guestbook-added|guestbook-deleted)`):
   `https://our-museum-realtime.our-museum-realtime-edge.workers.dev`
 - **Voice (`LiveKit Cloud Free Build Plan`):** \$0/month, no credit card, hard monthly cap (~5,000 participant min / ~50 GB). Configured strictly via `our-museum-api` Worker Secrets (`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`); when unconfigured or quota-exhausted, the API returns typed errors (`VOICE_NOT_CONFIGURED` / `VOICE_QUOTA_EXCEEDED`) and the UI falls back cleanly to ephemeral text chat.
-- **Not deployed in cloud yet:** `apps/realtime` (Colyseus local reference per `D28`), `apps/api` (Fastify Node mirror), `apps/ai` (Phase 8), and `apps/media` (FastAPI parity) remain tested in CI.
+- **Not deployed in cloud yet:** `apps/realtime` (Colyseus local reference per `D28`), `apps/api` (Fastify Node mirror), `apps/ai` (Python FastAPI `groq` SDK reference per `D31`), and `apps/media` (FastAPI parity) remain tested in CI.
 
 ## 3. Cloudflare Workers Free Quotas, Guardrails & Security Note (Not Unlimited)
 - **Workers Free:** **100,000 requests/day**, **10 ms CPU/request**, **128 MB RAM/isolate** (resets 00:00 UTC).
@@ -45,7 +45,7 @@ Both Hugging Face Docker Spaces (requires HF PRO \$9/mo), Render (required a \$1
 |---|---|---|
 | `apps/web` (build time) | `VITE_API_URL` | Phase 5 Cloudflare Workers API HTTPS URL (`https://our-museum-api.our-museum-realtime-edge.workers.dev`) |
 | `apps/web` (build time) | `VITE_REALTIME_URL` | Cloudflare Workers Realtime HTTPS/WSS URL (`https://our-museum-realtime.our-museum-realtime-edge.workers.dev`) |
-| `apps/api-edge` | `API_SIGNING_SECRET`, `REALTIME_TICKET_SECRET` (Worker Secrets); optional `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (Worker Secrets); `CORS_ORIGINS`, `REALTIME_SERVICE` Service Binding | 256-bit HMAC media/ticket secrets, LiveKit Cloud Build voice token minting & Twirp RoomService, explicit CORS allow-list, and Worker-to-Worker realtime revocation |
+| `apps/api-edge` | `API_SIGNING_SECRET`, `REALTIME_TICKET_SECRET`, `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `GROQ_API_KEY` (Worker Secrets); `GROQ_MODEL=qwen/qwen3.8-27b`, optional `AI_DISABLED`, `CORS_ORIGINS`, `REALTIME_SERVICE` Service Binding | 256-bit HMAC media/ticket secrets, LiveKit Cloud Build voice token minting & Twirp RoomService, Groq `qwen/qwen3.8-27b` server-side AI recommendations (`POST /api/ai/recommend`), explicit CORS allow-list, and Worker-to-Worker realtime revocation |
 | `apps/realtime-edge` | `REALTIME_TICKET_SECRET` (Worker Secret), `CORS_ORIGINS` (`wrangler.jsonc`) | Shared 256-bit HMAC ticket/internal-auth verification + explicit origin allow-list |
 | GitHub Actions (`deploy-spaces.yml`) | `HF_TOKEN` (Secret), `VITE_API_URL` / `VITE_REALTIME_URL` (Vars), `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` (Optional Secrets) | CI deployment for HF Static Space & Cloudflare Workers |
 
