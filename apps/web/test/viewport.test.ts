@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getResponsiveCameraFraming,
   isDebugModeEnabled,
+  isPointerLockAllowed,
   parseHashRoute,
   shouldShowLandscapeGate,
 } from "../src/lib/viewport.js";
@@ -101,5 +102,69 @@ describe("mobile viewport, portrait orientation gate, debug flag & responsive fr
     expect(mobileLandscape.thirdPersonDist).toBeGreaterThanOrEqual(3.4);
     expect(mobileLandscape.thirdPersonLookOffsetY).toBeLessThan(0);
     expect(desktop.thirdPersonDist).toBeGreaterThanOrEqual(3.2);
+  });
+
+  it("strictly forbids Pointer Lock on all smartphones, tablets, touch devices, and touch/pen input", () => {
+    // Android / iOS phone
+    expect(
+      isPointerLockAllowed({
+        coarsePointer: true,
+        anyCoarsePointer: true,
+        finePointer: false,
+        hoverNone: true,
+        maxTouchPoints: 5,
+        hasTouchEvents: true,
+      }),
+    ).toBe(false);
+
+    // Tablet or touchscreen laptop (has touch points or any-pointer: coarse)
+    expect(
+      isPointerLockAllowed({
+        coarsePointer: false,
+        anyCoarsePointer: true,
+        finePointer: true,
+        hoverNone: false,
+        maxTouchPoints: 10,
+        hasTouchEvents: true,
+      }),
+    ).toBe(false);
+
+    // Even if touch media queries report false, active touch or pen pointer blocks pointer lock
+    expect(
+      isPointerLockAllowed({
+        coarsePointer: false,
+        anyCoarsePointer: false,
+        finePointer: true,
+        hoverNone: false,
+        maxTouchPoints: 0,
+        hasTouchEvents: false,
+        lastPointerType: "touch",
+      }),
+    ).toBe(false);
+
+    expect(
+      isPointerLockAllowed({
+        coarsePointer: false,
+        anyCoarsePointer: false,
+        finePointer: true,
+        hoverNone: false,
+        maxTouchPoints: 0,
+        hasTouchEvents: false,
+        lastPointerType: "pen",
+      }),
+    ).toBe(false);
+
+    // Pure non-touch desktop with fine mouse pointer -> allowed
+    expect(
+      isPointerLockAllowed({
+        coarsePointer: false,
+        anyCoarsePointer: false,
+        finePointer: true,
+        hoverNone: false,
+        maxTouchPoints: 0,
+        hasTouchEvents: false,
+        lastPointerType: "mouse",
+      }),
+    ).toBe(true);
   });
 });

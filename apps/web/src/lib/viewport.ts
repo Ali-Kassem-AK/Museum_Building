@@ -8,6 +8,35 @@ export interface ViewportProbeInput {
   maxTouchPoints: number;
 }
 
+export interface PointerLockEligibilityInput {
+  coarsePointer: boolean;
+  anyCoarsePointer: boolean;
+  finePointer: boolean;
+  hoverNone: boolean;
+  maxTouchPoints: number;
+  hasTouchEvents: boolean;
+  lastPointerType?: string | null;
+}
+
+/**
+ * Pure guard that strictly blocks Pointer Lock (`requestPointerLock`) on ALL smartphones,
+ * tablets, and touch-capable devices — and also whenever the active input is touch or pen.
+ * Prevents Chrome Android's disruptive "to show your cursor, switch apps, reload or go back"
+ * banner and ensures touch drag-to-look can never be hijacked or locked.
+ */
+export function isPointerLockAllowed(input: PointerLockEligibilityInput): boolean {
+  if (input.coarsePointer || input.anyCoarsePointer || input.hoverNone) return false;
+  if (input.maxTouchPoints > 0 || input.hasTouchEvents) return false;
+  if (!input.finePointer) return false;
+  if (
+    input.lastPointerType &&
+    input.lastPointerType !== "mouse"
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export interface MobileViewportState {
   width: number;
   height: number;
@@ -15,6 +44,7 @@ export interface MobileViewportState {
   visualHeight: number;
   isPortrait: boolean;
   isCoarsePointer: boolean;
+  canUsePointerLock: boolean;
   showLandscapeGate: boolean;
 }
 
@@ -135,6 +165,7 @@ function readViewportState(): MobileViewportState {
       visualHeight: 760,
       isPortrait: false,
       isCoarsePointer: false,
+      canUsePointerLock: false,
       showLandscapeGate: false,
     };
   }
@@ -155,7 +186,32 @@ function readViewportState(): MobileViewportState {
       ? window.matchMedia("(pointer: coarse)").matches
       : false;
 
+  const anyCoarsePointer =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(any-pointer: coarse)").matches
+      : false;
+
+  const finePointer =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(pointer: fine)").matches
+      : false;
+
+  const hoverNone =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(hover: none)").matches
+      : false;
+
   const maxTouchPoints = typeof navigator !== "undefined" ? navigator.maxTouchPoints || 0 : 0;
+  const hasTouchEvents = "ontouchstart" in window;
+
+  const canUsePointerLock = isPointerLockAllowed({
+    coarsePointer,
+    anyCoarsePointer,
+    finePointer,
+    hoverNone,
+    maxTouchPoints,
+    hasTouchEvents,
+  });
 
   const showLandscapeGate = shouldShowLandscapeGate({
     innerWidth,
@@ -176,7 +232,8 @@ function readViewportState(): MobileViewportState {
     visualWidth,
     visualHeight,
     isPortrait,
-    isCoarsePointer: coarsePointer || maxTouchPoints > 0,
+    isCoarsePointer: coarsePointer || anyCoarsePointer || maxTouchPoints > 0 || hasTouchEvents,
+    canUsePointerLock,
     showLandscapeGate,
   };
 }
@@ -199,6 +256,7 @@ export function useMobileViewport(): MobileViewportState {
           prev.visualHeight === next.visualHeight &&
           prev.isPortrait === next.isPortrait &&
           prev.isCoarsePointer === next.isCoarsePointer &&
+          prev.canUsePointerLock === next.canUsePointerLock &&
           prev.showLandscapeGate === next.showLandscapeGate
         ) {
           return prev;

@@ -677,6 +677,8 @@ export function WalkDemo() {
   const perfRef = useRef<WalkPerfSnapshot>(INITIAL_PERF);
   const characterBaseRef = useRef(characterBase);
   const pointerLockedRef = useRef(pointerLocked);
+  const canUsePointerLockRef = useRef(viewport.canUsePointerLock);
+  const lastPointerTypeRef = useRef<string | null>(null);
   const debugModeRef = useRef(debugMode);
   const gateActiveRef = useRef(viewport.showLandscapeGate);
   const walkSessionRef = useRef(walkSession);
@@ -686,6 +688,7 @@ export function WalkDemo() {
 
   characterBaseRef.current = characterBase;
   pointerLockedRef.current = pointerLocked;
+  canUsePointerLockRef.current = viewport.canUsePointerLock;
   debugModeRef.current = debugMode;
   gateActiveRef.current = viewport.showLandscapeGate;
   walkSessionRef.current = walkSession;
@@ -1125,6 +1128,9 @@ export function WalkDemo() {
 
   const handleRequestPointerLock = useCallback(() => {
     ensureAudioUnlocked();
+    // Strictly forbid Pointer Lock on all smartphones, tablets, and touch/pen input
+    if (!canUsePointerLockRef.current) return;
+    if (lastPointerTypeRef.current && lastPointerTypeRef.current !== "mouse") return;
     const el = canvasSurfaceRef.current;
     if (!el || typeof el.requestPointerLock !== "function") return;
     try {
@@ -1399,10 +1405,22 @@ export function WalkDemo() {
   // Drag-to-look + deliberate tap-to-Look-Closer handlers on the 3D surface
   // (isolated by pointerId from virtual joystick; ignores drags >= 8px so looking never opens modal)
   const onSurfacePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    lastPointerTypeRef.current = e.pointerType || null;
     if (lookCloserRef.current || guestbookOpenRef.current) return;
     ensureAudioUnlocked();
     const surface = canvasSurfaceRef.current;
-    if (surface && document.pointerLockElement === surface) return;
+    if (e.pointerType === "touch" || e.pointerType === "pen") {
+      // Never let pointer lock block touch drag-look; release if somehow locked
+      if (document.pointerLockElement) {
+        try {
+          document.exitPointerLock?.();
+        } catch {
+          // Ignore exit error
+        }
+      }
+    } else if (surface && document.pointerLockElement === surface) {
+      return;
+    }
     if (inputRef.current.startLookDrag(e.pointerId, e.clientX, e.clientY)) {
       tapCandidateRef.current = {
         pointerId: e.pointerId,
@@ -1495,7 +1513,7 @@ export function WalkDemo() {
         onPointerUp={onSurfacePointerEnd}
         onPointerCancel={onSurfacePointerEnd}
         onLostPointerCapture={onSurfacePointerEnd}
-        onDoubleClick={handleRequestPointerLock}
+        onDoubleClick={viewport.canUsePointerLock ? handleRequestPointerLock : undefined}
         onContextMenu={(e) => e.preventDefault()}
         className="h-full w-full touch-none cursor-grab active:cursor-grabbing"
       >
@@ -1766,8 +1784,8 @@ export function WalkDemo() {
             </span>
           </button>
 
-          {/* Desktop-only pointer-lock button (never clutters touch phones) */}
-          {!viewport.isCoarsePointer && (
+          {/* Desktop-only pointer-lock button (strictly hidden on all touch/mobile devices) */}
+          {viewport.canUsePointerLock && (
             <button
               type="button"
               onClick={handleRequestPointerLock}
