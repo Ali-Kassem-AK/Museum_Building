@@ -1,5 +1,11 @@
 import { z } from "zod";
 import {
+  GUESTBOOK_MAX_ENTRIES,
+  GUESTBOOK_MAX_TEXT_LENGTH,
+  GuestShareGuestbookListSchema,
+  GuestShareGuestbookSubmitSchema,
+  GuestbookEntrySchema,
+  GuestbookSubmitBodySchema,
   IdSchema,
   MAX_MUSEUM_STORAGE_BYTES,
   MAX_SINGLE_KV_OBJECT_BYTES,
@@ -9,10 +15,13 @@ import {
   MuseumCharacterBaseSchema,
   MuseumDisplayNameSchema,
   MuseumSchema,
+  OwnerMuseumSettingsPatchSchema,
   VARIANT_MAX_BYTES,
   VIDEO_CHUNK_BYTES,
   deriveMuseumRealtimeBounds,
+  sanitizeWallOrGuestbookText,
   signMuseumRealtimeTicket,
+  type GuestbookEntry,
   type MediaVariantName,
   type Museum,
   type MuseumCharacterBase,
@@ -182,6 +191,16 @@ const GuestRealtimeTicketSchema = z
 export interface RealtimeRoomAdminPort {
   evictGuest(museumId: string): Promise<boolean>;
   closeRoom(museumId: string): Promise<boolean>;
+  broadcastGuestbookAdded?(
+    museumId: string,
+    entry: GuestbookEntry,
+    revision: number,
+  ): Promise<boolean>;
+  broadcastGuestbookDeleted?(
+    museumId: string,
+    entryId: string,
+    revision: number,
+  ): Promise<boolean>;
 }
 
 export interface MuseumApiServiceConfig {
@@ -209,20 +228,44 @@ function normalizeBaseUrl(baseUrl: string): string {
 
 function checkMuseumInternalReferences(museum: Museum): string[] {
   const errors: string[] = [];
-  const slotIds = new Set(museum.layout.slots.map((s) => s.id));
+  const slotById = new Map(museum.layout.slots.map((s) => [s.id, s]));
   const artIds = new Set<string>();
+  const wallTextIds = new Set<string>();
+  const guestbookIds = new Set<string>();
   const usedSlots = new Set<string>();
 
   for (const art of museum.artworks) {
     if (artIds.has(art.id)) errors.push(`artworks: duplicate id ${art.id}`);
     artIds.add(art.id);
-    if (!slotIds.has(art.slotId)) {
+    if (!slotById.has(art.slotId)) {
       errors.push(`artworks.${art.id}: unknown slotId ${art.slotId}`);
     }
     if (usedSlots.has(art.slotId)) {
       errors.push(`artworks.${art.id}: duplicate slot assignment ${art.slotId}`);
     }
     usedSlots.add(art.slotId);
+  }
+  for (const wt of museum.wallTexts) {
+    if (wallTextIds.has(wt.id)) errors.push(`wallTexts: duplicate id ${wt.id}`);
+    wallTextIds.add(wt.id);
+    const slot = slotById.get(wt.slotId);
+    if (!slot) {
+      errors.push(`wallTexts.${wt.id}: unknown slotId ${wt.slotId}`);
+    } else if (slot.kind !== "text" && slot.kind !== "any") {
+      errors.push(`wallTexts.${wt.id}: incompatible slot kind ${slot.kind}`);
+    }
+    if (usedSlots.has(wt.slotId)) {
+      errors.push(`wallTexts.${wt.id}: duplicate slot assignment ${wt.slotId}`);
+    }
+    usedSlots.add(wt.slotId);
+  }
+  for (const entry of museum.guestbookEntries ?? []) {
+    if (guestbookIds.has(entry.id)) errors.push(`guestbookEntries: duplicate id ${entry.id}`);
+    guestbookIds.add(entry.id);
+    const slot = slotById.get(entry.slotId);
+    if (!slot || slot.special !== "guestbook") {
+      errors.push(`guestbookEntries.${entry.id}: slotId ${entry.slotId} is not a guestbook slot`);
+    }
   }
   for (const note of museum.audioNotes ?? []) {
     if (!artIds.has(note.artworkId)) {
@@ -707,35 +750,83 @@ export class MuseumApiService {
       };
     }
 
-    const nowIso = new Date(this.nowFn()).toISOString();
-    const nextRevision = auth.record.revision + 1;
-    const doc: Museum = {
-      ...validated.museum,
-      id: museumId,
-      meta: {
-        ...validated.museum.meta,
-        createdAt: auth.record.createdAt,
-        updatedAt: nowIso,
+    const maxAttempts = 6;
+    let committedDoc: Museum | null = null;
+    let committedRevision = auth.record.revision;
+    let committedUpdatedAt = new Date(this.nowFn()).toISOString();
+
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const latest = attempt === 0 ? auth.record : await this.repo.getMuseum(museumId);
+      if (!latest) {
+        return {
+          status: 404,
+          body: { ok: false, code: "MUSEUM_NOT_FOUND", message: "Museum not found." },
+        };
+      }
+      const nowIso = new Date(this.nowFn()).toISOString();
+      const nextRevision = latest.revision + 1;
+
+      // Preserve persisted server guestbook entries when creator republishes museum edits
+      const guestbookSlot = validated.museum.layout.slots.find((s) => s.special === "guestbook");
+      const existingEntries = latest.document.guestbookEntries ?? [];
+      const incomingEntries = validated.museum.guestbookEntries ?? [];
+      let mergedEntries: GuestbookEntry[] | undefined;
+      if (guestbookSlot) {
+        const byId = new Map<string, GuestbookEntry>();
+        for (const e of existingEntries) {
+          byId.set(e.id, { ...e, slotId: guestbookSlot.id });
+        }
+        for (const e of incomingEntries) {
+          if (!byId.has(e.id)) {
+            byId.set(e.id, { ...e, slotId: guestbookSlot.id });
+          }
+        }
+        const merged = Array.from(byId.values()).slice(0, GUESTBOOK_MAX_ENTRIES);
+        if (merged.length > 0) mergedEntries = merged;
+      }
+
+      const doc: Museum = {
+        ...validated.museum,
+        id: museumId,
+        ...(mergedEntries ? { guestbookEntries: mergedEntries } : {}),
+        meta: {
+          ...validated.museum.meta,
+          createdAt: latest.createdAt,
+          updatedAt: nowIso,
+          revision: nextRevision,
+        },
+      };
+
+      const updated = await this.repo.updateMuseumIfRevisionMatches(latest.revision, {
+        ...latest,
+        document: doc,
         revision: nextRevision,
-      },
-    };
+        updatedAt: nowIso,
+      });
+      if (updated) {
+        committedDoc = doc;
+        committedRevision = nextRevision;
+        committedUpdatedAt = nowIso;
+        break;
+      }
+    }
 
-    await this.repo.updateMuseum({
-      ...auth.record,
-      document: doc,
-      revision: nextRevision,
-      updatedAt: nowIso,
-    });
+    if (!committedDoc) {
+      return {
+        status: 409,
+        body: { ok: false, code: "CONFLICT", message: "Concurrent museum update conflict. Please retry." },
+      };
+    }
 
-    const pruneOutcome = await this.pruneObsoleteReadyMedia(museumId, doc);
+    const pruneOutcome = await this.pruneObsoleteReadyMedia(museumId, committedDoc);
 
     return {
       status: 200,
       body: {
         ok: true,
         museumId,
-        revision: nextRevision,
-        updatedAt: nowIso,
+        revision: committedRevision,
+        updatedAt: committedUpdatedAt,
         prunedMediaCount: pruneOutcome.deletedCount,
         pendingMediaDeletions: pruneOutcome.pendingCount,
       },
@@ -2391,6 +2482,490 @@ export class MuseumApiService {
         "Accept-Ranges": "bytes",
         "Content-Length": String(totalSize),
       },
+    };
+  }
+
+  /**
+   * Phase 7 — Atomically appends a validated guestbook entry with CAS revision retry
+   * so concurrent guestbook writes never overwrite each other or concurrent owner edits.
+   * Broadcasts `guestbook_added` ONLY after D1 persistence commits.
+   */
+  private async appendGuestbookEntryAtomic(
+    museumId: string,
+    authorRole: MuseumRealtimeRole,
+    input: { slotId: string; text: string; color?: string; clientRequestId?: string },
+    enforceAllowGuestbook: boolean,
+  ): Promise<ServiceResponse> {
+    const cleanedText = sanitizeWallOrGuestbookText(input.text);
+    if (cleanedText.length === 0) {
+      return {
+        status: 400,
+        body: { ok: false, code: "INVALID_GUESTBOOK_TEXT", message: "Guestbook message cannot be empty." },
+      };
+    }
+    if (cleanedText.length > GUESTBOOK_MAX_TEXT_LENGTH) {
+      return {
+        status: 400,
+        body: {
+          ok: false,
+          code: "GUESTBOOK_TEXT_TOO_LONG",
+          message: `Guestbook message exceeds ${GUESTBOOK_MAX_TEXT_LENGTH} characters.`,
+        },
+      };
+    }
+
+    const maxAttempts = 6;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const latest = await this.repo.getMuseum(museumId);
+      if (!latest) {
+        return {
+          status: 404,
+          body: { ok: false, code: "MUSEUM_NOT_FOUND", message: "Museum not found." },
+        };
+      }
+
+      const doc = latest.document;
+      if (enforceAllowGuestbook && doc.settings?.allowGuestbook !== true) {
+        return {
+          status: 403,
+          body: {
+            ok: false,
+            code: "GUESTBOOK_DISABLED",
+            message: "Guestbook writing is disabled for this museum.",
+          },
+        };
+      }
+
+      const slot = doc.layout.slots.find((s) => s.id === input.slotId);
+      if (!slot || slot.special !== "guestbook") {
+        return {
+          status: 400,
+          body: {
+            ok: false,
+            code: "INVALID_GUESTBOOK_SLOT",
+            message: "Target slot is not a valid guestbook wall.",
+          },
+        };
+      }
+
+      const existing = doc.guestbookEntries ?? [];
+      const nowMs = this.nowFn();
+      const nowIso = new Date(nowMs).toISOString();
+
+      // Prevent accidental duplicate replay within 15 seconds (same role + slot + identical text)
+      const duplicate = existing.find(
+        (e) =>
+          e.authorRole === authorRole &&
+          e.slotId === slot.id &&
+          e.text === cleanedText &&
+          Math.abs(nowMs - Date.parse(e.createdAt)) <= 15_000,
+      );
+      if (duplicate) {
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            entry: duplicate,
+            revision: latest.revision,
+            deduplicated: true,
+            guestbookEntries: existing,
+          },
+        };
+      }
+
+      if (existing.length >= GUESTBOOK_MAX_ENTRIES) {
+        return {
+          status: 409,
+          body: {
+            ok: false,
+            code: "GUESTBOOK_FULL",
+            message: "This guestbook has reached its 1,000-entry limit.",
+          },
+        };
+      }
+
+      const newEntry: GuestbookEntry = GuestbookEntrySchema.parse({
+        id: generateId("gb", 10),
+        slotId: slot.id,
+        authorRole,
+        text: cleanedText,
+        ...(input.color ? { color: input.color } : {}),
+        createdAt: nowIso,
+      });
+
+      const nextEntries = [...existing, newEntry];
+      const nextRevision = latest.revision + 1;
+      const nextDoc: Museum = {
+        ...doc,
+        guestbookEntries: nextEntries,
+        meta: {
+          ...doc.meta,
+          updatedAt: nowIso,
+          revision: nextRevision,
+        },
+      };
+
+      const saved = await this.repo.updateMuseumIfRevisionMatches(latest.revision, {
+        ...latest,
+        document: nextDoc,
+        revision: nextRevision,
+        updatedAt: nowIso,
+      });
+      if (!saved) {
+        continue; // Retry against latest revision on concurrent write
+      }
+
+      // Broadcast ONLY after persistent D1 write succeeded
+      let broadcasted = false;
+      if (this.realtimeAdmin?.broadcastGuestbookAdded) {
+        try {
+          broadcasted = await this.realtimeAdmin.broadcastGuestbookAdded(
+            museumId,
+            newEntry,
+            nextRevision,
+          );
+        } catch {
+          broadcasted = false;
+        }
+      }
+
+      return {
+        status: 201,
+        body: {
+          ok: true,
+          entry: newEntry,
+          revision: nextRevision,
+          broadcasted,
+          guestbookEntries: nextEntries,
+        },
+      };
+    }
+
+    return {
+      status: 409,
+      body: {
+        ok: false,
+        code: "CONFLICT",
+        message: "Guestbook was busy — please try sending your note again.",
+      },
+    };
+  }
+
+  /**
+   * POST /api/share/guestbook — Narrowly scoped authenticated guest submission endpoint.
+   * Validates share token, expiry, revocation, passcode unlock, `allowGuestbook`, slot,
+   * text limits, and rate limits. Derives `authorRole: "guest"` strictly server-side.
+   */
+  public async submitGuestGuestbookEntry(
+    rawBody: unknown,
+    clientIp: string,
+  ): Promise<ServiceResponse> {
+    const parsed = GuestShareGuestbookSubmitSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return {
+        status: 400,
+        body: { ok: false, code: "INVALID_GUESTBOOK_INPUT", message: "Invalid guestbook payload." },
+      };
+    }
+
+    const access = await this.verifyGuestShareAccess(
+      parsed.data.shareToken,
+      parsed.data.passcode,
+      clientIp,
+    );
+    if (!access.ok) return access.response;
+
+    const rl = await this.repo.consumeRateLimit(
+      `guestbook_guest:${access.share.id}:${clientIp}`,
+      10,
+      5 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: {
+          ok: false,
+          code: "RATE_LIMITED",
+          message: "Too many guestbook notes right now. Please wait a moment.",
+          retryAfterSec: rl.retryAfterSec,
+        },
+      };
+    }
+
+    return this.appendGuestbookEntryAtomic(
+      access.museumRecord.id,
+      "guest",
+      {
+        slotId: parsed.data.slotId,
+        text: parsed.data.text,
+        color: parsed.data.color,
+        clientRequestId: parsed.data.clientRequestId,
+      },
+      true,
+    );
+  }
+
+  /**
+   * POST /api/share/guestbook/list — Guest read of confirmed persistent guestbook entries.
+   */
+  public async listGuestGuestbookEntries(
+    rawBody: unknown,
+    clientIp: string,
+  ): Promise<ServiceResponse> {
+    const parsed = GuestShareGuestbookListSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return {
+        status: 400,
+        body: { ok: false, code: "SHARE_INVALID", message: "Invalid share token." },
+      };
+    }
+    const access = await this.verifyGuestShareAccess(
+      parsed.data.shareToken,
+      parsed.data.passcode,
+      clientIp,
+    );
+    if (!access.ok) return access.response;
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        museumId: access.museumRecord.id,
+        revision: access.museumRecord.revision,
+        allowGuestbook: access.museumRecord.document.settings?.allowGuestbook === true,
+        guestbookEntries: access.museumRecord.document.guestbookEntries ?? [],
+      },
+    };
+  }
+
+  /**
+   * POST /api/museums/:museumId/guestbook — Owner-authenticated guestbook submission (`authorRole: "host"`).
+   */
+  public async submitOwnerGuestbookEntry(
+    museumId: string,
+    authHeader: string | null | undefined,
+    rawBody: unknown,
+    clientIp: string,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+
+    const rl = await this.repo.consumeRateLimit(
+      `guestbook_owner:${museumId}:${clientIp}`,
+      20,
+      5 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: {
+          ok: false,
+          code: "RATE_LIMITED",
+          message: "Too many guestbook notes right now. Please wait a moment.",
+          retryAfterSec: rl.retryAfterSec,
+        },
+      };
+    }
+
+    const parsed = GuestbookSubmitBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return {
+        status: 400,
+        body: { ok: false, code: "INVALID_GUESTBOOK_INPUT", message: "Invalid guestbook payload." },
+      };
+    }
+
+    return this.appendGuestbookEntryAtomic(
+      museumId,
+      "host",
+      {
+        slotId: parsed.data.slotId,
+        text: parsed.data.text,
+        color: parsed.data.color,
+        clientRequestId: parsed.data.clientRequestId,
+      },
+      false,
+    );
+  }
+
+  /**
+   * GET /api/museums/:museumId/guestbook — Owner-authenticated read of confirmed guestbook entries.
+   */
+  public async listOwnerGuestbookEntries(
+    museumId: string,
+    authHeader: string | null | undefined,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        museumId,
+        revision: auth.record.revision,
+        allowGuestbook: auth.record.document.settings?.allowGuestbook === true,
+        guestbookEntries: auth.record.document.guestbookEntries ?? [],
+      },
+    };
+  }
+
+  /**
+   * DELETE /api/museums/:museumId/guestbook/:entryId — Owner-only guestbook moderation delete.
+   * Atomically removes the entry with CAS retry and broadcasts `guestbook_deleted` after commit.
+   */
+  public async deleteOwnerGuestbookEntry(
+    museumId: string,
+    entryId: string,
+    authHeader: string | null | undefined,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+
+    if (!IdSchema.safeParse(entryId).success) {
+      return {
+        status: 400,
+        body: { ok: false, code: "INVALID_ENTRY_ID", message: "Invalid guestbook entry id." },
+      };
+    }
+
+    const maxAttempts = 6;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const latest = attempt === 0 ? auth.record : await this.repo.getMuseum(museumId);
+      if (!latest) {
+        return {
+          status: 404,
+          body: { ok: false, code: "MUSEUM_NOT_FOUND", message: "Museum not found." },
+        };
+      }
+      const existing = latest.document.guestbookEntries ?? [];
+      if (!existing.some((e) => e.id === entryId)) {
+        return {
+          status: 404,
+          body: { ok: false, code: "ENTRY_NOT_FOUND", message: "Guestbook entry not found." },
+        };
+      }
+
+      const nextEntries = existing.filter((e) => e.id !== entryId);
+      const nowIso = new Date(this.nowFn()).toISOString();
+      const nextRevision = latest.revision + 1;
+      const nextDoc: Museum = {
+        ...latest.document,
+        guestbookEntries: nextEntries,
+        meta: {
+          ...latest.document.meta,
+          updatedAt: nowIso,
+          revision: nextRevision,
+        },
+      };
+
+      const saved = await this.repo.updateMuseumIfRevisionMatches(latest.revision, {
+        ...latest,
+        document: nextDoc,
+        revision: nextRevision,
+        updatedAt: nowIso,
+      });
+      if (!saved) continue;
+
+      let broadcasted = false;
+      if (this.realtimeAdmin?.broadcastGuestbookDeleted) {
+        try {
+          broadcasted = await this.realtimeAdmin.broadcastGuestbookDeleted(
+            museumId,
+            entryId,
+            nextRevision,
+          );
+        } catch {
+          broadcasted = false;
+        }
+      }
+
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          deleted: true,
+          entryId,
+          revision: nextRevision,
+          broadcasted,
+          guestbookEntries: nextEntries,
+        },
+      };
+    }
+
+    return {
+      status: 409,
+      body: { ok: false, code: "CONFLICT", message: "Concurrent update conflict. Please retry." },
+    };
+  }
+
+  /**
+   * PUT /api/museums/:museumId/settings — Owner-only settings update (e.g. live toggle `allowGuestbook`).
+   */
+  public async updateOwnerMuseumSettings(
+    museumId: string,
+    authHeader: string | null | undefined,
+    rawBody: unknown,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+
+    const parsed = OwnerMuseumSettingsPatchSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return {
+        status: 400,
+        body: { ok: false, code: "INVALID_SETTINGS", message: "Invalid museum settings payload." },
+      };
+    }
+
+    const maxAttempts = 6;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const latest = attempt === 0 ? auth.record : await this.repo.getMuseum(museumId);
+      if (!latest) {
+        return {
+          status: 404,
+          body: { ok: false, code: "MUSEUM_NOT_FOUND", message: "Museum not found." },
+        };
+      }
+      const nowIso = new Date(this.nowFn()).toISOString();
+      const nextRevision = latest.revision + 1;
+      const nextDoc: Museum = {
+        ...latest.document,
+        settings: {
+          ...(latest.document.settings ?? {}),
+          allowGuestbook: parsed.data.allowGuestbook,
+        },
+        meta: {
+          ...latest.document.meta,
+          updatedAt: nowIso,
+          revision: nextRevision,
+        },
+      };
+      const saved = await this.repo.updateMuseumIfRevisionMatches(latest.revision, {
+        ...latest,
+        document: nextDoc,
+        revision: nextRevision,
+        updatedAt: nowIso,
+      });
+      if (!saved) continue;
+
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          museumId,
+          revision: nextRevision,
+          allowGuestbook: parsed.data.allowGuestbook,
+        },
+      };
+    }
+
+    return {
+      status: 409,
+      body: { ok: false, code: "CONFLICT", message: "Concurrent update conflict. Please retry." },
     };
   }
 

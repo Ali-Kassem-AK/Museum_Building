@@ -1,9 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import {
+  GuestbookEntrySchema,
+  IdSchema,
   MUSEUM_RT_MAX_PLAYERS_LIMIT,
   MuseumRoomIdSchema,
   SchemaVersionSchema,
   verifyInternalRealtimeAuthHeader,
+  type InternalRealtimeAction,
 } from "@our-museum/shared";
 import {
   RoomCodeSchema,
@@ -57,6 +60,64 @@ export class MuseumRoom extends DurableObject<Env> {
         status: 200,
         headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
       });
+    }
+
+    if (request.method === "POST" && url.pathname === "/internal/guestbook-added") {
+      const museumId = url.searchParams.get("m") ?? "";
+      try {
+        const body = (await request.json()) as { entry?: unknown; revision?: number };
+        const parsedEntry = GuestbookEntrySchema.safeParse(body.entry);
+        const revision = Number(body.revision ?? 0);
+        if (!parsedEntry.success || !Number.isFinite(revision)) {
+          return new Response(JSON.stringify({ ok: false, error: "invalid_guestbook_event" }), {
+            status: 400,
+            headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
+          });
+        }
+        const res = this.museumController.broadcastGuestbookAdded(
+          museumId,
+          parsedEntry.data,
+          revision,
+        );
+        return new Response(JSON.stringify({ ok: true, ...res }), {
+          status: 200,
+          headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
+        });
+      } catch {
+        return new Response(JSON.stringify({ ok: false, error: "invalid_json" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
+        });
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/internal/guestbook-deleted") {
+      const museumId = url.searchParams.get("m") ?? "";
+      try {
+        const body = (await request.json()) as { entryId?: unknown; revision?: number };
+        const parsedEntryId = IdSchema.safeParse(body.entryId);
+        const revision = Number(body.revision ?? 0);
+        if (!parsedEntryId.success || !Number.isFinite(revision)) {
+          return new Response(JSON.stringify({ ok: false, error: "invalid_guestbook_event" }), {
+            status: 400,
+            headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
+          });
+        }
+        const res = this.museumController.broadcastGuestbookDeleted(
+          museumId,
+          parsedEntryId.data,
+          revision,
+        );
+        return new Response(JSON.stringify({ ok: true, ...res }), {
+          status: 200,
+          headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
+        });
+      } catch {
+        return new Response(JSON.stringify({ ok: false, error: "invalid_json" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
+        });
+      }
     }
 
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -129,8 +190,8 @@ export default {
           ok: true,
           service: "museum-realtime-edge",
           runtime: "cloudflare-workers-do",
-          version: "0.3.0",
-          phase: 6,
+          version: "0.4.0",
+          phase: 7,
           protocolVersions: [1, 2],
           maxPlayersLimit: MUSEUM_RT_MAX_PLAYERS_LIMIT,
           contractVersion: SchemaVersionSchema.parse("1.0.0"),
@@ -148,11 +209,18 @@ export default {
       );
     }
 
-    // Authenticated internal Worker-to-Worker room revocation/closure endpoints
-    const internalMatch = /^\/internal\/rooms\/([^/]+)\/(revoke-guest|close)$/.exec(url.pathname);
+    // Authenticated internal Worker-to-Worker room revocation, closure, & guestbook broadcast endpoints
+    const internalMatch =
+      /^\/internal\/rooms\/([^/]+)\/(revoke-guest|close|guestbook-added|guestbook-deleted)$/.exec(
+        url.pathname,
+      );
     if (request.method === "POST" && internalMatch) {
       const museumId = decodeURIComponent(internalMatch[1]!);
-      const actionPath = internalMatch[2] as "revoke-guest" | "close";
+      const actionPath = internalMatch[2] as
+        | "revoke-guest"
+        | "close"
+        | "guestbook-added"
+        | "guestbook-deleted";
       const parsedId = MuseumRoomIdSchema.safeParse(museumId);
       if (!parsedId.success) {
         return new Response(JSON.stringify({ ok: false, error: "invalid_museum_id" }), {
@@ -160,7 +228,13 @@ export default {
           headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
         });
       }
-      const action = actionPath === "revoke-guest" ? "revoke_guest" : "close_room";
+      const actionMap: Record<typeof actionPath, InternalRealtimeAction> = {
+        "revoke-guest": "revoke_guest",
+        close: "close_room",
+        "guestbook-added": "guestbook_added",
+        "guestbook-deleted": "guestbook_deleted",
+      };
+      const action = actionMap[actionPath];
       const ok = await verifyInternalRealtimeAuthHeader(
         env.REALTIME_TICKET_SECRET ?? "",
         request.headers.get("X-Internal-Auth"),
@@ -175,9 +249,17 @@ export default {
       }
       const id = env.MUSEUM_ROOMS.idFromName(`museum:${parsedId.data}`);
       const stub = env.MUSEUM_ROOMS.get(id);
+      const forwardBody =
+        actionPath === "guestbook-added" || actionPath === "guestbook-deleted"
+          ? await request.text()
+          : "{}";
       return stub.fetch(
         `https://museum-room.internal/internal/${actionPath}?m=${encodeURIComponent(parsedId.data)}`,
-        { method: "POST" },
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: forwardBody,
+        },
       );
     }
 

@@ -256,6 +256,27 @@ export class D1MuseumRepository implements MuseumRepository {
       .run();
   }
 
+  public async updateMuseumIfRevisionMatches(
+    expectedRevision: number,
+    record: MuseumRecord,
+  ): Promise<boolean> {
+    const res = await this.db
+      .prepare(
+        `UPDATE museums
+         SET document_json = ?2, revision = ?3, updated_at = ?4
+         WHERE id = ?1 AND revision = ?5 AND deleting_at IS NULL`,
+      )
+      .bind(
+        record.id,
+        JSON.stringify(record.document),
+        record.revision,
+        record.updatedAt,
+        expectedRevision,
+      )
+      .run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
   /**
    * Zero-pre-SELECT atomic deletion cascade inside ONE D1 transaction:
    * enqueues every `object_key` AND active `staging_object_key` directly from `media_objects`,

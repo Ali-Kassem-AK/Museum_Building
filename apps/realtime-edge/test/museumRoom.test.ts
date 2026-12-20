@@ -629,4 +629,74 @@ describe("Phase 6 — Authenticated Private Museum Durable Object Room", () => {
     expect(hostWs.closed).toBeNull();
     expect(g5ReWs.closed?.code).toBe(4003);
   });
+
+  it("Phase 7: broadcasts persisted guestbook additions & deletions strictly to the matching museum room", async () => {
+    const hA = createHarness();
+    const hB = createHarness();
+    const ctrlA = hA.makeController();
+    const ctrlB = hB.makeController();
+    const museumA = "mus_gb_room_a";
+    const museumB = "mus_gb_room_b";
+
+    const hostA = hA.connectClient(ctrlA, museumA);
+    const guestA = hA.connectClient(ctrlA, museumA);
+    const hostB = hB.connectClient(ctrlB, museumB);
+
+    await ctrlA.handleMessage(
+      hostA as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await hA.mintTicket(museumA, "host"), protocolVersion: 2 }),
+    );
+    await ctrlA.handleMessage(
+      guestA as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await hA.mintTicket(museumA, "guest"), protocolVersion: 2 }),
+    );
+    await ctrlB.handleMessage(
+      hostB as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await hB.mintTicket(museumB, "host"), protocolVersion: 2 }),
+    );
+
+    hostA.sent.length = 0;
+    guestA.sent.length = 0;
+    hostB.sent.length = 0;
+
+    const entry = {
+      id: "gb_sync_1",
+      slotId: "slot_guestbook",
+      authorRole: "guest" as const,
+      text: "أحبك جداً ❤️ Love this museum!",
+      color: "#D65078",
+      createdAt: "2026-12-20T18:00:00.000Z",
+    };
+
+    // Broadcast to museum A -> BOTH host & guest in A receive identical confirmed entry; room B receives ZERO!
+    const added = ctrlA.broadcastGuestbookAdded(museumA, entry, 4);
+    expect(added.deliveredCount).toBe(2);
+    expect(hostA.sent).toHaveLength(1);
+    expect(guestA.sent).toHaveLength(1);
+    expect(hostB.sent).toHaveLength(0);
+    expect(hostA.sent[0]).toMatchObject({
+      type: "guestbook_added",
+      museumId: museumA,
+      entry,
+      revision: 4,
+    });
+    expect(guestA.sent[0]).toEqual(hostA.sent[0]);
+
+    // Wrong museumId passed to ctrlA delivers to zero sockets (defense in depth)
+    const wrongRoom = ctrlA.broadcastGuestbookAdded(museumB, entry, 5);
+    expect(wrongRoom.deliveredCount).toBe(0);
+
+    // Owner moderation delete broadcast reaches both clients in museum A
+    hostA.sent.length = 0;
+    guestA.sent.length = 0;
+    const deleted = ctrlA.broadcastGuestbookDeleted(museumA, "gb_sync_1", 5);
+    expect(deleted.deliveredCount).toBe(2);
+    expect(hostA.sent[0]).toMatchObject({
+      type: "guestbook_deleted",
+      museumId: museumA,
+      entryId: "gb_sync_1",
+      revision: 5,
+    });
+    expect(guestA.sent[0]).toEqual(hostA.sent[0]);
+  });
 });

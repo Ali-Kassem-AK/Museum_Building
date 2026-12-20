@@ -1676,4 +1676,74 @@ export class MuseumMultiplayerController {
     this.activeCache?.clear();
     return { disconnectedCount: count };
   }
+
+  /**
+   * Phase 7 — Internal authenticated event fired by `our-museum-api` ONLY after a guestbook
+   * entry has been persistently committed to D1. Broadcasts strictly to authenticated sockets
+   * inside this exact museum room (`museum:<museumId>`).
+   */
+  public broadcastGuestbookAdded(
+    museumId: string,
+    entry: {
+      id: string;
+      slotId: string;
+      authorRole: "host" | "guest";
+      text: string;
+      color?: string;
+      createdAt: string;
+    },
+    revision: number,
+  ): { deliveredCount: number } {
+    const now = this.nowFn();
+    const activeMap = this.getActiveMap(true);
+    let delivered = 0;
+    const wire = JSON.stringify({
+      type: "guestbook_added",
+      museumId,
+      entry,
+      revision,
+      serverTime: now,
+    } satisfies MuseumRtServerMessage);
+
+    for (const [ws, att] of activeMap.entries()) {
+      if (att.museumId !== museumId) continue;
+      if (sendRaw(ws, wire)) {
+        delivered += 1;
+      } else {
+        activeMap.delete(ws);
+      }
+    }
+    return { deliveredCount: delivered };
+  }
+
+  /**
+   * Phase 7 — Internal authenticated event fired by `our-museum-api` ONLY after owner deletion
+   * has been persistently committed to D1.
+   */
+  public broadcastGuestbookDeleted(
+    museumId: string,
+    entryId: string,
+    revision: number,
+  ): { deliveredCount: number } {
+    const now = this.nowFn();
+    const activeMap = this.getActiveMap(true);
+    let delivered = 0;
+    const wire = JSON.stringify({
+      type: "guestbook_deleted",
+      museumId,
+      entryId,
+      revision,
+      serverTime: now,
+    } satisfies MuseumRtServerMessage);
+
+    for (const [ws, att] of activeMap.entries()) {
+      if (att.museumId !== museumId) continue;
+      if (sendRaw(ws, wire)) {
+        delivered += 1;
+      } else {
+        activeMap.delete(ws);
+      }
+    }
+    return { deliveredCount: delivered };
+  }
 }

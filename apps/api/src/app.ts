@@ -364,6 +364,70 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     return reply.code(res.status).send(res.body);
   });
 
+  // ── Phase 7 Persistent Guestbook & Settings Routes ──────────────────────────
+  app.post("/api/share/guestbook", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
+    const res = await service.submitGuestGuestbookEntry(req.body, req.ip || "local");
+    if (res.headers) {
+      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+    }
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.post("/api/share/guestbook/list", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
+    const res = await service.listGuestGuestbookEntries(req.body, req.ip || "local");
+    if (res.headers) {
+      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+    }
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.get<{ Params: { museumId: string } }>("/api/museums/:museumId/guestbook", async (req, reply) => {
+    const res = await service.listOwnerGuestbookEntries(req.params.museumId, req.headers.authorization);
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.post<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId/guestbook",
+    { bodyLimit: MAX_CONTROL_JSON_BYTES },
+    async (req, reply) => {
+      const res = await service.submitOwnerGuestbookEntry(
+        req.params.museumId,
+        req.headers.authorization,
+        req.body,
+        req.ip || "local",
+      );
+      if (res.headers) {
+        for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+      }
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.delete<{ Params: { museumId: string; entryId: string } }>(
+    "/api/museums/:museumId/guestbook/:entryId",
+    async (req, reply) => {
+      const res = await service.deleteOwnerGuestbookEntry(
+        req.params.museumId,
+        req.params.entryId,
+        req.headers.authorization,
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.put<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId/settings",
+    { bodyLimit: MAX_CONTROL_JSON_BYTES },
+    async (req, reply) => {
+      const res = await service.updateOwnerMuseumSettings(
+        req.params.museumId,
+        req.headers.authorization,
+        req.body,
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
   // ── Private Signed Media Download Route (header-authorized + Range/chunk streaming) ─
   app.get<{ Params: { objectKey: string } }>(
     "/api/media/object/:objectKey",

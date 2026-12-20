@@ -101,6 +101,14 @@ export interface MuseumRepository {
   getMuseumIncludingDeleting(museumId: string): Promise<MuseumRecord | null>;
   updateMuseum(record: MuseumRecord): Promise<void>;
   /**
+   * Optimistic-concurrency CAS update: updates the museum ONLY when the current stored
+   * `revision` equals `expectedRevision` and `deleting_at IS NULL`. Returns `true` iff applied.
+   */
+  updateMuseumIfRevisionMatches(
+    expectedRevision: number,
+    record: MuseumRecord,
+  ): Promise<boolean>;
+  /**
    * Atomically transitions a museum into deletion inside ONE database transaction (zero pre-SELECT race):
    * enqueues every `media_objects.object_key` and `staging_object_key` into `pending_object_deletions`,
    * deletes `media_objects` & `share_links`, and marks `museums.deleting_at` (wiping document content).
@@ -308,6 +316,18 @@ export class MemoryMuseumRepository implements MuseumRepository {
     const existing = this.museums.get(record.id);
     if (!existing || existing.deletingAt) return;
     this.museums.set(record.id, structuredClone({ ...record, deletingAt: null }));
+  }
+
+  public async updateMuseumIfRevisionMatches(
+    expectedRevision: number,
+    record: MuseumRecord,
+  ): Promise<boolean> {
+    const existing = this.museums.get(record.id);
+    if (!existing || existing.deletingAt || existing.revision !== expectedRevision) {
+      return false;
+    }
+    this.museums.set(record.id, structuredClone({ ...record, deletingAt: null }));
+    return true;
   }
 
   public async beginMuseumDeletionCascade(museumId: string, nowIso: string): Promise<void> {

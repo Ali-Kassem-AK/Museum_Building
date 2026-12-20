@@ -1,4 +1,9 @@
-import { SchemaVersionSchema, signInternalRealtimeAuthHeader } from "@our-museum/shared";
+import {
+  SchemaVersionSchema,
+  signInternalRealtimeAuthHeader,
+  type GuestbookEntry,
+  type InternalRealtimeAction,
+} from "@our-museum/shared";
 import { LiveKitCloudService } from "../../api/src/core/livekit.js";
 import { MuseumApiService, type RealtimeRoomAdminPort } from "../../api/src/core/service.js";
 import { D1MuseumRepository, KvPrivateObjectStore } from "./d1Repo.js";
@@ -214,9 +219,10 @@ function buildRealtimeAdmin(env: Env, ticketSecret: string): RealtimeRoomAdminPo
   if (!env.REALTIME_SERVICE) return undefined;
   const rt = env.REALTIME_SERVICE;
   const callInternal = async (
-    action: "revoke_guest" | "close_room",
-    pathSuffix: "revoke-guest" | "close",
+    action: InternalRealtimeAction,
+    pathSuffix: "revoke-guest" | "close" | "guestbook-added" | "guestbook-deleted",
     museumId: string,
+    payload: unknown = {},
   ): Promise<boolean> => {
     try {
       const authHeader = await signInternalRealtimeAuthHeader(ticketSecret, action, museumId);
@@ -228,7 +234,7 @@ function buildRealtimeAdmin(env: Env, ticketSecret: string): RealtimeRoomAdminPo
             "X-Internal-Auth": authHeader,
             "Content-Type": "application/json",
           },
-          body: "{}",
+          body: JSON.stringify(payload),
         },
       );
       return res.ok;
@@ -239,6 +245,10 @@ function buildRealtimeAdmin(env: Env, ticketSecret: string): RealtimeRoomAdminPo
   return {
     evictGuest: (museumId) => callInternal("revoke_guest", "revoke-guest", museumId),
     closeRoom: (museumId) => callInternal("close_room", "close", museumId),
+    broadcastGuestbookAdded: (museumId: string, entry: GuestbookEntry, revision: number) =>
+      callInternal("guestbook_added", "guestbook-added", museumId, { entry, revision }),
+    broadcastGuestbookDeleted: (museumId: string, entryId: string, revision: number) =>
+      callInternal("guestbook_deleted", "guestbook-deleted", museumId, { entryId, revision }),
   };
 }
 
@@ -306,9 +316,9 @@ export default {
         {
           ok: true,
           service: "museum-api-edge",
-          version: "0.3.0",
+          version: "0.4.0",
           contractVersion: SchemaVersionSchema.parse("1.0.0"),
-          phase: 6,
+          phase: 7,
           storage: "cloudflare-d1-kv-private",
           voiceConfigured: Boolean(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET),
         },
@@ -394,6 +404,34 @@ export default {
         );
       }
       const res = await service.issueGuestVoiceTicket(bodyRes.value, clientIp);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
+    // POST /api/share/guestbook (Phase 7 authenticated guest persistent guestbook write)
+    if (method === "POST" && path === "/api/share/guestbook") {
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
+      }
+      const res = await service.submitGuestGuestbookEntry(bodyRes.value, clientIp);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
+    // POST /api/share/guestbook/list (Phase 7 authenticated guest read of latest guestbook)
+    if (method === "POST" && path === "/api/share/guestbook/list") {
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
+      }
+      const res = await service.listGuestGuestbookEntries(bodyRes.value, clientIp);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
@@ -578,6 +616,53 @@ export default {
         );
       }
       const res = await service.issueOwnerVoiceTicket(museumId, authHeader, bodyRes.value, clientIp);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
+    // GET/POST /api/museums/:museumId/guestbook (Phase 7 owner persistent guestbook)
+    const ownerGbMatch = /^\/api\/museums\/([^/]+)\/guestbook$/.exec(path);
+    if (ownerGbMatch) {
+      const museumId = decodeURIComponent(ownerGbMatch[1]!);
+      if (method === "GET") {
+        const res = await service.listOwnerGuestbookEntries(museumId, authHeader);
+        return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+      }
+      if (method === "POST") {
+        const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+        if (!bodyRes.ok) {
+          return jsonResponse(
+            bodyRes.status,
+            { ok: false, code: bodyRes.code, message: bodyRes.message },
+            baseHeaders,
+          );
+        }
+        const res = await service.submitOwnerGuestbookEntry(museumId, authHeader, bodyRes.value, clientIp);
+        return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+      }
+    }
+
+    // DELETE /api/museums/:museumId/guestbook/:entryId (Phase 7 owner moderation delete)
+    const ownerGbDelMatch = /^\/api\/museums\/([^/]+)\/guestbook\/([^/]+)$/.exec(path);
+    if (method === "DELETE" && ownerGbDelMatch) {
+      const museumId = decodeURIComponent(ownerGbDelMatch[1]!);
+      const entryId = decodeURIComponent(ownerGbDelMatch[2]!);
+      const res = await service.deleteOwnerGuestbookEntry(museumId, entryId, authHeader);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
+    // PUT /api/museums/:museumId/settings (Phase 7 owner live settings toggle)
+    const ownerSettingsMatch = /^\/api\/museums\/([^/]+)\/settings$/.exec(path);
+    if (method === "PUT" && ownerSettingsMatch) {
+      const museumId = decodeURIComponent(ownerSettingsMatch[1]!);
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) {
+        return jsonResponse(
+          bodyRes.status,
+          { ok: false, code: bodyRes.code, message: bodyRes.message },
+          baseHeaders,
+        );
+      }
+      const res = await service.updateOwnerMuseumSettings(museumId, authHeader, bodyRes.value);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
