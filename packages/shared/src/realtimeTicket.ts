@@ -200,9 +200,15 @@ export async function verifyMuseumRealtimeTicket(
  * Signs an internal server-to-server request (e.g. `our-museum-api` -> `our-museum-realtime`
  * guest eviction / museum room closure) with a short-lived HMAC-SHA256 header.
  */
+export type InternalRealtimeAction =
+  | "revoke_guest"
+  | "close_room"
+  | "guestbook_added"
+  | "guestbook_deleted";
+
 export async function signInternalRealtimeAuthHeader(
   secret: string,
-  action: "revoke_guest" | "close_room",
+  action: InternalRealtimeAction,
   museumId: string,
   nowMs: number = Date.now(),
 ): Promise<string> {
@@ -217,7 +223,7 @@ export async function signInternalRealtimeAuthHeader(
 export async function verifyInternalRealtimeAuthHeader(
   secret: string,
   header: string | null | undefined,
-  expectedAction: "revoke_guest" | "close_room",
+  expectedAction: InternalRealtimeAction,
   expectedMuseumId: string,
   nowMs: number = Date.now(),
   maxSkewMs = 60_000,

@@ -353,4 +353,5 @@ export type MuseumRoom = z.infer<typeof RoomSchema>;
 export type MuseumSlot = z.infer<typeof SlotSchema>;
 export type MuseumArtwork = z.infer<typeof ArtworkSchema>;
 export type MuseumWallText = z.infer<typeof WallTextSchema>;
+export type GuestbookEntry = z.infer<typeof GuestbookEntrySchema>;
 export type MuseumCollider = z.infer<typeof ColliderSchema>;

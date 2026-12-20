@@ -350,6 +350,15 @@ export interface MuseumRtChatItem {
   ts: number;
 }
 
+export interface MuseumRtGuestbookEntry {
+  id: string;
+  slotId: string;
+  authorRole: MuseumRealtimeRole;
+  text: string;
+  color?: string;
+  createdAt: string;
+}
+
 export type MuseumRtErrorCode =
   | "auth_required"
   | "invalid_ticket"
@@ -440,6 +449,20 @@ export type MuseumRtServerMessage =
       type: "artwork_pointer";
       museumId: string;
       pointedArtwork: MuseumRtPointedArtwork | null;
+    }
+  | {
+      type: "guestbook_added";
+      museumId: string;
+      entry: MuseumRtGuestbookEntry;
+      revision: number;
+      serverTime: number;
+    }
+  | {
+      type: "guestbook_deleted";
+      museumId: string;
+      entryId: string;
+      revision: number;
+      serverTime: number;
     }
   | {
       type: "rtt_pong";

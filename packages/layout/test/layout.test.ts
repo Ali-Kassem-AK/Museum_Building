@@ -912,4 +912,33 @@ describe("@our-museum/layout — Phase 2 Step A", () => {
       expect(svg1).toContain('id="spawns"');
     });
   });
+
+  describe("Phase 7 — Special Wall Locations (Welcome, Final Message, Guestbook)", () => {
+    it("guarantees distinct non-overlapping welcome, final message, and guestbook slots across all museum tiers", () => {
+      for (const photoCount of [0, 1, 3, 25, 80, 250, 500]) {
+        const layout = generateLayout(
+          { photoCount, videosEnabled: photoCount === 25, videoCount: photoCount === 25 ? 2 : 0 },
+          defaultPrefs,
+          `phase7-special-${photoCount}`,
+          { benchPropId: "prop_bench" },
+        );
+        const lobby = layout.rooms.find((r) => r.kind === "lobby")!;
+        const welcome = layout.slots.find((s) => s.special === "welcome");
+        const finalMsg = layout.slots.find((s) => s.special === "message");
+        const guestbook = layout.slots.find((s) => s.special === "guestbook");
+
+        expect(welcome).toBeDefined();
+        expect(finalMsg).toBeDefined();
+        expect(guestbook).toBeDefined();
+        expect(welcome!.roomId).toBe(lobby.id);
+        expect(new Set([welcome!.id, finalMsg!.id, guestbook!.id]).size).toBe(3);
+        // Final message wall is placed in a non-lobby room whenever the museum has multiple rooms
+        if (layout.rooms.length > 1) {
+          expect(finalMsg!.roomId).not.toBe(lobby.id);
+        }
+        // Final message wall is always emitted last in walking-tour order
+        expect(layout.slots[layout.slots.length - 1]!.id).toBe(finalMsg!.id);
+      }
+    });
+  });
 });

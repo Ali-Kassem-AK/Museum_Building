@@ -6,3 +6,4 @@ export * from "./realtime.js";
 export * from "./museumRealtime.js";
 export * from "./realtimeTicket.js";
 export * from "./mediaLimits.js";
+export * from "./wallText.js";
