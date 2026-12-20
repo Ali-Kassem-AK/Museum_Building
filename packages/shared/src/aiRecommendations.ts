@@ -38,7 +38,7 @@ export const DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b" as const;
 export const AI_TEXT_MIN_LENGTH = 4;
 export const AI_TEXT_MAX_LENGTH = 1_000;
 export const AI_PROVIDER_TIMEOUT_MS = 6_500;
-export const AI_MAX_OUTPUT_TOKENS = 1_200;
+export const AI_MAX_OUTPUT_TOKENS = 950;
 
 /** Exact theme IDs currently implemented in `apps/web/src/creator/themeCatalog.ts`. */
 export const AVAILABLE_THEME_IDS = [
@@ -390,9 +390,11 @@ export function buildAiRecommenderSystemPrompt(
     "",
     "CREATIVE QUALITY RULES:",
     "- Understand context, emotional tone, occasion, and atmosphere deeply (e.g. if the user asks for 'elegant, not too cheesy', keep tone refined and understated).",
-    "- Produce 5 to 6 practical, specific, directly editable cards: at least one 'theme', one 'welcome_wall', one 'final_wall', one 'wall_quote', one 'room_concept', and one 'guestbook_prompt'.",
+    "- Produce 4 concise, practical, directly editable cards: 1 'theme', 1 'welcome_wall' (slotSpecial='welcome'), 1 'final_wall' (slotSpecial='message'), and 1 'guestbook_prompt' (slotSpecial='guestbook').",
+    "- Keep EVERY text field short and warm (4-10 words max) so JSON fits cleanly under 850 tokens.",
     "- Provide natural, authentic English (`en`) AND natural, idiomatic Arabic (`ar`) for every localized field (never stiff literal translation).",
-    "- Keep wall messages concise, warm, and ready to edit on a museum wall.",
+    "- Use exact 6-digit hex color strings like #D4AF37 or #E11D48.",
+    "- Always return `summary`, `detectedOccasion`, and `cards`.",
   ].join("\n");
 }
 
@@ -404,7 +406,7 @@ export function buildAiRecommenderUserPrompt(req: AiRecommendRequest): string {
     "<creator_description>",
     req.text,
     "</creator_description>",
-    "Return the JSON object with keys: summary ({en, ar}), detectedOccasion, cards (array of 5-6 typed recommendation cards with unique ids).",
+    "Return compact JSON with summary ({en, ar}), detectedOccasion, and 4 cards (theme, welcome_wall, final_wall, guestbook_prompt) with unique ids and concise text.",
   ];
   return lines.join("\n");
 }
@@ -478,7 +480,7 @@ export function buildGroqRecommendationJsonSchema(
               required: ["id", "category", "title", "description", "reason", "relevanceScore", "payload"],
               properties: {
                 id: { type: "string" },
-                category: { type: "string", enum: ["welcome_wall", "final_wall", "wall_quote"] },
+                category: { type: "string", enum: ["welcome_wall"] },
                 title: shortLocalized,
                 description: localized,
                 reason: localized,
@@ -488,7 +490,59 @@ export function buildGroqRecommendationJsonSchema(
                   additionalProperties: false,
                   required: ["slotSpecial", "text", "styleId", "fontId", "color", "animation"],
                   properties: {
-                    slotSpecial: { type: "string", enum: ["welcome", "message", "custom"] },
+                    slotSpecial: { type: "string", enum: ["welcome"] },
+                    text: localized,
+                    styleId: { type: "string", enum: [...allowedStyles] },
+                    fontId: { type: "string", enum: [...allowedFonts] },
+                    color: { type: "string" },
+                    animation: { type: "string", enum: [...AI_WALL_ANIMATIONS] },
+                  },
+                },
+              },
+            },
+            {
+              type: "object",
+              additionalProperties: false,
+              required: ["id", "category", "title", "description", "reason", "relevanceScore", "payload"],
+              properties: {
+                id: { type: "string" },
+                category: { type: "string", enum: ["final_wall"] },
+                title: shortLocalized,
+                description: localized,
+                reason: localized,
+                relevanceScore: { type: "integer", minimum: 1, maximum: 100 },
+                payload: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["slotSpecial", "text", "styleId", "fontId", "color", "animation"],
+                  properties: {
+                    slotSpecial: { type: "string", enum: ["message"] },
+                    text: localized,
+                    styleId: { type: "string", enum: [...allowedStyles] },
+                    fontId: { type: "string", enum: [...allowedFonts] },
+                    color: { type: "string" },
+                    animation: { type: "string", enum: [...AI_WALL_ANIMATIONS] },
+                  },
+                },
+              },
+            },
+            {
+              type: "object",
+              additionalProperties: false,
+              required: ["id", "category", "title", "description", "reason", "relevanceScore", "payload"],
+              properties: {
+                id: { type: "string" },
+                category: { type: "string", enum: ["wall_quote"] },
+                title: shortLocalized,
+                description: localized,
+                reason: localized,
+                relevanceScore: { type: "integer", minimum: 1, maximum: 100 },
+                payload: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["slotSpecial", "text", "styleId", "fontId", "color", "animation"],
+                  properties: {
+                    slotSpecial: { type: "string", enum: ["custom"] },
                     text: localized,
                     styleId: { type: "string", enum: [...allowedStyles] },
                     fontId: { type: "string", enum: [...allowedFonts] },
