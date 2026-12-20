@@ -1,14 +1,21 @@
 import {
+  AVAILABLE_THEME_IDS,
+  AiRecommendResponseSchema,
   MAX_MUSEUM_STORAGE_BYTES,
   MAX_VIDEO_TOTAL_BYTES,
   MuseumSchema,
   VARIANT_MAX_BYTES,
   VIDEO_CHUNK_BYTES,
+  WALL_TEXT_FONT_IDS,
+  WALL_TEXT_STYLE_IDS,
   formatMiB,
+  generateRuleBasedRecommendations,
   getOccasionTemplate,
+  type AiRecommendResponse,
   type GuestbookEntry,
   type Locale,
   type Museum,
+  type Occasion,
 } from "@our-museum/shared";
 import {
   buildMuseumArtworksFromDraft,
@@ -1452,5 +1459,121 @@ export async function updateOwnerAllowGuestbook(
     return { ok: false, code: res.data.code ?? "SETTINGS_FAILED" };
   } catch {
     return { ok: false, code: "OFFLINE" };
+  }
+}
+
+export interface RequestAiRecommendationsInput {
+  text: string;
+  locale: Locale;
+  occasion?: Occasion | undefined;
+  forceFallback?: boolean | undefined;
+  signal?: AbortSignal | undefined;
+}
+
+export type RequestAiRecommendationsResult =
+  | {
+      ok: true;
+      data: AiRecommendResponse;
+      offlineFallback: boolean;
+    }
+  | {
+      ok: false;
+      code: "AI_RATE_LIMITED" | "INVALID_AI_REQUEST";
+      retryAfterSec?: number;
+    };
+
+/**
+ * Phase 8 — Text-only museum recommendation client (`POST /api/ai/recommend`).
+ *
+ * Privacy guarantees:
+ * - Strictly sends text + locale + occasion + registry IDs ONLY.
+ * - NEVER transmits photos, thumbnails, posters, media IDs, or EXIF metadata (`photoAiConsent: false`).
+ * - Enforces a bounded 7.8 s client timeout so the UX stays under the 8 s budget even offline.
+ */
+export async function requestMuseumRecommendations(
+  apiBaseUrl: string | null,
+  input: RequestAiRecommendationsInput,
+): Promise<RequestAiRecommendationsResult> {
+  const cleanText = input.text.trim();
+  if (cleanText.length < 4) {
+    return { ok: false, code: "INVALID_AI_REQUEST" };
+  }
+
+  const requestBody = {
+    text: cleanText.slice(0, 1000),
+    locale: input.locale,
+    ...(input.occasion ? { occasion: input.occasion } : {}),
+    availableThemeIds: [...AVAILABLE_THEME_IDS],
+    availableWallStyles: [...WALL_TEXT_STYLE_IDS],
+    availableFontIds: [...WALL_TEXT_FONT_IDS],
+    photoAiConsent: false as const,
+    ...(input.forceFallback ? { forceFallback: true } : {}),
+  };
+
+  const makeLocalFallback = (reason: "disabled" | "provider_error" | "timeout") => {
+    const localData = generateRuleBasedRecommendations(
+      {
+        text: requestBody.text,
+        locale: requestBody.locale,
+        occasion: requestBody.occasion,
+        availableThemeIds: requestBody.availableThemeIds,
+        availableWallStyles: requestBody.availableWallStyles,
+        availableFontIds: requestBody.availableFontIds,
+        photoAiConsent: false,
+      },
+      reason,
+      0,
+    );
+    return { ok: true as const, data: localData, offlineFallback: true };
+  };
+
+  if (!apiBaseUrl) {
+    return makeLocalFallback("provider_error");
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 7_800);
+  const onExternalAbort = () => controller.abort();
+  input.signal?.addEventListener("abort", onExternalAbort, { once: true });
+
+  try {
+    const res = await fetch(`${apiBaseUrl.replace(/\/+$/, "")}/api/ai/recommend`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(requestBody),
+      signal: controller.signal,
+    });
+
+    if (res.status === 429) {
+      const errJson = (await res.json().catch(() => ({}))) as { retryAfterSec?: number };
+      return {
+        ok: false,
+        code: "AI_RATE_LIMITED",
+        ...(typeof errJson.retryAfterSec === "number" ? { retryAfterSec: errJson.retryAfterSec } : {}),
+      };
+    }
+
+    if (res.status === 400) {
+      return { ok: false, code: "INVALID_AI_REQUEST" };
+    }
+
+    if (!res.ok) {
+      return makeLocalFallback("provider_error");
+    }
+
+    const raw = (await res.json().catch(() => null)) as unknown;
+    const parsed = AiRecommendResponseSchema.safeParse(raw);
+    if (!parsed.success) {
+      return makeLocalFallback("provider_error");
+    }
+    return { ok: true, data: parsed.data, offlineFallback: false };
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError" && !input.signal?.aborted) {
+      return makeLocalFallback("timeout");
+    }
+    return makeLocalFallback("provider_error");
+  } finally {
+    clearTimeout(timeoutId);
+    input.signal?.removeEventListener("abort", onExternalAbort);
   }
 }

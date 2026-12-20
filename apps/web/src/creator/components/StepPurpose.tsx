@@ -1,20 +1,58 @@
-import type { Locale } from "@our-museum/shared";
+import type {
+  AiRecommendationCard,
+  AiRecommendResponse,
+  Locale,
+} from "@our-museum/shared";
 import { t } from "@our-museum/ui";
+import { AiRecommendationsPanel } from "./AiRecommendationsPanel.js";
 
 export interface StepPurposeProps {
   locale: Locale;
   purposeText: string;
   title: string;
+  aiLoading?: boolean;
+  aiResponse?: AiRecommendResponse | null;
+  aiOfflineFallback?: boolean;
+  aiErrorKey?: "tooShort" | "rateLimited" | null;
+  acceptedCardIds?: ReadonlySet<string>;
+  dismissedCardIds?: ReadonlySet<string>;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  photoAiConsent?: boolean;
   onChangePurpose: (val: string) => void;
   onChangeTitle: (val: string) => void;
+  onRequestIdeas?: (forceFallback?: boolean) => void;
+  onAcceptCard?: (card: AiRecommendationCard, explicitTitleOverride?: boolean) => void;
+  onIgnoreCard?: (cardId: string) => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onChangePhotoAiConsent?: (enabled: boolean) => void;
 }
+
+const EMPTY_SET: ReadonlySet<string> = new Set();
+const NOOP = () => {};
 
 export function StepPurpose({
   locale,
   purposeText,
   title,
+  aiLoading = false,
+  aiResponse = null,
+  aiOfflineFallback = false,
+  aiErrorKey = null,
+  acceptedCardIds = EMPTY_SET,
+  dismissedCardIds = EMPTY_SET,
+  canUndo = false,
+  canRedo = false,
+  photoAiConsent = false,
   onChangePurpose,
   onChangeTitle,
+  onRequestIdeas = NOOP,
+  onAcceptCard = NOOP,
+  onIgnoreCard = NOOP,
+  onUndo = NOOP,
+  onRedo = NOOP,
+  onChangePhotoAiConsent = NOOP,
 }: StepPurposeProps) {
   return (
     <div className="flex flex-col gap-5" data-testid="step-purpose">
@@ -30,7 +68,7 @@ export function StepPurpose({
       <textarea
         data-testid="creator-purpose-input"
         rows={4}
-        maxLength={2000}
+        maxLength={1000}
         value={purposeText}
         onChange={(e) => onChangePurpose(e.target.value)}
         placeholder={t(locale, "creator.purposePlaceholder")}
@@ -61,6 +99,26 @@ export function StepPurpose({
           }}
         />
       </label>
+
+      <AiRecommendationsPanel
+        locale={locale}
+        purposeText={purposeText}
+        loading={aiLoading}
+        response={aiResponse}
+        offlineFallback={aiOfflineFallback}
+        errorKey={aiErrorKey}
+        acceptedCardIds={acceptedCardIds}
+        dismissedCardIds={dismissedCardIds}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        photoAiConsent={photoAiConsent}
+        onRequestIdeas={onRequestIdeas}
+        onAcceptCard={onAcceptCard}
+        onIgnoreCard={onIgnoreCard}
+        onUndo={onUndo}
+        onRedo={onRedo}
+        onChangePhotoAiConsent={onChangePhotoAiConsent}
+      />
     </div>
   );
 }

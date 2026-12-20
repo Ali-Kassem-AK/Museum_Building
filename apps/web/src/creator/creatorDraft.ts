@@ -116,6 +116,16 @@ export interface CreatorDraft {
   wallTexts: MuseumWallText[];
   /** Phase 7 — Whether the guest can submit persistent entries to the Guestbook Wall. */
   allowGuestbook: boolean;
+  /** Phase 8 — Explicit opt-in consent for future photo-based AI actions (strictly OFF by default). */
+  photoAiConsent: boolean;
+  /** Phase 8 — Optional accepted AI room concept notes for the museum journey. */
+  aiRoomConcepts?: Array<{
+    kind: "lobby" | "hall" | "gallery" | "nook" | "cinema";
+    name: { en: string; ar: string };
+    note: { en: string; ar: string };
+  }>;
+  /** Phase 8 — Optional accepted AI arrange mode hint (`date` | `color` | `story` | `shuffle`). */
+  aiSuggestedArrangeMode?: "date" | "color" | "story" | "shuffle";
 }
 
 export interface SizeValidationResult {
@@ -161,6 +171,7 @@ export function createInitialCreatorDraft(seed = 202640): CreatorDraft {
     recipientName: "",
     wallTexts: [],
     allowGuestbook: true,
+    photoAiConsent: false,
   };
 }
 
@@ -236,6 +247,15 @@ export function sanitizeLoadedDraft(raw: unknown): CreatorDraft | null {
       ? obj.wallTexts.filter((wt): wt is MuseumWallText => WallTextSchema.safeParse(wt).success)
       : [],
     allowGuestbook: typeof obj.allowGuestbook === "boolean" ? obj.allowGuestbook : true,
+    // Security invariant: photo-based AI consent defaults strictly OFF unless explicitly confirmed.
+    photoAiConsent: obj.photoAiConsent === true,
+    ...(Array.isArray(obj.aiRoomConcepts) ? { aiRoomConcepts: obj.aiRoomConcepts } : {}),
+    ...(obj.aiSuggestedArrangeMode === "date" ||
+    obj.aiSuggestedArrangeMode === "color" ||
+    obj.aiSuggestedArrangeMode === "story" ||
+    obj.aiSuggestedArrangeMode === "shuffle"
+      ? { aiSuggestedArrangeMode: obj.aiSuggestedArrangeMode }
+      : {}),
   };
 }
 

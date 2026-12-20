@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getOccasionTemplate,
   getWallTextStyle,
+  type AiRecommendationCard,
+  type AiRecommendResponse,
   type GuestbookEntry,
   type MuseumWallText,
   type OccasionTemplateId,
@@ -16,6 +18,7 @@ import {
   deleteRemoteMuseumEverything,
   fetchOwnerGuestbookEntries,
   publishCreatorMuseum,
+  requestMuseumRecommendations,
   requestOwnerRealtimeTicket,
   requestOwnerVoiceTicket,
   stopSharingRemoteMuseum,
@@ -25,6 +28,7 @@ import {
   type RemotePublishRecord,
 } from "../../lib/museumApiClient.js";
 import { resolveHostSpawn } from "../../walk/generatedLayoutMeshData.js";
+import { applyRecommendationCardToDraft } from "../aiDraftApply.js";
 import {
   applyAutoArrangePreview,
   assignArtworkToSlot,
@@ -133,6 +137,13 @@ export function CreatorWizard() {
   const [remotePublish, setRemotePublish] = useState<RemotePublishRecord | null>(null);
   const [publishState, setPublishState] = useState<PublishPhaseState>({ status: "idle" });
   const [confirmStartFreshRemote, setConfirmStartFreshRemote] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiResponse, setAiResponse] = useState<AiRecommendResponse | null>(null);
+  const [aiOfflineFallback, setAiOfflineFallback] = useState(false);
+  const [aiErrorKey, setAiErrorKey] = useState<"tooShort" | "rateLimited" | null>(null);
+  const [acceptedAiCardIds, setAcceptedAiCardIds] = useState<Set<string>>(() => new Set());
+  const [dismissedAiCardIds, setDismissedAiCardIds] = useState<Set<string>>(() => new Set());
+  const aiAbortRef = useRef<AbortController | null>(null);
   const apiBaseUrl = useMemo(() => getApiBaseUrl(), []);
 
   const uploadSessionRef = useRef<UploadSessionCoordinator>(new UploadSessionCoordinator());
@@ -304,6 +315,7 @@ export function CreatorWizard() {
         URL.revokeObjectURL(url);
       }
       voiceUrlsRef.current = {};
+      aiAbortRef.current?.abort();
     };
   }, []);
 
@@ -575,6 +587,13 @@ export function CreatorWizard() {
       setDuplicateSkippedCount(0);
       setRemotePublish(null);
       setPublishState({ status: "idle" });
+      aiAbortRef.current?.abort();
+      setAiLoading(false);
+      setAiResponse(null);
+      setAiOfflineFallback(false);
+      setAiErrorKey(null);
+      setAcceptedAiCardIds(new Set());
+      setDismissedAiCardIds(new Set());
 
       const fresh = createInitialCreatorDraft(202640 + Math.floor(Date.now() % 10000));
       const nextState = getController().replaceDraft(fresh, {
@@ -1438,13 +1457,25 @@ export function CreatorWizard() {
             locale={locale}
             purposeText={draft.purposeText}
             title={draft.title}
-            onChangePurpose={(val) =>
+            aiLoading={aiLoading}
+            aiResponse={aiResponse}
+            aiOfflineFallback={aiOfflineFallback}
+            aiErrorKey={aiErrorKey}
+            acceptedCardIds={acceptedAiCardIds}
+            dismissedCardIds={dismissedAiCardIds}
+            canUndo={editorState.canUndo}
+            canRedo={editorState.canRedo}
+            photoAiConsent={draft.photoAiConsent}
+            onChangePurpose={(val) => {
+              if (aiErrorKey === "tooShort" && val.trim().length >= 4) {
+                setAiErrorKey(null);
+              }
               applyNonUndoableDraft((prev) => ({
                 ...prev,
                 purposeText: val,
                 updatedAt: new Date().toISOString(),
-              }))
-            }
+              }));
+            }}
             onChangeTitle={(val) =>
               applyNonUndoableDraft((prev) => ({
                 ...prev,
@@ -1452,6 +1483,65 @@ export function CreatorWizard() {
                 updatedAt: new Date().toISOString(),
               }))
             }
+            onRequestIdeas={(forceFallback = false) => {
+              const trimmed = draft.purposeText.trim();
+              if (trimmed.length < 4) {
+                setAiErrorKey("tooShort");
+                return;
+              }
+              aiAbortRef.current?.abort();
+              const controller = new AbortController();
+              aiAbortRef.current = controller;
+              setAiErrorKey(null);
+              setAiLoading(true);
+              void requestMuseumRecommendations(apiBaseUrl, {
+                text: trimmed,
+                locale,
+                occasion: draft.occasionTemplateId !== "custom" ? draft.occasionTemplateId : undefined,
+                forceFallback,
+                signal: controller.signal,
+              }).then((result) => {
+                if (controller.signal.aborted) return;
+                setAiLoading(false);
+                if (!result.ok) {
+                  setAiErrorKey(result.code === "AI_RATE_LIMITED" ? "rateLimited" : "tooShort");
+                  return;
+                }
+                setAiResponse(result.data);
+                setAiOfflineFallback(result.offlineFallback);
+                setAcceptedAiCardIds(new Set());
+                setDismissedAiCardIds(new Set());
+              });
+            }}
+            onAcceptCard={(card: AiRecommendationCard, explicitTitleOverride = false) => {
+              commitUndoableDraft(`ai-accept-${card.category}`, (prev) =>
+                applyRecommendationCardToDraft(prev, card, locale, {
+                  explicitTitleOverride,
+                  activeLayout,
+                }),
+              );
+              setAcceptedAiCardIds((prev) => {
+                const next = new Set(prev);
+                next.add(card.id);
+                return next;
+              });
+            }}
+            onIgnoreCard={(cardId: string) => {
+              setDismissedAiCardIds((prev) => {
+                const next = new Set(prev);
+                next.add(cardId);
+                return next;
+              });
+            }}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            onChangePhotoAiConsent={(enabled: boolean) => {
+              commitUndoableDraft("photo-ai-consent", (prev) => ({
+                ...prev,
+                photoAiConsent: enabled,
+                updatedAt: new Date().toISOString(),
+              }));
+            }}
           />
         )}
 
