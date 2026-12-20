@@ -5,14 +5,26 @@ import { z } from "zod";
  *
  * Strictly separated from Phase 0 Spike B (`realtime.ts`) so existing Spike B tests
  * and diagnostics remain 100% intact while Phase 6 delivers museum-isolated, ticket-
- * authenticated, 2-participant rooms over Cloudflare SQLite Durable Objects.
+ * authenticated, low-latency rooms over Cloudflare SQLite Durable Objects.
+ *
+ * Scalability & Latency Architecture:
+ * - Default room capacity is 2 (`MUSEUM_RT_MAX_PLAYERS = 2`), configurable up to 32 via signed
+ *   backend tickets (`maxPlayers` + unique `participantId`) with zero protocol rewrite.
+ * - Compact hot-path `pose` (<= 3 players, 0 ms immediate relay, zero self-echo) and coalesced
+ *   30 Hz `poses` batches (> 3 players, O(N) single-pass JSON serialization).
+ * - Angle values are canonicalized to `[-180, 180)` so continuous turning can never trigger
+ *   validation rejections or avatar freezes.
  */
 
 export const MUSEUM_RT_MAX_PLAYERS = 2;
-export const MUSEUM_RT_MOVE_HZ_LIMIT = 18;
-export const MUSEUM_RT_MOVE_BURST = 4;
-export const MUSEUM_RT_MIN_MOVE_INTERVAL_MS = 50;
-export const MUSEUM_RT_SEND_INTERVAL_MS = 75; // ~13.3 Hz steady-state target (10-15 Hz budget)
+export const MUSEUM_RT_MAX_PLAYERS_LIMIT = 32;
+export const MUSEUM_RT_BATCH_THRESHOLD_PLAYERS = 3;
+export const MUSEUM_RT_BATCH_INTERVAL_MS = 33; // ~30 Hz coalesced server tick when > 3 players are present
+export const MUSEUM_RT_MOVE_HZ_LIMIT = 26;
+export const MUSEUM_RT_MOVE_BURST = 8;
+export const MUSEUM_RT_MIN_MOVE_INTERVAL_MS = 20;
+export const MUSEUM_RT_TRANSITION_MIN_INTERVAL_MS = 20; // Immediate flush on stop/start/cameraMode/sharp turn
+export const MUSEUM_RT_SEND_INTERVAL_MS = 50; // ~20 Hz steady-state while actively moving (0 Hz when stationary)
 export const MUSEUM_RT_MAX_SPEED_MPS = 9.5; // Generous margin above 5.0 m/s sprint to allow jitter without enabling teleports
 export const MUSEUM_RT_RECONNECT_GRACE_MS = 60_000;
 export const MUSEUM_RT_STALE_SOCKET_TIMEOUT_MS = 25_000;
@@ -28,8 +40,34 @@ export const MUSEUM_RT_HEART_COOLDOWN_MS = 400;
 export const MUSEUM_RT_POINTER_COOLDOWN_MS = 350;
 export const MUSEUM_RT_DISPLAY_NAME_MAX = 32;
 
+/**
+ * Canonicalizes any finite angle in degrees into `[-180, 180)`.
+ * Prevents unbounded angle growth from ever failing protocol validation.
+ */
+export function normalizeAngleDeg(deg: number): number {
+  if (!Number.isFinite(deg)) return 0;
+  const wrapped = ((((deg + 180) % 360) + 360) % 360) - 180;
+  return Object.is(wrapped, -0) ? 0 : wrapped;
+}
+
+/**
+ * Returns the shortest signed angular difference (`toDeg - fromDeg`) in `[-180, 180)`.
+ */
+export function shortestAngleDeltaDeg(fromDeg: number, toDeg: number): number {
+  if (!Number.isFinite(fromDeg) || !Number.isFinite(toDeg)) return 0;
+  const delta = ((((toDeg - fromDeg) % 360) + 540) % 360) - 180;
+  return Object.is(delta, -0) ? 0 : delta;
+}
+
 export const MuseumRealtimeRoleSchema = z.enum(["host", "guest"]);
 export type MuseumRealtimeRole = z.infer<typeof MuseumRealtimeRoleSchema>;
+
+export const MuseumParticipantIdSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .regex(/^[A-Za-z0-9_-]+$/);
 
 export const MuseumCharacterBaseSchema = z.enum(["female", "male"]);
 export type MuseumCharacterBase = z.infer<typeof MuseumCharacterBaseSchema>;
@@ -100,13 +138,17 @@ export const MuseumRealtimeTicketPayloadSchema = z
     jti: z.string().min(8).max(64),
     museumId: MuseumRoomIdSchema,
     role: MuseumRealtimeRoleSchema,
+    /** Optional unique per-visitor identity for scalable >2-player rooms (defaults to `role`). */
+    participantId: MuseumParticipantIdSchema.optional(),
+    /** Optional server-authoritative room capacity (defaults to 2; scalable up to 32). */
+    maxPlayers: z.number().int().min(2).max(MUSEUM_RT_MAX_PLAYERS_LIMIT).optional(),
     displayName: z.string().min(1).max(MUSEUM_RT_DISPLAY_NAME_MAX),
     characterBase: MuseumCharacterBaseSchema,
     spawn: z
       .object({
         x: z.number().finite().min(-500).max(500),
         z: z.number().finite().min(-500).max(500),
-        rotY: z.number().finite().min(-360).max(360),
+        rotY: z.number().finite().min(-1e6).max(1e6).transform(normalizeAngleDeg),
       })
       .strict(),
     bounds: MuseumBoundsSchema,
@@ -127,6 +169,8 @@ export const MuseumRtAuthMessageSchema = z
     /** Optional client preference for avatar base & name; role/museumId are NEVER client-supplied. */
     characterBase: MuseumCharacterBaseSchema.optional(),
     displayName: MuseumDisplayNameSchema.optional(),
+    /** Protocol version: 2 enables compact delta `pose`/`poses` updates with zero self-echo. */
+    protocolVersion: z.union([z.literal(1), z.literal(2)]).optional(),
   })
   .strict();
 
@@ -136,7 +180,9 @@ export const MuseumRtMoveMessageSchema = z
     x: z.number().finite().min(-500).max(500),
     y: z.number().finite().min(-2).max(10).default(0),
     z: z.number().finite().min(-500).max(500),
-    rotY: z.number().finite().min(-360).max(360),
+    rotY: z.number().finite().min(-1e6).max(1e6).transform(normalizeAngleDeg),
+    vx: z.number().finite().min(-20).max(20).optional(),
+    vz: z.number().finite().min(-20).max(20).optional(),
     animState: MuseumAnimStateSchema,
     cameraMode: MuseumCameraModeSchema,
     seq: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
@@ -181,6 +227,7 @@ export const MuseumRtHeartMessageSchema = z
 export const MuseumRtFollowRequestSchema = z
   .object({
     type: z.literal("follow_request"),
+    targetParticipantId: MuseumParticipantIdSchema.optional(),
   })
   .strict();
 
@@ -239,6 +286,7 @@ export type MuseumRtClientMessage = z.infer<typeof MuseumRtClientMessageSchema>;
 // --- Server -> Client Shared State Snapshots ---
 
 export interface MuseumRtPlayerSnapshot {
+  participantId?: string;
   role: MuseumRealtimeRole;
   displayName: string;
   characterBase: MuseumCharacterBase;
@@ -248,6 +296,8 @@ export interface MuseumRtPlayerSnapshot {
   y: number;
   z: number;
   rotY: number;
+  vx?: number;
+  vz?: number;
   lastAckSeq: number;
   emoteId: MuseumEmoteId | null;
   emoteUntilMs: number;
@@ -256,16 +306,37 @@ export interface MuseumRtPlayerSnapshot {
   voiceSpeaking: boolean;
 }
 
+/**
+ * Compact hot-path movement update sent for `protocolVersion: 2` clients.
+ * Omits static metadata (displayName, voice*, emote*) to cut per-move bandwidth & CPU.
+ */
+export interface MuseumRtPoseDelta {
+  participantId: string;
+  role: MuseumRealtimeRole;
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+  vx: number;
+  vz: number;
+  animState: MuseumAnimState;
+  cameraMode: MuseumCameraMode;
+  seq: number;
+}
+
 export interface MuseumRtFollowState {
   status: "idle" | "pending" | "active";
   leaderRole: MuseumRealtimeRole | null;
   followerRole: MuseumRealtimeRole | null;
+  leaderParticipantId?: string | null;
+  followerParticipantId?: string | null;
   updatedAt: number;
 }
 
 export interface MuseumRtPointedArtwork {
   artworkId: string;
   senderRole: MuseumRealtimeRole;
+  senderParticipantId?: string;
   senderName: string;
   ts: number;
 }
@@ -273,6 +344,7 @@ export interface MuseumRtPointedArtwork {
 export interface MuseumRtChatItem {
   id: string;
   senderRole: MuseumRealtimeRole;
+  senderParticipantId?: string;
   senderName: string;
   text: string;
   ts: number;
@@ -297,6 +369,8 @@ export type MuseumRtServerMessage =
       type: "welcome";
       museumId: string;
       selfRole: MuseumRealtimeRole;
+      selfParticipantId?: string;
+      maxPlayers?: number;
       restored: boolean;
       serverTime: number;
       players: MuseumRtPlayerSnapshot[];
@@ -310,6 +384,18 @@ export type MuseumRtServerMessage =
       players: MuseumRtPlayerSnapshot[];
     }
   | {
+      type: "pose";
+      museumId: string;
+      serverTime: number;
+      pose: MuseumRtPoseDelta;
+    }
+  | {
+      type: "poses";
+      museumId: string;
+      serverTime: number;
+      poses: MuseumRtPoseDelta[];
+    }
+  | {
       type: "player_joined";
       museumId: string;
       player: MuseumRtPlayerSnapshot;
@@ -319,6 +405,7 @@ export type MuseumRtServerMessage =
       type: "player_left";
       museumId: string;
       role: MuseumRealtimeRole;
+      participantId?: string;
       reason: "disconnected" | "revoked" | "deleted" | "stale";
       serverTime: number;
     }
@@ -331,6 +418,7 @@ export type MuseumRtServerMessage =
       type: "emote";
       museumId: string;
       senderRole: MuseumRealtimeRole;
+      senderParticipantId?: string;
       senderName: string;
       emoteId: MuseumEmoteId;
       ts: number;
@@ -339,6 +427,7 @@ export type MuseumRtServerMessage =
       type: "heart";
       museumId: string;
       senderRole: MuseumRealtimeRole;
+      senderParticipantId?: string;
       senderName: string;
       ts: number;
     }

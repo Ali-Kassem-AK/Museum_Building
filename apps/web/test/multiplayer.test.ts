@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { RemotePartnerInterpolator } from "../src/multiplayer/remotePlayerInterpolator";
+import {
+  RemotePartnerInterpolator,
+  RemotePlayersRegistry,
+} from "../src/multiplayer/remotePlayerInterpolator";
+import { MuseumMultiplayerClient } from "../src/multiplayer/realtimeClient";
+import { WalkController, WalkInputController } from "../src/walk/walkController";
 import { MuseumVoiceClient, type VoiceClientSnapshot } from "../src/multiplayer/voiceClient";
 import {
   computeSelfieCameraPose,
@@ -359,5 +364,329 @@ describe("Phase 6 — Frontend Multiplayer Interpolation, Lazy Voice & Selfie Ke
     expect(afterMute.muted).toBe(true);
     expect(afterMute.localAudioPublished).toBe(false);
     client.dispose();
+  });
+
+  it("keeps WalkController yaw and characterRotYRad bounded across multi-loop 360+ turns and outputs exact velocity", () => {
+    const input = new WalkInputController();
+    const ctrl = new WalkController({ x: 0, z: 0, yawRad: 0, mode: "third" });
+
+    // Walk full counter-clockwise loops (left -> back -> right -> forward) twice in 3rd-person
+    const dirs: Array<["a" | "s" | "d" | "w", number]> = [
+      ["a", 25],
+      ["s", 25],
+      ["d", 25],
+      ["w", 25],
+      ["a", 25],
+      ["s", 25],
+      ["d", 25],
+      ["w", 25],
+    ];
+    for (const [key, frames] of dirs) {
+      input.clearAll();
+      input.setKey(key, true);
+      for (let i = 0; i < frames; i += 1) {
+        const snap = ctrl.step(1 / 60, input, []);
+        const deg = (snap.characterRotYRad * 180) / Math.PI;
+        expect(deg).toBeGreaterThanOrEqual(-180.001);
+        expect(deg).toBeLessThanOrEqual(180.001);
+        expect(Math.hypot(snap.playerVel.x, snap.playerVel.z)).toBeGreaterThan(2.0);
+      }
+    }
+
+    // Stop walking -> velocity immediately drops to 0
+    input.clearAll();
+    const stopped = ctrl.step(1 / 60, input, []);
+    expect(stopped.playerVel).toEqual({ x: 0, z: 0 });
+
+    // Spin 1080+ degrees in 1st-person mode -> yaw & characterRotYRad remain bounded in [-PI, PI]
+    ctrl.setCameraMode("first");
+    for (let i = 0; i < 120; i += 1) {
+      input.addLookPixels(120, 0, 0.005);
+      const snap = ctrl.step(1 / 60, input, []);
+      const deg = (snap.characterRotYRad * 180) / Math.PI;
+      expect(deg).toBeGreaterThanOrEqual(-180.001);
+      expect(deg).toBeLessThanOrEqual(180.001);
+    }
+  });
+
+  it("handles hot-path pose/poses with ZERO React re-renders, normalizes rotY, flushes stops fast, and tracks multi-player rosters", async () => {
+    const sentFrames: Array<Record<string, unknown>> = [];
+
+    class MockSocket {
+      static readonly OPEN = 1;
+      readyState = 1;
+      onopen: (() => void) | null = null;
+      onmessage: ((ev: { data: string }) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: ((ev: { code: number; reason: string }) => void) | null = null;
+      send(data: string) {
+        sentFrames.push(JSON.parse(data) as Record<string, unknown>);
+      }
+      close() {
+        this.readyState = 3;
+      }
+    }
+
+    const socketBox: { current: MockSocket | null } = { current: null };
+    const dispatchServerMessage = (payload: unknown) => {
+      socketBox.current?.onmessage?.({ data: JSON.stringify(payload) });
+    };
+    let stateEmitCount = 0;
+    let poseCallbackCount = 0;
+
+    const client = new MuseumMultiplayerClient(
+      {
+        museumId: "mus_perf",
+        realtimeWsBaseUrl: "wss://example.workers.dev",
+        selfRole: "host",
+        displayName: "Ali",
+        characterBase: "male",
+        fetchTicket: async () => ({
+          ok: true,
+          museumId: "mus_perf",
+          role: "host",
+          displayName: "Ali",
+          characterBase: "male",
+          ticket: "v1.ticketpayload0123456789abcdef.sig",
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        }),
+        fetchVoiceTicket: async () => ({ ok: false, code: "VOICE_NOT_CONFIGURED", status: 503 }),
+      },
+      {
+        onStateChange: () => {
+          stateEmitCount += 1;
+        },
+        onRemotePoseUpdate: () => {
+          poseCallbackCount += 1;
+        },
+      },
+      () => {
+        const sock = new MockSocket();
+        socketBox.current = sock;
+        queueMicrotask(() => {
+          sock.onopen?.();
+        });
+        return sock as unknown as WebSocket;
+      },
+    );
+
+    client.connect();
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Auth frame advertises protocolVersion 2
+    expect(sentFrames[0]).toMatchObject({ type: "auth", protocolVersion: 2 });
+
+    // Deliver welcome with 5 remote visitors (6 players total)
+    const remoteRoster = Array.from({ length: 5 }, (_, idx) => ({
+      participantId: `guest_${idx + 1}`,
+      role: "guest" as const,
+      displayName: `Visitor ${idx + 1}`,
+      characterBase: "female" as const,
+      cameraMode: "first" as const,
+      animState: "idle" as const,
+      x: idx,
+      y: 0,
+      z: 1,
+      rotY: 0,
+      lastAckSeq: 0,
+      emoteId: null,
+      emoteUntilMs: 0,
+      voiceConnected: false,
+      voiceMuted: true,
+      voiceSpeaking: false,
+    }));
+
+    dispatchServerMessage({
+      type: "welcome",
+      museumId: "mus_perf",
+      selfRole: "host",
+      selfParticipantId: "host",
+      maxPlayers: 10,
+      restored: false,
+      serverTime: Date.now(),
+      players: [
+        {
+          participantId: "host",
+          role: "host",
+          displayName: "Ali",
+          characterBase: "male",
+          cameraMode: "first",
+          animState: "idle",
+          x: 0,
+          y: 0,
+          z: 0,
+          rotY: 0,
+          lastAckSeq: 0,
+          emoteId: null,
+          emoteUntilMs: 0,
+          voiceConnected: false,
+          voiceMuted: true,
+          voiceSpeaking: false,
+        },
+        ...remoteRoster,
+      ],
+      followState: { status: "idle", leaderRole: null, followerRole: null, updatedAt: 0 },
+      pointedArtwork: null,
+    });
+
+    const emitsAfterWelcome = stateEmitCount;
+    poseCallbackCount = 0;
+
+    // Feed 50 batched `poses` ticks (250 total remote player updates) -> ZERO React re-renders!
+    for (let tick = 1; tick <= 50; tick += 1) {
+      dispatchServerMessage({
+        type: "poses",
+        museumId: "mus_perf",
+        serverTime: Date.now() + tick * 33,
+        poses: remoteRoster.map((r, idx) => ({
+          participantId: r.participantId,
+          role: "guest",
+          x: idx + tick * 0.1,
+          y: 0,
+          z: 1 + tick * 0.05,
+          rotY: 45,
+          vx: 2.0,
+          vz: 1.0,
+          animState: "walk",
+          cameraMode: "first",
+          seq: tick,
+        })),
+      });
+    }
+
+    expect(stateEmitCount).toBe(emitsAfterWelcome); // ZERO React re-renders!
+    expect(poseCallbackCount).toBe(250);
+    const live = client.getLiveState();
+    expect(live.remotePlayers).toHaveLength(5);
+    expect(live.partner?.x).toBeCloseTo(5.0, 2);
+
+    // Switching cameraMode DOES emit React state once so the HUD updates 1P -> 3P!
+    dispatchServerMessage({
+      type: "pose",
+      museumId: "mus_perf",
+      serverTime: Date.now() + 2000,
+      pose: {
+        participantId: "guest_1",
+        role: "guest",
+        x: 5.0,
+        y: 0,
+        z: 3.5,
+        rotY: 45,
+        vx: 0,
+        vz: 0,
+        animState: "idle",
+        cameraMode: "third",
+        seq: 51,
+      },
+    });
+    expect(stateEmitCount).toBe(emitsAfterWelcome + 1);
+    expect(client.getState().partner?.cameraMode).toBe("third");
+
+    // Outbound sendMoveIfDue: normalizes rotY > 360 and flushes walk -> idle stop in 20 ms!
+    sentFrames.length = 0;
+    const ok1 = client.sendMoveIfDue(
+      { x: 1, y: 0, z: 2, rotY: 450, vx: 2.8, vz: 0, animState: "walk", cameraMode: "third" },
+      1000,
+    );
+    expect(ok1).toBe(true);
+    expect(sentFrames[0]).toMatchObject({ type: "move", rotY: 90, vx: 2.8, animState: "walk" });
+
+    // Steady-state move only 25 ms later is throttled (< 50 ms)
+    expect(
+      client.sendMoveIfDue(
+        { x: 1.07, y: 0, z: 2, rotY: 90, vx: 2.8, vz: 0, animState: "walk", cameraMode: "third" },
+        1025,
+      ),
+    ).toBe(false);
+
+    // Critical stop transition (`walk -> idle`) 25 ms later flushes IMMEDIATELY with zeroed velocity!
+    expect(
+      client.sendMoveIfDue(
+        { x: 1.08, y: 0, z: 2, rotY: -540, vx: 2.8, vz: 0, animState: "idle", cameraMode: "third" },
+        1025,
+      ),
+    ).toBe(true);
+    expect(sentFrames[1]).toMatchObject({
+      type: "move",
+      rotY: -180,
+      vx: 0,
+      vz: 0,
+      animState: "idle",
+    });
+
+    client.dispose();
+  });
+
+  it("uses bounded velocity prediction without wall overshoot, auto-idles stale walk states, and manages multi-player registries", () => {
+    const interp = new RemotePartnerInterpolator();
+    const t0 = 1_765_000_000_000;
+
+    interp.setSnapshot(
+      {
+        participantId: "guest_1",
+        role: "guest",
+        displayName: "Sara",
+        characterBase: "female",
+        cameraMode: "third",
+        animState: "walk",
+        x: 0,
+        y: 0,
+        z: 0,
+        rotY: 90,
+        vx: 2.8,
+        vz: 0,
+        lastAckSeq: 1,
+        emoteId: null,
+        emoteUntilMs: 0,
+        voiceConnected: false,
+        voiceMuted: true,
+        voiceSpeaking: false,
+      },
+      1000,
+    );
+
+    // Step 50 ms while moving: bounded velocity prediction advances smoothly ahead of stale packet origin
+    const mid = interp.step(0.05, t0 + 50);
+    expect(mid.x).toBeGreaterThan(0.05);
+    expect(mid.x).toBeLessThan(0.25);
+
+    // If no more packets arrive for 0.6s: extrapolation decays back to exact authoritative x=0 AND
+    // stale-walk auto-idle failsafe stops legs from marching in place!
+    let settled = mid;
+    for (let i = 0; i < 30; i += 1) {
+      settled = interp.step(0.025, t0 + 50 + (i + 1) * 25);
+    }
+    expect(settled.x).toBeCloseTo(0, 1);
+    expect(settled.leftLegRotX).toBe(0);
+    expect(settled.rightLegRotX).toBe(0);
+
+    // Multi-player registry tracks 8 distinct participants cleanly
+    const reg = new RemotePlayersRegistry();
+    const roster = Array.from({ length: 8 }, (_, idx) => ({
+      participantId: `guest_${idx + 1}`,
+      role: "guest" as const,
+      displayName: `Visitor ${idx + 1}`,
+      characterBase: idx % 2 === 0 ? ("female" as const) : ("male" as const),
+      cameraMode: "third" as const,
+      animState: "idle" as const,
+      x: idx * 2,
+      y: 0,
+      z: -idx,
+      rotY: 0,
+      lastAckSeq: 1,
+      emoteId: null,
+      emoteUntilMs: 0,
+      voiceConnected: false,
+      voiceMuted: true,
+      voiceSpeaking: false,
+    }));
+    reg.syncRoster(roster, 2000);
+    expect(reg.size()).toBe(8);
+    expect(reg.get("guest_6")?.getState().x).toBe(10);
+    reg.syncRoster(roster.slice(0, 5), 2100);
+    expect(reg.size()).toBe(5);
+    expect(reg.get("guest_6")).toBeUndefined();
+    reg.clear();
+    expect(reg.size()).toBe(0);
   });
 });

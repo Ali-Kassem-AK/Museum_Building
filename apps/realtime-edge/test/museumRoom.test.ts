@@ -41,14 +41,19 @@ function createHarness() {
   let nowMs = 1_765_000_000_000;
   const sockets: Array<{ ws: FakeWebSocket; tags: string[] }> = [];
 
+  let sqlReads = 0;
+  let sqlWrites = 0;
+
   const sql: RoomSqlStorageLike = {
     exec<T = Record<string, unknown>>(query: string, ...bindings: unknown[]) {
       const stmt = db.prepare(query);
       const isSelect = /^\s*SELECT/i.test(query);
       if (isSelect) {
+        sqlReads += 1;
         const rows = stmt.all(...(bindings as never[])) as T[];
         return { toArray: () => rows };
       }
+      sqlWrites += 1;
       stmt.run(...(bindings as never[]));
       return { toArray: () => [] as T[] };
     },
@@ -90,6 +95,8 @@ function createHarness() {
       artworkIds?: string[];
       displayName?: string;
       characterBase?: "male" | "female";
+      participantId?: string;
+      maxPlayers?: number;
     },
   ) => {
     const iat = opts?.iat ?? nowMs;
@@ -99,6 +106,8 @@ function createHarness() {
       jti: opts?.jti ?? `jti_${role}_${Math.random().toString(36).slice(2, 10)}`,
       museumId,
       role,
+      ...(opts?.participantId ? { participantId: opts.participantId } : {}),
+      ...(opts?.maxPlayers ? { maxPlayers: opts.maxPlayers } : {}),
       displayName: opts?.displayName ?? (role === "host" ? "Ahmed" : "Sara"),
       characterBase: opts?.characterBase ?? (role === "host" ? "male" : "female"),
       spawn: role === "host" ? { x: 1, z: 1, rotY: 0 } : { x: 2, z: 1, rotY: 180 },
@@ -113,6 +122,11 @@ function createHarness() {
     db,
     ctx,
     sql,
+    getSqlCounts: () => ({ reads: sqlReads, writes: sqlWrites }),
+    resetSqlCounts: () => {
+      sqlReads = 0;
+      sqlWrites = 0;
+    },
     getNow: () => nowMs,
     advanceMs: (ms: number) => {
       nowMs += ms;
@@ -359,5 +373,260 @@ describe("Phase 6 — Authenticated Private Museum Durable Object Room", () => {
     expect(await verifyInternalRealtimeAuthHeader(TEST_SECRET, validHdr, "close_room", museumId, h.getNow())).toBe(false);
     expect(await verifyInternalRealtimeAuthHeader(TEST_SECRET, validHdr, "revoke_guest", "mus_other", h.getNow())).toBe(false);
     expect(await verifyInternalRealtimeAuthHeader("wrong-secret", validHdr, "revoke_guest", museumId, h.getNow())).toBe(false);
+  });
+
+  it("performs ZERO SQLite reads/writes on hot movement, normalizes >360 deg turns, avoids self-echo, and guarantees idle stop delivery", async () => {
+    const h = createHarness();
+    const ctrl = h.makeController();
+    const museumId = "mus_hotpath_1";
+
+    const hostWs = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      hostWs as unknown as WebSocket,
+      JSON.stringify({
+        type: "auth",
+        ticket: await h.mintTicket(museumId, "host"),
+        protocolVersion: 2,
+      }),
+    );
+    const guestWs = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      guestWs as unknown as WebSocket,
+      JSON.stringify({
+        type: "auth",
+        ticket: await h.mintTicket(museumId, "guest"),
+        protocolVersion: 2,
+      }),
+    );
+    hostWs.sent.length = 0;
+    guestWs.sent.length = 0;
+    h.resetSqlCounts();
+
+    // Send 60 consecutive 20 Hz moves including unbounded angles (>360 and <-360)
+    const testAngles = [385.5, 450, 725, -540, -1085];
+    for (let i = 1; i <= 60; i += 1) {
+      h.advanceMs(50);
+      const rawAngle = testAngles[i % testAngles.length]!;
+      await ctrl.handleMessage(
+        hostWs as unknown as WebSocket,
+        JSON.stringify({
+          type: "move",
+          x: Number((1 + i * 0.08).toFixed(3)),
+          y: 0,
+          z: -1.5,
+          rotY: rawAngle,
+          vx: 1.6,
+          vz: 0,
+          animState: "walk",
+          cameraMode: "third",
+          seq: i,
+        }),
+      );
+    }
+
+    // ZERO SQLite reads AND ZERO SQLite writes during all 60 movement packets!
+    expect(h.getSqlCounts()).toEqual({ reads: 0, writes: 0 });
+    // ZERO self-echoes and ZERO invalid_message rejections sent back to Host!
+    expect(hostWs.sent).toHaveLength(0);
+    // Guest received all 60 compact `pose` frames with canonicalized [-180, 180) rotY and velocity!
+    expect(guestWs.sent).toHaveLength(60);
+    for (const msg of guestWs.sent) {
+      expect(msg.type).toBe("pose");
+      if (msg.type === "pose") {
+        expect(msg.pose.rotY).toBeGreaterThanOrEqual(-180);
+        expect(msg.pose.rotY).toBeLessThan(180);
+        expect(msg.pose.vx).toBe(1.6);
+      }
+    }
+
+    // Exhaust token bucket with a rapid burst, then verify an immediate `idle` stop frame STILL gets delivered!
+    guestWs.sent.length = 0;
+    for (let i = 61; i <= 75; i += 1) {
+      await ctrl.handleMessage(
+        hostWs as unknown as WebSocket,
+        JSON.stringify({
+          type: "move",
+          x: 6.0,
+          y: 0,
+          z: -1.5,
+          rotY: 90,
+          vx: 2.8,
+          vz: 0,
+          animState: "walk",
+          cameraMode: "third",
+          seq: i,
+        }),
+      );
+    }
+    guestWs.sent.length = 0;
+    await ctrl.handleMessage(
+      hostWs as unknown as WebSocket,
+      JSON.stringify({
+        type: "move",
+        x: 6.02,
+        y: 0,
+        z: -1.5,
+        rotY: 90,
+        vx: 0,
+        vz: 0,
+        animState: "idle",
+        cameraMode: "third",
+        seq: 76,
+      }),
+    );
+    expect(guestWs.sent).toHaveLength(1);
+    expect(guestWs.sent[0]).toMatchObject({
+      type: "pose",
+      pose: { animState: "idle", vx: 0, vz: 0, seq: 76 },
+    });
+    expect(h.getSqlCounts()).toEqual({ reads: 0, writes: 0 });
+  });
+
+  it("scales cleanly to 10 concurrent players with O(N) coalesced pose batching, per-participant hibernation restore, and multi-guest eviction", async () => {
+    const h = createHarness();
+    const ctrl = h.makeController();
+    const museumId = "mus_scale_10";
+    const maxPlayers = 10;
+
+    // Connect 1 Host + 9 distinct Guests (total = 10 players)
+    const hostWs = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      hostWs as unknown as WebSocket,
+      JSON.stringify({
+        type: "auth",
+        ticket: await h.mintTicket(museumId, "host", { participantId: "host", maxPlayers }),
+        protocolVersion: 2,
+      }),
+    );
+
+    const guestSockets: Array<{ id: string; ws: FakeWebSocket }> = [];
+    for (let g = 1; g <= 9; g += 1) {
+      const pid = `guest_${g}`;
+      const ws = h.connectClient(ctrl, museumId);
+      await ctrl.handleMessage(
+        ws as unknown as WebSocket,
+        JSON.stringify({
+          type: "auth",
+          ticket: await h.mintTicket(museumId, "guest", {
+            participantId: pid,
+            displayName: `Visitor ${g}`,
+            maxPlayers,
+          }),
+          protocolVersion: 2,
+        }),
+      );
+      expect(ws.closed).toBeNull();
+      guestSockets.push({ id: pid, ws });
+    }
+
+    // 11th participant MUST be rejected with 4001 room_full!
+    const overflowWs = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      overflowWs as unknown as WebSocket,
+      JSON.stringify({
+        type: "auth",
+        ticket: await h.mintTicket(museumId, "guest", {
+          participantId: "guest_10",
+          maxPlayers,
+        }),
+        protocolVersion: 2,
+      }),
+    );
+    expect(overflowWs.closed?.code).toBe(4001);
+    expect(overflowWs.sent[0]).toMatchObject({ type: "error", code: "room_full" });
+
+    // Clear buffers & SQL counters, then move ALL 10 players in one tick
+    hostWs.sent.length = 0;
+    for (const g of guestSockets) g.ws.sent.length = 0;
+    h.resetSqlCounts();
+
+    h.advanceMs(50);
+    await ctrl.handleMessage(
+      hostWs as unknown as WebSocket,
+      JSON.stringify({
+        type: "move",
+        x: 3.1,
+        y: 0,
+        z: -2.2,
+        rotY: 45,
+        vx: 1.2,
+        vz: -0.5,
+        animState: "walk",
+        cameraMode: "third",
+        seq: 1,
+      }),
+    );
+    for (let i = 0; i < guestSockets.length; i += 1) {
+      const g = guestSockets[i]!;
+      await ctrl.handleMessage(
+        g.ws as unknown as WebSocket,
+        JSON.stringify({
+          type: "move",
+          x: Number((i - 4).toFixed(2)),
+          y: 0,
+          z: 2.5,
+          rotY: i * 40,
+          vx: 0.5,
+          vz: 1.0,
+          animState: "walk",
+          cameraMode: "first",
+          seq: 1,
+        }),
+      );
+    }
+
+    // Still ZERO SQLite reads/writes, and poses are coalesced until flush (not O(N^2) per-move storms!)
+    expect(h.getSqlCounts()).toEqual({ reads: 0, writes: 0 });
+    expect(hostWs.sent).toHaveLength(0);
+
+    // Flush coalesced tick: each of the 10 sockets gets EXACTLY ONE `poses` batch containing all 10 deltas!
+    const flushedCount = ctrl.flushDirtyPoses();
+    expect(flushedCount).toBe(10);
+    expect(hostWs.sent).toHaveLength(1);
+    expect(hostWs.sent[0]?.type).toBe("poses");
+    if (hostWs.sent[0]?.type === "poses") {
+      expect(hostWs.sent[0].poses).toHaveLength(10);
+    }
+    for (const g of guestSockets) {
+      expect(g.ws.sent).toHaveLength(1);
+      expect(g.ws.sent[0]?.type).toBe("poses");
+    }
+
+    // Disconnect guest_5, simulate real DO hibernation eviction (new controller), and verify exact restore!
+    const g5 = guestSockets[4]!;
+    ctrl.handleClose(g5.ws as unknown as WebSocket, 1006, "network_drop");
+    g5.ws.close(1006, "network_drop");
+
+    h.advanceMs(5_000);
+    const evictedCtrl = h.makeController();
+    const g5ReWs = h.connectClient(evictedCtrl, museumId);
+    await evictedCtrl.handleMessage(
+      g5ReWs as unknown as WebSocket,
+      JSON.stringify({
+        type: "auth",
+        ticket: await h.mintTicket(museumId, "guest", {
+          participantId: "guest_5",
+          displayName: "Visitor 5",
+          maxPlayers,
+        }),
+        protocolVersion: 2,
+      }),
+    );
+    const g5Welcome = g5ReWs.sent[0] as Extract<MuseumRtServerMessage, { type: "welcome" }>;
+    expect(g5Welcome.restored).toBe(true);
+    expect(g5Welcome.selfParticipantId).toBe("guest_5");
+    expect(g5Welcome.maxPlayers).toBe(10);
+    expect(g5Welcome.players).toHaveLength(10);
+    expect(g5Welcome.players.find((p) => p.participantId === "guest_5")).toMatchObject({
+      x: 0,
+      z: 2.5,
+    });
+
+    // Stop Sharing revokes ALL 9 guests cleanly while Host stays connected
+    const rev = evictedCtrl.revokeGuest(museumId);
+    expect(rev.evicted).toBe(true);
+    expect(rev.evictedCount).toBe(9);
+    expect(hostWs.closed).toBeNull();
+    expect(g5ReWs.closed?.code).toBe(4003);
   });
 });

@@ -1,4 +1,4 @@
-import { type MutableRefObject, useEffect, useMemo, useRef } from "react";
+import { memo, type MutableRefObject, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { MuseumCharacterBase, MuseumEmoteId } from "@our-museum/shared";
@@ -87,7 +87,10 @@ function makeReactionSpriteTexture(symbol: string): THREE.CanvasTexture | null {
 }
 
 export interface RemotePartnerRigProps {
-  interpolatorRef: MutableRefObject<RemotePartnerInterpolator>;
+  /** Direct per-participant interpolator instance (scalable for 1..32 remote visitors). */
+  interpolator?: RemotePartnerInterpolator;
+  /** Legacy ref prop retained for backward compatibility. */
+  interpolatorRef?: MutableRefObject<RemotePartnerInterpolator>;
   characterBase: MuseumCharacterBase;
   badgeLabel: string;
   voiceSpeaking: boolean;
@@ -95,7 +98,8 @@ export interface RemotePartnerRigProps {
   heartBurstNonce: number;
 }
 
-export function RemotePartnerRig({
+export const RemotePartnerRig = memo(function RemotePartnerRig({
+  interpolator,
   interpolatorRef,
   characterBase,
   badgeLabel,
@@ -149,8 +153,9 @@ export function RemotePartnerRig({
 
   useFrame((state, delta) => {
     const root = rootRef.current;
-    if (!root) return;
-    const pose = interpolatorRef.current.step(delta, Date.now());
+    const activeInterp = interpolator ?? interpolatorRef?.current;
+    if (!root || !activeInterp) return;
+    const pose = activeInterp.step(delta, Date.now());
     root.visible = pose.visible;
     if (!pose.visible) return;
 
@@ -346,4 +351,4 @@ export function RemotePartnerRig({
       )}
     </group>
   );
-}
+});

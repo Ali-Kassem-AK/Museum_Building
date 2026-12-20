@@ -1,6 +1,13 @@
-import type { MuseumCollider } from "@our-museum/shared";
+import { normalizeAngleDeg, type MuseumCollider } from "@our-museum/shared";
 import { clamp, lerpAngleDeg } from "../spikes/movementEngine.js";
 import { resolveCapsuleMovement, resolveSpringArmCamera, type Vec3Tuple } from "./collision.js";
+
+function normalizeAngleRad(rad: number): number {
+  if (!Number.isFinite(rad)) return 0;
+  const twoPi = Math.PI * 2;
+  const wrapped = ((((rad + Math.PI) % twoPi) + twoPi) % twoPi) - Math.PI;
+  return Object.is(wrapped, -0) ? 0 : wrapped;
+}
 
 export type CameraMode = "first" | "third";
 export type CharacterBase = "male" | "female";
@@ -212,6 +219,8 @@ export class WalkInputController {
 
 export interface WalkStepSnapshot {
   playerPos: Vec3Tuple;
+  /** Instantaneous horizontal velocity in m/s (zero when idle) for low-latency multiplayer sync. */
+  playerVel: { x: number; z: number };
   characterRotYRad: number;
   cameraPos: Vec3Tuple;
   cameraLookAt: Vec3Tuple;
@@ -249,12 +258,12 @@ export class WalkController {
   constructor(initial: { x: number; z: number; yawRad?: number; mode?: CameraMode }) {
     this.x = initial.x;
     this.z = initial.z;
-    this.cameraYawRad = initial.yawRad ?? 0;
+    this.cameraYawRad = normalizeAngleRad(initial.yawRad ?? 0);
     // Character mesh faces +Z locally; camera yaw=0 faces -Z => characterRotY = yaw + PI
-    this.characterRotYDeg = ((this.cameraYawRad + Math.PI) * 180) / Math.PI;
+    this.characterRotYDeg = normalizeAngleDeg(((this.cameraYawRad + Math.PI) * 180) / Math.PI);
     this.cameraMode = initial.mode ?? "first";
     this.cameraBlend = this.cameraMode === "third" ? 1 : 0;
-    this.lastSnapshot = this.buildSnapshot(0, false, false, [], []);
+    this.lastSnapshot = this.buildSnapshot(0, false, false, [], [], 0, 0, 0);
   }
 
   /**
@@ -264,15 +273,15 @@ export class WalkController {
   resetPose(pose: { x: number; z: number; yawRad: number; mode?: CameraMode }): WalkStepSnapshot {
     this.x = pose.x;
     this.z = pose.z;
-    this.cameraYawRad = pose.yawRad;
+    this.cameraYawRad = normalizeAngleRad(pose.yawRad);
     this.cameraPitchRad = 0;
-    this.characterRotYDeg = ((this.cameraYawRad + Math.PI) * 180) / Math.PI;
+    this.characterRotYDeg = normalizeAngleDeg(((this.cameraYawRad + Math.PI) * 180) / Math.PI);
     if (pose.mode) {
       this.cameraMode = pose.mode;
     }
     this.cameraBlend = this.cameraMode === "third" ? 1 : 0;
     this.smoothedSpringDist = this.thirdPersonDist;
-    this.lastSnapshot = this.buildSnapshot(0, false, false, [], []);
+    this.lastSnapshot = this.buildSnapshot(0, false, false, [], [], 0, 0, 0);
     return this.lastSnapshot;
   }
 
@@ -321,9 +330,9 @@ export class WalkController {
   ): WalkStepSnapshot {
     const dt = clamp(Number.isFinite(deltaSec) ? deltaSec : 0, 0, MAX_WALK_DELTA_SEC);
 
-    // 1. Apply camera look deltas & clamp vertical pitch
+    // 1. Apply camera look deltas & clamp vertical pitch (always wrap yaw to [-PI, PI))
     const { yawDelta, pitchDelta } = input.consumeLookDelta();
-    this.cameraYawRad += yawDelta;
+    this.cameraYawRad = normalizeAngleRad(this.cameraYawRad + yawDelta);
     this.cameraPitchRad = this.clampPitchForMode(
       this.cameraPitchRad + pitchDelta,
       this.cameraMode,
@@ -359,18 +368,24 @@ export class WalkController {
     this.x = resolved.x;
     this.z = resolved.z;
 
-    const actualDist = Math.hypot(this.x - prevX, this.z - prevZ);
+    const actualDx = this.x - prevX;
+    const actualDz = this.z - prevZ;
+    const actualDist = Math.hypot(actualDx, actualDz);
     const actualSpeed = dt > 1e-5 ? actualDist / dt : 0;
+    const velX = dt > 1e-5 ? actualDx / dt : 0;
+    const velZ = dt > 1e-5 ? actualDz / dt : 0;
     const isRunning = intent.run && actualSpeed > WALK_SPEED_MPS * 1.1;
 
-    // 4. Update character facing orientation
+    // 4. Update character facing orientation (always normalized to [-180, 180) so turns never overflow)
     if (this.cameraMode === "first") {
       // In first-person, keep character aligned with camera yaw so switching to 3P preserves orientation
-      this.characterRotYDeg = ((this.cameraYawRad + Math.PI) * 180) / Math.PI;
+      this.characterRotYDeg = normalizeAngleDeg(((this.cameraYawRad + Math.PI) * 180) / Math.PI);
     } else if (moveMag > 0.05) {
       const targetFacingDeg = (Math.atan2(moveWorldX, moveWorldZ) * 180) / Math.PI;
       const turnAlpha = 1 - Math.exp(-14 * dt);
-      this.characterRotYDeg = lerpAngleDeg(this.characterRotYDeg, targetFacingDeg, turnAlpha);
+      this.characterRotYDeg = normalizeAngleDeg(
+        lerpAngleDeg(this.characterRotYDeg, targetFacingDeg, turnAlpha),
+      );
     }
 
     // 5. Smooth first-person <-> third-person transition blend
@@ -389,6 +404,8 @@ export class WalkController {
       resolved.hitIds,
       colliders,
       actualSpeed,
+      velX,
+      velZ,
     );
     return this.lastSnapshot;
   }
@@ -400,6 +417,8 @@ export class WalkController {
     hitIds: string[],
     colliders: readonly MuseumCollider[],
     actualSpeed = 0,
+    velX = 0,
+    velZ = 0,
   ): WalkStepSnapshot {
     const sinY = Math.sin(this.cameraYawRad);
     const cosY = Math.cos(this.cameraYawRad);
@@ -480,6 +499,7 @@ export class WalkController {
 
     return {
       playerPos: { x: this.x, y: 0, z: this.z },
+      playerVel: { x: velX, z: velZ },
       characterRotYRad: (this.characterRotYDeg * Math.PI) / 180,
       cameraPos,
       cameraLookAt,

@@ -1,17 +1,21 @@
 import {
   MUSEUM_RT_AUTH_TIMEOUT_MS,
+  MUSEUM_RT_BATCH_INTERVAL_MS,
+  MUSEUM_RT_BATCH_THRESHOLD_PLAYERS,
   MUSEUM_RT_CHAT_MAX_PER_WINDOW,
   MUSEUM_RT_CHAT_WINDOW_MS,
   MUSEUM_RT_EMOTE_COOLDOWN_MS,
   MUSEUM_RT_HEART_COOLDOWN_MS,
   MUSEUM_RT_MAX_FRAME_BYTES,
   MUSEUM_RT_MAX_PLAYERS,
+  MUSEUM_RT_MAX_PLAYERS_LIMIT,
   MUSEUM_RT_MOVE_BURST,
   MUSEUM_RT_MOVE_HZ_LIMIT,
   MUSEUM_RT_POINTER_COOLDOWN_MS,
   MUSEUM_RT_RECONNECT_GRACE_MS,
   MUSEUM_RT_STALE_SOCKET_TIMEOUT_MS,
   MuseumRtClientMessageSchema,
+  normalizeAngleDeg,
   verifyMuseumRealtimeTicket,
   type MuseumAnimState,
   type MuseumCameraMode,
@@ -23,6 +27,7 @@ import {
   type MuseumRtFollowState,
   type MuseumRtPlayerSnapshot,
   type MuseumRtPointedArtwork,
+  type MuseumRtPoseDelta,
   type MuseumRtServerMessage,
 } from "@our-museum/shared";
 import type { HibernatableWebSocket, RoomContextLike, RoomSqlStorageLike } from "./room.js";
@@ -30,19 +35,28 @@ import type { HibernatableWebSocket, RoomContextLike, RoomSqlStorageLike } from 
 /**
  * Phase 6 Authenticated Private Museum Room Controller for Cloudflare SQLite Durable Objects.
  *
- * Security & Hibernation Architecture:
+ * Security, Low-Latency & Scalability Architecture:
  * - Zero credentials in WebSocket URLs: sockets connect to `/ws/museum?m=<museumId>` in a strict
  *   `pending_auth` state and receive ZERO room data until a valid, short-lived, single-use
  *   HMAC-SHA256 ticket is verified in the first `auth` message.
- * - Role (`host` | `guest`) and museum binding come EXCLUSIVELY from the signed backend ticket.
- * - Active player state lives in WebSocket attachments (`serializeAttachment`) so 10-15 Hz
- *   movement updates perform ZERO SQLite writes.
- * - Durable room metadata (`revoked_guest_before_ms`, `closed`, `bounds`, `artworkIds`,
- *   `followState`, `pointedArtwork`), replay protection (`rt_used_tickets`), and 60s reconnect
- *   snapshots (`rt_disconnected_players`) persist in DO SQLite across hibernation/eviction.
+ * - Role (`host` | `guest`), `participantId`, `maxPlayers`, and museum binding come EXCLUSIVELY
+ *   from the signed backend ticket.
+ * - ZERO SQLite reads AND ZERO SQLite writes during ordinary movement and RTT pings:
+ *   room metadata (`closed`, `revokedGuestBeforeMs`, `maxPlayers`, `bounds`, `artworkIds`,
+ *   `followState`, `pointedArtwork`) and active sockets are lazily hydrated once after DO wake
+ *   and kept warm in memory while active player state is mirrored to WebSocket attachments
+ *   (`serializeAttachment`) for seamless DO hibernation durability.
+ * - O(N) scalable hot-path sync:
+ *   - For rooms with <= 3 active players (default 2-person private museum), `protocolVersion: 2`
+ *     clients receive immediate (0 ms server batching) compact delta `pose` frames with ZERO
+ *     self-echo and single-pass JSON serialization.
+ *   - For rooms with > 3 active players (future multi-visitor rooms up to 32 players), dirty
+ *     poses are coalesced over a 33 ms (~30 Hz) tick into a single pre-serialized `poses` batch.
+ * - Reconnect snapshots persist in SQLite (`rt_disconnected_participants`, keyed by
+ *   `participant_id`) so players restore exact position & role across real DO evictions.
  */
 
-const MAX_PENDING_AUTH_SOCKETS = 4;
+const BASE_MAX_PENDING_AUTH_SOCKETS = 8;
 const MAX_AUTH_FRAME_BYTES = 18_432;
 const EMOTE_DISPLAY_MS = 4_000;
 
@@ -57,7 +71,9 @@ export interface AuthenticatedPlayerAttachment {
   kind: "museum_v2";
   phase: "authenticated";
   museumId: string;
+  participantId: string;
   role: MuseumRealtimeRole;
+  protocolVersion: 1 | 2;
   displayName: string;
   characterBase: MuseumCharacterBase;
   cameraMode: MuseumCameraMode;
@@ -66,8 +82,11 @@ export interface AuthenticatedPlayerAttachment {
   y: number;
   z: number;
   rotY: number;
+  vx: number;
+  vz: number;
   lastSeq: number;
   lastMoveAt: number;
+  lastTokenRefillAt: number;
   lastSeenAt: number;
   moveTokens: number;
   chatTimestamps: number[];
@@ -93,7 +112,13 @@ interface RoomMetaRow {
   pointer_json: string | null;
 }
 
-interface DisconnectedPlayerRow {
+interface RoomConfigRow {
+  museum_id: string;
+  max_players: number;
+}
+
+interface DisconnectedParticipantRow {
+  participant_id: string;
   role: string;
   display_name: string;
   character_base: string;
@@ -105,21 +130,70 @@ interface DisconnectedPlayerRow {
   disconnected_at: number;
 }
 
+interface LegacyDisconnectedPlayerRow {
+  role: string;
+  display_name: string;
+  character_base: string;
+  camera_mode: string;
+  x: number;
+  y: number;
+  z: number;
+  rot_y: number;
+  disconnected_at: number;
+}
+
+interface HydratedRoomMeta {
+  museumId: string;
+  closed: boolean;
+  revokedGuestBeforeMs: number;
+  maxPlayers: number;
+  bounds: MuseumRealtimeBounds;
+  artworkIds: Set<string>;
+  followState: MuseumRtFollowState;
+  pointedArtwork: MuseumRtPointedArtwork | null;
+}
+
+export interface MuseumControllerOptions {
+  batchThresholdPlayers?: number;
+  batchIntervalMs?: number;
+}
+
 function readSocketAttachment(ws: WebSocket): MuseumSocketAttachment | null {
   try {
     const raw = (ws as unknown as HibernatableWebSocket).deserializeAttachment();
     if (!raw || typeof raw !== "object") return null;
-    const obj = raw as Partial<MuseumSocketAttachment>;
+    const obj = raw as Record<string, unknown>;
     if (obj.kind !== "museum_v2") return null;
     if (obj.phase === "pending_auth" && typeof obj.museumId === "string") {
-      return obj as PendingAuthAttachment;
+      return obj as unknown as PendingAuthAttachment;
     }
     if (
       obj.phase === "authenticated" &&
       typeof obj.museumId === "string" &&
       (obj.role === "host" || obj.role === "guest")
     ) {
-      return obj as AuthenticatedPlayerAttachment;
+      // Gracefully upgrade attachments deserialized from an earlier hibernated version
+      const base = obj as unknown as Partial<AuthenticatedPlayerAttachment> & {
+        museumId: string;
+        role: MuseumRealtimeRole;
+      };
+      const hydrated: AuthenticatedPlayerAttachment = {
+        ...(base as AuthenticatedPlayerAttachment),
+        participantId:
+          typeof base.participantId === "string" && base.participantId.length > 0
+            ? base.participantId
+            : base.role,
+        protocolVersion: base.protocolVersion === 2 ? 2 : 1,
+        vx: typeof base.vx === "number" && Number.isFinite(base.vx) ? base.vx : 0,
+        vz: typeof base.vz === "number" && Number.isFinite(base.vz) ? base.vz : 0,
+        lastTokenRefillAt:
+          typeof base.lastTokenRefillAt === "number"
+            ? base.lastTokenRefillAt
+            : typeof base.lastMoveAt === "number"
+              ? base.lastMoveAt
+              : 0,
+      };
+      return hydrated;
     }
     return null;
   } catch {
@@ -131,12 +205,17 @@ function writeSocketAttachment(ws: WebSocket, att: MuseumSocketAttachment): void
   (ws as unknown as HibernatableWebSocket).serializeAttachment(att);
 }
 
-function sendMsg(ws: WebSocket, msg: MuseumRtServerMessage): void {
+function sendRaw(ws: WebSocket, wire: string): boolean {
   try {
-    ws.send(JSON.stringify(msg));
+    ws.send(wire);
+    return true;
   } catch {
-    // Socket closed mid-send
+    return false;
   }
+}
+
+function sendMsg(ws: WebSocket, msg: MuseumRtServerMessage): boolean {
+  return sendRaw(ws, JSON.stringify(msg));
 }
 
 function sendError(ws: WebSocket, code: MuseumRtErrorCode, message: string): void {
@@ -146,6 +225,7 @@ function sendError(ws: WebSocket, code: MuseumRtErrorCode, message: string): voi
 function toPublicSnapshot(att: AuthenticatedPlayerAttachment, now: number): MuseumRtPlayerSnapshot {
   const emoteActive = att.emoteId !== null && att.emoteUntilMs > now;
   return {
+    participantId: att.participantId,
     role: att.role,
     displayName: att.displayName,
     characterBase: att.characterBase,
@@ -155,6 +235,8 @@ function toPublicSnapshot(att: AuthenticatedPlayerAttachment, now: number): Muse
     y: att.y,
     z: att.z,
     rotY: att.rotY,
+    vx: att.vx,
+    vz: att.vz,
     lastAckSeq: att.lastSeq,
     emoteId: emoteActive ? att.emoteId : null,
     emoteUntilMs: emoteActive ? att.emoteUntilMs : 0,
@@ -164,10 +246,28 @@ function toPublicSnapshot(att: AuthenticatedPlayerAttachment, now: number): Muse
   };
 }
 
+function toPoseDelta(att: AuthenticatedPlayerAttachment): MuseumRtPoseDelta {
+  return {
+    participantId: att.participantId,
+    role: att.role,
+    x: att.x,
+    y: att.y,
+    z: att.z,
+    rotY: att.rotY,
+    vx: att.vx,
+    vz: att.vz,
+    animState: att.animState,
+    cameraMode: att.cameraMode,
+    seq: att.lastSeq,
+  };
+}
+
 const DEFAULT_FOLLOW_STATE: MuseumRtFollowState = {
   status: "idle",
   leaderRole: null,
   followerRole: null,
+  leaderParticipantId: null,
+  followerParticipantId: null,
   updatedAt: 0,
 };
 
@@ -180,15 +280,71 @@ function makeWebSocketUpgradeResponse(client: WebSocket): Response {
   }
 }
 
+function parseBoundsJson(raw: string | null): MuseumRealtimeBounds {
+  if (raw) {
+    try {
+      return JSON.parse(raw) as MuseumRealtimeBounds;
+    } catch {
+      // Fallback below
+    }
+  }
+  return { minX: -200, maxX: 200, minZ: -200, maxZ: 200 };
+}
+
+function parseArtworkIdsJson(raw: string | null): Set<string> {
+  if (!raw) return new Set();
+  try {
+    const arr = JSON.parse(raw) as unknown;
+    if (Array.isArray(arr)) {
+      return new Set(arr.filter((v): v is string => typeof v === "string"));
+    }
+  } catch {
+    // Ignore corrupt JSON
+  }
+  return new Set();
+}
+
+function parseFollowStateJson(raw: string | null): MuseumRtFollowState {
+  if (!raw) return { ...DEFAULT_FOLLOW_STATE };
+  try {
+    return JSON.parse(raw) as MuseumRtFollowState;
+  } catch {
+    return { ...DEFAULT_FOLLOW_STATE };
+  }
+}
+
+function parsePointedArtworkJson(raw: string | null): MuseumRtPointedArtwork | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as MuseumRtPointedArtwork;
+  } catch {
+    return null;
+  }
+}
+
 export class MuseumMultiplayerController {
   private tablesReady = false;
+  /** Warm per-museum metadata cache: eliminates per-move SQLite reads and JSON parses. */
+  private readonly metaCache = new Map<string, HydratedRoomMeta>();
+  /** Warm authenticated socket cache: hydrated lazily once after DO wake, eliminates O(N) deserializations. */
+  private activeCache: Map<WebSocket, AuthenticatedPlayerAttachment> | null = null;
+  /** Coalesced dirty pose map used when active player count exceeds `batchThresholdPlayers`. */
+  private readonly dirtyPoses = new Map<string, MuseumRtPoseDelta>();
+  private dirtyMuseumId: string | null = null;
+  private batchTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly batchThresholdPlayers: number;
+  private readonly batchIntervalMs: number;
 
   constructor(
     private readonly ctx: RoomContextLike,
     private readonly sql: RoomSqlStorageLike,
     private readonly ticketSecret: string,
     private readonly nowFn: () => number = () => Date.now(),
-  ) {}
+    options: MuseumControllerOptions = {},
+  ) {
+    this.batchThresholdPlayers = options.batchThresholdPlayers ?? MUSEUM_RT_BATCH_THRESHOLD_PLAYERS;
+    this.batchIntervalMs = options.batchIntervalMs ?? MUSEUM_RT_BATCH_INTERVAL_MS;
+  }
 
   private ensureTables(): void {
     if (this.tablesReady) return;
@@ -201,6 +357,12 @@ export class MuseumMultiplayerController {
         artwork_ids_json TEXT,
         follow_json TEXT,
         pointer_json TEXT
+      )
+    `);
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS rt_room_config (
+        museum_id TEXT PRIMARY KEY,
+        max_players INTEGER NOT NULL DEFAULT 2
       )
     `);
     this.sql.exec(`
@@ -222,10 +384,27 @@ export class MuseumMultiplayerController {
         disconnected_at INTEGER NOT NULL
       )
     `);
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS rt_disconnected_participants (
+        participant_id TEXT PRIMARY KEY,
+        role TEXT NOT NULL,
+        display_name TEXT NOT NULL,
+        character_base TEXT NOT NULL,
+        camera_mode TEXT NOT NULL,
+        x REAL NOT NULL,
+        y REAL NOT NULL,
+        z REAL NOT NULL,
+        rot_y REAL NOT NULL,
+        disconnected_at INTEGER NOT NULL
+      )
+    `);
     this.tablesReady = true;
   }
 
-  private getRoomMeta(museumId: string): RoomMetaRow {
+  private getHydratedMeta(museumId: string): HydratedRoomMeta {
+    const cached = this.metaCache.get(museumId);
+    if (cached) return cached;
+
     this.ensureTables();
     const rows = this.sql
       .exec<RoomMetaRow>(
@@ -234,67 +413,51 @@ export class MuseumMultiplayerController {
         museumId,
       )
       .toArray();
-    if (rows[0]) return rows[0];
-    this.sql.exec(
-      `INSERT OR IGNORE INTO rt_room_meta (museum_id, closed, revoked_guest_before_ms) VALUES (?, 0, 0)`,
-      museumId,
+    let row = rows[0];
+    if (!row) {
+      this.sql.exec(
+        `INSERT OR IGNORE INTO rt_room_meta (museum_id, closed, revoked_guest_before_ms) VALUES (?, 0, 0)`,
+        museumId,
+      );
+      row = {
+        museum_id: museumId,
+        closed: 0,
+        revoked_guest_before_ms: 0,
+        bounds_json: null,
+        artwork_ids_json: null,
+        follow_json: null,
+        pointer_json: null,
+      };
+    }
+
+    const cfgRows = this.sql
+      .exec<RoomConfigRow>(
+        `SELECT museum_id, max_players FROM rt_room_config WHERE museum_id = ?`,
+        museumId,
+      )
+      .toArray();
+    const maxPlayers = Math.max(
+      MUSEUM_RT_MAX_PLAYERS,
+      Math.min(MUSEUM_RT_MAX_PLAYERS_LIMIT, cfgRows[0]?.max_players ?? MUSEUM_RT_MAX_PLAYERS),
     );
-    return {
-      museum_id: museumId,
-      closed: 0,
-      revoked_guest_before_ms: 0,
-      bounds_json: null,
-      artwork_ids_json: null,
-      follow_json: null,
-      pointer_json: null,
+
+    const hydrated: HydratedRoomMeta = {
+      museumId,
+      closed: row.closed === 1,
+      revokedGuestBeforeMs: row.revoked_guest_before_ms,
+      maxPlayers,
+      bounds: parseBoundsJson(row.bounds_json),
+      artworkIds: parseArtworkIdsJson(row.artwork_ids_json),
+      followState: parseFollowStateJson(row.follow_json),
+      pointedArtwork: parsePointedArtworkJson(row.pointer_json),
     };
-  }
-
-  private parseBounds(meta: RoomMetaRow): MuseumRealtimeBounds {
-    if (meta.bounds_json) {
-      try {
-        return JSON.parse(meta.bounds_json) as MuseumRealtimeBounds;
-      } catch {
-        // Fallback below
-      }
-    }
-    return { minX: -200, maxX: 200, minZ: -200, maxZ: 200 };
-  }
-
-  private parseArtworkIds(meta: RoomMetaRow): Set<string> {
-    if (!meta.artwork_ids_json) return new Set();
-    try {
-      const arr = JSON.parse(meta.artwork_ids_json) as unknown;
-      if (Array.isArray(arr)) {
-        return new Set(arr.filter((v): v is string => typeof v === "string"));
-      }
-    } catch {
-      // Ignore corrupt JSON
-    }
-    return new Set();
-  }
-
-  private parseFollowState(meta: RoomMetaRow): MuseumRtFollowState {
-    if (!meta.follow_json) return { ...DEFAULT_FOLLOW_STATE };
-    try {
-      return JSON.parse(meta.follow_json) as MuseumRtFollowState;
-    } catch {
-      return { ...DEFAULT_FOLLOW_STATE };
-    }
-  }
-
-  private parsePointedArtwork(meta: RoomMetaRow): MuseumRtPointedArtwork | null {
-    if (!meta.pointer_json) return null;
-    try {
-      return JSON.parse(meta.pointer_json) as MuseumRtPointedArtwork;
-    } catch {
-      return null;
-    }
+    this.metaCache.set(museumId, hydrated);
+    return hydrated;
   }
 
   private saveFollowState(museumId: string, state: MuseumRtFollowState): void {
-    this.ensureTables();
-    this.getRoomMeta(museumId);
+    const meta = this.getHydratedMeta(museumId);
+    meta.followState = state;
     this.sql.exec(
       `UPDATE rt_room_meta SET follow_json = ? WHERE museum_id = ?`,
       JSON.stringify(state),
@@ -303,8 +466,8 @@ export class MuseumMultiplayerController {
   }
 
   private savePointedArtwork(museumId: string, ptr: MuseumRtPointedArtwork | null): void {
-    this.ensureTables();
-    this.getRoomMeta(museumId);
+    const meta = this.getHydratedMeta(museumId);
+    meta.pointedArtwork = ptr;
     this.sql.exec(
       `UPDATE rt_room_meta SET pointer_json = ? WHERE museum_id = ?`,
       ptr ? JSON.stringify(ptr) : null,
@@ -312,30 +475,56 @@ export class MuseumMultiplayerController {
     );
   }
 
-  private updateRoomBoundsAndArtworks(
+  private updateRoomConfigFromTicket(
     museumId: string,
     bounds: MuseumRealtimeBounds,
     artworkIds: string[],
-  ): void {
-    this.ensureTables();
-    this.getRoomMeta(museumId);
+    requestedMaxPlayers?: number,
+  ): HydratedRoomMeta {
+    const meta = this.getHydratedMeta(museumId);
+    meta.bounds = bounds;
+    meta.artworkIds = new Set(artworkIds);
     this.sql.exec(
       `UPDATE rt_room_meta SET bounds_json = ?, artwork_ids_json = ? WHERE museum_id = ?`,
       JSON.stringify(bounds),
       JSON.stringify(artworkIds),
       museumId,
     );
+
+    if (typeof requestedMaxPlayers === "number" && Number.isInteger(requestedMaxPlayers)) {
+      const clamped = Math.max(
+        MUSEUM_RT_MAX_PLAYERS,
+        Math.min(MUSEUM_RT_MAX_PLAYERS_LIMIT, requestedMaxPlayers),
+      );
+      if (clamped !== meta.maxPlayers) {
+        meta.maxPlayers = clamped;
+        this.sql.exec(
+          `INSERT OR REPLACE INTO rt_room_config (museum_id, max_players) VALUES (?, ?)`,
+          museumId,
+          clamped,
+        );
+      }
+    }
+    return meta;
   }
 
-  private getAuthenticatedSockets(): Array<{ ws: WebSocket; att: AuthenticatedPlayerAttachment }> {
-    const out: Array<{ ws: WebSocket; att: AuthenticatedPlayerAttachment }> = [];
+  /**
+   * Lazily hydrates the warm active-socket map from Hibernatable WebSockets ONCE after DO wake.
+   * Subsequent hot-path `move` packets read directly from RAM with ZERO `deserializeAttachment` scans.
+   */
+  private getActiveMap(forceRefresh = false): Map<WebSocket, AuthenticatedPlayerAttachment> {
+    if (this.activeCache && !forceRefresh) {
+      return this.activeCache;
+    }
+    const map = new Map<WebSocket, AuthenticatedPlayerAttachment>();
     for (const ws of this.ctx.getWebSockets("museum_v2")) {
       const att = readSocketAttachment(ws);
       if (att && att.phase === "authenticated") {
-        out.push({ ws, att });
+        map.set(ws, att);
       }
     }
-    return out;
+    this.activeCache = map;
+    return map;
   }
 
   private getPendingAuthSockets(): Array<{ ws: WebSocket; att: PendingAuthAttachment }> {
@@ -349,23 +538,163 @@ export class MuseumMultiplayerController {
     return out;
   }
 
-  private broadcastToAuthenticated(msg: MuseumRtServerMessage): void {
-    for (const { ws } of this.getAuthenticatedSockets()) {
-      sendMsg(ws, msg);
+  private broadcastToAuthenticated(msg: MuseumRtServerMessage, excludeWs?: WebSocket): void {
+    const active = this.getActiveMap();
+    if (active.size === 0) return;
+    const wire = JSON.stringify(msg);
+    for (const ws of active.keys()) {
+      if (ws === excludeWs) continue;
+      if (!sendRaw(ws, wire)) {
+        active.delete(ws);
+      }
     }
   }
 
   private broadcastState(museumId: string, now: number): void {
-    const active = this.getAuthenticatedSockets();
-    const players = active.map((e) => toPublicSnapshot(e.att, now));
-    const msg: MuseumRtServerMessage = {
+    const active = this.getActiveMap();
+    if (active.size === 0) return;
+    const players: MuseumRtPlayerSnapshot[] = [];
+    for (const att of active.values()) {
+      players.push(toPublicSnapshot(att, now));
+    }
+    const wire = JSON.stringify({
       type: "state",
       museumId,
       serverTime: now,
       players,
-    };
-    for (const { ws } of active) {
-      sendMsg(ws, msg);
+    } satisfies MuseumRtServerMessage);
+    for (const ws of active.keys()) {
+      if (!sendRaw(ws, wire)) {
+        active.delete(ws);
+      }
+    }
+  }
+
+  private clearBatchTimer(): void {
+    if (this.batchTimer !== null) {
+      clearTimeout(this.batchTimer);
+      this.batchTimer = null;
+    }
+  }
+
+  /**
+   * Flushes any coalesced dirty poses in a single pre-serialized O(N) `poses` batch.
+   * Exposed publicly so deterministic tests and lifecycle events (`player_left`, `closeRoom`)
+   * can flush immediately without waiting for wall-clock timers.
+   */
+  public flushDirtyPoses(): number {
+    this.clearBatchTimer();
+    if (this.dirtyPoses.size === 0 || !this.dirtyMuseumId) {
+      this.dirtyPoses.clear();
+      return 0;
+    }
+
+    const museumId = this.dirtyMuseumId;
+    const poses = Array.from(this.dirtyPoses.values());
+    this.dirtyPoses.clear();
+
+    const active = this.getActiveMap();
+    if (active.size === 0) return 0;
+
+    const now = this.nowFn();
+    const soleMoverId = poses.length === 1 ? poses[0]!.participantId : null;
+    let wireBatch: string | null = null;
+    let wireLegacyState: string | null = null;
+
+    for (const [peerWs, peerAtt] of active.entries()) {
+      if (peerAtt.protocolVersion === 2) {
+        // Avoid echoing back when only this single player moved during the tick
+        if (soleMoverId !== null && peerAtt.participantId === soleMoverId) continue;
+        if (wireBatch === null) {
+          wireBatch = JSON.stringify({
+            type: "poses",
+            museumId,
+            serverTime: now,
+            poses,
+          } satisfies MuseumRtServerMessage);
+        }
+        if (!sendRaw(peerWs, wireBatch)) {
+          active.delete(peerWs);
+        }
+      } else {
+        if (wireLegacyState === null) {
+          const players: MuseumRtPlayerSnapshot[] = [];
+          for (const a of active.values()) {
+            players.push(toPublicSnapshot(a, now));
+          }
+          wireLegacyState = JSON.stringify({
+            type: "state",
+            museumId,
+            serverTime: now,
+            players,
+          } satisfies MuseumRtServerMessage);
+        }
+        if (!sendRaw(peerWs, wireLegacyState)) {
+          active.delete(peerWs);
+        }
+      }
+    }
+
+    return poses.length;
+  }
+
+  private broadcastPoseDelta(
+    senderWs: WebSocket,
+    senderAtt: AuthenticatedPlayerAttachment,
+    now: number,
+  ): void {
+    const active = this.getActiveMap();
+    if (active.size <= 1) return; // Nobody else in the room -> zero outbound frames!
+
+    const delta = toPoseDelta(senderAtt);
+
+    // High-concurrency mode (> 3 active players): coalesce poses on a ~30 Hz tick for O(N) CPU & bandwidth
+    if (active.size > this.batchThresholdPlayers) {
+      this.dirtyMuseumId = senderAtt.museumId;
+      this.dirtyPoses.set(senderAtt.participantId, delta);
+      if (this.batchTimer === null) {
+        this.batchTimer = setTimeout(() => {
+          this.flushDirtyPoses();
+        }, this.batchIntervalMs);
+      }
+      return;
+    }
+
+    // Low-N immediate mode (e.g. 2-player couple museum): 0 ms added batch delay, single-pass JSON, zero self-echo
+    let wirePose: string | null = null;
+    let wireLegacyState: string | null = null;
+
+    for (const [peerWs, peerAtt] of active.entries()) {
+      if (peerAtt.protocolVersion === 2) {
+        if (peerWs === senderWs) continue;
+        if (wirePose === null) {
+          wirePose = JSON.stringify({
+            type: "pose",
+            museumId: senderAtt.museumId,
+            serverTime: now,
+            pose: delta,
+          } satisfies MuseumRtServerMessage);
+        }
+        if (!sendRaw(peerWs, wirePose)) {
+          active.delete(peerWs);
+        }
+      } else {
+        if (wireLegacyState === null) {
+          const players: MuseumRtPlayerSnapshot[] = [];
+          for (const a of active.values()) {
+            players.push(toPublicSnapshot(a, now));
+          }
+          wireLegacyState = JSON.stringify({
+            type: "state",
+            museumId: senderAtt.museumId,
+            serverTime: now,
+            players,
+          } satisfies MuseumRtServerMessage);
+        }
+        if (!sendRaw(peerWs, wireLegacyState)) {
+          active.delete(peerWs);
+        }
+      }
     }
   }
 
@@ -381,10 +710,10 @@ export class MuseumMultiplayerController {
     },
   ): Response {
     const now = this.nowFn();
-    const meta = this.getRoomMeta(museumId);
+    const meta = this.getHydratedMeta(museumId);
     const [client, server] = createPair();
 
-    if (meta.closed === 1) {
+    if (meta.closed) {
       server.accept();
       sendError(server, "museum_deleted", "This museum is no longer available.");
       server.close(4004, "museum_deleted");
@@ -406,7 +735,8 @@ export class MuseumMultiplayerController {
       }
     }
 
-    if (livePendingCount >= MAX_PENDING_AUTH_SOCKETS) {
+    const maxPending = Math.max(BASE_MAX_PENDING_AUTH_SOCKETS, meta.maxPlayers * 2);
+    if (livePendingCount >= maxPending) {
       server.accept();
       sendError(server, "rate_limited", "Too many pending connections.");
       server.close(4008, "auth_flood");
@@ -428,14 +758,26 @@ export class MuseumMultiplayerController {
    * Returns `true` if the socket belongs to `museum_v2`, `false` if it belongs to legacy Spike B.
    */
   public async handleMessage(ws: WebSocket, rawMessage: string | ArrayBuffer): Promise<boolean> {
-    const att = readSocketAttachment(ws);
+    // O(1) warm lookup for authenticated sockets; falls back to attachment deserialization for
+    // pending_auth, cold hibernation wake, or legacy Spike B detection.
+    const warmAtt = this.activeCache?.get(ws) ?? null;
+    const att: MuseumSocketAttachment | null = warmAtt ?? readSocketAttachment(ws);
     if (!att) return false;
+
+    if (att.phase === "authenticated" && !warmAtt) {
+      // DO just woke from hibernation: hydrate the active cache once
+      const active = this.getActiveMap();
+      active.set(ws, att);
+    }
 
     const text =
       typeof rawMessage === "string"
         ? rawMessage
         : new TextDecoder().decode(new Uint8Array(rawMessage));
-    const byteLen = new TextEncoder().encode(text).byteLength;
+    const byteLen =
+      typeof rawMessage === "string"
+        ? new TextEncoder().encode(text).byteLength
+        : rawMessage.byteLength;
 
     const maxBytes = att.phase === "pending_auth" ? MAX_AUTH_FRAME_BYTES : MUSEUM_RT_MAX_FRAME_BYTES;
     if (byteLen > maxBytes) {
@@ -511,9 +853,9 @@ export class MuseumMultiplayerController {
       return true;
     }
 
-    // Re-check room closure / guest revocation on every active message (defense in depth)
-    const meta = this.getRoomMeta(att.museumId);
-    if (meta.closed === 1) {
+    // Zero-SQLite cached closure check (defense in depth)
+    const meta = this.getHydratedMeta(att.museumId);
+    if (meta.closed) {
       sendError(ws, "museum_deleted", "This museum has been deleted.");
       try {
         ws.close(4004, "museum_deleted");
@@ -532,13 +874,20 @@ export class MuseumMultiplayerController {
     }
 
     if (msg.type === "move") {
-      // Token-bucket rate limiter (~18 Hz sustained, burst 4)
-      const elapsedSec = att.lastMoveAt > 0 ? Math.max(0, (now - att.lastMoveAt) / 1000) : 1;
+      // Token-bucket rate limiter (~26 Hz sustained, burst 8) with guaranteed delivery for
+      // critical transitions (stopping to idle or switching 1P/3P cameraMode).
+      const refillAnchor = att.lastTokenRefillAt || att.lastMoveAt;
+      const elapsedSec = refillAnchor > 0 ? Math.max(0, (now - refillAnchor) / 1000) : 1;
       const replenished = Math.min(
         MUSEUM_RT_MOVE_BURST,
         att.moveTokens + elapsedSec * MUSEUM_RT_MOVE_HZ_LIMIT,
       );
-      if (replenished < 1) {
+      const isCriticalTransition =
+        (msg.animState === "idle" && att.animState !== "idle") ||
+        msg.cameraMode !== att.cameraMode;
+      att.lastTokenRefillAt = now;
+
+      if (replenished < 1 && !isCriticalTransition) {
         att.moveTokens = replenished;
         writeSocketAttachment(ws, att);
         return true; // Quietly drop excess frames above rate cap
@@ -550,7 +899,7 @@ export class MuseumMultiplayerController {
         return true;
       }
 
-      const bounds = this.parseBounds(meta);
+      const bounds = meta.bounds;
       if (
         msg.x < bounds.minX ||
         msg.x > bounds.maxX ||
@@ -564,14 +913,16 @@ export class MuseumMultiplayerController {
       att.x = Number(msg.x.toFixed(3));
       att.y = Number(msg.y.toFixed(3));
       att.z = Number(msg.z.toFixed(3));
-      att.rotY = Number(msg.rotY.toFixed(2));
+      att.rotY = Number(normalizeAngleDeg(msg.rotY).toFixed(2));
+      att.vx = msg.animState === "idle" ? 0 : Number((msg.vx ?? 0).toFixed(2));
+      att.vz = msg.animState === "idle" ? 0 : Number((msg.vz ?? 0).toFixed(2));
       att.animState = msg.animState;
       att.cameraMode = msg.cameraMode;
       att.lastSeq = msg.seq;
       att.lastMoveAt = now;
-      att.moveTokens = replenished - 1;
+      att.moveTokens = Math.max(0, replenished - 1);
       writeSocketAttachment(ws, att);
-      this.broadcastState(att.museumId, now);
+      this.broadcastPoseDelta(ws, att, now);
       return true;
     }
 
@@ -603,6 +954,7 @@ export class MuseumMultiplayerController {
         message: {
           id: chatId,
           senderRole: att.role,
+          senderParticipantId: att.participantId,
           senderName: att.displayName,
           text: msg.text,
           ts: now,
@@ -624,6 +976,7 @@ export class MuseumMultiplayerController {
         type: "emote",
         museumId: att.museumId,
         senderRole: att.role,
+        senderParticipantId: att.participantId,
         senderName: att.displayName,
         emoteId: msg.emoteId,
         ts: now,
@@ -642,6 +995,7 @@ export class MuseumMultiplayerController {
         type: "heart",
         museumId: att.museumId,
         senderRole: att.role,
+        senderParticipantId: att.participantId,
         senderName: att.displayName,
         ts: now,
       });
@@ -649,16 +1003,36 @@ export class MuseumMultiplayerController {
     }
 
     if (msg.type === "follow_request") {
-      const otherRole: MuseumRealtimeRole = att.role === "host" ? "guest" : "host";
-      const otherActive = this.getAuthenticatedSockets().some((e) => e.att.role === otherRole);
-      if (!otherActive) {
+      const active = this.getActiveMap();
+      let target: AuthenticatedPlayerAttachment | null = null;
+      if (msg.targetParticipantId) {
+        for (const peerAtt of active.values()) {
+          if (
+            peerAtt.participantId === msg.targetParticipantId &&
+            peerAtt.participantId !== att.participantId
+          ) {
+            target = peerAtt;
+            break;
+          }
+        }
+      } else {
+        for (const peerAtt of active.values()) {
+          if (peerAtt.participantId !== att.participantId) {
+            target = peerAtt;
+            break;
+          }
+        }
+      }
+      if (!target) {
         sendError(ws, "invalid_message", "No partner is currently connected to invite.");
         return true;
       }
       const nextFollow: MuseumRtFollowState = {
         status: "pending",
         leaderRole: att.role,
-        followerRole: otherRole,
+        followerRole: target.role,
+        leaderParticipantId: att.participantId,
+        followerParticipantId: target.participantId,
         updatedAt: now,
       };
       this.saveFollowState(att.museumId, nextFollow);
@@ -671,8 +1045,11 @@ export class MuseumMultiplayerController {
     }
 
     if (msg.type === "follow_respond") {
-      const current = this.parseFollowState(meta);
-      if (current.status !== "pending" || current.followerRole !== att.role) {
+      const current = meta.followState;
+      const isIntendedFollower = current.followerParticipantId
+        ? current.followerParticipantId === att.participantId
+        : current.followerRole === att.role;
+      if (current.status !== "pending" || !isIntendedFollower) {
         return true;
       }
       const nextFollow: MuseumRtFollowState = msg.accept
@@ -680,6 +1057,8 @@ export class MuseumMultiplayerController {
             status: "active",
             leaderRole: current.leaderRole,
             followerRole: att.role,
+            leaderParticipantId: current.leaderParticipantId ?? current.leaderRole,
+            followerParticipantId: att.participantId,
             updatedAt: now,
           }
         : { ...DEFAULT_FOLLOW_STATE, updatedAt: now };
@@ -720,8 +1099,7 @@ export class MuseumMultiplayerController {
         return true;
       }
 
-      const validIds = this.parseArtworkIds(meta);
-      if (validIds.size > 0 && !validIds.has(msg.artworkId)) {
+      if (meta.artworkIds.size > 0 && !meta.artworkIds.has(msg.artworkId)) {
         sendError(ws, "invalid_artwork", "Artwork not found in this museum.");
         return true;
       }
@@ -729,6 +1107,7 @@ export class MuseumMultiplayerController {
       const ptr: MuseumRtPointedArtwork = {
         artworkId: msg.artworkId,
         senderRole: att.role,
+        senderParticipantId: att.participantId,
         senderName: att.displayName,
         ts: now,
       };
@@ -756,7 +1135,12 @@ export class MuseumMultiplayerController {
   private async handleAuth(
     ws: WebSocket,
     pending: PendingAuthAttachment,
-    msg: { ticket: string; characterBase?: MuseumCharacterBase; displayName?: string },
+    msg: {
+      ticket: string;
+      characterBase?: MuseumCharacterBase;
+      displayName?: string;
+      protocolVersion?: 1 | 2;
+    },
     now: number,
   ): Promise<void> {
     if (!this.ticketSecret || this.ticketSecret.length < 16) {
@@ -773,7 +1157,11 @@ export class MuseumMultiplayerController {
     if (!verified.ok) {
       const code: MuseumRtErrorCode =
         verified.reason === "expired" ? "ticket_expired" : "invalid_ticket";
-      sendError(ws, code, verified.reason === "expired" ? "Room ticket expired." : "Invalid room ticket.");
+      sendError(
+        ws,
+        code,
+        verified.reason === "expired" ? "Room ticket expired." : "Invalid room ticket.",
+      );
       try {
         ws.close(4003, code);
       } catch {
@@ -793,8 +1181,8 @@ export class MuseumMultiplayerController {
       return;
     }
 
-    const meta = this.getRoomMeta(pending.museumId);
-    if (meta.closed === 1) {
+    const meta = this.getHydratedMeta(pending.museumId);
+    if (meta.closed) {
       sendError(ws, "museum_deleted", "This museum has been deleted.");
       try {
         ws.close(4004, "museum_deleted");
@@ -804,7 +1192,7 @@ export class MuseumMultiplayerController {
       return;
     }
 
-    if (payload.role === "guest" && payload.iat < meta.revoked_guest_before_ms) {
+    if (payload.role === "guest" && payload.iat < meta.revokedGuestBeforeMs) {
       sendError(ws, "share_revoked", "Guest sharing was revoked by the creator.");
       try {
         ws.close(4003, "share_revoked");
@@ -834,18 +1222,33 @@ export class MuseumMultiplayerController {
       payload.exp,
     );
 
-    // Update room bounds & valid artwork IDs from trusted backend ticket
-    this.updateRoomBoundsAndArtworks(pending.museumId, payload.bounds, payload.artworkIds);
+    // Update room bounds, valid artwork IDs, and scalable capacity from trusted backend ticket
+    const freshMeta = this.updateRoomConfigFromTicket(
+      pending.museumId,
+      payload.bounds,
+      payload.artworkIds,
+      payload.maxPlayers,
+    );
+    const participantId = payload.participantId ?? payload.role;
+    const effectiveMaxPlayers = freshMeta.maxPlayers;
 
-    // Check active sockets: replace duplicate same-role session OR enforce strict 2-player cap
-    const active = this.getAuthenticatedSockets();
-    const existingSameRole = active.find((e) => e.att.role === payload.role);
-    let otherActive = active.filter((e) => e.att.role !== payload.role);
+    // Refresh warm active socket map from authoritative runtime sockets on auth
+    const activeMap = this.getActiveMap(true);
+    let existingSameParticipant: { ws: WebSocket; att: AuthenticatedPlayerAttachment } | null = null;
+    let otherActive: Array<{ ws: WebSocket; att: AuthenticatedPlayerAttachment }> = [];
+    for (const [peerWs, peerAtt] of activeMap.entries()) {
+      if (peerAtt.participantId === participantId) {
+        existingSameParticipant = { ws: peerWs, att: peerAtt };
+      } else {
+        otherActive.push({ ws: peerWs, att: peerAtt });
+      }
+    }
 
-    if (otherActive.length >= MUSEUM_RT_MAX_PLAYERS) {
+    if (otherActive.length >= effectiveMaxPlayers) {
       const stillAlive: typeof otherActive = [];
       for (const entry of otherActive) {
         if (now - entry.att.lastSeenAt > MUSEUM_RT_STALE_SOCKET_TIMEOUT_MS) {
+          activeMap.delete(entry.ws);
           try {
             entry.ws.close(1001, "stale_timeout");
           } catch {
@@ -858,8 +1261,12 @@ export class MuseumMultiplayerController {
       otherActive = stillAlive;
     }
 
-    if (otherActive.length >= MUSEUM_RT_MAX_PLAYERS) {
-      sendError(ws, "room_full", "This museum room already has 2 visitors.");
+    if (otherActive.length >= effectiveMaxPlayers) {
+      sendError(
+        ws,
+        "room_full",
+        `This museum room already has ${effectiveMaxPlayers} visitors.`,
+      );
       try {
         ws.close(4001, "room_full");
       } catch {
@@ -872,37 +1279,47 @@ export class MuseumMultiplayerController {
     let x = payload.spawn.x;
     let y = 0;
     let z = payload.spawn.z;
-    let rotY = payload.spawn.rotY;
+    let rotY = normalizeAngleDeg(payload.spawn.rotY);
     let cameraMode: MuseumCameraMode = "first";
     let characterBase: MuseumCharacterBase = msg.characterBase ?? payload.characterBase;
     let displayName = msg.displayName ?? payload.displayName;
     let restored = false;
 
-    if (existingSameRole) {
-      x = existingSameRole.att.x;
-      y = existingSameRole.att.y;
-      z = existingSameRole.att.z;
-      rotY = existingSameRole.att.rotY;
-      cameraMode = existingSameRole.att.cameraMode;
-      characterBase = msg.characterBase ?? existingSameRole.att.characterBase;
-      displayName = msg.displayName ?? existingSameRole.att.displayName;
+    if (existingSameParticipant) {
+      x = existingSameParticipant.att.x;
+      y = existingSameParticipant.att.y;
+      z = existingSameParticipant.att.z;
+      rotY = normalizeAngleDeg(existingSameParticipant.att.rotY);
+      cameraMode = existingSameParticipant.att.cameraMode;
+      characterBase = msg.characterBase ?? existingSameParticipant.att.characterBase;
+      displayName = msg.displayName ?? existingSameParticipant.att.displayName;
       restored = true;
+      activeMap.delete(existingSameParticipant.ws);
       try {
-        existingSameRole.ws.close(4005, "replaced_by_reconnect");
+        existingSameParticipant.ws.close(4005, "replaced_by_reconnect");
       } catch {
         // Ignore
       }
-      this.sql.exec("DELETE FROM rt_disconnected_players WHERE role = ?", payload.role);
-    } else {
       this.sql.exec(
-        "DELETE FROM rt_disconnected_players WHERE disconnected_at < ?",
-        now - MUSEUM_RT_RECONNECT_GRACE_MS,
+        "DELETE FROM rt_disconnected_participants WHERE participant_id = ?",
+        participantId,
       );
+      if (participantId === payload.role) {
+        this.sql.exec("DELETE FROM rt_disconnected_players WHERE role = ?", payload.role);
+      }
+    } else {
+      const expiryCutoff = now - MUSEUM_RT_RECONNECT_GRACE_MS;
+      this.sql.exec(
+        "DELETE FROM rt_disconnected_participants WHERE disconnected_at < ?",
+        expiryCutoff,
+      );
+      this.sql.exec("DELETE FROM rt_disconnected_players WHERE disconnected_at < ?", expiryCutoff);
+
       const savedRows = this.sql
-        .exec<DisconnectedPlayerRow>(
-          `SELECT role, display_name, character_base, camera_mode, x, y, z, rot_y, disconnected_at
-           FROM rt_disconnected_players WHERE role = ?`,
-          payload.role,
+        .exec<DisconnectedParticipantRow>(
+          `SELECT participant_id, role, display_name, character_base, camera_mode, x, y, z, rot_y, disconnected_at
+           FROM rt_disconnected_participants WHERE participant_id = ?`,
+          participantId,
         )
         .toArray();
       const snap = savedRows[0];
@@ -910,13 +1327,38 @@ export class MuseumMultiplayerController {
         x = snap.x;
         y = snap.y;
         z = snap.z;
-        rotY = snap.rot_y;
+        rotY = normalizeAngleDeg(snap.rot_y);
         cameraMode = snap.camera_mode === "third" ? "third" : "first";
         characterBase =
           msg.characterBase ?? (snap.character_base === "male" ? "male" : "female");
         displayName = msg.displayName ?? snap.display_name;
         restored = true;
-        this.sql.exec("DELETE FROM rt_disconnected_players WHERE role = ?", payload.role);
+        this.sql.exec(
+          "DELETE FROM rt_disconnected_participants WHERE participant_id = ?",
+          participantId,
+        );
+      } else if (participantId === payload.role) {
+        // Seamless fallback for pre-upgrade DO snapshots stored in legacy `rt_disconnected_players`
+        const legacyRows = this.sql
+          .exec<LegacyDisconnectedPlayerRow>(
+            `SELECT role, display_name, character_base, camera_mode, x, y, z, rot_y, disconnected_at
+             FROM rt_disconnected_players WHERE role = ?`,
+            payload.role,
+          )
+          .toArray();
+        const legacy = legacyRows[0];
+        if (legacy && now - legacy.disconnected_at <= MUSEUM_RT_RECONNECT_GRACE_MS) {
+          x = legacy.x;
+          y = legacy.y;
+          z = legacy.z;
+          rotY = normalizeAngleDeg(legacy.rot_y);
+          cameraMode = legacy.camera_mode === "third" ? "third" : "first";
+          characterBase =
+            msg.characterBase ?? (legacy.character_base === "male" ? "male" : "female");
+          displayName = msg.displayName ?? legacy.display_name;
+          restored = true;
+          this.sql.exec("DELETE FROM rt_disconnected_players WHERE role = ?", payload.role);
+        }
       }
     }
 
@@ -924,7 +1366,9 @@ export class MuseumMultiplayerController {
       kind: "museum_v2",
       phase: "authenticated",
       museumId: pending.museumId,
+      participantId,
       role: payload.role,
+      protocolVersion: msg.protocolVersion === 2 ? 2 : 1,
       displayName,
       characterBase,
       cameraMode,
@@ -933,8 +1377,11 @@ export class MuseumMultiplayerController {
       y,
       z,
       rotY,
+      vx: 0,
+      vz: 0,
       lastSeq: 0,
       lastMoveAt: 0,
+      lastTokenRefillAt: now,
       lastSeenAt: now,
       moveTokens: MUSEUM_RT_MOVE_BURST,
       chatTimestamps: [],
@@ -949,10 +1396,7 @@ export class MuseumMultiplayerController {
     };
 
     writeSocketAttachment(ws, authenticated);
-
-    const freshMeta = this.getRoomMeta(pending.museumId);
-    const followState = this.parseFollowState(freshMeta);
-    const pointedArtwork = this.parsePointedArtwork(freshMeta);
+    activeMap.set(ws, authenticated);
 
     const allPlayers = [
       ...otherActive.map((e) => toPublicSnapshot(e.att, now)),
@@ -963,27 +1407,39 @@ export class MuseumMultiplayerController {
       type: "welcome",
       museumId: pending.museumId,
       selfRole: authenticated.role,
+      selfParticipantId: authenticated.participantId,
+      maxPlayers: effectiveMaxPlayers,
       restored,
       serverTime: now,
       players: allPlayers,
-      followState,
-      pointedArtwork,
+      followState: freshMeta.followState,
+      pointedArtwork: freshMeta.pointedArtwork,
     });
 
-    const selfSnap = toPublicSnapshot(authenticated, now);
-    for (const peer of otherActive) {
-      sendMsg(peer.ws, {
+    if (otherActive.length > 0) {
+      const selfSnap = toPublicSnapshot(authenticated, now);
+      const wireJoined = JSON.stringify({
         type: "player_joined",
         museumId: pending.museumId,
         player: selfSnap,
         serverTime: now,
-      });
-      sendMsg(peer.ws, {
+      } satisfies MuseumRtServerMessage);
+      const wireState = JSON.stringify({
         type: "state",
         museumId: pending.museumId,
         serverTime: now,
         players: allPlayers,
-      });
+      } satisfies MuseumRtServerMessage);
+      for (const peer of otherActive) {
+        if (!sendRaw(peer.ws, wireJoined)) {
+          activeMap.delete(peer.ws);
+          continue;
+        }
+        // Only legacy v1 peers need the redundant `state` mirror on join; v2 peers update roster from `player_joined`
+        if (peer.att.protocolVersion !== 2) {
+          sendRaw(peer.ws, wireState);
+        }
+      }
     }
   }
 
@@ -992,8 +1448,10 @@ export class MuseumMultiplayerController {
    * Returns `true` if handled as `museum_v2`, `false` if legacy Spike B.
    */
   public handleClose(ws: WebSocket, code: number, reason: string): boolean {
-    const att = readSocketAttachment(ws);
+    const warmAtt = this.activeCache?.get(ws) ?? null;
+    const att = warmAtt ?? readSocketAttachment(ws);
     if (!att) return false;
+
     const ackClose = () => {
       try {
         const safeCode =
@@ -1010,12 +1468,20 @@ export class MuseumMultiplayerController {
       return true;
     }
 
+    const activeMap = this.getActiveMap();
+    activeMap.delete(ws);
+    this.dirtyPoses.delete(att.participantId);
+
     const now = this.nowFn();
-    // If another newer socket already replaced this role, do NOT emit departure or overwrite snapshot
-    const otherSameRole = this.getAuthenticatedSockets().some(
-      (e) => e.ws !== ws && e.att.role === att.role,
-    );
-    if (otherSameRole || code === 4005 || reason === "replaced_by_reconnect") {
+    // If another newer socket already replaced this participant, do NOT emit departure or overwrite snapshot
+    let otherSameParticipant = false;
+    for (const [peerWs, peerAtt] of activeMap.entries()) {
+      if (peerWs !== ws && peerAtt.participantId === att.participantId) {
+        otherSameParticipant = true;
+        break;
+      }
+    }
+    if (otherSameParticipant || code === 4005 || reason === "replaced_by_reconnect") {
       ackClose();
       return true;
     }
@@ -1030,9 +1496,10 @@ export class MuseumMultiplayerController {
     if (!isRevokedOrDeleted && !isIntentionalLeave) {
       this.ensureTables();
       this.sql.exec(
-        `INSERT OR REPLACE INTO rt_disconnected_players
-         (role, display_name, character_base, camera_mode, x, y, z, rot_y, disconnected_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO rt_disconnected_participants
+         (participant_id, role, display_name, character_base, camera_mode, x, y, z, rot_y, disconnected_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        att.participantId,
         att.role,
         att.displayName,
         att.characterBase,
@@ -1045,36 +1512,52 @@ export class MuseumMultiplayerController {
       );
     }
 
+    // Flush any pending poses from remaining players before emitting departure
+    if (this.dirtyPoses.size > 0) {
+      this.flushDirtyPoses();
+    }
+    if (activeMap.size === 0) {
+      this.clearBatchTimer();
+    }
+
     // Cleanly reset Follow-Me & pointed artwork owned by the departing player so partner is never stuck
-    const meta = this.getRoomMeta(att.museumId);
-    const follow = this.parseFollowState(meta);
-    if (
+    const meta = this.getHydratedMeta(att.museumId);
+    const follow = meta.followState;
+    const ownsFollow =
       follow.status !== "idle" &&
-      (follow.leaderRole === att.role || follow.followerRole === att.role)
-    ) {
+      (follow.leaderParticipantId === att.participantId ||
+        follow.followerParticipantId === att.participantId ||
+        (!follow.leaderParticipantId &&
+          (follow.leaderRole === att.role || follow.followerRole === att.role)));
+    if (ownsFollow) {
       const idleFollow: MuseumRtFollowState = { ...DEFAULT_FOLLOW_STATE, updatedAt: now };
       this.saveFollowState(att.museumId, idleFollow);
-      for (const peer of this.getAuthenticatedSockets()) {
-        if (peer.ws === ws) continue;
-        sendMsg(peer.ws, {
+      this.broadcastToAuthenticated(
+        {
           type: "follow_state",
           museumId: att.museumId,
           followState: idleFollow,
-        });
-      }
+        },
+        ws,
+      );
     }
 
-    const ptr = this.parsePointedArtwork(meta);
-    if (ptr && ptr.senderRole === att.role) {
+    const ptr = meta.pointedArtwork;
+    const ownsPointer =
+      ptr !== null &&
+      (ptr.senderParticipantId
+        ? ptr.senderParticipantId === att.participantId
+        : ptr.senderRole === att.role);
+    if (ownsPointer) {
       this.savePointedArtwork(att.museumId, null);
-      for (const peer of this.getAuthenticatedSockets()) {
-        if (peer.ws === ws) continue;
-        sendMsg(peer.ws, {
+      this.broadcastToAuthenticated(
+        {
           type: "artwork_pointer",
           museumId: att.museumId,
           pointedArtwork: null,
-        });
-      }
+        },
+        ws,
+      );
     }
 
     const leftReason =
@@ -1086,22 +1569,39 @@ export class MuseumMultiplayerController {
             ? "stale"
             : "disconnected";
 
-    const remaining = this.getAuthenticatedSockets().filter((e) => e.ws !== ws);
-    const remainingSnapshots = remaining.map((e) => toPublicSnapshot(e.att, now));
-    for (const peer of remaining) {
-      sendMsg(peer.ws, {
+    if (activeMap.size > 0) {
+      const wireLeft = JSON.stringify({
         type: "player_left",
         museumId: att.museumId,
         role: att.role,
+        participantId: att.participantId,
         reason: leftReason,
         serverTime: now,
-      });
-      sendMsg(peer.ws, {
-        type: "state",
-        museumId: att.museumId,
-        serverTime: now,
-        players: remainingSnapshots,
-      });
+      } satisfies MuseumRtServerMessage);
+
+      let wireLegacyState: string | null = null;
+      for (const [peerWs, peerAtt] of activeMap.entries()) {
+        if (peerWs === ws) continue;
+        if (!sendRaw(peerWs, wireLeft)) {
+          activeMap.delete(peerWs);
+          continue;
+        }
+        if (peerAtt.protocolVersion !== 2) {
+          if (wireLegacyState === null) {
+            const remainingSnapshots: MuseumRtPlayerSnapshot[] = [];
+            for (const a of activeMap.values()) {
+              remainingSnapshots.push(toPublicSnapshot(a, now));
+            }
+            wireLegacyState = JSON.stringify({
+              type: "state",
+              museumId: att.museumId,
+              serverTime: now,
+              players: remainingSnapshots,
+            } satisfies MuseumRtServerMessage);
+          }
+          sendRaw(peerWs, wireLegacyState);
+        }
+      }
     }
 
     ackClose();
@@ -1110,33 +1610,38 @@ export class MuseumMultiplayerController {
 
   /**
    * Internal authenticated admin action called when Creator taps "Stop Sharing".
-   * Immediately disconnects active guest, blocks already-minted guest tickets, and clears guest snapshot.
+   * Immediately disconnects all active guests, blocks already-minted guest tickets, and clears guest snapshots.
    */
-  public revokeGuest(museumId: string): { evicted: boolean } {
+  public revokeGuest(museumId: string): { evicted: boolean; evictedCount: number } {
     const now = this.nowFn();
-    this.ensureTables();
-    this.getRoomMeta(museumId);
+    const meta = this.getHydratedMeta(museumId);
+    meta.revokedGuestBeforeMs = now + 1;
     this.sql.exec(
       `UPDATE rt_room_meta SET revoked_guest_before_ms = ? WHERE museum_id = ?`,
       now + 1,
       museumId,
     );
+    this.sql.exec("DELETE FROM rt_disconnected_participants WHERE role = 'guest'");
     this.sql.exec("DELETE FROM rt_disconnected_players WHERE role = 'guest'");
 
-    let evicted = false;
-    for (const entry of this.getAuthenticatedSockets()) {
-      if (entry.att.role === "guest") {
-        evicted = true;
-        sendError(entry.ws, "share_revoked", "Sharing was stopped by the creator.");
-        try {
-          entry.ws.close(4003, "share_revoked");
-        } catch {
-          // Ignore
-        }
-        this.handleClose(entry.ws, 4003, "share_revoked");
+    const activeMap = this.getActiveMap(true);
+    const guestSockets: WebSocket[] = [];
+    for (const [ws, att] of activeMap.entries()) {
+      if (att.role === "guest") {
+        guestSockets.push(ws);
       }
     }
-    return { evicted };
+
+    for (const guestWs of guestSockets) {
+      sendError(guestWs, "share_revoked", "Sharing was stopped by the creator.");
+      try {
+        guestWs.close(4003, "share_revoked");
+      } catch {
+        // Ignore
+      }
+      this.handleClose(guestWs, 4003, "share_revoked");
+    }
+    return { evicted: guestSockets.length > 0, evictedCount: guestSockets.length };
   }
 
   /**
@@ -1144,12 +1649,18 @@ export class MuseumMultiplayerController {
    * Permanently closes the museum room, disconnects all active sockets, and wipes reconnect snapshots.
    */
   public closeRoom(museumId: string): { disconnectedCount: number } {
-    this.ensureTables();
-    this.getRoomMeta(museumId);
+    this.clearBatchTimer();
+    this.dirtyPoses.clear();
+
+    const meta = this.getHydratedMeta(museumId);
+    meta.closed = true;
+    meta.followState = { ...DEFAULT_FOLLOW_STATE };
+    meta.pointedArtwork = null;
     this.sql.exec(
       `UPDATE rt_room_meta SET closed = 1, follow_json = NULL, pointer_json = NULL WHERE museum_id = ?`,
       museumId,
     );
+    this.sql.exec("DELETE FROM rt_disconnected_participants");
     this.sql.exec("DELETE FROM rt_disconnected_players");
 
     let count = 0;
@@ -1162,6 +1673,7 @@ export class MuseumMultiplayerController {
         // Ignore
       }
     }
+    this.activeCache?.clear();
     return { disconnectedCount: count };
   }
 }

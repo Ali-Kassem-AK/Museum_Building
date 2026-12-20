@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import {
   MUSEUM_EMOTE_IDS,
   MUSEUM_RT_CHAT_MAX_LENGTH,
@@ -49,7 +49,7 @@ const EMOTE_META = [
   { id: "sit", icon: "🪑", labelKey: "mp.emoteSit" },
 ] as const;
 
-export function MultiplayerHud(props: MultiplayerHudProps) {
+export const MultiplayerHud = memo(function MultiplayerHud(props: MultiplayerHudProps) {
   const {
     locale,
     debugMode,
@@ -60,6 +60,8 @@ export function MultiplayerHud(props: MultiplayerHudProps) {
     selfieError,
     savedKeepsakes,
   } = props;
+  const onSetPttRef = useRef(props.onSetPtt);
+  onSetPttRef.current = props.onSetPtt;
 
   const [chatOpen, setChatOpen] = useState(false);
   const [emoteOpen, setEmoteOpen] = useState(false);
@@ -105,14 +107,14 @@ export function MultiplayerHud(props: MultiplayerHudProps) {
   // Safety: release Push-to-Talk immediately on window blur or visibility change
   useEffect(() => {
     if (!voiceState.pttActive) return;
-    const release = () => props.onSetPtt(false);
+    const release = () => onSetPttRef.current(false);
     window.addEventListener("blur", release);
     document.addEventListener("visibilitychange", release);
     return () => {
       window.removeEventListener("blur", release);
       document.removeEventListener("visibilitychange", release);
     };
-  }, [voiceState.pttActive, props]);
+  }, [voiceState.pttActive]);
 
   // Keyboard Push-to-Talk (`Space` hold when connected to voice and not typing in chat)
   useEffect(() => {
@@ -124,12 +126,12 @@ export function MultiplayerHud(props: MultiplayerHudProps) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === "Space" && !e.repeat && !isTyping(e.target)) {
         e.preventDefault();
-        props.onSetPtt(true);
+        onSetPttRef.current(true);
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === "Space") {
-        props.onSetPtt(false);
+        onSetPttRef.current(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -138,13 +140,18 @@ export function MultiplayerHud(props: MultiplayerHudProps) {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [voiceState.status, props]);
+  }, [voiceState.status]);
 
   const dir = locale === "ar" ? "rtl" : "ltr";
   const partner = mpState.partner;
+  const extraVisitorCount = Math.max(0, mpState.remotePlayers.length - 1);
   const follow = mpState.followState;
-  const isLeader = follow.leaderRole === mpState.selfRole;
-  const isFollower = follow.followerRole === mpState.selfRole;
+  const isLeader = follow.leaderParticipantId
+    ? follow.leaderParticipantId === mpState.selfParticipantId
+    : follow.leaderRole === mpState.selfRole;
+  const isFollower = follow.followerParticipantId
+    ? follow.followerParticipantId === mpState.selfParticipantId
+    : follow.followerRole === mpState.selfRole;
 
   const pillBg = {
     background: "rgba(255, 250, 248, 0.90)",
@@ -173,7 +180,7 @@ export function MultiplayerHud(props: MultiplayerHudProps) {
             : mpState.status === "reconnecting"
               ? t(locale, "mp.reconnecting")
               : partner
-                ? `${t(locale, "mp.partnerHere", { name: partner.displayName })} · ${partner.cameraMode === "first" ? "1P" : "3P"}`
+                ? `${t(locale, "mp.partnerHere", { name: partner.displayName })} · ${partner.cameraMode === "first" ? "1P" : "3P"}${extraVisitorCount > 0 ? ` (+${extraVisitorCount})` : ""}`
                 : t(locale, "mp.waitingPartner");
 
   const voiceNoticeKey =
@@ -646,7 +653,9 @@ export function MultiplayerHud(props: MultiplayerHudProps) {
               </p>
             ) : (
               mpState.chatMessages.map((m) => {
-                const mine = m.senderRole === mpState.selfRole;
+                const mine = m.senderParticipantId
+                  ? m.senderParticipantId === mpState.selfParticipantId
+                  : m.senderRole === mpState.selfRole;
                 return (
                   <div
                     key={m.id}
@@ -819,4 +828,4 @@ export function MultiplayerHud(props: MultiplayerHudProps) {
       )}
     </div>
   );
-}
+});

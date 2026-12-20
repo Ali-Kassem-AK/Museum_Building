@@ -1,5 +1,9 @@
 import {
+  MUSEUM_RT_MAX_PLAYERS,
   MUSEUM_RT_SEND_INTERVAL_MS,
+  MUSEUM_RT_TRANSITION_MIN_INTERVAL_MS,
+  normalizeAngleDeg,
+  shortestAngleDeltaDeg,
   type MuseumAnimState,
   type MuseumCameraMode,
   type MuseumCharacterBase,
@@ -10,21 +14,26 @@ import {
   type MuseumRtFollowState,
   type MuseumRtPlayerSnapshot,
   type MuseumRtPointedArtwork,
+  type MuseumRtPoseDelta,
   type MuseumRtServerMessage,
 } from "@our-museum/shared";
 import type { RealtimeTicketResult } from "../lib/museumApiClient.js";
 
 /**
- * Phase 6 Authenticated Museum Multiplayer WebSocket Client.
+ * Phase 6 Authenticated Museum Multiplayer WebSocket Client (Protocol v2).
  *
- * Security & network design:
- * - Zero credentials in WebSocket URLs: connects to `/ws/museum?m=<museumId>` and immediately
- *   authenticates using a short-lived signed backend ticket inside the initial `auth` JSON frame.
- * - Requests a fresh single-use ticket on every connect and reconnect attempt.
- * - Throttles outbound movement to ~13.3 Hz (`MUSEUM_RT_SEND_INTERVAL_MS = 75 ms`, within the
- *   10-15 Hz budget) and skips redundant stationary frames.
- * - Uses exponential backoff with jitter (`800 ms .. 15 s`) and stops cleanly on terminal
- *   revocation (`share_revoked`, `museum_deleted`, `room_full`) or intentional disconnect.
+ * Low-Latency, Zero-Re-Render & Scalable Multi-Player Architecture:
+ * - Zero credentials in WebSocket URLs: connects to `/ws/museum?m=<museumId>` and authenticates
+ *   with a short-lived signed single-use ticket inside the initial `auth` frame (`protocolVersion: 2`).
+ * - Hot-path movement (`pose` / `poses`) updates the mutable remote-player map and invokes
+ *   `onRemotePoseUpdate` directly into 3D interpolator refs with ZERO React re-renders.
+ *   React state (`onStateChange`) is emitted ONLY when HUD-visible metadata changes (join/leave,
+ *   cameraMode 1P/3P, displayName, avatar base, voice indicators, emotes, chat, follow, pointer, RTT).
+ * - Outbound movement normalizes `rotY` into `[-180, 180)`, streams velocity `(vx, vz)` at ~20 Hz
+ *   (`50 ms`) while moving (0 Hz when stationary), and flushes critical transitions (`walk/run -> idle`
+ *   stops, starts, 1P/3P toggles, sharp turns > 25°) within `20 ms`.
+ * - Tracks an arbitrary number of remote visitors (`remotePlayers[]` keyed by `participantId`)
+ *   while exposing `partner` as the primary remote visitor for 2-player HUD compatibility.
  */
 
 export type MultiplayerConnectionStatus =
@@ -48,22 +57,49 @@ export interface MultiplayerSessionConfig {
     displayName?: string;
   }) => Promise<RealtimeTicketResult>;
   fetchVoiceTicket: (displayName?: string) => Promise<
-    | { ok: true; livekitUrl: string; token: string; roomName: string; identity: MuseumRealtimeRole; expiresAt: string }
+    | {
+        ok: true;
+        livekitUrl: string;
+        token: string;
+        roomName: string;
+        identity: MuseumRealtimeRole;
+        expiresAt: string;
+      }
     | { ok: false; code: string; status: number }
   >;
+}
+
+export interface MultiplayerTelemetry {
+  movesSentCount: number;
+  posesReceivedCount: number;
+  stateEmitsCount: number;
+  invalidMessageCount: number;
+  lastPoseReceivedAtMs: number | null;
 }
 
 export interface MultiplayerClientState {
   status: MultiplayerConnectionStatus;
   selfRole: MuseumRealtimeRole;
+  selfParticipantId: string;
+  maxPlayers: number;
   restored: boolean;
+  /** Primary remote visitor (first remote participant) for 2-player HUD & Selfie compatibility. */
   partner: MuseumRtPlayerSnapshot | null;
+  /** All currently connected remote visitors (supports 2..32 players seamlessly). */
+  remotePlayers: MuseumRtPlayerSnapshot[];
   followState: MuseumRtFollowState;
   pointedArtwork: MuseumRtPointedArtwork | null;
   chatMessages: MuseumRtChatItem[];
-  lastHeart: { senderRole: MuseumRealtimeRole; senderName: string; ts: number; nonce: number } | null;
+  lastHeart: {
+    senderRole: MuseumRealtimeRole;
+    senderParticipantId?: string;
+    senderName: string;
+    ts: number;
+    nonce: number;
+  } | null;
   lastEmote: {
     senderRole: MuseumRealtimeRole;
+    senderParticipantId?: string;
     senderName: string;
     emoteId: MuseumEmoteId;
     ts: number;
@@ -78,6 +114,11 @@ export interface MultiplayerClientState {
 
 export interface MultiplayerClientListeners {
   onStateChange?: (state: MultiplayerClientState) => void;
+  /** Hot-path single-player pose update (called with ZERO React re-renders). */
+  onRemotePoseUpdate?: (player: MuseumRtPlayerSnapshot, serverTime: number) => void;
+  /** Full roster sync on welcome/state/join/leave (updates 3D interpolator registry directly). */
+  onRemoteRosterSync?: (players: MuseumRtPlayerSnapshot[], serverTime: number) => void;
+  /** Legacy 2-player callback kept for backward compatibility. */
   onRemotePlayerSnapshot?: (partner: MuseumRtPlayerSnapshot | null, serverTime: number) => void;
   onRestoredPose?: (selfPlayer: MuseumRtPlayerSnapshot) => void;
 }
@@ -86,6 +127,8 @@ const DEFAULT_FOLLOW: MuseumRtFollowState = {
   status: "idle",
   leaderRole: null,
   followerRole: null,
+  leaderParticipantId: null,
+  followerParticipantId: null,
   updatedAt: 0,
 };
 
@@ -94,6 +137,28 @@ function toWebSocketBase(raw: string): string {
   if (trimmed.startsWith("https://")) return `wss://${trimmed.slice(8)}`;
   if (trimmed.startsWith("http://")) return `ws://${trimmed.slice(7)}`;
   return trimmed;
+}
+
+function getPlayerKey(p: Pick<MuseumRtPlayerSnapshot, "participantId" | "role">): string {
+  return p.participantId && p.participantId.length > 0 ? p.participantId : p.role;
+}
+
+function hasHudMetadataChanged(
+  prev: MuseumRtPlayerSnapshot | undefined,
+  next: MuseumRtPlayerSnapshot,
+): boolean {
+  if (!prev) return true;
+  return (
+    prev.role !== next.role ||
+    prev.displayName !== next.displayName ||
+    prev.characterBase !== next.characterBase ||
+    prev.cameraMode !== next.cameraMode ||
+    prev.emoteId !== next.emoteId ||
+    prev.emoteUntilMs !== next.emoteUntilMs ||
+    prev.voiceConnected !== next.voiceConnected ||
+    prev.voiceMuted !== next.voiceMuted ||
+    prev.voiceSpeaking !== next.voiceSpeaking
+  );
 }
 
 export class MuseumMultiplayerClient {
@@ -119,6 +184,16 @@ export class MuseumMultiplayerClient {
   private currentDisplayName: string;
   private eventNonce = 0;
 
+  /** Mutable hot-path store of latest remote player poses (updated without triggering React re-renders). */
+  private readonly liveRemotePlayers = new Map<string, MuseumRtPlayerSnapshot>();
+  private readonly telemetry: MultiplayerTelemetry = {
+    movesSentCount: 0,
+    posesReceivedCount: 0,
+    stateEmitsCount: 0,
+    invalidMessageCount: 0,
+    lastPoseReceivedAtMs: null,
+  };
+
   private state: MultiplayerClientState;
 
   constructor(
@@ -131,8 +206,11 @@ export class MuseumMultiplayerClient {
     this.state = {
       status: "idle",
       selfRole: config.selfRole,
+      selfParticipantId: config.selfRole,
+      maxPlayers: MUSEUM_RT_MAX_PLAYERS,
       restored: false,
       partner: null,
+      remotePlayers: [],
       followState: { ...DEFAULT_FOLLOW },
       pointedArtwork: null,
       chatMessages: [],
@@ -150,9 +228,48 @@ export class MuseumMultiplayerClient {
     return this.state;
   }
 
+  /**
+   * Returns a live snapshot merging React-facing state with the latest hot-path remote poses
+   * and counters (ideal for `window.__WALK_DIAGNOSTICS__` and imperative reads without re-renders).
+   */
+  public getLiveState(): MultiplayerClientState {
+    const remotePlayers = Array.from(this.liveRemotePlayers.values());
+    return {
+      ...this.state,
+      remotePlayers,
+      partner: remotePlayers[0] ?? null,
+      movesSentCount: this.telemetry.movesSentCount,
+    };
+  }
+
+  public getTelemetry(): MultiplayerTelemetry {
+    return { ...this.telemetry };
+  }
+
   private emitState(patch: Partial<MultiplayerClientState>): void {
-    this.state = { ...this.state, ...patch };
+    this.telemetry.stateEmitsCount += 1;
+    this.state = {
+      ...this.state,
+      ...patch,
+      movesSentCount: this.telemetry.movesSentCount,
+    };
     this.listeners.onStateChange?.(this.state);
+  }
+
+  private buildRosterPatch(): Pick<MultiplayerClientState, "remotePlayers" | "partner"> {
+    const remotePlayers = Array.from(this.liveRemotePlayers.values()).map((p) => ({ ...p }));
+    return {
+      remotePlayers,
+      partner: remotePlayers[0] ?? null,
+    };
+  }
+
+  private clearLiveRemotes(serverTime: number): void {
+    if (this.liveRemotePlayers.size > 0) {
+      this.liveRemotePlayers.clear();
+      this.listeners.onRemoteRosterSync?.([], serverTime);
+      this.listeners.onRemotePlayerSnapshot?.(null, serverTime);
+    }
   }
 
   public connect(): void {
@@ -177,11 +294,13 @@ export class MuseumMultiplayerClient {
 
     if (!ticketRes.ok) {
       if (ticketRes.code === "SHARE_REVOKED" || ticketRes.code === "SHARE_EXPIRED") {
-        this.emitState({ status: "revoked", partner: null });
+        this.clearLiveRemotes(Date.now());
+        this.emitState({ status: "revoked", partner: null, remotePlayers: [] });
         return;
       }
       if (ticketRes.code === "MUSEUM_NOT_FOUND" || ticketRes.code === "SHARE_INVALID") {
-        this.emitState({ status: "deleted", partner: null });
+        this.clearLiveRemotes(Date.now());
+        this.emitState({ status: "deleted", partner: null, remotePlayers: [] });
         return;
       }
       this.scheduleReconnect();
@@ -205,12 +324,13 @@ export class MuseumMultiplayerClient {
         socket.close(1000, "client_leave");
         return;
       }
-      // Send signed ticket strictly inside the first JSON frame (NEVER in URL)
+      // Send signed ticket strictly inside the first JSON frame (NEVER in URL) with protocolVersion 2
       this.rawSend({
         type: "auth",
         ticket: ticketRes.ticket,
         characterBase: this.currentCharacterBase,
         displayName: this.currentDisplayName,
+        protocolVersion: 2,
       });
     };
 
@@ -240,19 +360,23 @@ export class MuseumMultiplayerClient {
 
       const reason = ev.reason || "";
       if (ev.code === 4003 || reason === "share_revoked") {
-        this.emitState({ status: "revoked", partner: null });
+        this.clearLiveRemotes(Date.now());
+        this.emitState({ status: "revoked", partner: null, remotePlayers: [] });
         return;
       }
       if (ev.code === 4004 || reason === "museum_deleted") {
-        this.emitState({ status: "deleted", partner: null });
+        this.clearLiveRemotes(Date.now());
+        this.emitState({ status: "deleted", partner: null, remotePlayers: [] });
         return;
       }
       if (ev.code === 4001 || reason === "room_full") {
-        this.emitState({ status: "room_full", partner: null });
+        this.clearLiveRemotes(Date.now());
+        this.emitState({ status: "room_full", partner: null, remotePlayers: [] });
         return;
       }
       if (ev.code === 4005 || reason === "replaced_by_reconnect") {
-        this.emitState({ status: "disconnected", partner: null });
+        this.clearLiveRemotes(Date.now());
+        this.emitState({ status: "disconnected", partner: null, remotePlayers: [] });
         return;
       }
 
@@ -260,21 +384,121 @@ export class MuseumMultiplayerClient {
     };
   }
 
+  private applyPoseDelta(delta: MuseumRtPoseDelta, serverTime: number): boolean {
+    if (delta.participantId === this.state.selfParticipantId) return false;
+
+    const existing = this.liveRemotePlayers.get(delta.participantId);
+    let uiChanged = false;
+    let next: MuseumRtPlayerSnapshot;
+
+    if (existing) {
+      if (existing.cameraMode !== delta.cameraMode) {
+        uiChanged = true;
+      }
+      next = {
+        ...existing,
+        participantId: delta.participantId,
+        role: delta.role,
+        x: delta.x,
+        y: delta.y,
+        z: delta.z,
+        rotY: delta.rotY,
+        vx: delta.vx,
+        vz: delta.vz,
+        animState: delta.animState,
+        cameraMode: delta.cameraMode,
+        lastAckSeq: delta.seq,
+      };
+    } else {
+      uiChanged = true;
+      next = {
+        participantId: delta.participantId,
+        role: delta.role,
+        displayName: delta.role === "host" ? "Host" : "Guest",
+        characterBase: delta.role === "host" ? "male" : "female",
+        cameraMode: delta.cameraMode,
+        animState: delta.animState,
+        x: delta.x,
+        y: delta.y,
+        z: delta.z,
+        rotY: delta.rotY,
+        vx: delta.vx,
+        vz: delta.vz,
+        lastAckSeq: delta.seq,
+        emoteId: null,
+        emoteUntilMs: 0,
+        voiceConnected: false,
+        voiceMuted: true,
+        voiceSpeaking: false,
+      };
+    }
+
+    this.liveRemotePlayers.set(delta.participantId, next);
+    this.telemetry.posesReceivedCount += 1;
+    this.telemetry.lastPoseReceivedAtMs =
+      typeof performance !== "undefined" ? performance.now() : Date.now();
+
+    this.listeners.onRemotePoseUpdate?.(next, serverTime);
+    const primary = this.liveRemotePlayers.values().next().value as
+      | MuseumRtPlayerSnapshot
+      | undefined;
+    if (primary && getPlayerKey(primary) === delta.participantId) {
+      this.listeners.onRemotePlayerSnapshot?.(primary, serverTime);
+    }
+
+    return uiChanged;
+  }
+
   private handleServerMessage(msg: MuseumRtServerMessage): void {
+    if (msg.type === "pose") {
+      const uiChanged = this.applyPoseDelta(msg.pose, msg.serverTime);
+      if (uiChanged) {
+        this.emitState(this.buildRosterPatch());
+      }
+      return;
+    }
+
+    if (msg.type === "poses") {
+      let uiChanged = false;
+      for (const delta of msg.poses) {
+        if (this.applyPoseDelta(delta, msg.serverTime)) {
+          uiChanged = true;
+        }
+      }
+      if (uiChanged) {
+        this.emitState(this.buildRosterPatch());
+      }
+      return;
+    }
+
     if (msg.type === "welcome") {
       const wasReconnecting = this.reconnectAttempt > 0;
       this.reconnectAttempt = 0;
       this.seq = 0;
       this.lastSentPose = null;
 
-      const selfPlayer = msg.players.find((p) => p.role === msg.selfRole) ?? null;
-      const partner = msg.players.find((p) => p.role !== msg.selfRole) ?? null;
+      const selfParticipantId = msg.selfParticipantId ?? msg.selfRole;
+      let selfPlayer: MuseumRtPlayerSnapshot | null = null;
+      this.liveRemotePlayers.clear();
 
+      for (const p of msg.players) {
+        const pid = getPlayerKey(p);
+        const normalized: MuseumRtPlayerSnapshot = { ...p, participantId: pid };
+        if (pid === selfParticipantId) {
+          selfPlayer = normalized;
+        } else {
+          this.liveRemotePlayers.set(pid, normalized);
+        }
+      }
+
+      const roster = this.buildRosterPatch();
       this.emitState({
         status: "connected",
         selfRole: msg.selfRole,
+        selfParticipantId,
+        maxPlayers: msg.maxPlayers ?? MUSEUM_RT_MAX_PLAYERS,
         restored: msg.restored,
-        partner,
+        ...roster,
         followState: msg.followState,
         pointedArtwork: msg.pointedArtwork,
         lastError: null,
@@ -284,30 +508,67 @@ export class MuseumMultiplayerClient {
       if (msg.restored && selfPlayer) {
         this.listeners.onRestoredPose?.(selfPlayer);
       }
-      this.listeners.onRemotePlayerSnapshot?.(partner, msg.serverTime);
+      this.listeners.onRemoteRosterSync?.(roster.remotePlayers, msg.serverTime);
+      this.listeners.onRemotePlayerSnapshot?.(roster.partner, msg.serverTime);
       this.startPingLoop();
       return;
     }
 
     if (msg.type === "state") {
-      const partner = msg.players.find((p) => p.role !== this.state.selfRole) ?? null;
-      this.emitState({ partner });
-      this.listeners.onRemotePlayerSnapshot?.(partner, msg.serverTime);
+      const selfPid = this.state.selfParticipantId;
+      const incomingKeys = new Set<string>();
+      let uiChanged = false;
+
+      for (const p of msg.players) {
+        const pid = getPlayerKey(p);
+        if (pid === selfPid) continue;
+        incomingKeys.add(pid);
+        const normalized: MuseumRtPlayerSnapshot = { ...p, participantId: pid };
+        const prev = this.liveRemotePlayers.get(pid);
+        if (hasHudMetadataChanged(prev, normalized)) {
+          uiChanged = true;
+        }
+        this.liveRemotePlayers.set(pid, normalized);
+        this.listeners.onRemotePoseUpdate?.(normalized, msg.serverTime);
+      }
+
+      for (const existingKey of Array.from(this.liveRemotePlayers.keys())) {
+        if (!incomingKeys.has(existingKey)) {
+          this.liveRemotePlayers.delete(existingKey);
+          uiChanged = true;
+        }
+      }
+
+      const remoteList = Array.from(this.liveRemotePlayers.values());
+      this.listeners.onRemoteRosterSync?.(remoteList, msg.serverTime);
+      this.listeners.onRemotePlayerSnapshot?.(remoteList[0] ?? null, msg.serverTime);
+
+      if (uiChanged) {
+        this.emitState(this.buildRosterPatch());
+      }
       return;
     }
 
     if (msg.type === "player_joined") {
-      if (msg.player.role !== this.state.selfRole) {
-        this.emitState({ partner: msg.player });
-        this.listeners.onRemotePlayerSnapshot?.(msg.player, msg.serverTime);
+      const pid = getPlayerKey(msg.player);
+      if (pid !== this.state.selfParticipantId) {
+        const normalized: MuseumRtPlayerSnapshot = { ...msg.player, participantId: pid };
+        this.liveRemotePlayers.set(pid, normalized);
+        const roster = this.buildRosterPatch();
+        this.emitState(roster);
+        this.listeners.onRemoteRosterSync?.(roster.remotePlayers, msg.serverTime);
+        this.listeners.onRemotePlayerSnapshot?.(roster.partner, msg.serverTime);
       }
       return;
     }
 
     if (msg.type === "player_left") {
-      if (msg.role !== this.state.selfRole) {
-        this.emitState({ partner: null });
-        this.listeners.onRemotePlayerSnapshot?.(null, msg.serverTime);
+      const pid = msg.participantId ?? msg.role;
+      if (pid !== this.state.selfParticipantId && this.liveRemotePlayers.delete(pid)) {
+        const roster = this.buildRosterPatch();
+        this.emitState(roster);
+        this.listeners.onRemoteRosterSync?.(roster.remotePlayers, msg.serverTime);
+        this.listeners.onRemotePlayerSnapshot?.(roster.partner, msg.serverTime);
       }
       return;
     }
@@ -323,6 +584,7 @@ export class MuseumMultiplayerClient {
       this.emitState({
         lastEmote: {
           senderRole: msg.senderRole,
+          ...(msg.senderParticipantId ? { senderParticipantId: msg.senderParticipantId } : {}),
           senderName: msg.senderName,
           emoteId: msg.emoteId,
           ts: msg.ts,
@@ -337,6 +599,7 @@ export class MuseumMultiplayerClient {
       this.emitState({
         lastHeart: {
           senderRole: msg.senderRole,
+          ...(msg.senderParticipantId ? { senderParticipantId: msg.senderParticipantId } : {}),
           senderName: msg.senderName,
           ts: msg.ts,
           nonce: this.eventNonce,
@@ -367,12 +630,33 @@ export class MuseumMultiplayerClient {
     }
 
     if (msg.type === "error") {
+      if (msg.code === "invalid_message") {
+        this.telemetry.invalidMessageCount += 1;
+      }
       if (msg.code === "share_revoked") {
-        this.emitState({ status: "revoked", partner: null, lastError: { code: msg.code, message: msg.message } });
+        this.clearLiveRemotes(Date.now());
+        this.emitState({
+          status: "revoked",
+          partner: null,
+          remotePlayers: [],
+          lastError: { code: msg.code, message: msg.message },
+        });
       } else if (msg.code === "museum_deleted") {
-        this.emitState({ status: "deleted", partner: null, lastError: { code: msg.code, message: msg.message } });
+        this.clearLiveRemotes(Date.now());
+        this.emitState({
+          status: "deleted",
+          partner: null,
+          remotePlayers: [],
+          lastError: { code: msg.code, message: msg.message },
+        });
       } else if (msg.code === "room_full") {
-        this.emitState({ status: "room_full", partner: null, lastError: { code: msg.code, message: msg.message } });
+        this.clearLiveRemotes(Date.now());
+        this.emitState({
+          status: "room_full",
+          partner: null,
+          remotePlayers: [],
+          lastError: { code: msg.code, message: msg.message },
+        });
       } else {
         this.emitState({ lastError: { code: msg.code, message: msg.message } });
       }
@@ -427,8 +711,9 @@ export class MuseumMultiplayerClient {
   }
 
   /**
-   * Sends local player pose at ~13.3 Hz (within 10-15 Hz budget) strictly when connected
-   * and when movement, rotation, animation state, or camera mode changed.
+   * Sends local player pose + velocity at ~20 Hz while actively moving (0 Hz when stationary)
+   * with immediate 20 ms transition flushes on stop/start/cameraMode/sharp turn and canonical
+   * `[-180, 180)` angle normalization. Never triggers React re-renders.
    */
   public sendMoveIfDue(
     pose: {
@@ -436,6 +721,8 @@ export class MuseumMultiplayerClient {
       y: number;
       z: number;
       rotY: number;
+      vx?: number;
+      vz?: number;
       animState: MuseumAnimState;
       cameraMode: MuseumCameraMode;
     },
@@ -444,36 +731,63 @@ export class MuseumMultiplayerClient {
     if (this.state.status !== "connected" || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
       return false;
     }
-    if (nowMs - this.lastMoveSentAt < MUSEUM_RT_SEND_INTERVAL_MS) {
+
+    const normRotY = normalizeAngleDeg(pose.rotY);
+    const prev = this.lastSentPose;
+    const rotDelta = prev ? Math.abs(shortestAngleDeltaDeg(prev.rotY, normRotY)) : 180;
+    const posDelta = prev ? Math.hypot(pose.x - prev.x, pose.z - prev.z) : Infinity;
+    const yDelta = prev ? Math.abs(pose.y - prev.y) : Infinity;
+
+    const animChanged = !prev || pose.animState !== prev.animState;
+    const cameraChanged = !prev || pose.cameraMode !== prev.cameraMode;
+    const changed = posDelta > 0.01 || yDelta > 0.01 || rotDelta > 1.0 || animChanged || cameraChanged;
+    if (!changed) return false;
+
+    const isCriticalTransition = animChanged || cameraChanged || rotDelta > 25;
+    const minIntervalMs = isCriticalTransition
+      ? MUSEUM_RT_TRANSITION_MIN_INTERVAL_MS
+      : MUSEUM_RT_SEND_INTERVAL_MS;
+    if (nowMs - this.lastMoveSentAt < minIntervalMs) {
       return false;
     }
 
-    const prev = this.lastSentPose;
-    const changed =
-      !prev ||
-      Math.hypot(pose.x - prev.x, pose.z - prev.z) > 0.015 ||
-      Math.abs(pose.y - prev.y) > 0.015 ||
-      Math.abs(pose.rotY - prev.rotY) > 1.2 ||
-      pose.animState !== prev.animState ||
-      pose.cameraMode !== prev.cameraMode;
-    if (!changed) return false;
+    const vx =
+      pose.animState === "idle" || typeof pose.vx !== "number" || !Number.isFinite(pose.vx)
+        ? 0
+        : Number(Math.max(-20, Math.min(20, pose.vx)).toFixed(2));
+    const vz =
+      pose.animState === "idle" || typeof pose.vz !== "number" || !Number.isFinite(pose.vz)
+        ? 0
+        : Number(Math.max(-20, Math.min(20, pose.vz)).toFixed(2));
 
     this.seq += 1;
     this.lastMoveSentAt = nowMs;
-    this.lastSentPose = { ...pose };
+    this.lastSentPose = {
+      x: pose.x,
+      y: pose.y,
+      z: pose.z,
+      rotY: normRotY,
+      animState: pose.animState,
+      cameraMode: pose.cameraMode,
+    };
+
     const sent = this.rawSend({
       type: "move",
       x: Number(pose.x.toFixed(3)),
       y: Number(pose.y.toFixed(3)),
       z: Number(pose.z.toFixed(3)),
-      rotY: Number(pose.rotY.toFixed(2)),
+      rotY: Number(normRotY.toFixed(2)),
+      vx,
+      vz,
       animState: pose.animState,
       cameraMode: pose.cameraMode,
       seq: this.seq,
       clientTime: Math.round(nowMs),
     });
     if (sent) {
-      this.state = { ...this.state, movesSentCount: this.state.movesSentCount + 1 };
+      this.telemetry.movesSentCount += 1;
+      // Keep counter fresh on state object without invoking React onStateChange
+      this.state.movesSentCount = this.telemetry.movesSentCount;
     }
     return sent;
   }
@@ -505,9 +819,11 @@ export class MuseumMultiplayerClient {
     return this.rawSend({ type: "heart" });
   }
 
-  public requestFollow(): boolean {
+  public requestFollow(targetParticipantId?: string): boolean {
     if (this.state.status !== "connected") return false;
-    return this.rawSend({ type: "follow_request" });
+    return this.rawSend(
+      targetParticipantId ? { type: "follow_request", targetParticipantId } : { type: "follow_request" },
+    );
   }
 
   public respondFollow(accept: boolean): boolean {
@@ -544,7 +860,8 @@ export class MuseumMultiplayerClient {
       }
     }
     if (this.intentionalClose) {
-      this.emitState({ status: "disconnected", partner: null });
+      this.clearLiveRemotes(Date.now());
+      this.emitState({ status: "disconnected", partner: null, remotePlayers: [] });
     } else if (!this.destroyed) {
       this.scheduleReconnect();
     }

@@ -1,4 +1,5 @@
 import {
+  memo,
   type MutableRefObject,
   useEffect,
   useLayoutEffect,
@@ -317,7 +318,7 @@ export interface ArtworkLayerProps {
   onNearbyVideoChange: (nearest: VideoItemSnapshot | null, artwork: MuseumArtwork | null) => void;
 }
 
-export function ArtworkLayer({
+export const ArtworkLayer = memo(function ArtworkLayer({
   layout,
   artworks,
   themeFrames,
@@ -1193,4 +1194,4 @@ export function ArtworkLayer({
       )}
     </group>
   );
-}
+});

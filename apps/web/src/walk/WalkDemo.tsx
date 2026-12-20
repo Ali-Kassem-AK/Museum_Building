@@ -25,7 +25,7 @@ import {
   MuseumMultiplayerClient,
   type MultiplayerClientState,
 } from "../multiplayer/realtimeClient.js";
-import { RemotePartnerInterpolator } from "../multiplayer/remotePlayerInterpolator.js";
+import { RemotePlayersRegistry } from "../multiplayer/remotePlayerInterpolator.js";
 import {
   captureTogetherSelfie,
   downloadSelfieKeepsake,
@@ -203,13 +203,19 @@ declare global {
       multiplayer?: {
         status: string;
         selfRole: string;
+        selfParticipantId?: string;
+        maxPlayers?: number;
         partner: MultiplayerClientState["partner"];
+        remotePlayers?: MultiplayerClientState["remotePlayers"];
         followState: MultiplayerClientState["followState"];
         pointedArtwork: MultiplayerClientState["pointedArtwork"];
         chatCount: number;
         rttMs: number | null;
         avgRttMs: number | null;
         movesSentCount: number;
+        posesReceivedCount?: number;
+        stateEmitsCount?: number;
+        invalidMessageCount?: number;
         reconnectCount: number;
         voiceStatus: VoiceClientSnapshot["status"];
         voiceMuted: boolean;
@@ -225,6 +231,7 @@ declare global {
 }
 
 const DEG_TO_RAD = Math.PI / 180;
+const EMPTY_ARTWORKS: MuseumArtwork[] = [];
 
 function TestRoomGeometry() {
   const room = PHASE1_TEST_ROOM;
@@ -417,7 +424,7 @@ function WalkRigLoop({
     camera.position.set(snap.cameraPos.x, snap.cameraPos.y, snap.cameraPos.z);
     camera.lookAt(snap.cameraLookAt.x, snap.cameraLookAt.y, snap.cameraLookAt.z);
 
-    // 3b. Phase 6 multiplayer 10-15 Hz outbound movement sync (zero React state updates)
+    // 3b. Phase 6 multiplayer ~20 Hz active movement + velocity sync (zero React state updates)
     const now = performance.now();
     mpClientRef.current?.sendMoveIfDue(
       {
@@ -425,6 +432,8 @@ function WalkRigLoop({
         y: snap.playerPos.y,
         z: snap.playerPos.z,
         rotY: (snap.characterRotYRad * 180) / Math.PI,
+        vx: snap.playerVel.x,
+        vz: snap.playerVel.z,
         animState: pose.state,
         cameraMode: snap.cameraMode,
       },
@@ -549,11 +558,11 @@ export function WalkDemo() {
   } | null>(null);
   const [selfieError, setSelfieError] = useState(false);
   const [savedKeepsakes, setSavedKeepsakes] = useState<SavedSelfieKeepsake[]>([]);
-  const [partnerHeartNonce, setPartnerHeartNonce] = useState(0);
+  const [heartNoncesById, setHeartNoncesById] = useState<Record<string, number>>({});
 
   const mpClientRef = useRef<MuseumMultiplayerClient | null>(null);
   const voiceClientRef = useRef<MuseumVoiceClient | null>(null);
-  const partnerInterpRef = useRef<RemotePartnerInterpolator>(new RemotePartnerInterpolator());
+  const remoteRegistryRef = useRef<RemotePlayersRegistry>(new RemotePlayersRegistry());
   const forceLocalVisibleRef = useRef<boolean>(false);
   const sceneBridgeRef = useRef<{ gl: THREE.WebGLRenderer; scene: THREE.Scene } | null>(null);
   const keepsakeStorageRef = useRef<CreatorStorageAdapter | null>(null);
@@ -726,13 +735,13 @@ export function WalkDemo() {
   // Phase 6 Multiplayer + Voice lifecycle (strictly bound to walkSession.multiplayer)
   const mpConfig = walkSession?.multiplayer ?? null;
   useEffect(() => {
-    const partnerInterp = partnerInterpRef.current;
+    const remoteRegistry = remoteRegistryRef.current;
     if (!mpConfig) {
       mpClientRef.current?.dispose();
       mpClientRef.current = null;
       voiceClientRef.current?.dispose();
       voiceClientRef.current = null;
-      partnerInterp.setSnapshot(null);
+      remoteRegistry.clear();
       setMpState(null);
       return;
     }
@@ -754,16 +763,26 @@ export function WalkDemo() {
     const client = new MuseumMultiplayerClient(mpConfig, {
       onStateChange: (next) => {
         setMpState(next);
-        if (next.lastHeart && next.lastHeart.senderRole !== next.selfRole) {
-          setPartnerHeartNonce(next.lastHeart.nonce);
+        if (next.lastHeart) {
+          const senderKey = next.lastHeart.senderParticipantId ?? next.lastHeart.senderRole;
+          if (senderKey !== next.selfParticipantId) {
+            const nonce = next.lastHeart.nonce;
+            setHeartNoncesById((prev) =>
+              prev[senderKey] === nonce ? prev : { ...prev, [senderKey]: nonce },
+            );
+          }
         }
         // Immediately disconnect voice if sharing was revoked or museum deleted
         if (next.status === "revoked" || next.status === "deleted") {
           void voiceClient.disconnect();
         }
       },
-      onRemotePlayerSnapshot: (partner) => {
-        partnerInterp.setSnapshot(partner);
+      onRemotePoseUpdate: (remotePlayer) => {
+        // Hot path: feeds directly into 3D interpolator ref with ZERO React re-renders
+        remoteRegistry.applyPose(remotePlayer);
+      },
+      onRemoteRosterSync: (remotePlayers) => {
+        remoteRegistry.syncRoster(remotePlayers);
       },
       onRestoredPose: (selfSnap) => {
         const yawRad = (selfSnap.rotY * Math.PI) / 180 - Math.PI;
@@ -793,7 +812,7 @@ export function WalkDemo() {
       mpClientRef.current = null;
       voiceClient.dispose();
       voiceClientRef.current = null;
-      partnerInterp.setSnapshot(null);
+      remoteRegistry.clear();
       setMpState(null);
     };
   }, [mpConfig]);
@@ -831,9 +850,12 @@ export function WalkDemo() {
   }, []);
 
   const handleFaceLeader = useCallback(() => {
-    const partner = partnerInterpRef.current.getState();
-    if (!partner.visible) return;
-    handleLookTowardWorldPoint(partner.x, partner.z);
+    const leaderId = mpStateRef.current?.followState.leaderParticipantId;
+    const leader =
+      (leaderId ? remoteRegistryRef.current.get(leaderId)?.getState() : null) ??
+      remoteRegistryRef.current.getPrimaryState();
+    if (!leader || !leader.visible) return;
+    handleLookTowardWorldPoint(leader.x, leader.z);
   }, [handleLookTowardWorldPoint]);
 
   const handleLookAtPointedArtwork = useCallback(
@@ -856,7 +878,7 @@ export function WalkDemo() {
     setSelfieError(false);
     try {
       const localSnap = walkStateRef.current;
-      const partner = partnerInterpRef.current.getState();
+      const partner = remoteRegistryRef.current.getPrimaryState();
       const captured = await captureTogetherSelfie({
         gl: bridge.gl,
         scene: bridge.scene,
@@ -866,7 +888,7 @@ export function WalkDemo() {
           z: localSnap.playerPos.z,
           rotYRad: localSnap.characterRotYRad,
         },
-        partnerPos: partner.visible
+        partnerPos: partner && partner.visible
           ? {
               x: partner.x,
               y: partner.y,
@@ -1237,28 +1259,37 @@ export function WalkDemo() {
                 artworkBridgeRef.current?.toggleVideoMute(id) ?? true,
             }
           : {}),
-        multiplayer: mpStateRef.current
-          ? {
-              status: mpStateRef.current.status,
-              selfRole: mpStateRef.current.selfRole,
-              partner: mpStateRef.current.partner,
-              followState: mpStateRef.current.followState,
-              pointedArtwork: mpStateRef.current.pointedArtwork,
-              chatCount: mpStateRef.current.chatMessages.length,
-              rttMs: mpStateRef.current.rttMs,
-              avgRttMs: mpStateRef.current.avgRttMs,
-              movesSentCount: mpStateRef.current.movesSentCount,
-              reconnectCount: mpStateRef.current.reconnectCount,
-              voiceStatus: voiceStateRef.current.status,
-              voiceMuted: voiceStateRef.current.muted,
-              voiceDetails: voiceStateRef.current,
-              getVoiceAudioDiagnostics: async () =>
-                voiceClientRef.current ? voiceClientRef.current.getAudioDiagnostics() : null,
-              savedKeepsakesCount: savedKeepsakesCountRef.current,
-              simulateNetworkDrop: () => mpClientRef.current?.disconnect("network_drop"),
-              reconnectNow: () => mpClientRef.current?.connect(),
-            }
-          : null,
+        multiplayer: (() => {
+          const liveMp = mpClientRef.current?.getLiveState() ?? mpStateRef.current;
+          if (!liveMp) return null;
+          const telemetry = mpClientRef.current?.getTelemetry();
+          return {
+            status: liveMp.status,
+            selfRole: liveMp.selfRole,
+            selfParticipantId: liveMp.selfParticipantId,
+            maxPlayers: liveMp.maxPlayers,
+            partner: liveMp.partner,
+            remotePlayers: liveMp.remotePlayers,
+            followState: liveMp.followState,
+            pointedArtwork: liveMp.pointedArtwork,
+            chatCount: liveMp.chatMessages.length,
+            rttMs: liveMp.rttMs,
+            avgRttMs: liveMp.avgRttMs,
+            movesSentCount: liveMp.movesSentCount,
+            posesReceivedCount: telemetry?.posesReceivedCount ?? 0,
+            stateEmitsCount: telemetry?.stateEmitsCount ?? 0,
+            invalidMessageCount: telemetry?.invalidMessageCount ?? 0,
+            reconnectCount: liveMp.reconnectCount,
+            voiceStatus: voiceStateRef.current.status,
+            voiceMuted: voiceStateRef.current.muted,
+            voiceDetails: voiceStateRef.current,
+            getVoiceAudioDiagnostics: async () =>
+              voiceClientRef.current ? voiceClientRef.current.getAudioDiagnostics() : null,
+            savedKeepsakesCount: savedKeepsakesCountRef.current,
+            simulateNetworkDrop: () => mpClientRef.current?.disconnect("network_drop"),
+            reconnectNow: () => mpClientRef.current?.connect(),
+          };
+        })(),
         report: buildReport(),
       };
     };
@@ -1387,7 +1418,7 @@ export function WalkDemo() {
               />
               <ArtworkLayer
                 layout={walkSession.layout}
-                artworks={walkSession.artworks ?? []}
+                artworks={walkSession.artworks ?? EMPTY_ARTWORKS}
                 themeFrames={walkSession.themeFrames}
                 spotlightColor={walkSession.spotlightColor}
                 mediaResolver={walkSession.mediaResolver}
@@ -1398,21 +1429,23 @@ export function WalkDemo() {
               />
               {walkSession.multiplayer && mpState && (
                 <>
-                  <RemotePartnerRig
-                    interpolatorRef={partnerInterpRef}
-                    characterBase={mpState.partner?.characterBase ?? (mpState.selfRole === "host" ? "female" : "male")}
-                    badgeLabel={
-                      mpState.partner
-                        ? `${mpState.partner.displayName} · ${mpState.partner.cameraMode === "first" ? "1P" : "3P"}${mpState.partner.voiceSpeaking ? " 🎙️" : ""}`
-                        : ""
-                    }
-                    voiceSpeaking={Boolean(mpState.partner?.voiceSpeaking)}
-                    activeEmote={mpState.partner?.emoteId ?? null}
-                    heartBurstNonce={partnerHeartNonce}
-                  />
+                  {mpState.remotePlayers.map((remote) => {
+                    const pid = remote.participantId ?? remote.role;
+                    return (
+                      <RemotePartnerRig
+                        key={pid}
+                        interpolator={remoteRegistryRef.current.getOrCreate(pid)}
+                        characterBase={remote.characterBase}
+                        badgeLabel={`${remote.displayName} · ${remote.cameraMode === "first" ? "1P" : "3P"}${remote.voiceSpeaking ? " 🎙️" : ""}`}
+                        voiceSpeaking={Boolean(remote.voiceSpeaking)}
+                        activeEmote={remote.emoteId ?? null}
+                        heartBurstNonce={heartNoncesById[pid] ?? 0}
+                      />
+                    );
+                  })}
                   <ArtworkPointerMarker
                     layout={walkSession.layout}
-                    artworks={walkSession.artworks ?? []}
+                    artworks={walkSession.artworks ?? EMPTY_ARTWORKS}
                     pointedArtwork={mpState.pointedArtwork}
                   />
                 </>

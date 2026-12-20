@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import {
+  MUSEUM_RT_MAX_PLAYERS_LIMIT,
   MuseumRoomIdSchema,
   SchemaVersionSchema,
   verifyInternalRealtimeAuthHeader,
@@ -128,8 +129,10 @@ export default {
           ok: true,
           service: "museum-realtime-edge",
           runtime: "cloudflare-workers-do",
-          version: "0.2.0",
+          version: "0.3.0",
           phase: 6,
+          protocolVersions: [1, 2],
+          maxPlayersLimit: MUSEUM_RT_MAX_PLAYERS_LIMIT,
           contractVersion: SchemaVersionSchema.parse("1.0.0"),
           ticketAuthConfigured: Boolean(
             env.REALTIME_TICKET_SECRET && env.REALTIME_TICKET_SECRET.length >= 16,

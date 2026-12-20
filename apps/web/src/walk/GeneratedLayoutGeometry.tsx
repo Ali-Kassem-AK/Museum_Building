@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { MuseumLayout } from "@our-museum/shared";
 import {
@@ -75,7 +75,7 @@ function InstancedBoxLayer({
  * Low-draw-call InstancedMesh renderer for any generated single-level MuseumLayout.
  * Visual walls/lintels match layout.colliders 1:1 so doorways are genuine open passages.
  */
-export function GeneratedLayoutGeometry({
+export const GeneratedLayoutGeometry = memo(function GeneratedLayoutGeometry({
   layout,
   occupiedSlotIds,
 }: {
@@ -115,4 +115,4 @@ export function GeneratedLayoutGeometry({
       <InstancedBoxLayer items={data.benches} roughness={0.72} metalness={0.04} />
     </group>
   );
-}
+});
