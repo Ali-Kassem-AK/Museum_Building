@@ -13,7 +13,8 @@ From the repository root (requires Blender 5.3+ and `pnpm install`):
 node tools/blender/export_images.mjs --preset late-afternoon
 node scripts/capture-theme-previews.mjs
 node scripts/capture-character-portraits.mjs
-& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --python tools/blender/render.py -- --walk-together --width 1600 --height 1000 --samples 192 --bit-depth 16
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --python tools/blender/build_girl_plates.py
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --python tools/blender/render.py -- --walk-together --width 1600 --height 1000 --samples 224 --bit-depth 16
 ```
 
 Or render a single preset quickly for preview:

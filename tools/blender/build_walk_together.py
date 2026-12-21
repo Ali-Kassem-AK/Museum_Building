@@ -548,16 +548,39 @@ def add_gallery_character(
     return root
 
 
+def _swap_artwork_image(art_base_name: str, image_path: Path) -> None:
+    """Replace the Image Texture node on a framed artwork canvas created by build_gallery."""
+    if not image_path.exists():
+        raise FileNotFoundError(f"Missing girl plate image: {image_path}")
+    mat = bpy.data.materials.get(f"Mat_{art_base_name}")
+    if mat is None or not mat.use_nodes:
+        raise RuntimeError(f"Expected material Mat_{art_base_name} not found in scene")
+    for node in mat.node_tree.nodes:
+        if node.type == "TEX_IMAGE":
+            img = bpy.data.images.load(str(image_path.resolve()), check_existing=False)
+            img.colorspace_settings.name = "sRGB"
+            node.image = img
+            return
+    raise RuntimeError(f"No TEX_IMAGE node found in Mat_{art_base_name}")
+
+
 def build_walk_together_scene(assets_dir: Path | None = None) -> bpy.types.Scene:
     """
-    Build the Landing Step 03 scene: both visitors standing side by side in warm
-    late-afternoon gallery light, both looking directly at the floral still-life
-    painting (Art_Left2_StillLife) on the left gallery wall.
+    Build the Landing Step 03 scene: both visitors standing warmly close side by side
+    in late-afternoon gallery light, admiring a romantic museum filled with her framed
+    memory photographs across every wall.
     """
     if assets_dir is None:
         assets_dir = Path(__file__).resolve().parent / "assets" / "cc0_plates"
 
     scene = build_gallery_scene(preset="late-afternoon", assets_dir=assets_dir)
+
+    # Hang her 4 custom fine-art memory photographs on every wall of the museum
+    girl_dir = Path(__file__).resolve().parent / "assets" / "girl_plates"
+    _swap_artwork_image("Art_Left2_StillLife", girl_dir / "girl_01_portrait.png")
+    _swap_artwork_image("Art_BackHero_Coast", girl_dir / "girl_02_sunset_terrace.png")
+    _swap_artwork_image("Art_Left1_Mountain", girl_dir / "girl_03_mountain_morning.png")
+    _swap_artwork_image("Art_Room2_Sea", girl_dir / "girl_04_seaside_walk.png")
 
     # Reposition the oxblood gallery bench gracefully to the right midground
     bench_dx = 0.55
