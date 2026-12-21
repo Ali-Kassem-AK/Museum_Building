@@ -27,7 +27,6 @@ const PENDING_REDESIGN_FILES = new Set<string>([
   "packages/shared/src/wallText.ts",
   "apps/web/src/artwork/LookCloserModal.tsx",
   "apps/web/src/debug/LayoutDebugView.tsx",
-  "apps/web/src/guest/GuestVisitView.tsx",
   "apps/web/src/multiplayer/MultiplayerHud.tsx",
   "apps/web/src/multiplayer/RemotePartnerRig.tsx",
   "apps/web/src/spikes/SpikeA.tsx",

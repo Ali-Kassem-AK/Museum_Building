@@ -11,6 +11,8 @@ From the repository root (requires Blender 5.3+ and `pnpm install`):
 ```powershell
 & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --python tools/blender/render.py -- --all --width 3200 --height 2000 --samples 160 --bit-depth 16
 node tools/blender/export_images.mjs --preset late-afternoon
+node scripts/capture-theme-previews.mjs
+node scripts/capture-character-portraits.mjs
 ```
 
 Or render a single preset quickly for preview:

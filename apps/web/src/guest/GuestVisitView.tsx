@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Museum } from "@our-museum/shared";
-import { t } from "@our-museum/ui";
+import {
+  Button,
+  Card,
+  InlineAlert,
+  Placard,
+  ProgressBar,
+  RadioCards,
+  TextField,
+  formatNumber,
+  formatPlural,
+  t,
+  type RadioCardOption,
+} from "@our-museum/ui";
 import { getThemePackById } from "../creator/themeCatalog.js";
 import { getApiBaseUrl, getRealtimeEndpoints } from "../lib/endpoints.js";
 import {
@@ -16,17 +28,18 @@ import {
 } from "../lib/museumApiClient.js";
 import { useAppStore } from "../store.js";
 import { resolveHostSpawn } from "../walk/generatedLayoutMeshData.js";
+import "./guest.css";
 
 /**
- * Phase 5 Guest Entry Flow (`#visit/<shareToken>`).
- *
- * Experience flow:
- * 1. Waking screen ("Opening the museum doors…") pinging `/health` with backoff.
- * 2. Friendly error screen if invalid, expired, revoked, or offline (zero raw status codes).
- * 3. Optional passcode prompt with wrong-passcode & rate-limit handling.
- * 4. Gift-box reveal showing museum title + theme colors.
- * 5. Character picker (Her / Him) -> enters the REAL Phase 1 + 2 + 3 3D museum with signed remote media.
+ * Guest Entry Flow (`#visit/<shareToken>`) — Section 7.10 (R-087, R-154..R-157, R-230, R-231, DL-06):
+ * 1. Waking: paper bg, OPENING placard, "Opening the museum…", 4px ProgressBar, slow timeout fallback
+ * 2. Passcode: centered Card (max 400), h2 "This museum is protected", Passcode TextField, Continue
+ * 3. Invitation Reveal: flat 480x320 card, zero shadow, AN INVITATION placard, Fraunces title,
+ *    optional "From <name>", Enter the museum CTA, 240ms fade/scale + 60ms stagger + 400ms CSS flap
+ * 4. Character Choice: 2 static WebP portrait RadioCards on surface-2, Continue -> enters 3D museum
  */
+
+const WAKING_SLOW_TIMEOUT_MS = 10_000;
 
 type GuestStage =
   | { kind: "waking" }
@@ -35,6 +48,7 @@ type GuestStage =
       title: { en?: string; ar?: string };
       themeId: string;
       errorKey: "guest.passcodeWrong" | "guest.passcodeRateLimited" | null;
+      remainingAttempts?: number;
     }
   | {
       kind: "gift";
@@ -65,15 +79,18 @@ export function GuestVisitView() {
   const enterGuestMuseum = useAppStore((s) => s.enterGuestMuseum);
 
   const [stage, setStage] = useState<GuestStage>({ kind: "waking" });
+  const [wakingSlow, setWakingSlow] = useState(false);
   const [passcodeInput, setPasscodeInput] = useState("");
   const [submittingPasscode, setSubmittingPasscode] = useState(false);
   const [selectedCharacter, setSelectedCharacter] = useState<"female" | "male">("female");
   const abortRef = useRef<AbortController | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
 
   const loadShareLink = useCallback(async () => {
     abortRef.current?.abort();
     const ac = new AbortController();
     abortRef.current = ac;
+    setWakingSlow(false);
 
     if (!visitToken) {
       setStage({ kind: "error", reason: "invalid" });
@@ -144,6 +161,26 @@ export function GuestVisitView() {
     };
   }, [loadShareLink]);
 
+  // Show calm timeout message + Try again button if waking exceeds threshold (R-230)
+  useEffect(() => {
+    if (stage.kind !== "waking") {
+      setWakingSlow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setWakingSlow(true), WAKING_SLOW_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [stage.kind]);
+
+  // Move focus cleanly to stage heading on transition
+  const stageFocusKey =
+    stage.kind === "gift" ? `gift-${stage.unwrapped ? "char" : "invite"}` : stage.kind;
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.requestAnimationFrame(() => {
+      headingRef.current?.focus({ preventScroll: true });
+    });
+  }, [stageFocusKey]);
+
   const handleUnlockWithPasscode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (stage.kind !== "passcode" || !visitToken) return;
@@ -168,9 +205,17 @@ export function GuestVisitView() {
     }
 
     if (res.code === "WRONG_PASSCODE" || res.code === "PASSCODE_REQUIRED") {
-      setStage({ ...stage, errorKey: "guest.passcodeWrong" });
+      setStage({
+        ...stage,
+        errorKey: "guest.passcodeWrong",
+        remainingAttempts: res.remainingAttempts,
+      });
     } else if (res.code === "PASSCODE_RATE_LIMITED") {
-      setStage({ ...stage, errorKey: "guest.passcodeRateLimited" });
+      setStage({
+        ...stage,
+        errorKey: "guest.passcodeRateLimited",
+        remainingAttempts: undefined,
+      });
     } else if (res.code === "SHARE_EXPIRED") {
       setStage({ kind: "error", reason: "expired" });
     } else if (res.code === "SHARE_REVOKED") {
@@ -213,7 +258,9 @@ export function GuestVisitView() {
     const guestDisplayName =
       museum.characters?.guest?.displayName ||
       museum.meta.recipientName ||
-      (selectedCharacter === "female" ? t(locale, "guest.characterHer") : t(locale, "guest.characterHim"));
+      (selectedCharacter === "female"
+        ? t(locale, "guest.characterHer")
+        : t(locale, "guest.characterHim"));
 
     const multiplayer =
       apiBase && rtEndpoints
@@ -258,50 +305,101 @@ export function GuestVisitView() {
     });
   };
 
+  const passcodeErrorMessage = (() => {
+    if (stage.kind !== "passcode" || !stage.errorKey) return null;
+    if (stage.errorKey === "guest.passcodeRateLimited") {
+      return t(locale, "guest.passcodeRateLimited");
+    }
+    if (typeof stage.remainingAttempts === "number" && stage.remainingAttempts > 0) {
+      return formatPlural(locale, stage.remainingAttempts, {
+        one: t(locale, "guest.passcodeWrongAttemptsOne", {
+          count: formatNumber(locale, stage.remainingAttempts),
+        }),
+        other: t(locale, "guest.passcodeWrongAttemptsOther", {
+          count: formatNumber(locale, stage.remainingAttempts),
+        }),
+      });
+    }
+    return t(locale, "guest.passcodeWrong");
+  })();
+
+  const characterOptions: RadioCardOption<"female" | "male">[] = [
+    {
+      value: "female",
+      label: t(locale, "guest.characterHer"),
+      testId: "guest-char-female",
+      content: (
+        <span className="om-char-card-inner">
+          <span className="om-char-portrait-frame">
+            <img
+              src="./characters/female.webp"
+              alt={t(locale, "guest.characterHer")}
+              width={480}
+              height={640}
+              decoding="async"
+              className="om-char-portrait-img"
+            />
+          </span>
+          <h3 className="om-h3 om-char-name">{t(locale, "guest.characterHer")}</h3>
+        </span>
+      ),
+    },
+    {
+      value: "male",
+      label: t(locale, "guest.characterHim"),
+      testId: "guest-char-male",
+      content: (
+        <span className="om-char-card-inner">
+          <span className="om-char-portrait-frame">
+            <img
+              src="./characters/male.webp"
+              alt={t(locale, "guest.characterHim")}
+              width={480}
+              height={640}
+              decoding="async"
+              className="om-char-portrait-img"
+            />
+          </span>
+          <h3 className="om-h3 om-char-name">{t(locale, "guest.characterHim")}</h3>
+        </span>
+      ),
+    },
+  ];
+
   return (
     <div
       data-testid="guest-visit-view"
       dir={locale === "ar" ? "rtl" : "ltr"}
-      className="max-w-lg mx-auto px-4 py-10 flex flex-col items-center gap-6"
+      className="om-guest-shell"
     >
-      {/* Waking / Loading State */}
+      {/* 1. Waking Screen */}
       {stage.kind === "waking" && (
-        <div
-          data-testid="guest-waking-card"
-          className="w-full rounded-3xl p-8 text-center flex flex-col items-center gap-4"
-          style={{
-            background: "var(--om-surface)",
-            border: "1px solid var(--om-border-soft)",
-            boxShadow: "var(--om-shadow-soft)",
-          }}
-        >
-          <div className="text-5xl animate-pulse" aria-hidden="true">
-            🏛️✨
-          </div>
-          <h1 className="text-xl font-bold m-0" style={{ color: "var(--om-ink)" }}>
-            {t(locale, "guest.wakingTitle")}
+        <div className="om-guest-waking" data-testid="guest-waking-card">
+          <Placard label={t(locale, "guest.wakingPlacard")} />
+          <h1 ref={headingRef} tabIndex={-1} className="om-h2 om-h1-focusable">
+            {wakingSlow ? t(locale, "guest.wakingSlow") : t(locale, "guest.wakingTitle")}
           </h1>
-          <p className="text-sm m-0" style={{ color: "var(--om-ink-muted)" }}>
-            {t(locale, "guest.wakingSubtitle")}
-          </p>
+          {!wakingSlow ? (
+            <div className="om-guest-waking-bar">
+              <ProgressBar label={t(locale, "guest.wakingTitle")} />
+            </div>
+          ) : (
+            <Button
+              variant="primary"
+              size="lg"
+              data-testid="guest-retry-btn"
+              onClick={() => void loadShareLink()}
+            >
+              {t(locale, "share.retryBtn")}
+            </Button>
+          )}
         </div>
       )}
 
       {/* Friendly Error States */}
       {stage.kind === "error" && (
-        <div
-          data-testid={`guest-error-${stage.reason}`}
-          className="w-full rounded-3xl p-8 text-center flex flex-col items-center gap-4"
-          style={{
-            background: "var(--om-surface)",
-            border: "1px solid var(--om-border-soft)",
-            boxShadow: "var(--om-shadow-soft)",
-          }}
-        >
-          <div className="text-5xl" aria-hidden="true">
-            {stage.reason === "offline" ? "☁️" : stage.reason === "revoked" ? "🔒" : "💌"}
-          </div>
-          <h1 className="text-xl font-bold m-0" style={{ color: "var(--om-ink)" }}>
+        <Card className="om-guest-error-card" testId={`guest-error-${stage.reason}`}>
+          <h1 ref={headingRef} tabIndex={-1} className="om-h2 om-h1-focusable">
             {t(
               locale,
               stage.reason === "expired"
@@ -313,7 +411,7 @@ export function GuestVisitView() {
                     : "guest.errInvalidTitle",
             )}
           </h1>
-          <p className="text-sm m-0 leading-relaxed" style={{ color: "var(--om-ink-muted)" }}>
+          <p className="om-small om-guest-muted">
             {t(
               locale,
               stage.reason === "expired"
@@ -325,217 +423,162 @@ export function GuestVisitView() {
                     : "guest.errInvalidBody",
             )}
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <div className="om-guest-error-actions">
             {stage.reason === "offline" && (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="md"
                 data-testid="guest-retry-btn"
                 onClick={() => void loadShareLink()}
-                className="min-h-[48px] rounded-full px-6 text-sm font-bold text-white"
-                style={{ background: "var(--om-primary-deep)" }}
               >
                 {t(locale, "share.retryBtn")}
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
+            <Button
+              variant={stage.reason === "offline" ? "secondary" : "primary"}
+              size="md"
               onClick={() => setView("home")}
-              className="min-h-[48px] rounded-full px-6 text-sm font-bold border"
-              style={{
-                background: "#ffffff",
-                borderColor: "var(--om-border-soft)",
-                color: "var(--om-ink)",
-              }}
             >
               {t(locale, "guest.backHomeBtn")}
-            </button>
+            </Button>
           </div>
-        </div>
+        </Card>
       )}
 
-      {/* Passcode Entry Screen */}
+      {/* 2. Passcode Screen */}
       {stage.kind === "passcode" && (
-        <form
-          data-testid="guest-passcode-form"
-          onSubmit={(e) => void handleUnlockWithPasscode(e)}
-          className="w-full rounded-3xl p-7 text-center flex flex-col items-center gap-4"
-          style={{
-            background: "var(--om-surface)",
-            border: "2px solid var(--om-primary)",
-            boxShadow: "var(--om-shadow-soft)",
-          }}
-        >
-          <div className="text-4xl" aria-hidden="true">
-            🔐💌
-          </div>
-          <h1 className="text-xl font-bold m-0" style={{ color: "var(--om-ink)" }}>
-            {(locale === "ar"
-              ? stage.title.ar ?? stage.title.en
-              : stage.title.en ?? stage.title.ar) ?? t(locale, "app.name")}
-          </h1>
-          <p className="text-sm m-0" style={{ color: "var(--om-ink-muted)" }}>
-            {t(locale, "guest.passcodeSubtitle")}
-          </p>
-
-          <input
-            type="password"
-            data-testid="guest-passcode-input"
-            value={passcodeInput}
-            onChange={(e) => setPasscodeInput(e.target.value)}
-            placeholder={t(locale, "guest.passcodePlaceholder")}
-            autoComplete="off"
-            className="w-full max-w-xs min-h-[48px] rounded-2xl px-4 text-center text-base border outline-none"
-            style={{
-              background: "#ffffff",
-              borderColor: "var(--om-border-soft)",
-              color: "var(--om-ink)",
-            }}
-          />
-
-          {stage.errorKey && (
-            <div
-              role="alert"
-              data-testid="guest-passcode-error"
-              className="w-full rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-semibold"
-              style={{
-                background: "#fff1f2",
-                border: "1px solid #fda4af",
-                color: "#9f1239",
-              }}
-            >
-              {t(locale, stage.errorKey)}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            data-testid="guest-passcode-submit"
-            disabled={submittingPasscode || passcodeInput.trim().length === 0}
-            className="min-h-[48px] rounded-full px-8 text-sm sm:text-base font-bold text-white disabled:opacity-45"
-            style={{ background: "var(--om-primary-deep)" }}
+        <Card className="om-guest-passcode-card">
+          <form
+            data-testid="guest-passcode-form"
+            onSubmit={(e) => void handleUnlockWithPasscode(e)}
+            className="om-guest-passcode-form"
           >
-            {t(locale, "guest.passcodeSubmit")}
-          </button>
-        </form>
+            <h1 ref={headingRef} tabIndex={-1} className="om-h2 om-h1-focusable">
+              {t(locale, "guest.passcodeTitle")}
+            </h1>
+            {((locale === "ar" ? stage.title.ar ?? stage.title.en : stage.title.en ?? stage.title.ar) || null) && (
+              <p className="om-small om-guest-muted">
+                {locale === "ar" ? stage.title.ar ?? stage.title.en : stage.title.en ?? stage.title.ar}
+              </p>
+            )}
+
+            <TextField
+              label={t(locale, "guest.passcodeLabel")}
+              hint={t(locale, "guest.passcodeSubtitle")}
+              placeholder={t(locale, "guest.passcodePlaceholder")}
+              type="password"
+              autoComplete="off"
+              inputMode="text"
+              enterKeyHint="done"
+              value={passcodeInput}
+              onChange={(e) => setPasscodeInput(e.target.value)}
+              data-testid="guest-passcode-input"
+            />
+
+            {passcodeErrorMessage && (
+              <InlineAlert tone="danger" testId="guest-passcode-error">
+                {passcodeErrorMessage}
+              </InlineAlert>
+            )}
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              fullWidth
+              loading={submittingPasscode}
+              disabled={submittingPasscode || passcodeInput.trim().length === 0}
+              data-testid="guest-passcode-submit"
+            >
+              {t(locale, "guest.passcodeSubmit")}
+            </Button>
+          </form>
+        </Card>
       )}
 
-      {/* Gift-Box Reveal & Character Picker */}
+      {/* 3. Invitation Reveal & 4. Character Choice */}
       {stage.kind === "gift" && (() => {
-        const theme = getThemePackById(stage.museum.theme.themeId);
         const titleText =
           (locale === "ar"
             ? stage.museum.meta.title.ar ?? stage.museum.meta.title.en
             : stage.museum.meta.title.en ?? stage.museum.meta.title.ar) ??
-          t(locale, "app.name");
+          t(locale, "guest.giftTitle");
+
+        const creatorName =
+          stage.museum.meta.creatorName?.trim() ||
+          stage.museum.characters?.host?.displayName?.trim() ||
+          null;
 
         if (!stage.unwrapped) {
           return (
-            <div
-              data-testid="guest-gift-box"
-              className="w-full rounded-3xl p-8 text-center flex flex-col items-center gap-5"
-              style={{
-                background: `linear-gradient(160deg, ${theme.palette.secondary}, ${theme.palette.wall})`,
-                border: `2px solid ${theme.palette.primary}`,
-                boxShadow: "var(--om-shadow-soft)",
-              }}
-            >
-              <button
-                type="button"
-                data-testid="guest-unwrap-btn"
-                onClick={() => setStage({ ...stage, unwrapped: true })}
-                className="w-28 h-28 rounded-3xl flex items-center justify-center text-6xl shadow-md transition-transform hover:scale-105 active:scale-95"
-                style={{ background: "#ffffff", border: `2px solid ${theme.palette.primary}` }}
-                aria-label={t(locale, "guest.giftOpenBtn")}
-              >
-                🎁
-              </button>
-              <h1 className="text-xl sm:text-2xl font-bold m-0" style={{ color: "var(--om-ink)" }}>
-                {t(locale, "guest.giftTitle")}
-              </h1>
-              <p className="text-sm m-0" style={{ color: "var(--om-ink-muted)" }}>
-                {t(locale, "guest.giftTapHint")}
-              </p>
-              <button
-                type="button"
-                onClick={() => setStage({ ...stage, unwrapped: true })}
-                className="min-h-[50px] rounded-full px-8 text-base font-bold text-white shadow-md transition-transform active:scale-95"
-                style={{ background: "var(--om-primary-deep)" }}
-              >
-                {t(locale, "guest.giftOpenBtn")}
-              </button>
+            <div className="om-invitation-stage">
+              <div className="om-invitation-flap-wrap" aria-hidden="true">
+                <div className="om-invitation-flap-border" />
+                <div className="om-invitation-flap-fill" />
+              </div>
+
+              <section className="om-invitation-card" data-testid="guest-gift-box">
+                <div className="om-invitation-line om-invitation-line--1">
+                  <Placard label={t(locale, "guest.invitationPlacard")} />
+                </div>
+                <h1
+                  ref={headingRef}
+                  tabIndex={-1}
+                  className="om-h1 om-h1-focusable om-invitation-line om-invitation-line--2"
+                >
+                  {titleText}
+                </h1>
+                {creatorName && (
+                  <p className="om-small om-invitation-from om-invitation-line om-invitation-line--3">
+                    {t(locale, "guest.invitationFrom", { name: creatorName })}
+                  </p>
+                )}
+                <div className="om-invitation-cta om-invitation-line om-invitation-line--4">
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    fullWidth
+                    data-testid="guest-unwrap-btn"
+                    onClick={() => setStage({ ...stage, unwrapped: true })}
+                  >
+                    {t(locale, "guest.giftOpenBtn")}
+                  </Button>
+                </div>
+              </section>
             </div>
           );
         }
 
         return (
-          <div
-            data-testid="guest-character-select"
-            className="w-full rounded-3xl p-7 text-center flex flex-col items-center gap-5"
-            style={{
-              background: `linear-gradient(160deg, ${theme.palette.secondary}, ${theme.palette.wall})`,
-              border: `2px solid ${theme.palette.primary}`,
-              boxShadow: "var(--om-shadow-soft)",
-            }}
-          >
-            <div className="text-4xl" aria-hidden="true">
-              ✨🏛️✨
-            </div>
-            <h1 className="text-2xl font-bold m-0" style={{ color: "var(--om-ink)" }}>
-              {titleText}
-            </h1>
-            <p className="text-xs sm:text-sm m-0 font-semibold" style={{ color: "var(--om-ink-muted)" }}>
-              {t(locale, "guest.pickCharacterTitle")}
-            </p>
-
-            <div className="grid grid-cols-2 gap-3 w-full max-w-xs">
-              <button
-                type="button"
-                data-testid="guest-char-female"
-                aria-pressed={selectedCharacter === "female"}
-                onClick={() => setSelectedCharacter("female")}
-                className="min-h-[64px] rounded-2xl p-3 flex flex-col items-center justify-center gap-1 font-bold border-2 transition-transform active:scale-95"
-                style={{
-                  background: selectedCharacter === "female" ? "#ffffff" : "rgba(255,255,255,0.65)",
-                  borderColor:
-                    selectedCharacter === "female" ? "var(--om-primary-deep)" : "var(--om-border-soft)",
-                  color: "var(--om-ink)",
-                }}
-              >
-                <span className="text-2xl" aria-hidden="true">
-                  👩
-                </span>
-                <span className="text-sm">{t(locale, "guest.characterHer")}</span>
-              </button>
-              <button
-                type="button"
-                data-testid="guest-char-male"
-                aria-pressed={selectedCharacter === "male"}
-                onClick={() => setSelectedCharacter("male")}
-                className="min-h-[64px] rounded-2xl p-3 flex flex-col items-center justify-center gap-1 font-bold border-2 transition-transform active:scale-95"
-                style={{
-                  background: selectedCharacter === "male" ? "#ffffff" : "rgba(255,255,255,0.65)",
-                  borderColor:
-                    selectedCharacter === "male" ? "var(--om-primary-deep)" : "var(--om-border-soft)",
-                  color: "var(--om-ink)",
-                }}
-              >
-                <span className="text-2xl" aria-hidden="true">
-                  👨
-                </span>
-                <span className="text-sm">{t(locale, "guest.characterHim")}</span>
-              </button>
+          <section className="om-guest-character" data-testid="guest-character-select">
+            <div className="om-guest-character-head">
+              <h1 ref={headingRef} tabIndex={-1} className="om-h1 om-h1-focusable">
+                {t(locale, "guest.pickCharacterTitle")}
+              </h1>
+              <p className="om-small om-guest-muted">{titleText}</p>
             </div>
 
-            <button
-              type="button"
-              data-testid="guest-enter-3d-btn"
-              onClick={handleEnterMuseum}
-              className="min-h-[54px] rounded-full px-8 text-base font-bold text-white shadow-md transition-transform active:scale-95"
-              style={{ background: "var(--om-primary-deep)" }}
-            >
-              {t(locale, "guest.enterMuseumBtn")}
-            </button>
-          </div>
+            <RadioCards<"female" | "male">
+              ariaLabel={t(locale, "guest.pickCharacterTitle")}
+              value={selectedCharacter}
+              onChange={setSelectedCharacter}
+              options={characterOptions}
+              className="om-char-grid"
+              cardClassName="om-char-card"
+            />
+
+            <div className="om-guest-character-cta">
+              <Button
+                variant="primary"
+                size="lg"
+                fullWidth
+                data-testid="guest-enter-3d-btn"
+                onClick={handleEnterMuseum}
+              >
+                {t(locale, "guest.enterMuseumBtn")}
+              </Button>
+            </div>
+          </section>
         );
       })()}
     </div>

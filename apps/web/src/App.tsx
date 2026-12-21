@@ -86,10 +86,16 @@ function AppShell() {
     const onHash = () => {
       const next = () => syncViewFromHash(window.location.hash);
       const docWithVt = document as Document & {
-        startViewTransition?: (cb: () => void) => void;
+        startViewTransition?: (cb: () => void) => { ready?: Promise<unknown>; finished?: Promise<unknown> };
       };
       if (!isLowEnd && typeof docWithVt.startViewTransition === "function") {
-        docWithVt.startViewTransition(next);
+        try {
+          const vt = docWithVt.startViewTransition(next);
+          vt?.ready?.catch(() => {});
+          vt?.finished?.catch(() => {});
+        } catch {
+          next();
+        }
       } else {
         next();
       }
@@ -136,7 +142,6 @@ function AppShell() {
 
   const isImmersiveWalk = view === "walk";
   const isGalleryDebug = view === "ui-gallery";
-  const isGuestWakingOrFlow = view === "visit";
 
   return (
     <div className={isImmersiveWalk ? "om-shell om-shell--immersive" : "om-shell"}>
@@ -150,7 +155,7 @@ function AppShell() {
         {routeAnnouncement}
       </div>
 
-      {!isImmersiveWalk && !isGalleryDebug && !isGuestWakingOrFlow && (
+      {!isImmersiveWalk && !isGalleryDebug && (
         <header className="om-topbar">
           <div className="om-topbar-inner">
             <button

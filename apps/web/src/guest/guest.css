@@ -1,0 +1,281 @@
+/* Our Museum — Guest Entry Flow (Section 7.10, 2B.4, R-087, R-154..R-157)
+ * Mobile-first, logical CSS properties only. Zero gradients, zero pills, zero card shadows.
+ */
+
+.om-guest-shell {
+  width: 100%;
+  min-height: calc(100dvh - 64px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-inline: max(var(--om-gutter), env(safe-area-inset-left))
+    max(var(--om-gutter), env(safe-area-inset-right));
+  padding-block: var(--om-sp-8) max(var(--om-sp-12), env(safe-area-inset-bottom));
+}
+
+/* 1. Waking screen */
+.om-guest-waking {
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--om-sp-4);
+}
+
+.om-guest-waking .om-placard {
+  align-items: center;
+}
+
+.om-guest-waking-bar {
+  width: 100%;
+  max-width: 240px;
+}
+
+.om-guest-muted {
+  margin: 0;
+  color: var(--om-ink-2);
+}
+
+/* 2. Passcode Card (max 400px) & Error Card (max 440px) */
+.om-guest-passcode-card {
+  width: 100%;
+  max-width: 400px;
+}
+
+.om-guest-passcode-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-4);
+}
+
+.om-guest-error-card {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-4);
+}
+
+.om-guest-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--om-sp-3);
+  margin-block-start: var(--om-sp-2);
+}
+
+/* 3. Invitation Reveal — THE expressive signature moment (Section 7.10 & 2B.4, R-087, R-156) */
+.om-invitation-stage {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  padding-block-start: var(--om-sp-8);
+  perspective: 960px;
+}
+
+/* Optional 1px-bordered CSS clip-path envelope flap rotating open over 400ms behind the card */
+.om-invitation-flap-wrap {
+  position: absolute;
+  inset-block-start: var(--om-sp-8);
+  inset-inline: var(--om-sp-2);
+  height: 108px;
+  transform-origin: top center;
+  pointer-events: none;
+  z-index: 0;
+  animation: omFlapOpen 400ms var(--om-ease) 120ms both;
+}
+
+.om-invitation-flap-border {
+  position: absolute;
+  inset: 0;
+  background: var(--om-line);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.om-invitation-flap-fill {
+  position: absolute;
+  inset: 1.5px;
+  background: var(--om-surface-2);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+@keyframes omFlapOpen {
+  from {
+    transform: rotateX(0deg);
+    opacity: 0.95;
+  }
+  to {
+    transform: rotateX(-165deg);
+    opacity: 0.86;
+  }
+}
+
+.om-invitation-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  min-height: 320px;
+  background: var(--om-surface);
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-card);
+  padding: var(--om-sp-8) var(--om-sp-6);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--om-sp-4);
+  animation: omInvitationCardIn 240ms var(--om-ease) both;
+}
+
+@media (min-width: 640px) {
+  .om-invitation-card {
+    padding: var(--om-sp-8);
+  }
+}
+
+@keyframes omInvitationCardIn {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.om-invitation-line {
+  animation: omInvitationLineIn 220ms var(--om-ease) both;
+}
+
+.om-invitation-line--1 { animation-delay: 80ms; }
+.om-invitation-line--2 { animation-delay: 140ms; }
+.om-invitation-line--3 { animation-delay: 200ms; }
+.om-invitation-line--4 { animation-delay: 260ms; }
+
+@keyframes omInvitationLineIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.om-invitation-from {
+  margin: 0;
+  color: var(--om-ink-2);
+}
+
+.om-invitation-cta {
+  margin-block-start: var(--om-sp-2);
+  width: 100%;
+}
+
+@media (min-width: 480px) {
+  .om-invitation-cta {
+    width: auto;
+  }
+}
+
+/* Reduced motion & low-end: instant reveal, no flap animation */
+@media (prefers-reduced-motion: reduce) {
+  .om-invitation-flap-wrap {
+    display: none;
+  }
+  .om-invitation-card,
+  .om-invitation-line {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+html[data-low-end="true"] .om-invitation-flap-wrap {
+  display: none;
+}
+
+html[data-low-end="true"] .om-invitation-card,
+html[data-low-end="true"] .om-invitation-line {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
+/* 4. Character Choice (Section 7.10, R-157) */
+.om-guest-character {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-6);
+}
+
+.om-guest-character-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+}
+
+.om-char-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--om-sp-3);
+}
+
+@media (min-width: 360px) {
+  .om-char-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--om-sp-4);
+  }
+}
+
+.om-char-card {
+  padding: var(--om-sp-3);
+}
+
+.om-char-card .om-radio-check {
+  inset-block-start: auto;
+  inset-block-end: var(--om-sp-3);
+  inset-inline-end: var(--om-sp-3);
+}
+
+.om-char-card-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-3);
+  width: 100%;
+}
+
+.om-char-portrait-frame {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  background: var(--om-surface-2);
+  border: 1px solid var(--om-line);
+  border-radius: 2px;
+  overflow: hidden;
+  display: block;
+}
+
+.om-char-portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.om-char-name {
+  margin: 0;
+  color: var(--om-ink);
+  padding-inline-end: var(--om-sp-6);
+}
+
+.om-guest-character-cta {
+  display: flex;
+  justify-content: flex-start;
+}

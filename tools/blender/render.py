@@ -20,6 +20,7 @@ THIS_DIR = Path(__file__).resolve().parent
 if str(THIS_DIR) not in sys.path:
     sys.path.insert(0, str(THIS_DIR))
 
+from build_characters import build_character_portrait_scene  # noqa: E402
 from build_gallery import THEME_LOOKS, build_gallery_scene  # noqa: E402
 
 
@@ -83,6 +84,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--preset", choices=["morning", "late-afternoon", "dusk"], default="late-afternoon")
     parser.add_argument("--all", action="store_true", help="Render all three lighting presets")
     parser.add_argument("--themes", action="store_true", help="Render all 5 theme previews (1600x1000)")
+    parser.add_argument("--characters", action="store_true", help="Render male and female character portraits (900x1200)")
     parser.add_argument("--width", type=int, default=3200)
     parser.add_argument("--height", type=int, default=2000)
     parser.add_argument("--samples", type=int, default=160)
@@ -100,6 +102,22 @@ def main() -> None:
     args = parse_args()
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.characters:
+        w = args.width if args.width != 3200 else 900
+        h = args.height if args.height != 2000 else 1200
+        for char_id in ("female", "male"):
+            t0 = time.time()
+            print(f"[render.py] Building character portrait={char_id} ({w}x{h}, {args.samples} samples)...")
+            scene = build_character_portrait_scene(char_id)
+            configure_cycles(scene, w, h, args.samples, args.bit_depth)
+            out_path = out_dir / f"character-{char_id}.png"
+            scene.render.filepath = str(out_path)
+            bpy.ops.render.render(write_still=True)
+            elapsed = time.time() - t0
+            size_mb = out_path.stat().st_size / (1024 * 1024) if out_path.exists() else 0.0
+            print(f"[render.py] Wrote {out_path} ({size_mb:.2f} MB) in {elapsed:.1f}s")
+        return
 
     if args.themes:
         w = args.width if args.width != 3200 else 1600

@@ -27,9 +27,9 @@
 
 ## Current State
 
-- **Current Step:** Step 6 — Gate F: Guest Flow (Waking, Passcode, Invitation Reveal, Character Choice + Blender static character portraits)
-- **Last Commit:** Gate E Steps 5–7 + Mid-Task Re-Audit #2 commit + tag `redesign-checkpoint-gate-e`
-- **Next Action:** Render 2 static WebP character portraits (`female`, `male` on `surface-2`) via `tools/blender/` + `scripts/capture-character-portraits.mjs`; restyle `GuestVisitView.tsx` + `guest.css`; save Gate F checkpoint & tag `redesign-checkpoint-gate-f`
+- **Current Step:** Step 7 — Gate G: In-Museum HUD, Look Closer, Guestbook, 3D Loading + Mid-Task Re-Audit #3
+- **Last Commit:** Gate F Guest Flow commit + tag `redesign-checkpoint-gate-f`
+- **Next Action:** Restyle `WalkDemo.tsx` (3D loading overlay, 4-control dark HUD, auto-hide, 6s hint, portrait+landscape mobile support), `TouchControls.tsx`, `MultiplayerHud.tsx` (HudMenuSheet, Chat panel/sheet, Partner chip, clean alerts), `LookCloserModal.tsx`, `GuestbookModal.tsx`, `RemotePartnerRig.tsx`, `LandscapeGate.tsx`; update Phase 6/7 E2E; measure HUD footprint/cost/FPS/contrast; save Gate G checkpoint + Mid-Task Re-Audit #3 & tag `redesign-checkpoint-gate-g`
 - **Open BLOCKED Rows:** None
 
 ## Checkpoint History
@@ -44,4 +44,5 @@
 | Step 4 Refactor | — | `0702868` | Split `CreatorWizard.tsx` into 6 hooks + 7 lazy-loaded step chunks with zero visual change and green tests |
 | Gate C Wizard + Step 1 | `redesign-checkpoint-gate-c` | `075692a` | Quiet-gallery Wizard Shell (`Stepper`, 12-col cols 3–9 form column, sticky thumb bar, top-bar Undo/Redo portal, dynamic title/focus/scroll restore, next-step preloading), deleted `MascotGuide.tsx`, clean `StepStory.tsx` + hairline `AiSuggestionsSheet.tsx` + in-sheet `PhotoAiPrivacySection` (zero modal-on-modal), Mid-Task Re-Audit #1 PASS (`console_errors=0`, `overflows=0`, `small_targets=0`) |
 | Gate D Steps 2–4 | `redesign-checkpoint-gate-d` | `5767a2e` | 5 Blender Cycles theme previews (`8.3–10.4 kB` WebP via `scripts/capture-theme-previews.mjs`), `StepSize.tsx`, `StepLook.tsx`, `StepPhotos.tsx`, `console_errors=0`, `overflows=0`, `small_targets=0` |
-| Gate E Steps 5–7 | `redesign-checkpoint-gate-e` | *(next commit)* | `StepArrange.tsx` + `ArtworkInspector.tsx` (architectural plan, pinch-zoom, 250ms long-press drag, keyboard parity, 3-detent mobile Inspector Sheet), `StepWords.tsx` + `WallTextPreview3D.tsx` (`frameloop="demand"`, DPR <= 1.5, 1/frame lazy Canvas2D 11 style thumbs, 9 template Canvas2D tiles Sheet, collapsed More options), `StepShare.tsx` (Summary mat card, Passcode/Expiry disclosure switches, 240ms cross-fade, Privacy Photo-AI, 64px Danger Zone), Landing shots refreshed, Mid-Task Re-Audit #2 PASS (`console_errors=0`, `overflows=0`, `small_targets=0`) |
+| Gate E Steps 5–7 | `redesign-checkpoint-gate-e` | `1a104bf` | `StepArrange.tsx` + `ArtworkInspector.tsx` (architectural plan, pinch-zoom, 250ms long-press drag, keyboard parity, 3-detent mobile Inspector Sheet), `StepWords.tsx` + `WallTextPreview3D.tsx` (`frameloop="demand"`, DPR <= 1.5, 1/frame lazy Canvas2D 11 style thumbs, 9 template Canvas2D tiles Sheet, collapsed More options), `StepShare.tsx` (Summary mat card, Passcode/Expiry disclosure switches, 240ms cross-fade, Privacy Photo-AI, 64px Danger Zone), Landing shots refreshed, Mid-Task Re-Audit #2 PASS (`console_errors=0`, `overflows=0`, `small_targets=0`) |
+| Gate F Guest Flow | `redesign-checkpoint-gate-f` | *(next commit)* | Blender 5.3 Cycles studio portraits (`female.webp`/`male.webp`, 4.1 kB each), redesigned `GuestVisitView.tsx` + `guest.css` (Waking + 10s slow retry, Passcode + plural remaining attempts, Invitation Reveal flat 480x320 card + 400ms CSS flap + 60ms stagger, Character Choice side-by-side >= 360px), restored 64px top bar on `#visit`, strict `R-211` placard discipline (`console_errors=0`, `overflows=0`, `small_targets=0`) |
