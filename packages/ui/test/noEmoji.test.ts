@@ -25,7 +25,6 @@ const PENDING_REDESIGN_FILES = new Set<string>([
   "packages/ui/src/i18n/en.json",
   "packages/ui/src/i18n/ar.json",
   "packages/shared/src/wallText.ts",
-  "apps/web/src/App.tsx",
   "apps/web/src/artwork/LookCloserModal.tsx",
   "apps/web/src/creator/components/AiRecommendationsPanel.tsx",
   "apps/web/src/creator/components/ArtworkInspector.tsx",

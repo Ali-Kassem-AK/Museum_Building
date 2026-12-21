@@ -1,43 +1,82 @@
-import { Suspense, lazy, useEffect } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import {
+  InlineAlert,
+  ProgressBar,
+  SegmentedControl,
   ToastProvider,
   applyLocaleToDocument,
   t,
   useLowEndMode,
+  useToast,
   useVisualViewport,
 } from "@our-museum/ui";
-import { useAppStore } from "./store.js";
-import { SpikeA } from "./spikes/SpikeA.js";
-import { SpikeB } from "./spikes/SpikeB.js";
-import { WalkDemo } from "./walk/WalkDemo.js";
-import { InstallBanner } from "./components/InstallBanner.js";
+import { LandingView } from "./landing/LandingView.js";
+import { useAppStore, type ViewMode } from "./store.js";
+import "./shell.css";
 
-// Code-split Creator Wizard, Guest Visit Flow, and Debug UI Gallery
+// Strict route-level code splitting: Landing never loads Three.js, Creator, Guest, or debug routes
 const CreatorWizard = lazy(() =>
   import("./creator/components/CreatorWizard.js").then((m) => ({ default: m.CreatorWizard })),
 );
 const GuestVisitView = lazy(() =>
   import("./guest/GuestVisitView.js").then((m) => ({ default: m.GuestVisitView })),
 );
+const WalkDemo = lazy(() =>
+  import("./walk/WalkDemo.js").then((m) => ({ default: m.WalkDemo })),
+);
+const SpikeA = lazy(() =>
+  import("./spikes/SpikeA.js").then((m) => ({ default: m.SpikeA })),
+);
+const SpikeB = lazy(() =>
+  import("./spikes/SpikeB.js").then((m) => ({ default: m.SpikeB })),
+);
 const UiGalleryView = lazy(() =>
   import("./debug/UiGalleryView.js").then((m) => ({ default: m.UiGalleryView })),
 );
-
-// Strictly dev-only: Vite replaces import.meta.env.DEV with false in production builds,
-// so Rollup tree-shakes LayoutDebugView and layoutDebugModel completely out of dist/.
 const LayoutDebugView = import.meta.env.DEV
   ? lazy(() => import("./debug/LayoutDebugView.js").then((m) => ({ default: m.LayoutDebugView })))
   : null;
 
-export function App() {
+function RouteLoadingFallback({ label }: { label: string }) {
+  return (
+    <div className="om-route-fallback">
+      <p className="om-small">{label}</p>
+      <div className="om-route-fallback-bar">
+        <ProgressBar label={label} />
+      </div>
+    </div>
+  );
+}
+
+function getTitleForView(view: ViewMode, locale: "en" | "ar"): string {
+  switch (view) {
+    case "create":
+      return t(locale, "shell.pageTitleCreate");
+    case "visit":
+      return t(locale, "shell.pageTitleVisit");
+    case "walk":
+      return t(locale, "shell.pageTitleWalk");
+    default:
+      return t(locale, "app.name");
+  }
+}
+
+function AppShell() {
   const locale = useAppStore((s) => s.locale);
   const view = useAppStore((s) => s.view);
-  const toggleLocale = useAppStore((s) => s.toggleLocale);
+  const setLocale = useAppStore((s) => s.setLocale);
   const setView = useAppStore((s) => s.setView);
   const syncViewFromHash = useAppStore((s) => s.syncViewFromHash);
 
-  useLowEndMode();
+  const { isLowEnd } = useLowEndMode();
   useVisualViewport();
+  const { showToast } = useToast();
+
+  const [isOffline, setIsOffline] = useState(
+    () => typeof navigator !== "undefined" && navigator.onLine === false,
+  );
+  const [routeAnnouncement, setRouteAnnouncement] = useState("");
+  const prevViewRef = useRef<ViewMode>(view);
 
   useEffect(() => {
     applyLocaleToDocument(locale);
@@ -45,249 +84,156 @@ export function App() {
 
   useEffect(() => {
     const onHash = () => {
-      syncViewFromHash(window.location.hash);
+      const next = () => syncViewFromHash(window.location.hash);
+      const docWithVt = document as Document & {
+        startViewTransition?: (cb: () => void) => void;
+      };
+      if (!isLowEnd && typeof docWithVt.startViewTransition === "function") {
+        docWithVt.startViewTransition(next);
+      } else {
+        next();
+      }
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, [syncViewFromHash]);
+  }, [syncViewFromHash, isLowEnd]);
+
+  // Network lifecycle: offline top alert & reconnected toast (Section 2A.4 & Section 9)
+  useEffect(() => {
+    const onOffline = () => setIsOffline(true);
+    const onOnline = () => {
+      setIsOffline(false);
+      showToast({ message: t(locale, "shell.reconnectedToast") });
+    };
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [locale, showToast]);
+
+  // Dynamic page title, polite route announcement, scroll reset, and H1 focus on route transitions
+  useEffect(() => {
+    const title = getTitleForView(view, locale);
+    document.title = title;
+
+    if (prevViewRef.current !== view) {
+      prevViewRef.current = view;
+      setRouteAnnouncement(t(locale, "shell.routeAnnounced", { title }));
+      if (view !== "walk") {
+        window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+        window.requestAnimationFrame(() => {
+          const h1 = document.querySelector<HTMLElement>("main h1");
+          if (h1) {
+            if (!h1.hasAttribute("tabindex")) h1.setAttribute("tabindex", "-1");
+            h1.focus({ preventScroll: true });
+          }
+        });
+      }
+    }
+  }, [view, locale]);
 
   const isImmersiveWalk = view === "walk";
   const isGalleryDebug = view === "ui-gallery";
+  const isGuestWakingOrFlow = view === "visit";
 
   return (
-    <ToastProvider>
-    <div
-      className={isImmersiveWalk ? "h-dvh w-full overflow-hidden" : "min-h-dvh flex flex-col"}
-      style={{ background: "var(--om-bg-cream)" }}
-    >
-      {!isImmersiveWalk && !isGalleryDebug && (
-        <header
-          className="h-16 px-4 flex items-center justify-between gap-2 shrink-0"
-          style={{
-            background: "var(--om-surface)",
-            borderBottom: "1px solid var(--om-border-soft)",
-          }}
-        >
-        <button
-          type="button"
-          onClick={() => setView("home")}
-          className="flex items-center gap-2 font-bold text-base bg-transparent border-0 px-1"
-          style={{ color: "var(--om-ink)" }}
-        >
-          <span aria-hidden="true">🌸</span>
-          <span>{t(locale, "app.name")}</span>
-        </button>
+    <div className={isImmersiveWalk ? "om-shell om-shell--immersive" : "om-shell"}>
+      {!isImmersiveWalk && (
+        <a href="#main-content" className="om-skip-link">
+          {t(locale, "shell.skipToContent")}
+        </a>
+      )}
 
-        <nav className="flex items-center gap-1.5">
-          <button
-            type="button"
-            data-testid="nav-create-btn"
-            onClick={() => setView("create")}
-            className="rounded-full px-3 text-xs sm:text-sm font-bold"
-            style={{
-              background: view === "create" ? "var(--om-primary-deep)" : "var(--om-secondary)",
-              color: view === "create" ? "#ffffff" : "var(--om-ink)",
-            }}
-          >
-            ✨ {t(locale, "nav.create")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setView("walk")}
-            className="rounded-full px-3 text-xs sm:text-sm font-semibold"
-            style={{
-              background: "var(--om-surface-soft)",
-              color: "var(--om-ink)",
-            }}
-          >
-            {t(locale, "nav.walk")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setView("spike-a")}
-            className="hidden sm:inline-flex items-center rounded-full px-3 text-xs sm:text-sm font-semibold"
-            style={{
-              background: view === "spike-a" ? "var(--om-primary)" : "var(--om-surface-soft)",
-              color: "var(--om-ink)",
-            }}
-          >
-            {t(locale, "nav.spikeA")}
-          </button>
-          <button
-            type="button"
-            onClick={() => setView("spike-b")}
-            className="hidden sm:inline-flex items-center rounded-full px-3 text-xs sm:text-sm font-semibold"
-            style={{
-              background: view === "spike-b" ? "var(--om-primary)" : "var(--om-surface-soft)",
-              color: "var(--om-ink)",
-            }}
-          >
-            {t(locale, "nav.spikeB")}
-          </button>
-          <button
-            type="button"
-            onClick={toggleLocale}
-            className="rounded-full px-3 text-xs sm:text-sm font-bold border"
-            style={{
-              background: "var(--om-surface)",
-              borderColor: "var(--om-border-soft)",
-              color: "var(--om-primary-deep)",
-            }}
-          >
-            {locale === "en" ? t(locale, "lang.switchToAr") : t(locale, "lang.switchToEn")}
-          </button>
-          </nav>
+      <div className="om-sr-only" aria-live="polite" aria-atomic="true">
+        {routeAnnouncement}
+      </div>
+
+      {!isImmersiveWalk && !isGalleryDebug && !isGuestWakingOrFlow && (
+        <header className="om-topbar">
+          <div className="om-topbar-inner">
+            <button
+              type="button"
+              onClick={() => setView("home")}
+              className="om-wordmark-btn"
+              data-testid="topbar-wordmark"
+            >
+              <span className="om-wordmark">Our Museum</span>
+            </button>
+
+            <div className="om-topbar-end">
+              <SegmentedControl
+                ariaLabel={t(locale, "shell.language")}
+                value={locale}
+                onChange={setLocale}
+                options={[
+                  { value: "en", label: "EN", testId: "lang-btn-en" },
+                  { value: "ar", label: "العربية", testId: "lang-btn-ar" },
+                ]}
+              />
+            </div>
+          </div>
         </header>
       )}
 
-      <main className={isImmersiveWalk ? "h-full w-full" : "flex-1"}>
+      {!isImmersiveWalk && isOffline && (
+        <div className="om-offline-bar">
+          <InlineAlert tone="warning" testId="global-offline-alert">
+            {t(locale, "shell.offlineAlert")}
+          </InlineAlert>
+        </div>
+      )}
+
+      <main
+        id="main-content"
+        className={isImmersiveWalk ? "om-main om-main--immersive" : "om-main om-route-fade"}
+      >
+        {view === "home" && <LandingView />}
         {view === "create" && (
-          <Suspense
-            fallback={
-              <div className="p-10 text-center text-sm font-semibold" style={{ color: "var(--om-ink-muted)" }}>
-                {t(locale, "status.waking")}
-              </div>
-            }
-          >
+          <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
             <CreatorWizard />
           </Suspense>
         )}
         {view === "visit" && (
-          <Suspense
-            fallback={
-              <div className="p-10 text-center text-sm font-semibold" style={{ color: "var(--om-ink-muted)" }}>
-                {t(locale, "guest.wakingTitle")}
-              </div>
-            }
-          >
+          <Suspense fallback={<RouteLoadingFallback label={t(locale, "guest.wakingTitle")} />}>
             <GuestVisitView />
           </Suspense>
         )}
-        {view === "walk" && <WalkDemo />}
-        {view === "spike-a" && <SpikeA />}
-        {view === "spike-b" && <SpikeB />}
+        {view === "walk" && (
+          <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
+            <WalkDemo />
+          </Suspense>
+        )}
+        {view === "spike-a" && (
+          <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
+            <SpikeA />
+          </Suspense>
+        )}
+        {view === "spike-b" && (
+          <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
+            <SpikeB />
+          </Suspense>
+        )}
         {view === "ui-gallery" && (
-          <Suspense fallback={<div className="p-8 om-small">{t(locale, "status.waking")}</div>}>
+          <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
             <UiGalleryView />
           </Suspense>
         )}
         {import.meta.env.DEV && view === "layout-debug" && LayoutDebugView && (
-          <Suspense
-            fallback={
-              <div className="p-8 text-center text-sm" style={{ color: "var(--om-ink-muted)" }}>
-                Loading layout debugger…
-              </div>
-            }
-          >
+          <Suspense fallback={<RouteLoadingFallback label="Loading layout debugger" />}>
             <LayoutDebugView />
           </Suspense>
         )}
-        {view === "home" && (
-          <div className="max-w-2xl mx-auto px-4 py-10">
-            <div className="text-center mb-8">
-              <div className="text-4xl mb-2" aria-hidden="true">
-                🏛️💌
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-bold mb-2">
-                {t(locale, "home.welcome")}
-              </h1>
-              <p className="text-sm sm:text-base" style={{ color: "var(--om-ink-muted)" }}>
-                {t(locale, "home.subtitle")}
-              </p>
-            </div>
-
-            <InstallBanner locale={locale} />
-
-            <button
-              type="button"
-              data-testid="home-create-card"
-              onClick={() => setView("create")}
-              className="w-full text-start rounded-3xl p-6 mb-4 transition-transform active:scale-[0.98]"
-              style={{
-                background: "linear-gradient(135deg, #fff4f7, #ffffff)",
-                border: "2px solid var(--om-primary-deep)",
-                boxShadow: "var(--om-shadow-soft)",
-              }}
-            >
-              <div className="text-2xl mb-2" aria-hidden="true">
-                ✨🖼️🏛️
-              </div>
-              <div className="font-bold text-lg mb-1" style={{ color: "var(--om-ink)" }}>
-                {t(locale, "home.createCardTitle")}
-              </div>
-              <p className="text-sm m-0" style={{ color: "var(--om-ink-muted)" }}>
-                {t(locale, "home.createCardDesc")}
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setView("walk")}
-              className="w-full text-start rounded-3xl p-6 mb-4 transition-transform active:scale-[0.98]"
-              style={{
-                background: "var(--om-surface)",
-                border: "2px solid var(--om-primary)",
-                boxShadow: "var(--om-shadow-soft)",
-              }}
-            >
-              <div className="text-2xl mb-2" aria-hidden="true">
-                🚶‍♀️🏛️
-              </div>
-              <div className="font-bold text-base mb-1">
-                {t(locale, "home.walkCardTitle")}
-              </div>
-              <p className="text-sm m-0" style={{ color: "var(--om-ink-muted)" }}>
-                {t(locale, "home.walkCardDesc")}
-              </p>
-            </button>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setView("spike-a")}
-                className="text-start rounded-3xl p-6 transition-transform active:scale-[0.98]"
-                style={{
-                  background: "var(--om-surface)",
-                  border: "1px solid var(--om-border-soft)",
-                  boxShadow: "var(--om-shadow-soft)",
-                }}
-              >
-                <div className="text-2xl mb-2" aria-hidden="true">
-                  🖼️
-                </div>
-                <div className="font-bold text-base mb-1">
-                  {t(locale, "home.spikeACardTitle")}
-                </div>
-                <p className="text-sm m-0" style={{ color: "var(--om-ink-muted)" }}>
-                  {t(locale, "home.spikeACardDesc")}
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setView("spike-b")}
-                className="text-start rounded-3xl p-6 transition-transform active:scale-[0.98]"
-                style={{
-                  background: "var(--om-surface)",
-                  border: "1px solid var(--om-border-soft)",
-                  boxShadow: "var(--om-shadow-soft)",
-                }}
-              >
-                <div className="text-2xl mb-2" aria-hidden="true">
-                  💞
-                </div>
-                <div className="font-bold text-base mb-1">
-                  {t(locale, "home.spikeBCardTitle")}
-                </div>
-                <p className="text-sm m-0" style={{ color: "var(--om-ink-muted)" }}>
-                  {t(locale, "home.spikeBCardDesc")}
-                </p>
-              </button>
-            </div>
-          </div>
-        )}
       </main>
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <ToastProvider>
+      <AppShell />
     </ToastProvider>
   );
 }

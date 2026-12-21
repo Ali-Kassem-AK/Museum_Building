@@ -2,13 +2,13 @@
   "id": "/",
   "name": "Our Museum",
   "short_name": "Our Museum",
-  "description": "A cozy 3D museum for walking through your favorite memories together.",
+  "description": "Turn your photos into a private 3D museum you can walk through together.",
   "start_url": "/#walk",
   "scope": "/",
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],
-  "background_color": "#FFF9F5",
-  "theme_color": "#FFEFF4",
+  "background_color": "#F7F4EE",
+  "theme_color": "#F7F4EE",
   "icons": [
     {
       "src": "/icons/icon-192.png",

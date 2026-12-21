@@ -25,7 +25,7 @@ jobs:
       - run: pnpm run typecheck
       - run: pnpm run test
       - run: pnpm run build
-      - run: node scripts/check-budgets.mjs --warn
+      - run: node scripts/check-budgets.mjs
 
   python:
     name: Python FastAPI services (ai & media)

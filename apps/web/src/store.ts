@@ -84,9 +84,10 @@ export function resolveViewFromHash(
   const h = parseHashRoute(hash);
   const debugEnabled = isDebugModeEnabled(search, hash);
   if (h === "create" || h === "walk") return h;
-  if (h === "spike-a" || h === "spike-b") return h;
-  if (h === "ui-gallery" && (debugEnabled || isDev)) return "ui-gallery";
   if (h.startsWith("visit/")) return "visit";
+  if ((h === "spike-a" || h === "spike-b" || h === "ui-gallery") && (debugEnabled || isDev)) {
+    return h;
+  }
   if (import.meta.env.DEV && isDev && h === "layout-debug") return "layout-debug";
   return "home";
 }

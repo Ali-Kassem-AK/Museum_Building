@@ -17,6 +17,10 @@ const TARGET_DIRS = [
   path.join(ROOT, "apps", "web", "src", "landing"),
 ];
 
+const TARGET_FILES = [
+  path.join(ROOT, "apps", "web", "src", "App.tsx"),
+];
+
 function walkTsx(dir) {
   const out = [];
   if (!fs.existsSync(dir)) return out;
@@ -29,8 +33,11 @@ function walkTsx(dir) {
 }
 
 const violations = [];
-for (const dir of TARGET_DIRS) {
-  for (const file of walkTsx(dir)) {
+const allFiles = [
+  ...TARGET_FILES.filter((f) => fs.existsSync(f)),
+  ...TARGET_DIRS.flatMap((dir) => walkTsx(dir)),
+];
+for (const file of allFiles) {
     // Exclude pre-existing dev-only LayoutDebugView.tsx
     if (file.endsWith("LayoutDebugView.tsx")) continue;
     const rel = path.relative(ROOT, file).replace(/\\/g, "/");
@@ -40,7 +47,6 @@ for (const dir of TARGET_DIRS) {
         violations.push(`${rel}:${idx + 1}: ${line.trim().slice(0, 100)}`);
       }
     });
-  }
 }
 
 if (violations.length > 0) {
