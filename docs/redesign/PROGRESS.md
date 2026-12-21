@@ -27,13 +27,15 @@
 
 ## Current State
 
-- **Current Step:** Step 0b — GATE 0: Art direction board
-- **Last Commit:** Step 0 baseline commit on `redesign/ui-ux`
-- **Next Action:** Render 3 Blender Cycles hero lighting options (morning, late afternoon, dusk), build type specimen & motion sheet, select hero, save Gate 0 checkpoint & tag `redesign-checkpoint-gate-0`
+- **Current Step:** Step 2 — Gate A: Foundation (tokens, fonts CSS, `packages/ui` 21 primitives + tests, `#ui-gallery`, `noEmoji.test.ts`, `check-budgets.mjs`, Lighthouse CI, Playwright device matrix)
+- **Last Commit:** Step 1 Design Spec commit on `redesign/ui-ux` (after `redesign-checkpoint-gate-0`)
+- **Next Action:** Build Gate A foundation, verify unit tests + contrast + `#ui-gallery` phone-first EN/AR screenshots, save Gate A checkpoint & tag `redesign-checkpoint-gate-a`
 - **Open BLOCKED Rows:** None
 
 ## Checkpoint History
 
 | Checkpoint | Tag | Commit | Summary |
 |---|---|---|---|
-| Step 0 Baseline | — | *(see git log)* | 96 before screenshots, BASELINE.md, emoji audit, UNDERSTANDING.md, DECISIONS_LOG.md, REQUIREMENTS.md (245 rows), self-hosted OFL fonts, CC0 plates |
+| Step 0 Baseline | — | `c705df5` | 96 before screenshots, BASELINE.md, emoji audit, UNDERSTANDING.md, DECISIONS_LOG.md, REQUIREMENTS.md (245 rows), self-hosted OFL fonts, CC0 plates |
+| Gate 0 Art Direction | `redesign-checkpoint-gate-0` | *(next commit)* | 3x 3200x2000 16-bit Blender Cycles hero renders (`morning`, `late-afternoon`, `dusk`), chose `late-afternoon`, phone hero 13.9 kB AVIF / 16.8 kB WebP, OG card 44.8 kB, EN/AR type specimen, normal+reduced motion sheet WebM, 3-ref comparison & Slop Audit |
+| Step 1 Design Spec | — | *(following commit)* | `scripts/check-contrast.mjs` (38/38 WCAG AA PASS, DL-13 `--om-line-strong: #8C8479`), `docs/DESIGN_SYSTEM.md`, `docs/redesign/PLAN.md` |

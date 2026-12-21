@@ -84,11 +84,11 @@ Statuses: `TODO` | `IN PROGRESS` | `DONE` | `BLOCKED` | `DEVIATION`.
 | R-077 | 2A.8 | Verify screenshots at 320, 360, 390, 412, 430 portrait & 667, 844, 915 landscape (EN & AR), plus 200% text, reduced motion, `forced-colors: active`, keyboard open, RTL sheet/swipe direction | TODO | — | Automated Playwright verification |
 | R-078 | 2A.9 | Create `docs/redesign/PHONE_TEST_CHECKLIST.md` with all real-device scenarios marked `NOT TESTED` for supervisor | TODO | — | Created in QA phase |
 | R-079 | 2B.1 | Stay on Vite + React + strict TypeScript (`strict: true`, no `any`, no uncommented `@ts-ignore`, no Next.js, no Framer Motion/GSAP) | TODO | — | Checked by typecheck & eslint |
-| R-080 | 2B.2 | Produce Blender Cycles hero render (quiet gallery, CC0 plates, 35-40mm eye height 1.6m, 4500K skylight, oxblood <= 1 accent, AgX/Filmic, OIDN, 3200x2000 master) exported via `sharp` to AVIF+WebP in 16:10 desktop, 4:3 tablet, 4:5 phone (<= 80 kB phone) | TODO | — | Gate 0 deliverable |
-| R-081 | 2B.2 | Commit reproducible Python scripts + `render.py` + README under `tools/blender/` (no `.blend` > 5 MB) | TODO | — | Gate 0 deliverable |
+| R-080 | 2B.2 | Produce Blender Cycles hero render (quiet gallery, CC0 plates, 35-40mm eye height 1.6m, 4500K skylight, oxblood <= 1 accent, AgX/Filmic, OIDN, 3200x2000 master) exported via `sharp` to AVIF+WebP in 16:10 desktop, 4:3 tablet, 4:5 phone (<= 80 kB phone) | DONE | `apps/web/public/hero/*.{avif,webp}` (phone 13.9 kB AVIF / 16.8 kB WebP) | Rendered in Blender 5.3 Cycles OptiX 160 samples 16-bit PNG |
+| R-081 | 2B.2 | Commit reproducible Python scripts + `render.py` + README under `tools/blender/` (no `.blend` > 5 MB) | DONE | `tools/blender/{build_gallery.py,render.py,export_images.mjs,README.md}` | One-command reproducible; masters gitignored |
 | R-082 | 2B.2 | Produce 5 theme preview renders (16:10 WebP <= 60 kB each under `apps/web/public/themes/<id>.webp`) matching real scene palette + capture script `scripts/capture-theme-previews.mjs` | TODO | — | Gate D deliverable |
 | R-083 | 2B.2 | Produce 2 character portrait renders (male & female rigs on `surface-2`, WebP) via script | TODO | — | Gate F deliverable |
-| R-084 | 2B.3 | GATE 0 Art direction board: 3 hero lighting options (morning, late afternoon, dusk) on desktop+phone crops, type specimen (EN+AR, placard, numerals), motion sheet (normal+reduced motion); choose winner, log reason, archive unchosen 2 in `docs/redesign/alternates/` | TODO | — | Gate 0 checkpoint |
+| R-084 | 2B.3 | GATE 0 Art direction board: 3 hero lighting options (morning, late afternoon, dusk) on desktop+phone crops, type specimen (EN+AR, placard, numerals), motion sheet (normal+reduced motion); choose winner, log reason, archive unchosen 2 in `docs/redesign/alternates/` | DONE | `docs/redesign/checkpoints/gate-0/`, `docs/redesign/alternates/` | Chose `late-afternoon`; archived `morning` & `dusk` |
 | R-085 | 2B.4 | Landing signature moment: slow 12s hero scale 1.00->1.03 (transform only, disabled on reduced motion/low-end) + headline 60ms stagger fade-up once | TODO | — | Gate B deliverable |
 | R-086 | 2B.4 | Creator signature moment: Look card 180ms mat settle (1.01->1.00) on select; Publish progress bar cross-fades 240ms to share card (no celebration) | TODO | — | Gate D & E deliverables |
 | R-087 | 2B.4 | Guest signature moment: Invitation reveal card scale/fade + 60ms line stagger + optional CSS clip-path 400ms flap (instant on reduced motion/low-end) | TODO | — | Gate F deliverable |
@@ -188,8 +188,8 @@ Statuses: `TODO` | `IN PROGRESS` | `DONE` | `BLOCKED` | `DEVIATION`.
 | R-181 | 11.1 | Delete `MascotGuide.tsx` and replace with one-line step hint | TODO | — | Gate C |
 | R-182 | 11.2 | Preserve full user-authored emoji support in wall texts, guestbook, chat, captions | TODO | — | Verified in Vitest & E2E |
 | R-183 | 11.3 | Add `packages/ui/test/noEmoji.test.ts` scanning i18n JSON, `apps/web/src/**/*.tsx`, `wallText.ts`, `aiRecommendations.ts` + Python emoji test on `apps/ai/app.py` | TODO | — | Gate A & Step 8 |
-| R-184 | 12 | Checkpoint 0 saved to `docs/redesign/checkpoints/gate-0/` & tagged `redesign-checkpoint-gate-0` | TODO | — | Step 0b |
-| R-185 | 12 | Write `docs/DESIGN_SYSTEM.md` (principles, tokens, measured contrast, type, spacing, components, RTL, motion, copy, Arabic glossary, do/don't) + 1-page plan | TODO | — | Step 1 |
+| R-184 | 12 | Checkpoint 0 saved to `docs/redesign/checkpoints/gate-0/` & tagged `redesign-checkpoint-gate-0` | DONE | `docs/redesign/checkpoints/gate-0/GATE0_REPORT.md`, tag `redesign-checkpoint-gate-0` | Complete with Slop Audit & 3-ref critique |
+| R-185 | 12 | Write `docs/DESIGN_SYSTEM.md` (principles, tokens, measured contrast, type, spacing, components, RTL, motion, copy, Arabic glossary, do/don't) + 1-page plan | DONE | `docs/DESIGN_SYSTEM.md`, `docs/redesign/PLAN.md` | All 38 contrast pairs verified |
 | R-186 | 12 | Checkpoint A (`#ui-gallery` EN/AR phone+tablet+desktop, Slop Audit, budgets, self-critique) & tag `redesign-checkpoint-gate-a` | TODO | — | Step 2 |
 | R-187 | 12 | Checkpoint B (Shell & Landing EN/AR, Slop Audit, budgets, self-critique) & tag `redesign-checkpoint-gate-b` | TODO | — | Step 3 |
 | R-188 | 12 | Checkpoint C (Wizard shell + Step 1 + Suggestions Sheet EN/AR, Slop Audit, budgets, self-critique) & tag `redesign-checkpoint-gate-c` | TODO | — | Step 4 |
@@ -227,12 +227,12 @@ Statuses: `TODO` | `IN PROGRESS` | `DONE` | `BLOCKED` | `DEVIATION`.
 | R-220 | 7.2 | Wizard `Back` button hidden on Step 1; when `Continue` disabled, small line at start of sticky bar explains exact reason | TODO | — | Gate C |
 | R-221 | 2A.6 | Preload next wizard step chunk on `pointerenter`/`touchstart` of Continue button and idle callback (skipped on low-end/saveData) | TODO | — | Gate C |
 | R-222 | 7.3 | Step 1 AI suggestion rows support `Use` (Apply), `Edit` (inline tweak), `Dismiss`, and `Applied` check + Undo Toast | TODO | — | Gate C |
-| R-223 | 4.2 | Run `scripts/check-contrast.mjs` on all token pairs and darken any failing token (recording exact ratios in `docs/DESIGN_SYSTEM.md`) | TODO | — | Gate A |
+| R-223 | 4.2 | Run `scripts/check-contrast.mjs` on all token pairs and darken any failing token (recording exact ratios in `docs/DESIGN_SYSTEM.md`) | DONE | `scripts/check-contrast.mjs` (38/38 PASS), `DL-13`, `docs/DESIGN_SYSTEM.md` | Darkened `--om-line-strong` `#8F877C` -> `#8C8479` (`3.08:1` on `surface-2`) |
 | R-224 | 2B.5 | Social share image `apps/web/public/og-share.jpg` (1200x630 hero render + wordmark) wired in `apps/web/index.html` meta tags | TODO | — | Gate B |
 | R-225 | 10 | Remove emoji from `scripts/stage-static-web.mjs` README frontmatter only if needed? Wait: HF Space README YAML `emoji:` is HF Space metadata (not app chrome), keep valid HF Space metadata | DONE | `scripts/stage-static-web.mjs` | HF Space YAML metadata untouched |
 | R-226 | 2A.8 | Verify RTL mirrored sheet entrance (enters from physical left / inline-end in RTL) and swipe directions | TODO | — | Gate A & Step 10 |
 | R-227 | 2A.8 | Verify `forced-colors: active` preserves visible control borders and focus rings | TODO | — | Gate A & Step 10 |
-| R-228 | 2B.3 | Keep 2 unchosen Blender hero renders in `docs/redesign/alternates/` so supervisor can swap later | TODO | — | Gate 0 |
+| R-228 | 2B.3 | Keep 2 unchosen Blender hero renders in `docs/redesign/alternates/` so supervisor can swap later | DONE | `docs/redesign/alternates/hero-{morning,dusk}-*.webp` | Archived at Gate 0 |
 | R-229 | 2B.2 | Ensure CC0 plates and all Blender assets credited in `docs/CREDITS.md` | TODO | — | Gate 0 & Step 10 |
 | R-230 | 7.10 | Guest waking screen shows timeout fallback `"This is taking longer than usual."` + `Try again` button | TODO | — | Gate F |
 | R-231 | 7.10 | Guest passcode error shows remaining attempts when provided by API (`"That passcode isn't right. N attempts left."`) | TODO | — | Gate F |
