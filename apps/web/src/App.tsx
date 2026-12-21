@@ -163,6 +163,7 @@ function AppShell() {
             </button>
 
             <div className="om-topbar-end">
+              <div id="om-topbar-context" className="om-topbar-context" />
               <SegmentedControl
                 ariaLabel={t(locale, "shell.language")}
                 value={locale}

@@ -1,5 +1,21 @@
-import { Suspense, lazy, useCallback, useMemo, useState } from "react";
-import { t } from "@our-museum/ui";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Redo2, Undo2 } from "lucide-react";
+import {
+  Button,
+  Card,
+  Dialog,
+  IconButton,
+  InlineAlert,
+  Placard,
+  ProgressBar,
+  Stepper,
+  formatNumber,
+  t,
+  useLowEndMode,
+  type MessageKey,
+  type StepperStep,
+} from "@our-museum/ui";
 import { useAppStore } from "../../store.js";
 import { getApiBaseUrl, getRealtimeEndpoints } from "../../lib/endpoints.js";
 import {
@@ -15,6 +31,7 @@ import {
   buildMuseumWallTextsFromDraft,
   reconcileWallTextsWithLayout,
   type CreatorDraft,
+  type CreatorStepId,
 } from "../creatorDraft.js";
 import { saveDraftBeforePreview } from "../creatorPersistence.js";
 import { createLocalDraftMediaResolver } from "../localMediaResolver.js";
@@ -23,9 +40,19 @@ import { useAiSuggestions } from "../hooks/useAiSuggestions.js";
 import { useCreatorDraft } from "../hooks/useCreatorDraft.js";
 import { useOwnerGuestbook } from "../hooks/useOwnerGuestbook.js";
 import { usePublish } from "../hooks/usePublish.js";
-import { MascotGuide } from "./MascotGuide.js";
+import "../creator.css";
 
-// Step-level code splitting (Section 2A.6 / R-053)
+// Step-level dynamic loaders (Section 2A.6, R-053, R-060, R-221)
+const STEP_LOADERS: Record<CreatorStepId, () => Promise<unknown>> = {
+  purpose: () => import("./StepStory.js"),
+  size: () => import("./StepSize.js"),
+  theme: () => import("./StepLook.js"),
+  upload: () => import("./StepPhotos.js"),
+  arrange: () => import("./StepArrange.js"),
+  walls: () => import("./StepWords.js"),
+  preview: () => import("./StepShare.js"),
+};
+
 const StepStory = lazy(() => import("./StepStory.js").then((m) => ({ default: m.StepStory })));
 const StepSize = lazy(() => import("./StepSize.js").then((m) => ({ default: m.StepSize })));
 const StepLook = lazy(() => import("./StepLook.js").then((m) => ({ default: m.StepLook })));
@@ -34,12 +61,44 @@ const StepArrange = lazy(() => import("./StepArrange.js").then((m) => ({ default
 const StepWords = lazy(() => import("./StepWords.js").then((m) => ({ default: m.StepWords })));
 const StepShare = lazy(() => import("./StepShare.js").then((m) => ({ default: m.StepShare })));
 
+const STEP_HEADING_KEYS: Record<CreatorStepId, MessageKey> = {
+  purpose: "creator.purposeHeading",
+  size: "creator.sizeHeading",
+  theme: "creator.themeHeading",
+  upload: "creator.uploadHeading",
+  arrange: "creator.arrangeHeading",
+  walls: "creator.wallsHeading",
+  preview: "creator.previewHeading",
+};
+
+const UNDO_VISIBLE_STEPS = new Set<CreatorStepId>(["theme", "arrange", "walls"]);
+const WIDE_STEPS = new Set<CreatorStepId>(["theme", "upload", "arrange", "walls"]);
+
+function StepLoadingFallback({ label }: { label: string }) {
+  return (
+    <div className="om-route-fallback">
+      <p className="om-small">{label}</p>
+      <div className="om-route-fallback-bar">
+        <ProgressBar label={label} />
+      </div>
+    </div>
+  );
+}
+
 export function CreatorWizard() {
   const locale = useAppStore((s) => s.locale);
   const enterCreatorPreview = useAppStore((s) => s.enterCreatorPreview);
   const consumeCreatorDraftFallback = useAppStore((s) => s.consumeCreatorDraftFallback);
+  const { isLowEnd } = useLowEndMode();
   const apiBaseUrl = useMemo(() => getApiBaseUrl(), []);
+
   const [confirmStartFreshRemote, setConfirmStartFreshRemote] = useState(false);
+  const [transitionDir, setTransitionDir] = useState<"fwd" | "back">("fwd");
+  const [stepAnnouncement, setStepAnnouncement] = useState("");
+  const [topbarTarget, setTopbarTarget] = useState<HTMLElement | null>(null);
+  const scrollByStepRef = useRef<Partial<Record<CreatorStepId, number>>>({});
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const prevStepRef = useRef<CreatorStepId>("purpose");
 
   const creator = useCreatorDraft({
     locale,
@@ -47,7 +106,6 @@ export function CreatorWizard() {
   });
 
   const { draft, editorState, activeLayout, sizeValidation } = creator;
-
   const getLatestDraft = useCallback(() => creator.getController().draft, [creator]);
 
   const publish = usePublish({
@@ -73,6 +131,78 @@ export function CreatorWizard() {
     remotePublish: publish.remotePublish,
     applyNonUndoableDraft: creator.applyNonUndoableDraft,
   });
+
+  useEffect(() => {
+    setTopbarTarget(document.getElementById("om-topbar-context"));
+  }, []);
+
+  const stepIndex = CREATOR_STEP_ORDER.indexOf(draft.currentStep);
+  const nextStepId: CreatorStepId | null = CREATOR_STEP_ORDER[stepIndex + 1] ?? null;
+  const prevStepId: CreatorStepId | null = CREATOR_STEP_ORDER[stepIndex - 1] ?? null;
+
+  // Preload next wizard step chunk on idle (skipped on low-end / saveData — R-060, R-221)
+  const preloadNextStep = useCallback(() => {
+    if (isLowEnd || !nextStepId) return;
+    void STEP_LOADERS[nextStepId]();
+  }, [isLowEnd, nextStepId]);
+
+  useEffect(() => {
+    if (isLowEnd || !nextStepId) return;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      const id = win.requestIdleCallback(() => preloadNextStep(), { timeout: 2000 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(preloadNextStep, 900);
+    return () => window.clearTimeout(timer);
+  }, [isLowEnd, nextStepId, preloadNextStep]);
+
+  const navigateStep = useCallback(
+    (targetStep: CreatorStepId) => {
+      if (targetStep === draft.currentStep) return;
+      const curIdx = CREATOR_STEP_ORDER.indexOf(draft.currentStep);
+      const nextIdx = CREATOR_STEP_ORDER.indexOf(targetStep);
+      const goingBack = nextIdx < curIdx;
+      scrollByStepRef.current[draft.currentStep] = window.scrollY;
+      setTransitionDir(goingBack ? "back" : "fwd");
+
+      const applyNav = () => creator.goToStep(targetStep);
+      const docWithVt = document as Document & {
+        startViewTransition?: (cb: () => void) => void;
+      };
+      if (!isLowEnd && typeof docWithVt.startViewTransition === "function") {
+        docWithVt.startViewTransition(applyNav);
+      } else {
+        applyNav();
+      }
+    },
+    [creator, draft.currentStep, isLowEnd],
+  );
+
+  // Dynamic page title, H1 focus, polite live announcement, and scroll restoration (R-131, R-132)
+  useEffect(() => {
+    const stepName = t(locale, `creator.step.${draft.currentStep}` as MessageKey);
+    const title = `${stepName} · ${t(locale, "app.name")}`;
+    document.title = title;
+
+    if (prevStepRef.current !== draft.currentStep) {
+      const prevIdx = CREATOR_STEP_ORDER.indexOf(prevStepRef.current);
+      const curIdx = CREATOR_STEP_ORDER.indexOf(draft.currentStep);
+      const wentBack = curIdx < prevIdx;
+      prevStepRef.current = draft.currentStep;
+
+      setStepAnnouncement(t(locale, "shell.routeAnnounced", { title }));
+      const restoreY = wentBack ? scrollByStepRef.current[draft.currentStep] ?? 0 : 0;
+      window.scrollTo({ top: restoreY, behavior: "instant" as ScrollBehavior });
+
+      window.requestAnimationFrame(() => {
+        headingRef.current?.focus({ preventScroll: true });
+      });
+    }
+  }, [draft.currentStep, locale]);
 
   const handleStartFresh = useCallback(
     async (confirmedRemoteClear = false) => {
@@ -174,14 +304,22 @@ export function CreatorWizard() {
     [activeLayout, apiBaseUrl, creator, enterCreatorPreview, getLatestDraft, loadOwnerGuestbook, locale, publish.remotePublish],
   );
 
-  const stepIndex = CREATOR_STEP_ORDER.indexOf(draft.currentStep);
+  const isUploading = creator.uploadQueue.some((q) => q.status === "processing");
   const canGoNext =
     draft.currentStep === "size"
       ? sizeValidation.ok
       : draft.currentStep === "upload"
-        ? creator.uploadQueue.every((q) => q.status !== "processing")
+        ? !isUploading
         : true;
 
+  const disabledReason =
+    !canGoNext
+      ? draft.currentStep === "size"
+        ? t(locale, "creator.disabledSize")
+        : t(locale, "creator.disabledUploading")
+      : null;
+
+  const isSaveError = creator.saveStatus === "error" || creator.saveStatus === "quota-error";
   const saveStatusText =
     creator.saveStatus === "saving"
       ? t(locale, "creator.saving")
@@ -191,443 +329,428 @@ export function CreatorWizard() {
           ? t(locale, "creator.saveError")
           : creator.saveStatus === "memory-only"
             ? t(locale, "creator.savedMemoryOnly")
-            : `✓ ${t(locale, "creator.savedLocal")}`;
+            : t(locale, "creator.savedLocal");
 
-  const saveStatusBg =
-    creator.saveStatus === "error" || creator.saveStatus === "quota-error"
-      ? "#fff1f2"
-      : creator.saveStatus === "saving" || creator.saveStatus === "memory-only"
-        ? "#fef3c7"
-        : "var(--om-mint-soft)";
+  const stepperSteps: StepperStep<CreatorStepId>[] = CREATOR_STEP_ORDER.map((stepId, idx) => ({
+    id: stepId,
+    numeral: String(idx + 1).padStart(2, "0"),
+    label: t(locale, `creator.step.${stepId}` as MessageKey),
+    done: idx < stepIndex,
+    accessible: !(idx > 1 && !sizeValidation.ok),
+    testId: `wizard-step-tab-${stepId}`,
+  }));
 
-  const saveStatusColor =
-    creator.saveStatus === "error" || creator.saveStatus === "quota-error"
-      ? "#9f1239"
-      : creator.saveStatus === "saving" || creator.saveStatus === "memory-only"
-        ? "#92400e"
-        : "var(--om-mint-text)";
+  const currentStepName = t(locale, `creator.step.${draft.currentStep}` as MessageKey);
+  const currentNumeral = String(stepIndex + 1).padStart(2, "0");
+  const isNarrow = !WIDE_STEPS.has(draft.currentStep);
+  const showUndoRedo = UNDO_VISIBLE_STEPS.has(draft.currentStep);
+
+  const undoRedoButtons = (
+    <>
+      <IconButton
+        icon={<Undo2 size={20} strokeWidth={1.5} className="om-icon-mirror" aria-hidden="true" />}
+        label={t(locale, "creator.undo")}
+        tooltip={t(locale, "creator.undoTooltip")}
+        disabled={!editorState.canUndo}
+        data-testid="topbar-undo-btn"
+        onClick={creator.handleUndo}
+      />
+      <IconButton
+        icon={<Redo2 size={20} strokeWidth={1.5} className="om-icon-mirror" aria-hidden="true" />}
+        label={t(locale, "creator.redo")}
+        tooltip={t(locale, "creator.redoTooltip")}
+        disabled={!editorState.canRedo}
+        data-testid="topbar-redo-btn"
+        onClick={creator.handleRedo}
+      />
+    </>
+  );
 
   return (
     <div
+      className="om-wizard"
       data-testid="creator-wizard"
       data-undo-count={editorState.undoCount}
       data-redo-count={editorState.redoCount}
-      dir={locale === "ar" ? "rtl" : "ltr"}
-      className="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col gap-4"
     >
-      {creator.usingMemoryFallback && (
-        <div
-          role="status"
-          data-testid="storage-fallback-banner"
-          className="rounded-2xl px-4 py-3 text-xs sm:text-sm font-semibold"
-          style={{ background: "#fffbeb", border: "1px solid #fcd34d", color: "#92400e" }}
-        >
-          ⚠️ {t(locale, "creator.storageFallbackNotice")}
+      <div className="om-sr-only" aria-live="polite" aria-atomic="true">
+        {stepAnnouncement}
+      </div>
+
+      {/* Top bar Undo/Redo on Look, Arrange, Words (R-219) */}
+      {showUndoRedo &&
+        topbarTarget &&
+        createPortal(
+          <div className="om-topbar-undo-group">{undoRedoButtons}</div>,
+          topbarTarget,
+        )}
+
+      {/* Horizontal Desktop Hairline Stepper / Mobile Collapsed ProgressBar + Sheet */}
+      <div className="om-wizard-stepper-bar">
+        <div className="om-wizard-stepper-inner">
+          <Stepper
+            steps={stepperSteps}
+            currentStepId={draft.currentStep}
+            onSelectStep={navigateStep}
+            navLabel={t(locale, "creator.wizardTitle")}
+            mobileSummary={t(locale, "creator.mobileStepSummary", {
+              current: formatNumber(locale, stepIndex + 1),
+              total: formatNumber(locale, CREATOR_STEP_ORDER.length),
+              name: currentStepName,
+            })}
+            sheetTitle={t(locale, "creator.stepsSheetTitle")}
+            closeLabel={t(locale, "artwork.close")}
+          />
         </div>
-      )}
+      </div>
 
-      {creator.previewSaveWarning && (
-        <div
-          role="alert"
-          data-testid="preview-save-warning"
-          className="rounded-2xl px-4 py-3 text-xs sm:text-sm font-semibold flex flex-wrap items-center justify-between gap-2"
-          style={{ background: "#fff1f2", border: "1px solid #fda4af", color: "#9f1239" }}
-        >
-          <span>{t(locale, "creator.previewSaveWarning")}</span>
-          {activeLayout && (
-            <button
-              type="button"
-              data-testid="preview-continue-anyway-btn"
-              onClick={() => void handleWalkIn3D(true)}
-              className="min-h-[38px] rounded-full px-3.5 text-xs font-bold border"
-              style={{ background: "#ffffff", borderColor: "#fda4af", color: "#9f1239" }}
-            >
-              {t(locale, "creator.previewContinueAnyway")}
-            </button>
-          )}
-        </div>
-      )}
+      {/* Main Content */}
+      <div className="om-wizard-body">
+        {(creator.usingMemoryFallback || creator.previewSaveWarning || creator.resumableDraft) && (
+          <div className="om-wizard-alerts">
+            {creator.usingMemoryFallback && (
+              <InlineAlert tone="warning" testId="storage-fallback-banner">
+                {t(locale, "creator.storageFallbackNotice")}
+              </InlineAlert>
+            )}
 
-      {confirmStartFreshRemote && (
-        <div
-          role="alertdialog"
-          data-testid="start-fresh-remote-confirm"
-          className="rounded-3xl p-4 flex flex-col gap-2.5"
-          style={{ background: "#fff1f2", border: "1px solid #fda4af", color: "#9f1239" }}
-        >
-          <strong className="text-sm">{t(locale, "creator.startFreshRemoteTitle")}</strong>
-          <p className="text-xs sm:text-sm m-0">{t(locale, "creator.startFreshRemoteBody")}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              data-testid="start-fresh-remote-confirm-yes"
-              onClick={() => void handleStartFresh(true)}
-              className="min-h-[42px] rounded-full px-4 text-xs sm:text-sm font-bold text-white"
-              style={{ background: "#be123c" }}
-            >
-              {t(locale, "creator.startFreshRemoteConfirm")}
-            </button>
-            <button
-              type="button"
-              data-testid="start-fresh-remote-confirm-cancel"
-              onClick={() => setConfirmStartFreshRemote(false)}
-              className="min-h-[42px] rounded-full px-4 text-xs sm:text-sm font-bold border bg-white"
-              style={{ borderColor: "#fda4af", color: "#9f1239" }}
-            >
-              {t(locale, "creator.startFreshRemoteCancel")}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {creator.resumableDraft && (
-        <div
-          data-testid="creator-resume-banner"
-          className="rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3"
-          style={{
-            background: "var(--om-secondary)",
-            border: "1px solid var(--om-primary)",
-            boxShadow: "var(--om-shadow-card)",
-          }}
-        >
-          <div className="flex flex-col gap-0.5">
-            <strong className="text-sm" style={{ color: "var(--om-ink)" }}>
-              💌 {t(locale, "creator.resumeTitle")}
-            </strong>
-            <span className="text-xs" style={{ color: "var(--om-ink-muted)" }}>
-              {t(locale, "creator.resumeSubtitle")}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              data-testid="creator-resume-continue"
-              onClick={() => creator.setResumableDraft(null)}
-              className="min-h-[44px] rounded-full px-4 text-xs sm:text-sm font-bold text-white"
-              style={{ background: "var(--om-primary-deep)" }}
-            >
-              {t(locale, "creator.resumeContinue")}
-            </button>
-            <button
-              type="button"
-              data-testid="creator-resume-fresh"
-              onClick={() => void handleStartFresh()}
-              className="min-h-[44px] rounded-full px-3.5 text-xs sm:text-sm font-bold border"
-              style={{ background: "#ffffff", borderColor: "var(--om-border-soft)", color: "var(--om-ink)" }}
-            >
-              {t(locale, "creator.resumeFresh")}
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div
-        className="rounded-3xl p-4 flex flex-col gap-3"
-        style={{
-          background: "var(--om-surface)",
-          border: "1px solid var(--om-border-soft)",
-          boxShadow: "var(--om-shadow-card)",
-        }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h1 className="text-base sm:text-lg font-bold m-0" style={{ color: "var(--om-ink)" }}>
-              {t(locale, "creator.wizardTitle")}
-            </h1>
-            <span
-              className="rounded-full px-2.5 py-0.5 text-[11px] font-bold"
-              style={{ background: "var(--om-surface-soft)", color: "var(--om-primary-deep)" }}
-            >
-              {t(locale, "creator.stepOf", {
-                current: stepIndex + 1,
-                total: CREATOR_STEP_ORDER.length,
-              })}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span
-              data-testid="creator-save-status"
-              data-save-state={creator.saveStatus}
-              className="rounded-full px-3 py-1 text-[11px] font-bold"
-              style={{ background: saveStatusBg, color: saveStatusColor }}
-            >
-              {saveStatusText}
-            </span>
-
-            {activeLayout && draft.currentStep === "arrange" && (
-              <button
-                type="button"
-                data-testid="arrange-walk-3d-btn"
-                onClick={() => void handleWalkIn3D()}
-                className="min-h-[40px] rounded-full px-4 text-xs font-bold text-white"
-                style={{ background: "var(--om-primary-deep)" }}
+            {creator.previewSaveWarning && (
+              <InlineAlert
+                tone="danger"
+                testId="preview-save-warning"
+                actionLabel={activeLayout ? t(locale, "creator.previewContinueAnyway") : undefined}
+                actionTestId="preview-continue-anyway-btn"
+                onAction={activeLayout ? () => void handleWalkIn3D(true) : undefined}
               >
-                {t(locale, "creator.walkIn3d")}
-              </button>
+                {t(locale, "creator.previewSaveWarning")}
+              </InlineAlert>
+            )}
+
+            {creator.resumableDraft && (
+              <Card className="om-resume-card" testId="creator-resume-banner">
+                <div className="om-resume-copy">
+                  <p className="om-h3">{t(locale, "creator.resumeTitle")}</p>
+                  <p className="om-small om-ai-row-meta">{t(locale, "creator.resumeSubtitle")}</p>
+                </div>
+                <div className="om-resume-actions">
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    data-testid="creator-resume-continue"
+                    onClick={() => creator.setResumableDraft(null)}
+                  >
+                    {t(locale, "creator.resumeContinue")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="md"
+                    data-testid="creator-resume-fresh"
+                    onClick={() => void handleStartFresh()}
+                  >
+                    {t(locale, "creator.resumeFresh")}
+                  </Button>
+                </div>
+              </Card>
             )}
           </div>
-        </div>
-
-        <nav aria-label="Wizard steps" className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
-          {CREATOR_STEP_ORDER.map((stepId, idx) => {
-            const isCurrent = stepId === draft.currentStep;
-            const isDone = idx < stepIndex;
-            const blocked = idx > 1 && !sizeValidation.ok;
-            return (
-              <button
-                key={stepId}
-                type="button"
-                data-testid={`wizard-step-tab-${stepId}`}
-                disabled={blocked}
-                onClick={() => creator.goToStep(stepId)}
-                className="min-h-[40px] rounded-2xl px-2 text-xs font-bold transition-colors disabled:opacity-40 truncate"
-                style={{
-                  background: isCurrent
-                    ? "var(--om-primary-deep)"
-                    : isDone
-                      ? "var(--om-secondary)"
-                      : "var(--om-surface-soft)",
-                  color: isCurrent ? "#ffffff" : "var(--om-ink)",
-                }}
-              >
-                {idx + 1}. {t(locale, `creator.step.${stepId}` as Parameters<typeof t>[1])}
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-
-      <MascotGuide step={draft.currentStep} locale={locale} />
-
-      <section
-        className="rounded-3xl p-4 sm:p-6"
-        style={{
-          background: "var(--om-surface)",
-          border: "1px solid var(--om-border-soft)",
-          boxShadow: "var(--om-shadow-soft)",
-        }}
-      >
-        <Suspense fallback={<div className="py-8 text-sm">{t(locale, "creator.saving")}</div>}>
-          {draft.currentStep === "purpose" && (
-            <StepStory
-              locale={locale}
-              purposeText={draft.purposeText}
-              title={draft.title}
-              aiLoading={ai.aiLoading}
-              aiResponse={ai.aiResponse}
-              aiOfflineFallback={ai.aiOfflineFallback}
-              aiErrorKey={ai.aiErrorKey}
-              acceptedCardIds={ai.acceptedAiCardIds}
-              dismissedCardIds={ai.dismissedAiCardIds}
-              canUndo={editorState.canUndo}
-              canRedo={editorState.canRedo}
-              photoAiConsent={draft.photoAiConsent}
-              onChangePurpose={(val) => {
-                ai.clearTooShortErrorIfValid(val);
-                creator.applyNonUndoableDraft((prev) => ({
-                  ...prev,
-                  purposeText: val,
-                  updatedAt: new Date().toISOString(),
-                }));
-              }}
-              onChangeTitle={(val) =>
-                creator.applyNonUndoableDraft((prev) => ({
-                  ...prev,
-                  title: val,
-                  updatedAt: new Date().toISOString(),
-                }))
-              }
-              onRequestIdeas={ai.requestIdeas}
-              onAcceptCard={ai.acceptCard}
-              onIgnoreCard={ai.ignoreCard}
-              onUndo={creator.handleUndo}
-              onRedo={creator.handleRedo}
-              onChangePhotoAiConsent={(enabled: boolean) => {
-                creator.commitUndoableDraft("photo-ai-consent", (prev) => ({
-                  ...prev,
-                  photoAiConsent: enabled,
-                  updatedAt: new Date().toISOString(),
-                }));
-              }}
-            />
-          )}
-
-          {draft.currentStep === "size" && (
-            <StepSize
-              locale={locale}
-              photoCountInput={draft.photoCountInput}
-              videosEnabled={draft.videosEnabled}
-              videoCountInput={draft.videoCountInput}
-              validation={sizeValidation}
-              onChangePhotoCount={(val) =>
-                creator.applyNonUndoableDraft((prev) => ({
-                  ...prev,
-                  photoCountInput: val,
-                  updatedAt: new Date().toISOString(),
-                }))
-              }
-              onToggleVideos={(enabled) =>
-                creator.applyNonUndoableDraft((prev) => {
-                  const cur = Number(prev.videoCountInput);
-                  const nextVideoCount = enabled
-                    ? Number.isFinite(cur) && cur >= 1
-                      ? prev.videoCountInput
-                      : "1"
-                    : "0";
-                  return {
-                    ...prev,
-                    videosEnabled: enabled,
-                    videoCountInput: nextVideoCount,
-                    updatedAt: new Date().toISOString(),
-                  };
-                })
-              }
-              onChangeVideoCount={(val) =>
-                creator.applyNonUndoableDraft((prev) => ({
-                  ...prev,
-                  videoCountInput: val,
-                  updatedAt: new Date().toISOString(),
-                }))
-              }
-            />
-          )}
-
-          {draft.currentStep === "theme" && (
-            <StepLook
-              locale={locale}
-              purposeText={draft.purposeText}
-              selectedThemeId={draft.themeId}
-              onSelectTheme={(themeId) =>
-                creator.commitUndoableDraft("select-theme", (prev) =>
-                  prev.themeId === themeId
-                    ? prev
-                    : { ...prev, themeId, updatedAt: new Date().toISOString() },
-                )
-              }
-            />
-          )}
-
-          {draft.currentStep === "upload" && (
-            <StepPhotos
-              locale={locale}
-              artworks={draft.artworks}
-              queue={creator.uploadQueue}
-              duplicateSkippedCount={creator.duplicateSkippedCount}
-              thumbUrls={creator.thumbUrls}
-              onAddFiles={creator.handleAddFiles}
-              onCancelQueueItem={creator.handleCancelQueueItem}
-              onRetryQueueItem={creator.handleRetryQueueItem}
-              onRemoveQueueItem={creator.handleRemoveQueueItem}
-              onRemoveArtwork={creator.handleDeleteArtwork}
-            />
-          )}
-
-          {draft.currentStep === "arrange" && activeLayout && (
-            <StepArrange
-              locale={locale}
-              draft={draft}
-              layout={activeLayout}
-              thumbUrls={creator.thumbUrls}
-              voiceUrls={creator.voiceUrls}
-              selectedArtworkId={creator.selectedArtworkId}
-              canUndo={editorState.canUndo}
-              canRedo={editorState.canRedo}
-              onSelectArtwork={creator.setSelectedArtworkId}
-              onAssignToSlot={creator.handleAssignToSlot}
-              onMoveToTray={creator.handleMoveToTray}
-              onDeleteArtwork={creator.handleDeleteArtwork}
-              onApplyAutoArrange={creator.handleApplyAutoArrange}
-              onChangeFrameStyle={creator.handleChangeFrameStyle}
-              onChangeCaption={creator.handleChangeCaption}
-              onToggleFavorite={creator.handleToggleFavorite}
-              onSaveVoiceNote={creator.handleSaveVoiceNote}
-              onDeleteVoiceNote={creator.handleDeleteVoiceNote}
-              onUndo={creator.handleUndo}
-              onRedo={creator.handleRedo}
-            />
-          )}
-
-          {draft.currentStep === "walls" && activeLayout && (
-            <StepWords
-              locale={locale}
-              draft={draft}
-              layout={activeLayout}
-              canUndo={editorState.canUndo}
-              canRedo={editorState.canRedo}
-              onUndo={creator.handleUndo}
-              onRedo={creator.handleRedo}
-              onSelectOccasionTemplate={creator.handleSelectOccasionTemplate}
-              onChangeRecipientName={creator.handleChangeRecipientName}
-              onUpsertWallText={creator.handleUpsertWallText}
-              onDeleteWallText={creator.handleDeleteWallText}
-              onToggleAllowGuestbook={creator.handleToggleAllowGuestbook}
-            />
-          )}
-
-          {draft.currentStep === "preview" && activeLayout && (
-            <StepShare
-              locale={locale}
-              draft={draft}
-              layout={activeLayout}
-              usingMemoryFallback={creator.usingMemoryFallback}
-              onWalkIn3D={() => void handleWalkIn3D()}
-              apiAvailable={Boolean(apiBaseUrl)}
-              remotePublish={publish.remotePublish}
-              publishState={publish.publishState}
-              onPublishShare={(opts) => void publish.handlePublishShare(opts)}
-              onStopSharing={() => void publish.handleStopSharing()}
-              onDeleteEverything={() => void publish.handleDeleteEverything()}
-            />
-          )}
-        </Suspense>
-      </section>
-
-      <div className="flex items-center justify-between gap-3 pt-1">
-        <button
-          type="button"
-          data-testid="creator-back-btn"
-          disabled={stepIndex <= 0}
-          onClick={() => {
-            const prevStep = CREATOR_STEP_ORDER[stepIndex - 1];
-            if (prevStep) creator.goToStep(prevStep);
-          }}
-          className="min-h-[48px] rounded-full px-6 text-sm font-bold border disabled:opacity-35 transition-transform active:scale-95"
-          style={{
-            background: "var(--om-surface)",
-            borderColor: "var(--om-border-soft)",
-            color: "var(--om-ink)",
-          }}
-        >
-          {locale === "ar" ? "→" : "←"} {t(locale, "creator.back")}
-        </button>
-
-        {stepIndex < CREATOR_STEP_ORDER.length - 1 ? (
-          <button
-            type="button"
-            data-testid="creator-next-btn"
-            disabled={!canGoNext}
-            onClick={() => {
-              const nextStep = CREATOR_STEP_ORDER[stepIndex + 1];
-              if (nextStep) creator.goToStep(nextStep);
-            }}
-            className="min-h-[48px] rounded-full px-7 text-sm sm:text-base font-bold text-white disabled:opacity-40 transition-transform active:scale-95"
-            style={{ background: "var(--om-primary-deep)" }}
-          >
-            {t(locale, "creator.next")} {locale === "ar" ? "←" : "→"}
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void handleWalkIn3D()}
-            disabled={!activeLayout}
-            className="min-h-[48px] rounded-full px-7 text-sm sm:text-base font-bold text-white disabled:opacity-40 transition-transform active:scale-95"
-            style={{ background: "var(--om-primary-deep)" }}
-          >
-            {t(locale, "creator.walkIn3d")}
-          </button>
         )}
+
+        <div className={isNarrow ? "om-wizard-grid om-wizard-grid--narrow" : "om-wizard-grid"}>
+          <div
+            key={draft.currentStep}
+            className="om-wizard-col om-step-stage"
+            data-dir={transitionDir}
+          >
+            {/* Canonical Step Header: Placard + Quiet Save Status + H1 + 1-line Hint */}
+            <header className="om-step-header">
+              <div className="om-step-header-meta">
+                <Placard
+                  label={t(locale, "creator.stepPlacard", {
+                    num: currentNumeral,
+                    name: currentStepName,
+                  })}
+                />
+                <div
+                  className={
+                    isSaveError ? "om-save-status om-save-status--error" : "om-save-status"
+                  }
+                  data-testid="creator-save-status"
+                  data-save-state={creator.saveStatus}
+                >
+                  <span>{saveStatusText}</span>
+                  {isSaveError && (
+                    <button
+                      type="button"
+                      className="om-save-retry"
+                      onClick={creator.persistNow}
+                    >
+                      {t(locale, "creator.saveRetry")}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <h1 ref={headingRef} tabIndex={-1} className="om-h1 om-h1-focusable">
+                {t(locale, STEP_HEADING_KEYS[draft.currentStep])}
+              </h1>
+              <p className="om-small om-step-hint">
+                {t(locale, `creator.hint.${draft.currentStep}` as MessageKey)}
+              </p>
+
+              {showUndoRedo && <div className="om-wizard-mobile-undo">{undoRedoButtons}</div>}
+            </header>
+
+            <Suspense fallback={<StepLoadingFallback label={t(locale, "creator.saving")} />}>
+              {draft.currentStep === "purpose" && (
+                <StepStory
+                  locale={locale}
+                  purposeText={draft.purposeText}
+                  title={draft.title}
+                  aiLoading={ai.aiLoading}
+                  aiResponse={ai.aiResponse}
+                  aiOfflineFallback={ai.aiOfflineFallback}
+                  aiErrorKey={ai.aiErrorKey}
+                  acceptedCardIds={ai.acceptedAiCardIds}
+                  dismissedCardIds={ai.dismissedAiCardIds}
+                  canUndo={editorState.canUndo}
+                  canRedo={editorState.canRedo}
+                  photoAiConsent={draft.photoAiConsent}
+                  onChangePurpose={(val) => {
+                    ai.clearTooShortErrorIfValid(val);
+                    creator.applyNonUndoableDraft((prev) => ({
+                      ...prev,
+                      purposeText: val,
+                      updatedAt: new Date().toISOString(),
+                    }));
+                  }}
+                  onChangeTitle={(val) =>
+                    creator.applyNonUndoableDraft((prev) => ({
+                      ...prev,
+                      title: val,
+                      updatedAt: new Date().toISOString(),
+                    }))
+                  }
+                  onRequestIdeas={ai.requestIdeas}
+                  onAcceptCard={ai.acceptCard}
+                  onIgnoreCard={ai.ignoreCard}
+                  onUndo={creator.handleUndo}
+                  onRedo={creator.handleRedo}
+                  onChangePhotoAiConsent={(enabled: boolean) => {
+                    creator.commitUndoableDraft("photo-ai-consent", (prev) => ({
+                      ...prev,
+                      photoAiConsent: enabled,
+                      updatedAt: new Date().toISOString(),
+                    }));
+                  }}
+                />
+              )}
+
+              {draft.currentStep === "size" && (
+                <StepSize
+                  locale={locale}
+                  photoCountInput={draft.photoCountInput}
+                  videosEnabled={draft.videosEnabled}
+                  videoCountInput={draft.videoCountInput}
+                  validation={sizeValidation}
+                  onChangePhotoCount={(val) =>
+                    creator.applyNonUndoableDraft((prev) => ({
+                      ...prev,
+                      photoCountInput: val,
+                      updatedAt: new Date().toISOString(),
+                    }))
+                  }
+                  onToggleVideos={(enabled) =>
+                    creator.applyNonUndoableDraft((prev) => {
+                      const cur = Number(prev.videoCountInput);
+                      const nextVideoCount = enabled
+                        ? Number.isFinite(cur) && cur >= 1
+                          ? prev.videoCountInput
+                          : "1"
+                        : "0";
+                      return {
+                        ...prev,
+                        videosEnabled: enabled,
+                        videoCountInput: nextVideoCount,
+                        updatedAt: new Date().toISOString(),
+                      };
+                    })
+                  }
+                  onChangeVideoCount={(val) =>
+                    creator.applyNonUndoableDraft((prev) => ({
+                      ...prev,
+                      videoCountInput: val,
+                      updatedAt: new Date().toISOString(),
+                    }))
+                  }
+                />
+              )}
+
+              {draft.currentStep === "theme" && (
+                <StepLook
+                  locale={locale}
+                  purposeText={draft.purposeText}
+                  selectedThemeId={draft.themeId}
+                  onSelectTheme={(themeId) =>
+                    creator.commitUndoableDraft("select-theme", (prev) =>
+                      prev.themeId === themeId
+                        ? prev
+                        : { ...prev, themeId, updatedAt: new Date().toISOString() },
+                    )
+                  }
+                />
+              )}
+
+              {draft.currentStep === "upload" && (
+                <StepPhotos
+                  locale={locale}
+                  artworks={draft.artworks}
+                  queue={creator.uploadQueue}
+                  duplicateSkippedCount={creator.duplicateSkippedCount}
+                  thumbUrls={creator.thumbUrls}
+                  onAddFiles={creator.handleAddFiles}
+                  onCancelQueueItem={creator.handleCancelQueueItem}
+                  onRetryQueueItem={creator.handleRetryQueueItem}
+                  onRemoveQueueItem={creator.handleRemoveQueueItem}
+                  onRemoveArtwork={creator.handleDeleteArtwork}
+                />
+              )}
+
+              {draft.currentStep === "arrange" && activeLayout && (
+                <StepArrange
+                  locale={locale}
+                  draft={draft}
+                  layout={activeLayout}
+                  thumbUrls={creator.thumbUrls}
+                  voiceUrls={creator.voiceUrls}
+                  selectedArtworkId={creator.selectedArtworkId}
+                  canUndo={editorState.canUndo}
+                  canRedo={editorState.canRedo}
+                  onSelectArtwork={creator.setSelectedArtworkId}
+                  onAssignToSlot={creator.handleAssignToSlot}
+                  onMoveToTray={creator.handleMoveToTray}
+                  onDeleteArtwork={creator.handleDeleteArtwork}
+                  onApplyAutoArrange={creator.handleApplyAutoArrange}
+                  onChangeFrameStyle={creator.handleChangeFrameStyle}
+                  onChangeCaption={creator.handleChangeCaption}
+                  onToggleFavorite={creator.handleToggleFavorite}
+                  onSaveVoiceNote={creator.handleSaveVoiceNote}
+                  onDeleteVoiceNote={creator.handleDeleteVoiceNote}
+                  onUndo={creator.handleUndo}
+                  onRedo={creator.handleRedo}
+                />
+              )}
+
+              {draft.currentStep === "walls" && activeLayout && (
+                <StepWords
+                  locale={locale}
+                  draft={draft}
+                  layout={activeLayout}
+                  canUndo={editorState.canUndo}
+                  canRedo={editorState.canRedo}
+                  onUndo={creator.handleUndo}
+                  onRedo={creator.handleRedo}
+                  onSelectOccasionTemplate={creator.handleSelectOccasionTemplate}
+                  onChangeRecipientName={creator.handleChangeRecipientName}
+                  onUpsertWallText={creator.handleUpsertWallText}
+                  onDeleteWallText={creator.handleDeleteWallText}
+                  onToggleAllowGuestbook={creator.handleToggleAllowGuestbook}
+                />
+              )}
+
+              {draft.currentStep === "preview" && activeLayout && (
+                <StepShare
+                  locale={locale}
+                  draft={draft}
+                  layout={activeLayout}
+                  usingMemoryFallback={creator.usingMemoryFallback}
+                  onWalkIn3D={() => void handleWalkIn3D()}
+                  apiAvailable={Boolean(apiBaseUrl)}
+                  remotePublish={publish.remotePublish}
+                  publishState={publish.publishState}
+                  onPublishShare={(opts) => void publish.handlePublishShare(opts)}
+                  onStopSharing={() => void publish.handleStopSharing()}
+                  onDeleteEverything={() => void publish.handleDeleteEverything()}
+                />
+              )}
+            </Suspense>
+          </div>
+        </div>
       </div>
+
+      {/* Sticky Bottom Action Bar (Back hidden on Step 1; Continue 65% / Back 35% on phones) */}
+      <div className="om-wizard-actionbar">
+        <div
+          className={
+            isNarrow
+              ? "om-wizard-actionbar-inner om-wizard-actionbar-inner--narrow"
+              : "om-wizard-actionbar-inner"
+          }
+        >
+          <div className="om-wizard-actionbar-slot">
+            {disabledReason && (
+              <p className="om-wizard-disabled-reason" role="status">
+                {disabledReason}
+              </p>
+            )}
+            <div className="om-wizard-actionbar-row">
+              {prevStepId ? (
+                <Button
+                  variant="ghost"
+                  size="md"
+                  className="om-wizard-back-btn"
+                  data-testid="creator-back-btn"
+                  onClick={() => navigateStep(prevStepId)}
+                >
+                  {t(locale, "creator.back")}
+                </Button>
+              ) : null}
+
+              {nextStepId ? (
+                <Button
+                  variant="primary"
+                  size="lg"
+                  disabled={!canGoNext}
+                  className={
+                    prevStepId
+                      ? "om-wizard-next-btn"
+                      : "om-wizard-next-btn om-wizard-next-btn--solo"
+                  }
+                  data-testid="creator-next-btn"
+                  onPointerEnter={preloadNextStep}
+                  onTouchStart={preloadNextStep}
+                  onClick={() => navigateStep(nextStepId)}
+                >
+                  {t(locale, "creator.next")}
+                </Button>
+              ) : (
+                <Button
+                  variant="secondary"
+                  size="md"
+                  disabled={!activeLayout}
+                  data-testid="creator-footer-walk-btn"
+                  onClick={() => void handleWalkIn3D()}
+                >
+                  {t(locale, "creator.walkIn3d")}
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Confirmation Dialog before discarding local recovery credentials for a published cloud museum */}
+      <Dialog
+        open={confirmStartFreshRemote}
+        onClose={() => setConfirmStartFreshRemote(false)}
+        title={t(locale, "creator.startFreshRemoteTitle")}
+        confirmLabel={t(locale, "creator.startFreshRemoteConfirm")}
+        cancelLabel={t(locale, "creator.startFreshRemoteCancel")}
+        onConfirm={() => void handleStartFresh(true)}
+        destructive
+        testId="start-fresh-remote-confirm"
+      >
+        {t(locale, "creator.startFreshRemoteBody")}
+      </Dialog>
     </div>
   );
 }

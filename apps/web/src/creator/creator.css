@@ -1,0 +1,563 @@
+/* Our Museum — Creator Wizard & Step 1 Story / AI Suggestions Sheet (Sections 7.2, 7.3, 2A.3, 2A.7)
+ * Mobile-first, logical CSS properties only. Zero inline styles, zero gradients, zero pills.
+ */
+
+.om-wizard {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 64px);
+}
+
+/* ── Stepper Bar ──────────────────────────────────────────────────────────── */
+.om-wizard-stepper-bar {
+  background: var(--om-paper);
+  border-block-end: 1px solid var(--om-line);
+}
+
+.om-wizard-stepper-bar .om-stepper-desktop,
+.om-wizard-stepper-bar .om-stepper-mobile {
+  border-block-end: 0;
+}
+
+.om-wizard-stepper-bar .om-stepper-item[data-state="current"] {
+  margin-block-end: -1px;
+}
+
+.om-wizard-stepper-inner {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding-inline: max(var(--om-gutter), env(safe-area-inset-left))
+    max(var(--om-gutter), env(safe-area-inset-right));
+}
+
+/* ── Main Wizard Body ─────────────────────────────────────────────────────── */
+.om-wizard-body {
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding-inline: max(var(--om-gutter), env(safe-area-inset-left))
+    max(var(--om-gutter), env(safe-area-inset-right));
+  padding-block: var(--om-sp-6) var(--om-sp-12);
+}
+
+@media (min-width: 1024px) {
+  .om-wizard-body {
+    padding-block: var(--om-sp-12) var(--om-sp-16);
+  }
+}
+
+.om-wizard-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-3);
+  margin-block-end: var(--om-sp-6);
+}
+
+/* 12-column desktop form column (cols 3-9, max 640px) */
+.om-wizard-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--om-sp-6);
+}
+
+@media (min-width: 1024px) {
+  .om-wizard-grid--narrow {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: var(--om-sp-6);
+  }
+
+  .om-wizard-grid--narrow > .om-wizard-col {
+    grid-column: 3 / span 7;
+    max-width: 640px;
+    width: 100%;
+  }
+}
+
+.om-wizard-col {
+  width: 100%;
+  min-width: 0;
+}
+
+/* ── Step Transition (180ms inline-axis slide, RTL-mirrored) ─────────────── */
+.om-step-stage {
+  animation: omStepEnterFwd var(--om-dur-std) var(--om-ease) both;
+}
+
+.om-step-stage[data-dir="back"] {
+  animation-name: omStepEnterBack;
+}
+
+html[dir="rtl"] .om-step-stage {
+  animation-name: omStepEnterBack;
+}
+
+html[dir="rtl"] .om-step-stage[data-dir="back"] {
+  animation-name: omStepEnterFwd;
+}
+
+@keyframes omStepEnterFwd {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes omStepEnterBack {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .om-step-stage,
+  .om-step-stage[data-dir="back"],
+  html[dir="rtl"] .om-step-stage,
+  html[dir="rtl"] .om-step-stage[data-dir="back"] {
+    animation: none;
+    transform: none;
+  }
+}
+
+html[data-low-end="true"] .om-step-stage,
+html[data-low-end="true"] .om-step-stage[data-dir="back"] {
+  animation: none;
+  transform: none;
+}
+
+/* ── Step Header (Placard + Muted Save Status + H1 + Quiet Hint) ─────────── */
+.om-step-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+  margin-block-end: var(--om-sp-8);
+}
+
+.om-step-header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-2) var(--om-sp-4);
+}
+
+.om-save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--om-sp-2);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--om-ink-3);
+}
+
+.om-save-status--error {
+  color: var(--om-danger);
+}
+
+.om-save-retry {
+  border: 0;
+  background: transparent;
+  padding: 0 var(--om-sp-1);
+  min-height: 32px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--om-danger);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.om-step-hint {
+  margin: 0;
+  color: var(--om-ink-2);
+  max-width: 58ch;
+}
+
+/* Mobile-only compact undo/redo bar on small phones (< 480px) so 280-320px topbar never crowds */
+.om-wizard-mobile-undo {
+  display: flex;
+  align-items: center;
+  gap: var(--om-sp-2);
+  margin-block-start: var(--om-sp-2);
+}
+
+@media (min-width: 480px) {
+  .om-wizard-mobile-undo {
+    display: none;
+  }
+}
+
+.om-topbar-undo-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--om-sp-1);
+  padding-inline-end: var(--om-sp-2);
+  border-inline-end: 1px solid var(--om-line);
+}
+
+/* Landscape phone optimization (Section 2A.3): hide hint line, compact 48px sticky bar */
+@media (max-height: 500px) and (orientation: landscape) {
+  .om-step-hint {
+    display: none;
+  }
+  .om-step-header {
+    margin-block-end: var(--om-sp-4);
+  }
+}
+
+/* ── Sticky Bottom Action Bar (Section 7.2, 2A.3, 2A.7) ──────────────────── */
+.om-wizard-actionbar {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 25;
+  background: var(--om-paper);
+  border-block-start: 1px solid var(--om-line);
+  box-shadow: var(--om-shadow-1);
+  padding-inline: max(var(--om-gutter), env(safe-area-inset-left))
+    max(var(--om-gutter), env(safe-area-inset-right));
+  padding-block: var(--om-sp-2) max(var(--om-sp-2), env(safe-area-inset-bottom));
+  transform: translateY(calc(-1 * var(--om-vv-offset-bottom, 0px)));
+  transition: transform var(--om-dur-fast) var(--om-ease);
+}
+
+@media (min-width: 768px) {
+  .om-wizard-actionbar {
+    padding-block: var(--om-sp-4) max(var(--om-sp-4), env(safe-area-inset-bottom));
+  }
+}
+
+.om-wizard-actionbar-inner {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+}
+
+@media (min-width: 1024px) {
+  .om-wizard-actionbar-inner--narrow {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: var(--om-sp-6);
+  }
+
+  .om-wizard-actionbar-inner--narrow > .om-wizard-actionbar-slot {
+    grid-column: 3 / span 7;
+    max-width: 640px;
+  }
+}
+
+.om-wizard-actionbar-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+  width: 100%;
+}
+
+.om-wizard-disabled-reason {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--om-ink-2);
+}
+
+.om-wizard-actionbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-3);
+  min-height: 56px;
+}
+
+/* Phone: Continue 65% / Back 35% (Section 2A.7) */
+.om-wizard-back-btn {
+  flex: 0 0 35%;
+}
+
+.om-wizard-next-btn {
+  flex: 1 1 65%;
+  min-height: var(--om-touch-primary);
+}
+
+.om-wizard-next-btn--solo {
+  flex: 1 1 100%;
+}
+
+@media (min-width: 768px) {
+  .om-wizard-actionbar-row {
+    min-height: 48px;
+  }
+
+  .om-wizard-back-btn,
+  .om-wizard-next-btn,
+  .om-wizard-next-btn--solo {
+    flex: 0 0 auto;
+  }
+
+  .om-wizard-next-btn--solo {
+    margin-inline-start: auto;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .om-wizard-actionbar {
+    padding-block: var(--om-sp-1) max(var(--om-sp-1), env(safe-area-inset-bottom));
+  }
+
+  .om-wizard-actionbar-row {
+    min-height: 48px;
+  }
+}
+
+/* ── Step 1: Story (Section 7.3) ──────────────────────────────────────────── */
+.om-story-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-6);
+}
+
+.om-story-suggest-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--om-sp-3);
+}
+
+/* ── AI Suggestions Sheet (Section 7.3 — hairline rows, zero cards/badges) ── */
+.om-ai-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-4);
+}
+
+.om-ai-source-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-2);
+  padding-block-end: var(--om-sp-3);
+  border-block-end: 1px solid var(--om-line);
+}
+
+.om-ai-source-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--om-sp-1);
+  color: var(--om-ink-2);
+}
+
+.om-ai-sheet-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--om-sp-2);
+}
+
+.om-ai-skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-6);
+  padding-block: var(--om-sp-2);
+}
+
+.om-ai-skeleton-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+  padding-block-end: var(--om-sp-4);
+  border-block-end: 1px solid var(--om-line);
+}
+
+.om-skel-label {
+  width: 88px;
+  height: 12px;
+}
+
+.om-skel-line {
+  width: 100%;
+  height: 20px;
+}
+
+.om-skel-sub {
+  width: 76%;
+  height: 14px;
+}
+
+.om-resume-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-4);
+}
+
+.om-resume-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-1);
+}
+
+.om-ai-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.om-ai-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+  padding-block: var(--om-sp-4);
+  border-block-end: 1px solid var(--om-line);
+}
+
+.om-ai-row:first-child {
+  padding-block-start: var(--om-sp-1);
+}
+
+.om-ai-row:last-child {
+  border-block-end: 0;
+}
+
+.om-ai-row-text {
+  margin: 0;
+  color: var(--om-ink);
+  white-space: pre-line;
+}
+
+.om-ai-row-meta {
+  margin: 0;
+  color: var(--om-ink-2);
+}
+
+.om-ai-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--om-sp-2) var(--om-sp-4);
+  margin-block-start: var(--om-sp-1);
+}
+
+.om-ai-applied {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--om-sp-1);
+  min-height: var(--om-touch-min);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--om-success);
+}
+
+.om-ai-text-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--om-touch-min);
+  min-width: var(--om-touch-min);
+  padding-inline: var(--om-sp-2);
+  border: 0;
+  border-radius: var(--om-r-control);
+  background: transparent;
+  font-family: var(--om-font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--om-ink-2);
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.om-ai-text-btn--accent {
+  color: var(--om-accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .om-ai-text-btn:hover {
+    background: var(--om-surface-2);
+    color: var(--om-ink);
+  }
+  .om-ai-text-btn--accent:hover {
+    background: var(--om-accent-soft);
+    color: var(--om-accent-hover);
+  }
+}
+
+.om-ai-tweak-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-3);
+  padding-block: var(--om-sp-2);
+}
+
+.om-ai-tweak-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--om-sp-2);
+}
+
+.om-ai-sheet-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-2);
+}
+
+.om-ai-privacy-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--om-touch-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--om-ink-2);
+  font-family: var(--om-font-body);
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .om-ai-privacy-link:hover {
+    color: var(--om-ink);
+  }
+}
+
+/* ── Photo-AI Privacy Consent Block (reused in Suggestions Dialog & Share) ── */
+.om-privacy-consent-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-4);
+}
+
+.om-privacy-confirm-box {
+  padding-block-start: var(--om-sp-4);
+  border-block-start: 1px solid var(--om-line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-3);
+}
+
+.om-privacy-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--om-sp-2);
+}
+
+.om-resume-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--om-sp-2);
+}

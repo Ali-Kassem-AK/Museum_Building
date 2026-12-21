@@ -50,7 +50,20 @@
 .om-topbar-end {
   display: flex;
   align-items: center;
-  gap: var(--om-sp-3);
+  gap: var(--om-sp-2);
+  flex-shrink: 0;
+}
+
+.om-topbar-context {
+  display: none;
+}
+
+@media (min-width: 480px) {
+  .om-topbar-context {
+    display: flex;
+    align-items: center;
+    gap: var(--om-sp-2);
+  }
 }
 
 .om-offline-bar {

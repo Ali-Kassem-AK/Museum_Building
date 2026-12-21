@@ -45,7 +45,7 @@ export function Dialog({
     lockScroll: true,
   });
 
-  if (!open || typeof document === "undefined") return null;
+  if (!open) return null;
 
   const content = (
     <div
@@ -91,5 +91,6 @@ export function Dialog({
     </div>
   );
 
+  if (typeof document === "undefined") return content;
   return createPortal(content, document.body);
 }

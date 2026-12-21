@@ -13,6 +13,7 @@ import {
 } from "../src/creator/creatorDraft.js";
 import { CreatorDraftController } from "../src/creator/draftController.js";
 import { AiRecommendationsPanel } from "../src/creator/components/AiRecommendationsPanel.js";
+import { PhotoAiPrivacySection } from "../src/creator/components/PhotoAiPrivacySection.js";
 import { requestMuseumRecommendations } from "../src/lib/museumApiClient.js";
 
 describe("Phase 8 — Creator Wizard AI Recommendations & Photo Privacy", () => {
@@ -88,7 +89,7 @@ describe("Phase 8 — Creator Wizard AI Recommendations & Photo Privacy", () => 
     expect(restored!.wallTexts.length).toBe(2);
   });
 
-  it("renders EN & AR RTL recommendation cards, honest fallback banner, loading state, and default-OFF photo consent", () => {
+  it("renders EN & AR RTL suggestion rows in AiSuggestionsSheet, loading skeleton, and default-OFF PhotoAiPrivacySection", () => {
     const req = AiRecommendRequestSchema.parse({
       text: "أريد عمل متحف عيد ميلاد مليء بالورود والموسيقى",
       locale: "ar",
@@ -97,8 +98,9 @@ describe("Phase 8 — Creator Wizard AI Recommendations & Photo Privacy", () => 
 
     const arHtml = renderToStaticMarkup(
       createElement(AiRecommendationsPanel, {
+        open: true,
+        onClose: () => {},
         locale: "ar",
-        purposeText: req.text,
         loading: false,
         response: fallbackResp,
         offlineFallback: false,
@@ -118,19 +120,19 @@ describe("Phase 8 — Creator Wizard AI Recommendations & Photo Privacy", () => 
     );
 
     expect(arHtml).toContain('data-ai-source="fallback"');
-    expect(arHtml).toContain("ai-fallback-banner");
-    expect(arHtml).toContain("ai-text-only-badge");
-    expect(arHtml).toContain('data-photo-ai-consent="off"');
-    expect(arHtml).toContain("قبول");
+    expect(arHtml).toContain("مقترحة من وصفك");
+    expect(arHtml).toContain("استخدم");
     expect(arHtml).toContain("تعديل");
-    expect(arHtml).toContain("تجاهل");
-    expect(arHtml).toContain("تم التطبيق ✓");
+    expect(arHtml).toContain("استبعاد");
+    expect(arHtml).toContain("مطبّق");
+    expect(arHtml).toContain('data-testid="ai-privacy-link"');
 
-    // Loading state + AI source badge rendering in EN
+    // Loading state + AI source metadata in EN
     const loadingHtml = renderToStaticMarkup(
       createElement(AiRecommendationsPanel, {
+        open: true,
+        onClose: () => {},
         locale: "en",
-        purposeText: "Our anniversary museum",
         loading: true,
         response: {
           ...fallbackResp,
@@ -156,10 +158,27 @@ describe("Phase 8 — Creator Wizard AI Recommendations & Photo Privacy", () => 
     );
 
     expect(loadingHtml).toContain("ai-loading-state");
-    expect(loadingHtml).toContain('data-ai-source="ai"');
-    expect(loadingHtml).toContain("qwen/qwen3.8-27b");
-    expect(loadingHtml).toContain('data-photo-ai-consent="on"');
-    expect(loadingHtml).toContain("photo-ai-consent-withdraw-btn");
+
+    // Relocated Photo-AI privacy consent defaults OFF and supports ON withdrawal
+    const privacyOffHtml = renderToStaticMarkup(
+      createElement(PhotoAiPrivacySection, {
+        locale: "en",
+        photoAiConsent: false,
+        onChangePhotoAiConsent: () => {},
+      }),
+    );
+    expect(privacyOffHtml).toContain('data-photo-ai-consent="off"');
+    expect(privacyOffHtml).toContain("photo-ai-consent-open-btn");
+
+    const privacyOnHtml = renderToStaticMarkup(
+      createElement(PhotoAiPrivacySection, {
+        locale: "en",
+        photoAiConsent: true,
+        onChangePhotoAiConsent: () => {},
+      }),
+    );
+    expect(privacyOnHtml).toContain('data-photo-ai-consent="on"');
+    expect(privacyOnHtml).toContain("photo-ai-consent-withdraw-btn");
   });
 
   it("sends strictly text-only payload (photoAiConsent: false, zero photos) and falls back locally when offline", async () => {

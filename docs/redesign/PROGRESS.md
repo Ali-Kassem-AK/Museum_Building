@@ -27,9 +27,9 @@
 
 ## Current State
 
-- **Current Step:** Step 4 — CreatorWizard Refactor (zero visual change commit) + Gate C (Wizard Shell, Step 1 Story & AI Suggestions Sheet)
-- **Last Commit:** Gate B Shell & Landing commit + tag `redesign-checkpoint-gate-b`
-- **Next Action:** Split `apps/web/src/creator/components/CreatorWizard.tsx` into thin orchestrator + 4 hooks (`useCreatorDraft`, `usePublish`, `useOwnerGuestbook`, `useAiSuggestions`) + 7 step files with zero visual change and green tests (separate commit), then restyle Wizard Shell + Step 1 + `AiSuggestionsSheet` + delete `MascotGuide.tsx` for Gate C
+- **Current Step:** Step 5a — Gate D: Steps 2 (Size), 3 (Look + real theme preview renders), and 4 (Photos + windowed grid)
+- **Last Commit:** Gate C Wizard Shell, Step 1 Story & AI Suggestions Sheet + tag `redesign-checkpoint-gate-c`
+- **Next Action:** Capture 5 real WebP theme previews (`scripts/capture-theme-previews.mjs`), restyle `StepSize.tsx`, `StepLook.tsx`, `StepPhotos.tsx`, save Gate D checkpoint & tag `redesign-checkpoint-gate-d`
 - **Open BLOCKED Rows:** None
 
 ## Checkpoint History
@@ -40,4 +40,6 @@
 | Gate 0 Art Direction | `redesign-checkpoint-gate-0` | `b5b844c` | 3x 3200x2000 16-bit Blender Cycles hero renders (`morning`, `late-afternoon`, `dusk`), chose `late-afternoon`, phone hero 13.9 kB AVIF / 16.8 kB WebP, OG card 44.8 kB, EN/AR type specimen, normal+reduced motion sheet WebM, 3-ref comparison & Slop Audit |
 | Step 1 Design Spec | — | `7aa33bd` | `scripts/check-contrast.mjs` (38/38 WCAG AA PASS, DL-13 `--om-line-strong: #8C8479`), `docs/DESIGN_SYSTEM.md`, `docs/redesign/PLAN.md` |
 | Gate A Foundation | `redesign-checkpoint-gate-a` | `2db7073` | Quiet-gallery tokens, self-hosted fonts CSS, 21 token-driven primitives + 17 UI unit tests, dynamic EN/AR i18n split, `errors.ts`, `format.ts`, `noEmoji.test.ts`, `check-budgets.mjs`, `check-inline-styles.mjs`, Lighthouse & Playwright matrix configs, `#ui-gallery?debug=1` verified (`console_errors=0`, `overflows=0`, `small_targets=0`) |
-| Gate B Shell & Landing | `redesign-checkpoint-gate-b` | *(next commit)* | Route-level code splitting (57.7 kB gz Landing JS, 0 bytes Three.js, 200.3 kB total phone load — strict `check-budgets.mjs` ALL PASS), `?debug=1` route gating, 64px top bar, offline/reconnected shell lifecycle, Fraunces favicon & PWA icons, asymmetric 12-col LandingView with Blender hero + 3 real 2x WebP product shots + Draft resume card + Invite dialog (`console_errors=0`, `overflows=0`, `small_targets=0`, `leaked_chunks=0`) |
+| Gate B Shell & Landing | `redesign-checkpoint-gate-b` | `c4ceccc` | Route-level code splitting (57.7 kB gz Landing JS, 0 bytes Three.js, 200.3 kB total phone load — strict `check-budgets.mjs` ALL PASS), `?debug=1` route gating, 64px top bar, offline/reconnected shell lifecycle, Fraunces favicon & PWA icons, asymmetric 12-col LandingView with Blender hero + 3 real 2x WebP product shots + Draft resume card + Invite dialog (`console_errors=0`, `overflows=0`, `small_targets=0`, `leaked_chunks=0`) |
+| Step 4 Refactor | — | `0702868` | Split `CreatorWizard.tsx` into 6 hooks + 7 lazy-loaded step chunks with zero visual change and green tests |
+| Gate C Wizard + Step 1 | `redesign-checkpoint-gate-c` | *(next commit)* | Quiet-gallery Wizard Shell (`Stepper`, 12-col cols 3–9 form column, sticky thumb bar, top-bar Undo/Redo portal, dynamic title/focus/scroll restore, next-step preloading), deleted `MascotGuide.tsx`, clean `StepStory.tsx` + hairline `AiSuggestionsSheet.tsx` + in-sheet `PhotoAiPrivacySection` (zero modal-on-modal), Mid-Task Re-Audit #1 PASS (`console_errors=0`, `overflows=0`, `small_targets=0`) |

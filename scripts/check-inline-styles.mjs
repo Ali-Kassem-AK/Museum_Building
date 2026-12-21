@@ -19,6 +19,10 @@ const TARGET_DIRS = [
 
 const TARGET_FILES = [
   path.join(ROOT, "apps", "web", "src", "App.tsx"),
+  path.join(ROOT, "apps", "web", "src", "creator", "components", "CreatorWizard.tsx"),
+  path.join(ROOT, "apps", "web", "src", "creator", "components", "StepStory.tsx"),
+  path.join(ROOT, "apps", "web", "src", "creator", "components", "AiSuggestionsSheet.tsx"),
+  path.join(ROOT, "apps", "web", "src", "creator", "components", "PhotoAiPrivacySection.tsx"),
 ];
 
 function walkTsx(dir) {

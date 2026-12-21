@@ -98,7 +98,7 @@ export function Sheet({
     };
   }, [open, titleId]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!open) return null;
 
   const beginSwipe = (e: PointerEvent<HTMLDivElement>, fromHandle: boolean) => {
     if (typeof window !== "undefined" && window.innerWidth >= 768) return;
@@ -216,5 +216,6 @@ export function Sheet({
     </div>
   );
 
+  if (typeof document === "undefined") return content;
   return createPortal(content, document.body);
 }
