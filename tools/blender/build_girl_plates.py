@@ -339,55 +339,51 @@ def add_blossom_branch(parent: bpy.types.Object, start_loc: Tuple[float, float, 
         _make_sphere(anchor, f"Leaf_{i}", 0.038, (lx, ly, lz), mat_leaf, scale=(1.45, 0.45, 0.70), rot_deg=(0.0, 0.0, rot_z))
 
 
-def render_plate_01_focal_portrait(cc0_dir: Path, out_path: Path) -> None:
+def render_plate_01_mountain_portrait(cc0_dir: Path, out_path: Path) -> None:
     """
     PORTRAIT (900x1260) — Goes in Art_Left2_StillLife (the focal portrait BOTH visitors admire!).
-    Rich, jewel-toned conservatory floral portrait of Her framed in warm dark walnut
-    window trim against lush golden-amber floral bokeh so she pops dramatically inside
-    the white archival gallery mat.
+    Vertical portrait adaptation of the alpine morning balcony scene: Her standing beside
+    the warm oiled-cedar railing with rosy sunlit mountain peaks rising behind her.
     """
     clear_scene()
     scene = bpy.context.scene
 
-    # Deep warm espresso-walnut conservatory window trim (rich figure-ground contrast vs white mat!)
-    mat_wood = make_matte_material("ConservatoryWalnut", "#3E2E26", roughness=0.58, specular=0.26, bump_scale=28.0, bump_strength=0.025)
-    mat_floor = make_matte_material("TerraceFloorDark", "#5A483D", roughness=0.72, specular=0.18)
-    add_box("TerraceFloor", (0.0, 0.2, -0.05), (6.0, 4.0, 0.10), mat_floor)
-    add_box("ArchPierLeft", (-0.98, 0.48, 1.35), (0.42, 0.35, 2.70), mat_wood, bevel_width=0.015)
-    add_box("ArchPierRight", (1.02, 0.48, 1.35), (0.42, 0.35, 2.70), mat_wood, bevel_width=0.015)
-    add_box("ArchLintel", (0.02, 0.48, 2.28), (2.40, 0.35, 0.36), mat_wood, bevel_width=0.015)
+    mat_wood = make_matte_material("BalconyCedarPortrait", "#967B60", roughness=0.60, specular=0.24, bump_scale=24.0, bump_strength=0.03)
+    add_box("DeckFloor", (0.0, 0.0, -0.05), (9.0, 4.5, 0.10), mat_wood)
+    add_box("TopRail", (0.0, 0.92, 0.86), (9.0, 0.10, 0.06), mat_wood, bevel_width=0.008)
+    add_box("MidRail", (0.0, 0.92, 0.44), (9.0, 0.06, 0.04), mat_wood, bevel_width=0.005)
+    for px in (-1.8, -0.75, 0.30, 1.35):
+        add_box(f"Post_{px}", (px, 0.92, 0.43), (0.07, 0.07, 0.86), mat_wood, bevel_width=0.006)
 
-    # Rich painterly golden floral oil backdrop softly defocused behind her
-    add_backdrop_plane("Backdrop_WarmGarden", cc0_dir / "plate_05_floral_vase.jpg", (0.0, 3.6, 1.34), 4.2, 5.8, strength=0.88)
+    # Tall scenic alpine backdrop scaled cleanly for vertical 900x1260 framing
+    add_backdrop_plane("Backdrop_MountainPortrait", cc0_dir / "plate_02_mountain.jpg", (-0.35, 6.2, 1.55), 14.5, 9.6, strength=1.05)
 
-    # Her standing gracefully in golden 3/4 portrait pose with dimensional sculptural side lighting
-    girl = build_girl_subject(
-        name="Girl_Portrait",
-        location=(-0.03, -0.05, 0.0),
-        yaw_deg=-15.0,
-        head_turn_deg=13.0,
+    # Her framed gracefully in portrait 3/4 view with generous alpine sky & peaks above/beside her
+    build_girl_subject(
+        name="Girl_MountainPortrait",
+        location=(0.06, 0.10, 0.0),
+        yaw_deg=20.0,
+        head_turn_deg=-17.0,
         head_pitch_deg=-2.0,
-        head_tilt_deg=4.0,
-        left_arm_deg=(-10.0, 9.0),
-        right_arm_deg=(6.0, -9.0),
-        stride=0.18,
+        head_tilt_deg=-2.5,
+        left_arm_deg=(8.0, 10.0),
+        right_arm_deg=(-14.0, -10.0),
+        stride=-0.22,
     )
-    add_blossom_branch(girl, (-0.64, -0.52, 2.02))
 
-    # Dramatic museum-portrait Rembrandt key + golden rim + restrained fill for deep 3D modeling
-    add_area_light(scene, "Key_Golden", (-1.95, -1.65, 2.45), (0.0, 0.0, 1.25), energy=155.0, kelvin=4000.0, size=1.7, size_y=2.0)
-    add_area_light(scene, "Rim_Sunset", (1.55, 1.35, 2.25), (0.0, 0.0, 1.38), energy=155.0, kelvin=3300.0, size=1.5, size_y=1.6)
-    add_area_light(scene, "Fill_Soft", (2.15, -1.90, 1.55), (0.0, 0.0, 1.20), energy=24.0, kelvin=5800.0, size=2.6, size_y=2.2)
+    add_area_light(scene, "Key_Morning", (2.1, -1.6, 2.5), (0.05, 0.1, 1.15), energy=155.0, kelvin=4900.0, size=2.1, size_y=2.0)
+    add_area_light(scene, "Rim_Alpine", (-2.0, 2.2, 2.2), (0.05, 0.1, 1.28), energy=135.0, kelvin=4250.0, size=2.0, size_y=1.8)
+    add_area_light(scene, "Fill_Morning", (-2.3, -2.0, 1.6), (0.05, 0.1, 1.05), energy=28.0, kelvin=6600.0, size=2.8, size_y=2.2)
 
     setup_world_and_camera(
         scene,
-        world_hex="#3A2E26",
-        world_strength=0.18,
-        cam_loc=(0.05, -2.50, 1.25),
-        cam_target=(-0.02, 0.0, 1.20),
-        lens=54.0,
-        fstop=2.0,
-        exposure=-0.06,
+        world_hex="#5A5D66",
+        world_strength=0.22,
+        cam_loc=(-0.06, -2.85, 1.18),
+        cam_target=(0.02, 0.12, 1.14),
+        lens=48.0,
+        fstop=2.2,
+        exposure=-0.05,
     )
     configure_plate_cycles(scene, 900, 1260, samples=112)
     scene.render.filepath = str(out_path)
@@ -442,48 +438,49 @@ def render_plate_02_sunset_terrace(cc0_dir: Path, out_path: Path) -> None:
     bpy.ops.render.render(write_still=True)
 
 
-def render_plate_03_mountain_morning(cc0_dir: Path, out_path: Path) -> None:
+def render_plate_03_garden_conservatory(cc0_dir: Path, out_path: Path) -> None:
     """
-    LANDSCAPE 3:2 (1350x900) — Goes in Art_Left1_Mountain (left wall foreground).
-    Rich alpine morning overlook with warm oiled cedar balcony railing & crisp depth.
+    LANDSCAPE 3:2 (1350x900) — Goes in Art_Left1_Mountain (left wall neighbor beside focal portrait).
+    Quiet, romantic botanical conservatory scene with warm limestone sill & soft painterly
+    floral backdrop (plate_04_floral_grey.jpg), distinct from the alpine portrait right beside it.
     """
     clear_scene()
     scene = bpy.context.scene
 
-    mat_wood = make_matte_material("BalconyCedar", "#967B60", roughness=0.60, specular=0.24, bump_scale=24.0, bump_strength=0.03)
-    add_box("DeckFloor", (0.0, 0.0, -0.05), (9.0, 4.5, 0.10), mat_wood)
-    add_box("TopRail", (0.0, 0.90, 0.86), (9.0, 0.10, 0.06), mat_wood, bevel_width=0.008)
-    add_box("MidRail", (0.0, 0.90, 0.44), (9.0, 0.06, 0.04), mat_wood, bevel_width=0.005)
-    for px in (-2.4, -1.2, 0.0, 1.2, 2.4):
-        add_box(f"Post_{px}", (px, 0.90, 0.43), (0.07, 0.07, 0.86), mat_wood, bevel_width=0.006)
+    mat_stone = make_matte_material("GardenStone", "#C7BEB2", roughness=0.78, specular=0.18, bump_scale=28.0, bump_strength=0.03)
+    mat_bench = make_matte_material("GardenWalnut", "#6E5847", roughness=0.62, specular=0.22)
+    add_box("CourtyardFloor", (0.0, 0.0, -0.05), (9.0, 4.5, 0.10), mat_stone)
+    add_box("GardenWall", (0.0, 0.96, 0.34), (9.0, 0.24, 0.68), mat_stone, bevel_width=0.01)
+    add_box("GardenLedge", (0.0, 0.96, 0.71), (9.0, 0.30, 0.07), mat_bench, bevel_width=0.01)
 
-    add_backdrop_plane("Backdrop_Mountain", cc0_dir / "plate_02_mountain.jpg", (0.0, 6.2, 1.55), 14.5, 9.6, strength=1.02)
+    add_backdrop_plane("Backdrop_FloralGarden", cc0_dir / "plate_04_floral_grey.jpg", (0.0, 5.2, 1.50), 9.6, 7.6, strength=0.96)
 
-    build_girl_subject(
-        name="Girl_Mountain",
-        location=(0.45, 0.12, 0.0),
-        yaw_deg=26.0,
-        head_turn_deg=-22.0,
+    girl = build_girl_subject(
+        name="Girl_Conservatory",
+        location=(0.52, 0.12, 0.0),
+        yaw_deg=24.0,
+        head_turn_deg=-20.0,
         head_pitch_deg=-2.0,
         head_tilt_deg=-3.0,
         left_arm_deg=(8.0, 10.0),
-        right_arm_deg=(-16.0, -10.0),
-        stride=-0.25,
+        right_arm_deg=(-14.0, -10.0),
+        stride=-0.22,
     )
+    add_blossom_branch(girl, (-1.15, -0.40, 1.98))
 
-    add_area_light(scene, "Key_Morning", (2.2, -1.6, 2.5), (0.4, 0.1, 1.15), energy=155.0, kelvin=4900.0, size=2.1, size_y=1.9)
-    add_area_light(scene, "Rim_CoolWarm", (-2.0, 2.2, 2.1), (0.4, 0.1, 1.25), energy=130.0, kelvin=4200.0, size=2.0, size_y=1.7)
-    add_area_light(scene, "Fill_Morning", (-2.3, -2.0, 1.6), (0.4, 0.1, 1.05), energy=28.0, kelvin=6600.0, size=2.8, size_y=2.2)
+    add_area_light(scene, "Key_Garden", (2.1, -1.7, 2.4), (0.45, 0.1, 1.15), energy=145.0, kelvin=4450.0, size=2.2, size_y=2.0)
+    add_area_light(scene, "Rim_Garden", (-1.9, 2.0, 2.2), (0.45, 0.1, 1.25), energy=125.0, kelvin=3700.0, size=2.0, size_y=1.7)
+    add_area_light(scene, "Fill_Garden", (-2.2, -1.9, 1.6), (0.45, 0.1, 1.05), energy=28.0, kelvin=6000.0, size=2.8, size_y=2.2)
 
     setup_world_and_camera(
         scene,
-        world_hex="#5A5D66",
+        world_hex="#5A554E",
         world_strength=0.22,
-        cam_loc=(-0.10, -2.75, 1.18),
-        cam_target=(0.18, 0.15, 1.10),
-        lens=50.0,
+        cam_loc=(-0.05, -2.75, 1.18),
+        cam_target=(0.20, 0.14, 1.10),
+        lens=48.0,
         fstop=2.2,
-        exposure=-0.06,
+        exposure=-0.04,
     )
     configure_plate_cycles(scene, 1350, 900, samples=112)
     scene.render.filepath = str(out_path)
@@ -540,9 +537,9 @@ def render_all_girl_plates(out_dir: Path | None = None) -> dict[str, Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     jobs = [
-        ("focal_portrait", out_dir / "girl_01_portrait.png", render_plate_01_focal_portrait),
+        ("mountain_portrait", out_dir / "girl_01_portrait.png", render_plate_01_mountain_portrait),
         ("sunset_terrace", out_dir / "girl_02_sunset_terrace.png", render_plate_02_sunset_terrace),
-        ("mountain_morning", out_dir / "girl_03_mountain_morning.png", render_plate_03_mountain_morning),
+        ("garden_conservatory", out_dir / "girl_03_mountain_morning.png", render_plate_03_garden_conservatory),
         ("seaside_walk", out_dir / "girl_04_seaside_walk.png", render_plate_04_seaside_walk),
     ]
     outputs: dict[str, Path] = {}

@@ -838,7 +838,7 @@ def build_walk_together_scene(assets_dir: Path | None = None) -> bpy.types.Scene
     mat_brass = _make_brushed_brass_material()
     mat_placard = make_matte_material("Mat_PremiumPlacard", "#F3EFE8", roughness=0.85, specular=0.14)
 
-    # 1. Focal Left-Wall Portrait (the one BOTH visitors admire — with antique brass picture light!)
+    # 1. Focal Left-Wall Portrait (alpine morning portrait — clean ceiling gallery spot, no wall fixture)
     _add_premium_shadowbox_artwork(
         name="Art_Left2_StillLife",
         image_path=girl_dir / "girl_01_portrait.png",
@@ -855,10 +855,10 @@ def build_walk_together_scene(assets_dir: Path | None = None) -> bpy.types.Scene
         mat_glass=mat_glass,
         mat_brass=mat_brass,
         mat_placard=mat_placard,
-        add_picture_light=True,
+        add_picture_light=False,
     )
 
-    # 2. Back Wall Hero (above the oxblood bench — with antique brass picture light!)
+    # 2. Back Wall Hero (above the oxblood bench — clean wall, ceiling gallery wash)
     _add_premium_shadowbox_artwork(
         name="Art_BackHero_Coast",
         image_path=girl_dir / "girl_02_sunset_terrace.png",
@@ -875,10 +875,10 @@ def build_walk_together_scene(assets_dir: Path | None = None) -> bpy.types.Scene
         mat_glass=mat_glass,
         mat_brass=mat_brass,
         mat_placard=mat_placard,
-        add_picture_light=True,
+        add_picture_light=False,
     )
 
-    # 3. Left Wall Foreground (alpine morning balcony — with matching brass picture light!)
+    # 3. Left Wall Foreground (botanical conservatory neighbor — distinct from alpine portrait)
     _add_premium_shadowbox_artwork(
         name="Art_Left1_Mountain",
         image_path=girl_dir / "girl_03_mountain_morning.png",
@@ -895,10 +895,10 @@ def build_walk_together_scene(assets_dir: Path | None = None) -> bpy.types.Scene
         mat_glass=mat_glass,
         mat_brass=mat_brass,
         mat_placard=mat_placard,
-        add_picture_light=True,
+        add_picture_light=False,
     )
 
-    # 4. Room 2 Far Wall (visible through the glowing portal — deep shadow-box frame!)
+    # 4. Room 2 Far Wall (visible through the glowing portal — clean deep shadow-box frame)
     _add_premium_shadowbox_artwork(
         name="Art_Room2_Sea",
         image_path=girl_dir / "girl_04_seaside_walk.png",
@@ -915,7 +915,7 @@ def build_walk_together_scene(assets_dir: Path | None = None) -> bpy.types.Scene
         mat_glass=mat_glass,
         mat_brass=mat_brass,
         mat_placard=mat_placard,
-        add_picture_light=True,
+        add_picture_light=False,
     )
 
     # Reposition the oxblood gallery bench gracefully to the right midground
@@ -972,18 +972,30 @@ def build_walk_together_scene(assets_dir: Path | None = None) -> bpy.types.Scene
     win_key.location = (3.35, 1.65, 2.25)
     win_key.rotation_euler = (Vector((-0.70, 2.75, 1.10)) - win_key.location).to_track_quat("-Z", "Y").to_euler()
 
-    # Dedicated warm museum gallery spotlight illuminating the focal floral painting
-    # they are both admiring, giving it luminous presence and a subtle frame drop shadow
+    # Dedicated ceiling-recessed museum spotlights (invisible from camera — pure wall minimalism!)
+    # casting warm grazing gallery light & crisp inner recessed-mat shadows on the frames
     spot_focal_data = bpy.data.lights.new("Spot_Art_Left2_Focal", type="SPOT")
-    spot_focal_data.energy = 78.0
+    spot_focal_data.energy = 88.0
     spot_focal_data.spot_size = math.radians(34.0)
     spot_focal_data.spot_blend = 0.78
-    spot_focal_data.shadow_soft_size = 0.16
+    spot_focal_data.shadow_soft_size = 0.14
     spot_focal_data.color = kelvin_to_rgb_linear(4050.0)
     spot_focal = bpy.data.objects.new("Spot_Art_Left2_Focal", spot_focal_data)
     scene.collection.objects.link(spot_focal)
-    spot_focal.location = (-1.75, 4.95, 3.68)
+    spot_focal.location = (-1.85, 4.95, 3.68)
     spot_focal.rotation_euler = (focal_painting - spot_focal.location).to_track_quat("-Z", "Y").to_euler()
+
+    # Matching invisible ceiling grazing spotlight on the back-wall sunset hero
+    spot_back_data = bpy.data.lights.new("Spot_Art_BackHero", type="SPOT")
+    spot_back_data.energy = 74.0
+    spot_back_data.spot_size = math.radians(38.0)
+    spot_back_data.spot_blend = 0.78
+    spot_back_data.shadow_soft_size = 0.16
+    spot_back_data.color = kelvin_to_rgb_linear(4050.0)
+    spot_back = bpy.data.objects.new("Spot_Art_BackHero", spot_back_data)
+    scene.collection.objects.link(spot_back)
+    spot_back.location = (1.55, 5.05, 3.68)
+    spot_back.rotation_euler = (Vector((1.55, 6.60, 1.58)) - spot_back.location).to_track_quat("-Z", "Y").to_euler()
 
     # Gentle balanced museum wash on the foreground left mountain piece
     spot_left1_data = bpy.data.lights.new("Spot_Art_Left1", type="SPOT")
