@@ -167,7 +167,7 @@ def add_gallery_character(
     mat_bow = make_matte_material(f"{name}_Bow", "#F4ECE8", roughness=0.64, specular=0.14)
     mat_collar = make_matte_material(f"{name}_Collar", "#F7F4EE", roughness=0.72, specular=0.14)
 
-    shoulder_x = 0.184 if is_female else 0.202
+    shoulder_x = 0.184 if is_female else 0.214
     hip_x = 0.084 if is_female else 0.096
 
     # Torso / Dress / Tailored Jacket (seamless single-form sculptural silhouettes)
@@ -195,7 +195,7 @@ def add_gallery_character(
         waist.name = f"{name}_Waistband"
     else:
         # Single continuous tailored jacket torso (subdivided rounded form — zero seam ridges!)
-        jacket = _make_bevel_box(root, f"{name}_JacketBody", (0.37, 0.22, 0.56), (0.0, 0.0, 1.02), mat_top, bevel=0.075)
+        jacket = _make_bevel_box(root, f"{name}_JacketBody", (0.36, 0.22, 0.56), (0.0, 0.0, 1.02), mat_top, bevel=0.075)
         sub = jacket.modifiers.new("Subsurf", "SUBSURF")
         sub.levels = 2
         sub.render_levels = 2
@@ -243,19 +243,29 @@ def add_gallery_character(
     _make_sphere(head_pivot, f"{name}_EyeL", 0.023, (-0.064, -0.174, 0.010), mat_eye)
     _make_sphere(head_pivot, f"{name}_EyeR", 0.023, (0.064, -0.174, 0.010), mat_eye)
 
-    # Arms seamlessly tucked into the rounded shoulder silhouette (zero puff bumps)
-    for side, sx, pitch, roll in (
-        ("L", -shoulder_x, left_arm_pitch_deg, -5.0 + left_arm_roll_deg),
-        ("R", shoulder_x, right_arm_pitch_deg, 5.0 + right_arm_roll_deg),
-    ):
+    # Arms: keep female's graceful tucked museum-visitor posture exact;
+    # keep male's arms cleanly outward beside his jacket (Ry(+deg) -> -X outward for Left arm;
+    # Ry(-deg) -> +X outward for Right arm).
+    if is_female:
+        arm_specs = (
+            ("L", -shoulder_x, left_arm_pitch_deg, -5.0 + left_arm_roll_deg, 1.185, 0.052, 0.049),
+            ("R", shoulder_x, right_arm_pitch_deg, 5.0 + right_arm_roll_deg, 1.185, 0.052, 0.049),
+        )
+    else:
+        base_outward = 8.0
+        arm_specs = (
+            ("L", -shoulder_x, left_arm_pitch_deg, base_outward + left_arm_roll_deg, 1.19, 0.053, 0.050),
+            ("R", shoulder_x, right_arm_pitch_deg, -base_outward - right_arm_roll_deg, 1.19, 0.053, 0.050),
+        )
+    for side, sx, pitch, roll, sz, arm_r, hand_r in arm_specs:
         sh_pivot = bpy.data.objects.new(f"{name}_Shoulder{side}", None)
         bpy.context.collection.objects.link(sh_pivot)
-        sh_pivot.location = (sx, 0.0, 1.185)
+        sh_pivot.location = (sx, 0.0, sz)
         sh_pivot.rotation_euler = (math.radians(pitch), math.radians(roll), 0.0)
         sh_pivot.parent = root
 
-        _make_capsule(sh_pivot, f"{name}_Arm{side}", 0.052, 0.34, (0.0, 0.0, -0.175), (0.0, 0.0, 0.0), mat_top)
-        _make_sphere(sh_pivot, f"{name}_Hand{side}", 0.049, (0.0, 0.0, -0.382), mat_skin)
+        _make_capsule(sh_pivot, f"{name}_Arm{side}", arm_r, 0.34, (0.0, 0.0, -0.175), (0.0, 0.0, 0.0), mat_top)
+        _make_sphere(sh_pivot, f"{name}_Hand{side}", hand_r, (0.0, 0.0, -0.382), mat_skin)
 
     # Legs tucked seamlessly into pelvis + grounded shoes (bottom of shoe touches Z = 0.000)
     leg_mat = mat_skin if is_female else mat_bottom
@@ -300,7 +310,7 @@ def build_walk_together_scene(assets_dir: Path | None = None) -> bpy.types.Scene
 
     # Place the couple side by side in the sunlit midground aisle, head-to-toe in frame
     # with long golden window shadows stretching across the pale oak floor.
-    # (Default character front = -Y, so yaw=180 faces +Y toward back wall / doorway)
+    # (Default character front = -Y, so yaw=180 faces +Y; local -X is viewer's right, +X is viewer's left)
     add_gallery_character(
         name="Visitor_Her",
         character_base="female",
@@ -312,21 +322,21 @@ def build_walk_together_scene(assets_dir: Path | None = None) -> bpy.types.Scene
         left_arm_pitch_deg=8.0,
         left_arm_roll_deg=-4.0,
         right_arm_pitch_deg=-2.0,
-        right_arm_roll_deg=10.0,  # subtle warm companion stance beside him
+        right_arm_roll_deg=10.0,
     )
 
     add_gallery_character(
         name="Visitor_Him",
         character_base="male",
-        location=(-0.22, 2.58, 0.0),
+        location=(-0.18, 2.58, 0.0),
         yaw_deg=168.0,          # walking alongside her toward the sunlit doorway & gallery walls
         head_turn_deg=22.0,     # warmly turned toward her & the framed artworks
         head_pitch_deg=4.0,
         stride=-0.38,
-        left_arm_pitch_deg=6.0,
-        left_arm_roll_deg=-10.0,  # warm companion stance beside her
-        right_arm_pitch_deg=-8.0,
-        right_arm_roll_deg=2.0,
+        left_arm_pitch_deg=8.0,    # outer arm (viewer's right): natural relaxed swing fully visible
+        left_arm_roll_deg=2.0,     # cleanly outside jacket
+        right_arm_pitch_deg=-6.0,  # inner arm (viewer's left, closest to her): gently forward
+        right_arm_roll_deg=3.0,    # cleanly outside jacket toward her
     )
 
     # Subtle warm grazing light from the tall right windows so both characters have
