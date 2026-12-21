@@ -543,7 +543,7 @@ html[dir="rtl"] .om-switch-track[aria-checked="true"] .om-switch-thumb {
   align-items: center;
   justify-content: center;
   min-height: 32px;
-  min-width: 40px;
+  min-width: 44px;
   padding-inline: var(--om-sp-3);
   border: 0;
   border-radius: var(--om-r-control);

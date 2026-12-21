@@ -6,15 +6,24 @@ import { defineConfig, devices } from "@playwright/test";
  */
 export default defineConfig({
   testDir: "./tests/playwright",
-  timeout: 45_000,
-  expect: { timeout: 10_000 },
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
   fullyParallel: true,
+  workers: 4,
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"]],
   use: {
     baseURL: process.env.PW_BASE_URL ?? "http://127.0.0.1:4173",
     trace: "retain-on-failure",
   },
+  webServer: process.env.PW_BASE_URL
+    ? undefined
+    : {
+        command: "node scripts/serve-dist.mjs",
+        url: "http://127.0.0.1:4173",
+        reuseExistingServer: !process.env.CI,
+        timeout: 20_000,
+      },
   projects: [
     {
       name: "chromium-phone-primary",

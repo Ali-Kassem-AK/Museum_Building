@@ -112,16 +112,14 @@ Each `/apps/*` folder is deployed to its own Hugging Face Space (Spaces are git 
 
 ---
 
-## 7. UI / UX rules
+## 7. UI / UX rules (updated per supervisor-authorized quiet-gallery redesign, D32)
 
-- Tone: warm, short, friendly sentences. A small mascot/guide speaks. Examples: "Invite her 💌" not "Generate share link"; "Hmm, that didn't work. Let's try again" not "Error 500".
-- Never show stack traces, status codes, or technical words to the user.
-- Visuals: soft pastel palette with a warm accent, rounded corners, big touch targets (min 44 px), soft shadows, gentle spring animations, friendly rounded font (Nunito/Quicksand) + Arabic fonts (Cairo, Amiri, Aref Ruqaa).
-- One question per screen in the creator wizard. Icons over text where possible.
-- Sound and light haptics are optional and always mutable.
-- Accessibility: reduced-motion setting, captions for voice features, readable-text mode, sufficient contrast, RTL layout correctness.
-- All user-visible strings go through i18n files (en, ar). No hardcoded text in components.
-- Every empty state, loading state, and error state has a designed, friendly version.
+- **Concept ("A quiet private gallery"):** Warm paper neutrals (`#F7F4EE`, `#FFFFFF`, `#EFEAE2`), near-black ink (`#1D1B19`), hairline dividers (`#E2DCD2`), single oxblood accent (`#8E2F2F`) reserved for primary CTAs, links, focus rings, selected states, and progress fills. Chrome is light-theme only; dark translucent surfaces exist solely for the in-museum HUD.
+- **Tone & copy:** Warm, short, adult, direct sentences (max 22 words), sentence case, verb buttons, zero mascot, zero emoji in app chrome or app-generated defaults (user-authored emoji preserved in wall texts, guestbook, chat, and captions), zero exclamation marks, zero hype words ("magic", "AI-powered", "smart", "instant", "amazing", "let's"). Never show stack traces, status codes, or technical words to the user.
+- **Typography & shape:** Self-hosted OFL fonts — Fraunces + Inter (English) and Amiri + IBM Plex Sans Arabic (Arabic, Western digits `0-9`, Arabic punctuation `، ؛ ؟`). Tight radii (`6px` controls, `10px` cards/sheets/dialogs; circular only for avatars and joystick), zero pill buttons, zero gradients (except the 96px top HUD scrim), zero shadows on page cards. Signature museum placard (`Placard`) and archival mat frame (`MatFrame`) system.
+- **Mobile-first & accessibility:** Design phone-first (`min-width` CSS, logical properties only, `100dvh`/`100svh`, safe areas, `>= 44px` targets, `48px` primary CTA in thumb zone, sheets for secondary content, `prefers-reduced-motion`, `forced-colors: active`, WCAG AA verified by `scripts/check-contrast.mjs`, axe-core verified, RTL mirrored).
+- All user-visible strings go through `packages/ui/src/i18n/{en,ar}.json`. No hardcoded text or inline color/spacing/type styles in components.
+- Every empty state, loading state, and error state has a designed, quiet, helpful version.
 
 ---
 

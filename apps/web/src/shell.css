@@ -31,15 +31,17 @@
   padding-inline: max(var(--om-gutter), env(safe-area-inset-left))
     max(var(--om-gutter), env(safe-area-inset-right));
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--om-sp-4);
+  gap: var(--om-sp-2) var(--om-sp-4);
 }
 
 .om-wordmark-btn {
   background: transparent;
   border: 0;
   padding: 0;
+  min-width: 0;
   min-height: var(--om-touch-min);
   display: inline-flex;
   align-items: center;

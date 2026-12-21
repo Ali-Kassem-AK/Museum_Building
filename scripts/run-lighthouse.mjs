@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import zlib from "node:zlib";
 import lighthouse from "lighthouse";
 import { chromium } from "@playwright/test";
 
@@ -26,6 +27,8 @@ const MIME = {
   ".svg": "image/svg+xml",
 };
 
+const COMPRESSIBLE = new Set([".html", ".js", ".css", ".json", ".svg", ".webmanifest"]);
+
 function startServer() {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
@@ -35,8 +38,23 @@ function startServer() {
         filePath = path.join(DIST, "index.html");
       }
       const ext = path.extname(filePath).toLowerCase();
-      res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
-      fs.createReadStream(filePath).pipe(res);
+      const raw = fs.readFileSync(filePath);
+      const acceptsGzip = String(req.headers["accept-encoding"] || "").includes("gzip");
+      if (acceptsGzip && COMPRESSIBLE.has(ext)) {
+        const gz = zlib.gzipSync(raw, { level: 6 });
+        res.writeHead(200, {
+          "Content-Type": MIME[ext] || "application/octet-stream",
+          "Content-Encoding": "gzip",
+          "Cache-Control": cleanUrl.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
+        });
+        res.end(gz);
+      } else {
+        res.writeHead(200, {
+          "Content-Type": MIME[ext] || "application/octet-stream",
+          "Cache-Control": cleanUrl.startsWith("/assets/") || cleanUrl.startsWith("/fonts/") ? "public, max-age=31536000, immutable" : "no-cache",
+        });
+        res.end(raw);
+      }
     });
     server.listen(0, "127.0.0.1", () => {
       const addr = server.address();

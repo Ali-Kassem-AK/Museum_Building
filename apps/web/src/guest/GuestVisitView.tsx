@@ -14,7 +14,7 @@ import {
   type RadioCardOption,
 } from "@our-museum/ui";
 import { getThemePackById } from "../creator/themeCatalog.js";
-import { getApiBaseUrl, getRealtimeEndpoints } from "../lib/endpoints.js";
+import { ensureOriginPreconnect, getApiBaseUrl, getRealtimeEndpoints } from "../lib/endpoints.js";
 import {
   createRemoteMuseumMediaResolver,
   fetchGuestGuestbookEntries,
@@ -155,6 +155,8 @@ export function GuestVisitView() {
   }, [visitToken]);
 
   useEffect(() => {
+    ensureOriginPreconnect(getApiBaseUrl());
+    ensureOriginPreconnect(getRealtimeEndpoints()?.healthUrl);
     void loadShareLink();
     return () => {
       abortRef.current?.abort();

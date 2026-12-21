@@ -227,4 +227,13 @@ All 21 primitives live in `packages/ui/src/components/` and are showcased in EN 
 - **Do** use real product captures and Blender renders inside `MatFrame`.
 - **Don't** use generic icon-on-top three-column feature grids or mascots.
 
+---
+
+## 10. Verified Live HUD Contrast & Mobile Performance Summary
+
+- **WCAG AA Contrast (`scripts/check-contrast.mjs --hud-screenshots`):** **58 / 58 pairs PASS** (38 design-system token pairs including `--om-line-strong: #8C8479` at `3.08:1` on `surface-2`, plus 20 real 20x20 pixel region samples across the brightest `white-cube` and darkest `starry-night` walk screenshots measuring **`10.39:1` to `16.59:1`**).
+- **Mobile Performance Budgets (`scripts/check-budgets.mjs`):** Landing initial JS **57.7 kB gzip** (`<= 100 kB`, 0 bytes Three.js), CSS **11.0 kB gzip** (`<= 20 kB`), Phone hero **13.9 kB AVIF / 16.8 kB WebP** (`<= 80 kB`), First-screen fonts **113.0 kB EN / 151.6 kB AR** (`<= 180 kB`), Total phone first load **198.5 kB** (`<= 600 kB`), Creator additional JS **42.2 kB gzip** (`<= 250 kB`).
+- **Lighthouse Mobile (4x CPU slowdown, Slow 4G, 390x844):** Landing **Perf 100 / A11y 100 / LCP 1,054 ms / CLS 0 / TBT 12 ms**; Creator `#create` **Perf 100 / A11y 100 / LCP 1,058 ms / CLS 0 / TBT 30 ms**.
+- **In-Museum Walk HUD (`844x390` landscape):** Persistent HUD area **6.86%** (`< 12%`), HUD per-frame JS/DOM cost **0.02 ms/frame** (`< 1.0 ms/frame`), `23` draw calls (`< 150`), `11.3 MB` JS heap (`< 300 MB`).
+
 *(Before/after visual comparisons are archived in `docs/redesign/before/`, `docs/redesign/checkpoints/`, and `docs/redesign/after/`.)*

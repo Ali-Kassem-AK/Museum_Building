@@ -173,6 +173,7 @@ export function StepPhotos({
           ref={inputRef}
           type="file"
           multiple
+          aria-label={t(locale, "creator.uploadDropTitle")}
           accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
           data-testid="creator-file-input"
           className="om-sr-only"

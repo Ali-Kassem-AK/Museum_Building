@@ -1,0 +1,25 @@
+# Supervisor Real-Device Phone Test Checklist (`PHONE_TEST_CHECKLIST.md`)
+
+All rows below are marked **`NOT TESTED`** until verified by the supervisor on physical phones (real Android Chrome / Samsung Internet and real iOS Safari over mobile data). Automated headless Playwright (`chromium`, `webkit`, `firefox`) and Lighthouse 4x CPU / Slow 4G runs are recorded separately in `docs/redesign/FINAL_REPORT.md`.
+
+| # | Scenario | Device | Browser | Result | Notes | FPS (if measured) |
+|---|---|---|---|---|---|---|
+| 1 | **Landing load** (cold cache on mobile data, hero AVIF/WebP LCP, no horizontal scroll, EN & AR toggle) | — | Chrome Android / iOS Safari / Samsung Internet | NOT TESTED | Verify hero loads crisp without shift and top bar aligns cleanly under notch/Dynamic Island | — |
+| 2 | **Create museum end-to-end** (Steps 1–7, sticky Back/Continue thumb bar, stepper sheet, undo/redo) | — | Chrome Android / iOS Safari | NOT TESTED | Verify Android back button & iOS back-swipe close open sheets without leaving `#create` | — |
+| 3 | **Upload 20 photos** (EXIF stripped, 4:3 grid, smooth scroll, <= 3 parallel uploads on mobile) | — | Chrome Android / iOS Safari | NOT TESTED | Verify no OOM crash and duplicate notice shows as Toast | — |
+| 4 | **Arrange by touch** (250ms long-press drag, tap-to-select fallback, two-finger pinch zoom & pan, 3-detent Inspector Sheet) | — | Chrome Android / iOS Safari | NOT TESTED | Confirm one-finger vertical scroll still works when not dragging | — |
+| 5 | **Edit a wall text** (horizontal wall strip, EN/AR tabs, lazy 11 style previews, templates sheet, 3D preview pause off-screen) | — | Chrome Android / iOS Safari | NOT TESTED | Confirm typing stays smooth at 60 fps with on-screen keyboard open | — |
+| 6 | **Publish & share** (ProgressBar cross-fade to Share card, Copy link toast, passcode & expiry switches, Privacy section) | — | Chrome Android / iOS Safari | NOT TESTED | Confirm copied link opens cleanly when pasted in messaging app | — |
+| 7 | **Open link on second phone** (Waking screen, direct `*.hf.space` URL with mic permissions available) | — | Chrome Android / iOS Safari / Samsung Internet | NOT TESTED | Confirm 10s slow fallback if backend wakes from sleep | — |
+| 8 | **Passcode entry** (wrong code shows remaining attempts, keyboard keeps field & Continue visible, correct code advances) | — | Chrome Android / iOS Safari | NOT TESTED | Confirm `font-size >= 16px` prevents iOS Safari auto-zoom on focus | — |
+| 9 | **Invitation reveal & character choice** (flat card + 400ms flap / instant on reduced motion, side-by-side portraits >= 360px) | — | Chrome Android / iOS Safari | NOT TESTED | Check both EN (LTR) and AR (RTL) | — |
+| 10 | **Walk with virtual joystick** (portrait & landscape, 3D loading 400ms -> 600ms -> 240ms HUD reveal, 4s auto-hide) | — | Chrome Android / iOS Safari | NOT TESTED | Confirm joystick never overlaps Chat in EN or AR, and no pull-to-refresh rubber-banding | — |
+| 11 | **Voice call (LiveKit)** (Mic toggle in top HUD, partner speaking 8px green dot, tap-to-hear audio unlock on iOS) | — | Chrome Android / iOS Safari | NOT TESTED | Confirm mic permission works cleanly outside iframe | — |
+| 12 | **In-museum Chat** (bottom-end Chat sheet, send EN + AR + user emoji, unread tabular count) | — | Chrome Android / iOS Safari | NOT TESTED | Confirm sheet resizes cleanly when on-screen keyboard opens | — |
+| 13 | **Emotes & Reactions** (HUD Menu Sheet -> Reactions tiles, Follow me toggle, Take a photo together) | — | Chrome Android / iOS Safari | NOT TESTED | Confirm partner avatar displays vector emote above head | — |
+| 14 | **Look Closer** (tap framed artwork, 90vw lightbox, `ARTWORK NN` placard, prev/next nav, swipe-down dismiss, video tap-to-unmute) | — | Chrome Android / iOS Safari | NOT TESTED | Confirm `playsinline` video plays muted until tapped on iOS | — |
+| 15 | **Guestbook** (open via Menu or 3D wall, read bilingual + user emoji notes, post new note, verify persistence after refresh) | — | Chrome Android / iOS Safari | NOT TESTED | Verify keyboard does not cover submit button | — |
+| 16 | **Background tab & return** (`visibilitychange` / `pagehide` pauses 3D loop, flushes draft autosave, resumes cleanly on return) | — | Chrome Android / iOS Safari | NOT TESTED | Switch apps for 30s then return to browser tab | — |
+| 17 | **Lose & regain network** (Airplane mode triggers top offline `InlineAlert`; disabling restores with `"Back online."` toast & HUD reconnect) | — | Chrome Android / iOS Safari | NOT TESTED | Confirm zero raw status codes or stack traces | — |
+| 18 | **Rotate phone** (portrait <-> landscape on Landing, Wizard, Guest, and 3D Walk; notch safe areas respected) | — | Chrome Android / iOS Safari | NOT TESTED | Confirm compact 48px wizard bar in landscape and zero clipped controls | — |
+| 19 | **Screen reader & system text scaling** (VoiceOver iOS / TalkBack Android + OS 200% font scaling + Reduce Motion) | — | iOS VoiceOver / Android TalkBack | NOT TESTED | Confirm focus moves to `h1` on step change, sheets trap focus, zero clipped text | — |

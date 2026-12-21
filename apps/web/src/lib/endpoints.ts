@@ -103,3 +103,26 @@ export function average(values: readonly number[]): number {
   for (const v of values) sum += v;
   return sum / values.length;
 }
+
+const preconnectedOrigins = new Set<string>();
+
+/**
+ * Injects a deduplicated `<link rel="preconnect">` for an origin strictly on routes that use it
+ * (Creator / Guest / Walk), keeping Landing free of unnecessary third-party connections (R-070).
+ */
+export function ensureOriginPreconnect(rawUrl: string | null | undefined): void {
+  if (typeof document === "undefined" || !rawUrl) return;
+  try {
+    const normalized = rawUrl.replace(/^wss:\/\//i, "https://").replace(/^ws:\/\//i, "http://");
+    const origin = new URL(normalized).origin;
+    if (origin === window.location.origin || preconnectedOrigins.has(origin)) return;
+    preconnectedOrigins.add(origin);
+    const link = document.createElement("link");
+    link.rel = "preconnect";
+    link.href = origin;
+    link.crossOrigin = "anonymous";
+    document.head.appendChild(link);
+  } catch {
+    // Ignore malformed URLs
+  }
+}

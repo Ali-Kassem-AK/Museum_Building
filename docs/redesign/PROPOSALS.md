@@ -14,8 +14,8 @@ Per Autonomous Mode and Section 2A.6 / 2B.1 rules, engine-level 3D performance c
 |---|---:|---:|---:|
 | Draw calls | 23 | 23 | `< 150` |
 | JS Heap (walk) | 12–16 MB | 11.3–13.6 MB | `< 300 MB` |
-| HUD per-frame JS/DOM cost | ~1.4 ms (React pill re-renders) | **0.04–0.35 ms** | `< 1.0 ms` |
-| Persistent HUD area (`844x390`) | ~21% (stacked pill rows) | **8.49%** (6 controls max) | `< 12%` |
+| HUD per-frame JS/DOM cost | ~1.4 ms (React pill re-renders) | **0.02 ms/frame** | `< 1.0 ms` |
+| Persistent HUD area (`844x390`) | **13.3%** (single-player) / ~21% (multiplayer pills) | **6.86%** (6 controls max) | `< 12%` |
 | Software WebGL (SwiftShader, 4x CPU) median frame time | ~90 ms (~11 FPS) | ~66.8 ms (~15 FPS) | Hardware phone >= 30 FPS (real phone `NOT TESTED`) |
 
 The 3D walk engine (`apps/web/src/walk/WalkDemo.tsx` `<Canvas>`, `ArtworkLayer.tsx`, `WallTextLayer.tsx`) was left untouched per Section 2A.6. Profiling identified three high-leverage engine-level wins for mid-range phones (`deviceMemory <= 4` or `hardwareConcurrency <= 4`) that are ready if the supervisor approves implementing them in a follow-up PR:

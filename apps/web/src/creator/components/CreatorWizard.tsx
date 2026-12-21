@@ -17,7 +17,7 @@ import {
   type StepperStep,
 } from "@our-museum/ui";
 import { useAppStore } from "../../store.js";
-import { getApiBaseUrl, getRealtimeEndpoints } from "../../lib/endpoints.js";
+import { ensureOriginPreconnect, getApiBaseUrl, getRealtimeEndpoints } from "../../lib/endpoints.js";
 import {
   requestOwnerRealtimeTicket,
   requestOwnerVoiceTicket,
@@ -134,7 +134,9 @@ export function CreatorWizard() {
 
   useEffect(() => {
     setTopbarTarget(document.getElementById("om-topbar-context"));
-  }, []);
+    ensureOriginPreconnect(apiBaseUrl);
+    ensureOriginPreconnect(getRealtimeEndpoints()?.healthUrl);
+  }, [apiBaseUrl]);
 
   const stepIndex = CREATOR_STEP_ORDER.indexOf(draft.currentStep);
   const nextStepId: CreatorStepId | null = CREATOR_STEP_ORDER[stepIndex + 1] ?? null;
