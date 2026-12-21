@@ -343,12 +343,18 @@ html[dir="rtl"] .om-icon-mirror {
 /* Skip link */
 .om-skip-link {
   position: fixed;
-  inset-block-start: -100px;
+  inset-block-start: max(var(--om-sp-4), env(safe-area-inset-top));
   inset-inline-start: var(--om-sp-4);
   z-index: 1000;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
   background: var(--om-ink);
   color: var(--om-paper);
-  padding: var(--om-sp-3) var(--om-sp-4);
   border-radius: var(--om-r-control);
   font-size: 0.875rem;
   font-weight: 600;
@@ -356,7 +362,12 @@ html[dir="rtl"] .om-icon-mirror {
 }
 
 .om-skip-link:focus {
-  inset-block-start: max(var(--om-sp-4), env(safe-area-inset-top));
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: var(--om-sp-3) var(--om-sp-4);
+  overflow: visible;
+  clip-path: none;
 }
 
 .om-sr-only {

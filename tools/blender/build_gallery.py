@@ -472,24 +472,128 @@ def aim_sun_from_direction(sun_obj: bpy.types.Object, light_travel_vec: Tuple[fl
     sun_obj.rotation_euler = v.to_track_quat("-Z", "Y").to_euler()
 
 
-def build_gallery_scene(preset: str = "late-afternoon", assets_dir: Path | None = None) -> bpy.types.Scene:
+THEME_LOOKS: dict[str, dict[str, object]] = {
+    "cherry-blossom-garden": {
+        "wall": "#F9EDF0",
+        "wall2": "#F2E2E6",
+        "ceiling": "#FFF9FA",
+        "floor": "#DFCBB5",
+        "frame": "#8E6F5E",
+        "cushion": "#A64D64",
+        "preset": "morning",
+        "sun_kelvin": 5100.0,
+        "sky_kelvin": 5600.0,
+        "exposure": 0.04,
+    },
+    "grand-gallery": {
+        "wall": "#F7F1E5",
+        "wall2": "#EEE4D2",
+        "ceiling": "#FBF7EE",
+        "floor": "#C7AE8D",
+        "frame": "#9E7A38",
+        "cushion": "#7A2D28",
+        "preset": "late-afternoon",
+        "sun_kelvin": 4200.0,
+        "sky_kelvin": 4700.0,
+        "exposure": 0.0,
+    },
+    "white-cube": {
+        "wall": "#F8F9FA",
+        "wall2": "#EFF1F4",
+        "ceiling": "#FFFFFF",
+        "floor": "#D8D6D1",
+        "frame": "#1D1B19",
+        "cushion": "#3A4E66",
+        "preset": "morning",
+        "sun_kelvin": 5700.0,
+        "sky_kelvin": 6200.0,
+        "exposure": 0.05,
+    },
+    "starry-night": {
+        "wall": "#3D426B",
+        "wall2": "#2F3459",
+        "ceiling": "#2B2F52",
+        "floor": "#54556B",
+        "frame": "#B48E44",
+        "cushion": "#333863",
+        "preset": "dusk",
+        "sun_kelvin": 3100.0,
+        "sky_kelvin": 6800.0,
+        "exposure": 0.35,
+    },
+    "cozy-cottage": {
+        "wall": "#F8EFE4",
+        "wall2": "#F0E2D1",
+        "ceiling": "#FDF8F1",
+        "floor": "#CEA982",
+        "frame": "#6E4B35",
+        "cushion": "#9F5434",
+        "preset": "late-afternoon",
+        "sun_kelvin": 3950.0,
+        "sky_kelvin": 4500.0,
+        "exposure": 0.02,
+    },
+}
+
+
+def build_gallery_scene(
+    preset: str = "late-afternoon",
+    assets_dir: Path | None = None,
+    theme_id: str | None = None,
+) -> bpy.types.Scene:
     clear_scene()
     scene = bpy.context.scene
 
     if assets_dir is None:
         assets_dir = Path(__file__).resolve().parent / "assets" / "cc0_plates"
 
-    # Palette from Section 4.2 tokens
-    mat_plaster = make_plaster_material("Mat_WallPlaster", "#F7F4EE")
-    mat_plaster_room2 = make_plaster_material("Mat_WallPlasterRoom2", "#F1ECE2")
-    mat_ceiling = make_plaster_material("Mat_CeilingPlaster", "#FAF8F4")
-    mat_floor = make_pale_oak_floor_material("Mat_PaleOakFloor")
+    theme_cfg = THEME_LOOKS.get(theme_id) if theme_id else None
+    if theme_cfg is not None:
+        preset = str(theme_cfg["preset"])
+
+    # Palette from Section 4.2 tokens (or matching theme pack when rendering Look previews)
+    wall_hex = str(theme_cfg["wall"]) if theme_cfg else "#F7F4EE"
+    wall2_hex = str(theme_cfg["wall2"]) if theme_cfg else "#F1ECE2"
+    ceil_hex = str(theme_cfg["ceiling"]) if theme_cfg else "#FAF8F4"
+    frame_hex = str(theme_cfg["frame"]) if theme_cfg else "#1D1B19"
+
+    mat_plaster = make_plaster_material("Mat_WallPlaster", wall_hex)
+    mat_plaster_room2 = make_plaster_material("Mat_WallPlasterRoom2", wall2_hex)
+    mat_ceiling = make_plaster_material("Mat_CeilingPlaster", ceil_hex)
+    if theme_cfg:
+        mat_floor = make_matte_material(
+            "Mat_ThemeFloor",
+            str(theme_cfg["floor"]),
+            roughness=0.66 if theme_id == "white-cube" else 0.56,
+            specular=0.22,
+            bump_scale=24.0,
+            bump_strength=0.03,
+        )
+    else:
+        mat_floor = make_pale_oak_floor_material("Mat_PaleOakFloor")
     mat_shadow_gap = make_matte_material("Mat_ShadowGap", "#2D2A27", roughness=0.92, specular=0.05)
-    mat_frame = make_matte_material("Mat_FrameInk", "#1D1B19", roughness=0.58, specular=0.22, bump_scale=28.0, bump_strength=0.025)
+    mat_frame = make_matte_material(
+        "Mat_FrameInk",
+        frame_hex,
+        roughness=0.42 if theme_id in ("grand-gallery", "starry-night") else 0.58,
+        specular=0.35 if theme_id in ("grand-gallery", "starry-night") else 0.22,
+        bump_scale=28.0,
+        bump_strength=0.025,
+    )
     mat_mount = make_matte_material("Mat_ArchivalMount", "#FAF8F4", roughness=0.90, specular=0.14)
     mat_placard = make_matte_material("Mat_WallPlacard", "#FFFFFF", roughness=0.88, specular=0.14)
     mat_bench_oak = make_matte_material("Mat_BenchOak", "#C8BCA6", roughness=0.62, specular=0.28, bump_scale=18.0, bump_strength=0.03)
-    mat_cushion = make_oxblood_wool_material("Mat_OxbloodCushion")
+    if theme_cfg:
+        mat_cushion = make_matte_material(
+            "Mat_ThemeCushion",
+            str(theme_cfg["cushion"]),
+            roughness=0.88,
+            specular=0.08,
+            bump_scale=42.0,
+            bump_strength=0.035,
+        )
+    else:
+        mat_cushion = make_oxblood_wool_material("Mat_OxbloodCushion")
     mat_mullion = make_matte_material("Mat_WindowMullion", "#383430", roughness=0.65, specular=0.2)
 
     # ---- Architectural Shell ----
@@ -734,7 +838,16 @@ def build_gallery_scene(preset: str = "late-afternoon", assets_dir: Path | None 
             "wash_kelvin": 3350.0,
         },
     }
-    cfg = presets[preset]
+    cfg = dict(presets[preset])
+    if theme_cfg:
+        cfg["sun_kelvin"] = float(theme_cfg["sun_kelvin"])
+        cfg["sky_kelvin"] = float(theme_cfg["sky_kelvin"])
+        cfg["exposure"] = float(theme_cfg["exposure"])
+        if theme_id == "starry-night":
+            cfg["sun_energy"] = 2.0
+            cfg["sky_energy"] = 28.0
+            cfg["wash_energy"] = 130.0
+            cfg["wash_kelvin"] = 3200.0
 
     # World ambient sky
     world = bpy.data.worlds.new("World_Gallery")

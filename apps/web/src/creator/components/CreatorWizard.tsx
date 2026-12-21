@@ -72,7 +72,7 @@ const STEP_HEADING_KEYS: Record<CreatorStepId, MessageKey> = {
 };
 
 const UNDO_VISIBLE_STEPS = new Set<CreatorStepId>(["theme", "arrange", "walls"]);
-const WIDE_STEPS = new Set<CreatorStepId>(["theme", "upload", "arrange", "walls"]);
+const WIDE_STEPS = new Set<CreatorStepId>(["size", "theme", "upload", "arrange", "walls"]);
 
 function StepLoadingFallback({ label }: { label: string }) {
   return (
@@ -707,7 +707,11 @@ export function CreatorWizard() {
 
               {nextStepId ? (
                 <Button
-                  variant="primary"
+                  variant={
+                    draft.currentStep === "upload" && draft.artworks.length === 0
+                      ? "secondary"
+                      : "primary"
+                  }
                   size="lg"
                   disabled={!canGoNext}
                   className={

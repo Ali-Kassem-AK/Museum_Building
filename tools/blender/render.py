@@ -20,7 +20,7 @@ THIS_DIR = Path(__file__).resolve().parent
 if str(THIS_DIR) not in sys.path:
     sys.path.insert(0, str(THIS_DIR))
 
-from build_gallery import build_gallery_scene  # noqa: E402
+from build_gallery import THEME_LOOKS, build_gallery_scene  # noqa: E402
 
 
 def configure_cycles(scene: bpy.types.Scene, width: int, height: int, samples: int, bit_depth: int = 16) -> None:
@@ -82,6 +82,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Render Our Museum hero gallery options via Cycles")
     parser.add_argument("--preset", choices=["morning", "late-afternoon", "dusk"], default="late-afternoon")
     parser.add_argument("--all", action="store_true", help="Render all three lighting presets")
+    parser.add_argument("--themes", action="store_true", help="Render all 5 theme previews (1600x1000)")
     parser.add_argument("--width", type=int, default=3200)
     parser.add_argument("--height", type=int, default=2000)
     parser.add_argument("--samples", type=int, default=160)
@@ -99,6 +100,22 @@ def main() -> None:
     args = parse_args()
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.themes:
+        w = args.width if args.width != 3200 else 1600
+        h = args.height if args.height != 2000 else 1000
+        for theme_id in THEME_LOOKS.keys():
+            t0 = time.time()
+            print(f"[render.py] Building theme preview theme={theme_id} ({w}x{h}, {args.samples} samples)...")
+            scene = build_gallery_scene(theme_id=theme_id, assets_dir=THIS_DIR / "assets" / "cc0_plates")
+            configure_cycles(scene, w, h, args.samples, args.bit_depth)
+            out_path = out_dir / f"theme-{theme_id}.png"
+            scene.render.filepath = str(out_path)
+            bpy.ops.render.render(write_still=True)
+            elapsed = time.time() - t0
+            size_mb = out_path.stat().st_size / (1024 * 1024) if out_path.exists() else 0.0
+            print(f"[render.py] Wrote {out_path} ({size_mb:.2f} MB) in {elapsed:.1f}s")
+        return
 
     presets = ["morning", "late-afternoon", "dusk"] if args.all else [args.preset]
     for preset in presets:

@@ -27,9 +27,9 @@
 
 ## Current State
 
-- **Current Step:** Step 5a — Gate D: Steps 2 (Size), 3 (Look + real theme preview renders), and 4 (Photos + windowed grid)
-- **Last Commit:** Gate C Wizard Shell, Step 1 Story & AI Suggestions Sheet + tag `redesign-checkpoint-gate-c`
-- **Next Action:** Capture 5 real WebP theme previews (`scripts/capture-theme-previews.mjs`), restyle `StepSize.tsx`, `StepLook.tsx`, `StepPhotos.tsx`, save Gate D checkpoint & tag `redesign-checkpoint-gate-d`
+- **Current Step:** Step 5b — Gate E: Steps 5 (Arrange + Inspector), 6 (Words + lazy canvas thumbnails + demand-rendered 3D preview), and 7 (Share + Privacy + Danger zone)
+- **Last Commit:** Gate D Steps 2–4 commit + tag `redesign-checkpoint-gate-d`
+- **Next Action:** Restyle `StepArrange.tsx` + `ArtworkInspector.tsx`, `StepWords.tsx` + `WallTextPreview3D.tsx`, and `StepShare.tsx`; refresh Landing `how-01`/`how-02` screenshots; save Gate E checkpoint & tag `redesign-checkpoint-gate-e`; run Mid-Task Re-Audit #2
 - **Open BLOCKED Rows:** None
 
 ## Checkpoint History
@@ -42,4 +42,5 @@
 | Gate A Foundation | `redesign-checkpoint-gate-a` | `2db7073` | Quiet-gallery tokens, self-hosted fonts CSS, 21 token-driven primitives + 17 UI unit tests, dynamic EN/AR i18n split, `errors.ts`, `format.ts`, `noEmoji.test.ts`, `check-budgets.mjs`, `check-inline-styles.mjs`, Lighthouse & Playwright matrix configs, `#ui-gallery?debug=1` verified (`console_errors=0`, `overflows=0`, `small_targets=0`) |
 | Gate B Shell & Landing | `redesign-checkpoint-gate-b` | `c4ceccc` | Route-level code splitting (57.7 kB gz Landing JS, 0 bytes Three.js, 200.3 kB total phone load — strict `check-budgets.mjs` ALL PASS), `?debug=1` route gating, 64px top bar, offline/reconnected shell lifecycle, Fraunces favicon & PWA icons, asymmetric 12-col LandingView with Blender hero + 3 real 2x WebP product shots + Draft resume card + Invite dialog (`console_errors=0`, `overflows=0`, `small_targets=0`, `leaked_chunks=0`) |
 | Step 4 Refactor | — | `0702868` | Split `CreatorWizard.tsx` into 6 hooks + 7 lazy-loaded step chunks with zero visual change and green tests |
-| Gate C Wizard + Step 1 | `redesign-checkpoint-gate-c` | *(next commit)* | Quiet-gallery Wizard Shell (`Stepper`, 12-col cols 3–9 form column, sticky thumb bar, top-bar Undo/Redo portal, dynamic title/focus/scroll restore, next-step preloading), deleted `MascotGuide.tsx`, clean `StepStory.tsx` + hairline `AiSuggestionsSheet.tsx` + in-sheet `PhotoAiPrivacySection` (zero modal-on-modal), Mid-Task Re-Audit #1 PASS (`console_errors=0`, `overflows=0`, `small_targets=0`) |
+| Gate C Wizard + Step 1 | `redesign-checkpoint-gate-c` | `075692a` | Quiet-gallery Wizard Shell (`Stepper`, 12-col cols 3–9 form column, sticky thumb bar, top-bar Undo/Redo portal, dynamic title/focus/scroll restore, next-step preloading), deleted `MascotGuide.tsx`, clean `StepStory.tsx` + hairline `AiSuggestionsSheet.tsx` + in-sheet `PhotoAiPrivacySection` (zero modal-on-modal), Mid-Task Re-Audit #1 PASS (`console_errors=0`, `overflows=0`, `small_targets=0`) |
+| Gate D Steps 2–4 | `redesign-checkpoint-gate-d` | *(next commit)* | 5 Blender Cycles theme previews (`8.3–10.4 kB` WebP via `scripts/capture-theme-previews.mjs`), `StepSize.tsx` (numeric inputs, `Include videos` Switch, 1px ink SVG floor plan in `MatFrame`), `StepLook.tsx` (`RadioCards` 1/2/3-col + 180ms mat settle + accent `Suggested` caption), `StepPhotos.tsx` (single dashed drop zone, windowed 4:3 grid > 60 items, dominant-color decode fade-in, 2px edge ProgressBar, overflow menu, Toast duplicates), `console_errors=0`, `overflows=0`, `small_targets=0` |

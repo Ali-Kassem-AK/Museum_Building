@@ -561,3 +561,369 @@ html[data-low-end="true"] .om-step-stage[data-dir="back"] {
   align-items: center;
   gap: var(--om-sp-2);
 }
+
+/* ── Step 2: Size (Section 7.4, R-145, R-238) ────────────────────────────── */
+.om-size-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--om-sp-8);
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .om-size-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--om-sp-12);
+  }
+}
+
+.om-size-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-6);
+  max-width: 480px;
+}
+
+.om-size-video-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-4);
+  padding-block-start: var(--om-sp-4);
+  border-block-start: 1px solid var(--om-line);
+}
+
+.om-size-summary {
+  margin: 0;
+  color: var(--om-ink-2);
+}
+
+.om-size-preview {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+}
+
+.om-size-plan-inner {
+  aspect-ratio: 4 / 3;
+  background: var(--om-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--om-sp-4);
+}
+
+.om-size-plan-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.om-size-plan-caption {
+  color: var(--om-ink-3);
+}
+
+/* ── Step 3: Look (Section 7.5, R-146, R-240) ────────────────────────────── */
+.om-look-wrap {
+  width: 100%;
+}
+
+.om-look-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--om-sp-4);
+}
+
+@media (min-width: 768px) {
+  .om-look-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--om-sp-6);
+  }
+}
+
+@media (min-width: 1200px) {
+  .om-look-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.om-look-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-3);
+  width: 100%;
+}
+
+.om-look-frame-inner {
+  aspect-ratio: 16 / 10;
+  background: var(--om-surface-2);
+}
+
+.om-look-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.om-look-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-1);
+}
+
+.om-look-suggested {
+  color: var(--om-accent);
+  font-weight: 600;
+}
+
+.om-look-desc {
+  margin: 0;
+  color: var(--om-ink-2);
+}
+
+/* ── Step 4: Photos (Section 7.6, R-147, R-239) ──────────────────────────── */
+.om-photos-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-6);
+}
+
+/* The ONLY dashed border element in the entire app */
+.om-dropzone {
+  border: 1px dashed var(--om-line-strong);
+  border-radius: var(--om-r-card);
+  background: var(--om-surface);
+  padding: var(--om-sp-8) var(--om-sp-4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--om-sp-4);
+  transition: background-color var(--om-dur-fast) var(--om-ease),
+    border-color var(--om-dur-fast) var(--om-ease);
+}
+
+@media (min-width: 768px) {
+  .om-dropzone {
+    padding: var(--om-sp-12);
+  }
+}
+
+.om-dropzone[data-dragging="true"] {
+  background: var(--om-accent-soft);
+  border-color: var(--om-accent);
+}
+
+.om-dropzone-lead {
+  margin: 0;
+  color: var(--om-ink);
+}
+
+.om-dropzone-hint {
+  margin: 0;
+  color: var(--om-ink-2);
+  max-width: 48ch;
+}
+
+.om-photo-grid-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-4);
+}
+
+.om-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--om-sp-3);
+}
+
+@media (min-width: 1024px) {
+  .om-photo-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--om-sp-4);
+  }
+}
+
+.om-photo-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--om-surface);
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-control);
+  content-visibility: auto;
+  contain-intrinsic-size: 160px;
+}
+
+.om-photo-tile--error {
+  border-color: var(--om-danger);
+}
+
+.om-photo-media {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  width: 100%;
+  background: var(--om-thumb-bg, var(--om-surface-2));
+  border-radius: calc(var(--om-r-control) - 1px);
+  overflow: hidden;
+}
+
+.om-photo-media--queue {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--om-sp-3);
+}
+
+.om-photo-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 2px;
+  opacity: 0;
+  transition: opacity var(--om-dur-std) var(--om-ease);
+}
+
+.om-photo-img[data-loaded="true"] {
+  opacity: 1;
+}
+
+.om-photo-queue-name {
+  color: var(--om-ink-2);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.om-photo-progress-edge {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+}
+
+.om-photo-progress-edge .om-progress {
+  height: 2px;
+  border-radius: 0;
+}
+
+.om-photo-video-mark {
+  position: absolute;
+  inset-block-end: var(--om-sp-2);
+  inset-inline-start: var(--om-sp-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--om-r-control);
+  background: var(--om-hud-touch);
+  color: var(--om-hud-ink);
+}
+
+.om-photo-tile-overflow {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  z-index: 5;
+}
+
+.om-photo-overflow-btn {
+  width: var(--om-touch-min);
+  height: var(--om-touch-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--om-r-control);
+  background: transparent;
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding-block-start: var(--om-sp-1);
+  padding-inline-end: var(--om-sp-1);
+  cursor: pointer;
+}
+
+.om-photo-overflow-glyph {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--om-r-control);
+  background: rgba(20, 18, 16, 0.74);
+  color: var(--om-hud-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.om-photo-popover {
+  position: absolute;
+  inset-block-start: calc(100% + var(--om-sp-1));
+  inset-inline-end: 0;
+  min-width: 132px;
+  background: var(--om-surface);
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-control);
+  box-shadow: var(--om-shadow-1);
+  padding: var(--om-sp-1);
+  z-index: 20;
+}
+
+.om-photo-popover-item {
+  width: 100%;
+  min-height: var(--om-touch-min);
+  padding-inline: var(--om-sp-3);
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--om-ink);
+  font-family: var(--om-font-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+.om-photo-popover-item--danger {
+  color: var(--om-danger);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .om-photo-popover-item:hover {
+    background: var(--om-surface-2);
+  }
+}
+
+.om-photo-tile-bar {
+  padding: var(--om-sp-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-1);
+}
+
+.om-photo-sub-text {
+  color: var(--om-ink-2);
+}
+
+.om-photo-error-text {
+  color: var(--om-danger);
+}
+
+.om-photo-err-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--om-sp-2);
+}
+
+.om-photo-menu-anchor {
+  position: relative;
+}
+
+.om-photo-counter {
+  margin: 0;
+  color: var(--om-ink-2);
+}

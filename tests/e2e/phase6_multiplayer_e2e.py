@@ -197,7 +197,9 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
 
             host_page.wait_for_selector('[data-testid="step-size"]', timeout=10000)
             host_page.fill('[data-testid="creator-photo-count"]', "2")
-            host_page.click('[data-testid="creator-videos-no"]')
+            vid_switch = host_page.locator('[data-testid="creator-videos-switch"]')
+            if vid_switch.count() > 0 and vid_switch.get_attribute("aria-checked") == "true":
+                vid_switch.click()
             host_page.click('[data-testid="creator-next-btn"]')
 
             host_page.wait_for_selector('[data-testid="step-theme"]', timeout=10000)

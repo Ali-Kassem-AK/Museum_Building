@@ -174,7 +174,7 @@ describe("Phase 4 — Theme Packs, Bounded History, Voice Recorder & Bilingual W
     expect(themeHtml).toContain('data-testid="theme-card-cherry-blossom-garden"');
     expect(themeHtml).toContain('data-testid="theme-suggested-cherry-blossom-garden"');
 
-    // Step 4 — Upload privacy badge & file picker
+    // Step 4 — Upload privacy hint & file picker
     const uploadHtml = renderToStaticMarkup(
       createElement(StepUpload, {
         locale: "en",
@@ -189,7 +189,7 @@ describe("Phase 4 — Theme Packs, Bounded History, Voice Recorder & Bilingual W
         onRemoveArtwork: () => {},
       }),
     );
-    expect(uploadHtml).toContain("EXIF");
+    expect(uploadHtml).toContain("Location data is removed");
     expect(uploadHtml).toContain('data-testid="creator-file-input"');
 
     // Step 5 — Floor plan, all 4 auto-arrange modes, all 6 frame style buttons & voice fallback
