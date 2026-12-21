@@ -1,0 +1,302 @@
+apps\web\src\App.tsx:63 | <span aria-hidden="true">🌸</span>
+apps\web\src\App.tsx:78 | ✨ {t(locale, "nav.create")}
+apps\web\src\App.tsx:170 | 🏛️💌
+apps\web\src\App.tsx:194 | ✨🖼️🏛️
+apps\web\src\App.tsx:215 | 🚶‍♀️🏛️
+apps\web\src\App.tsx:237 | 🖼️
+apps\web\src\App.tsx:258 | 💞
+apps\web\src\artwork\LookCloserModal.tsx:433 | ♥ {t(locale, "artwork.favorite")}
+apps\web\src\artwork\LookCloserModal.tsx:458 | ✕
+apps\web\src\artwork\LookCloserModal.tsx:501 | 🎙️ {t(locale, "creator.voiceNoteTitle")}
+apps\web\src\creator\components\AiRecommendationsPanel.tsx:37 | theme: "🎨",
+apps\web\src\creator\components\AiRecommendationsPanel.tsx:38 | welcome_wall: "✨",
+apps\web\src\creator\components\AiRecommendationsPanel.tsx:39 | final_wall: "💌",
+apps\web\src\creator\components\AiRecommendationsPanel.tsx:40 | wall_quote: "🖋️",
+apps\web\src\creator\components\AiRecommendationsPanel.tsx:41 | room_concept: "🏛️",
+apps\web\src\creator\components\AiRecommendationsPanel.tsx:42 | guestbook_prompt: "📖",
+apps\web\src\creator\components\AiRecommendationsPanel.tsx:594 | ✨ {t(locale, "ai.sectionTitle")}
+apps\web\src\creator\components\AiRecommendationsPanel.tsx:601 | 🔒 {t(locale, "ai.textOnlyBadge")}
+apps\web\src\creator\components\AiRecommendationsPanel.tsx:660 | ? `✨ ${t(locale, "ai.sourceAi", { model: response.model })}`
+apps\web\src\creator\components\AiRecommendationsPanel.tsx:661 | : `🧭 ${t(locale, "ai.sourceFallback")}`}
+apps\web\src\creator\components\AiRecommendationsPanel.tsx:703 | ✨ {t(locale, "ai.loading")}
+apps\web\src\creator\components\AiRecommendationsPanel.tsx:770 | ✓ {t(locale, "ai.appliedHint")}
+apps\web\src\creator\components\AiRecommendationsPanel.tsx:812 | 🛡️ {t(locale, "ai.photoPrivacyTitle")}
+apps\web\src\creator\components\ArtworkInspector.tsx:74 | 🎨 {t(locale, "creator.inspectorEmpty")}
+apps\web\src\creator\components\ArtworkInspector.tsx:138 | <span aria-hidden="true">{artwork.kind === "video" ? "🎬" : "🖼️"}</span>
+apps\web\src\creator\components\ArtworkInspector.tsx:225 | <span>♥ {t(locale, "creator.favoriteToggle")}</span>
+apps\web\src\creator\components\ArtworkInspector.tsx:238 | 🎙️ {t(locale, "creator.voiceNoteTitle")}
+apps\web\src\creator\components\ArtworkInspector.tsx:250 | ✓ {t(locale, "creator.voiceDuration", { sec: voiceNote.durationSec })}
+apps\web\src\creator\components\CreatorWizard.tsx:1207 | : `✓ ${t(locale, "creator.savedLocal")}`;
+apps\web\src\creator\components\CreatorWizard.tsx:1243 | ⚠️ {t(locale, "creator.storageFallbackNotice")}
+apps\web\src\creator\components\CreatorWizard.tsx:1328 | 💌 {t(locale, "creator.resumeTitle")}
+apps\web\src\creator\components\StepArrange.tsx:220 | ✨ {t(locale, "creator.autoArrangeLabel")}
+apps\web\src\creator\components\StepArrange.tsx:303 | 👆 {t(locale, "creator.tapDestinationHint", { name: selectedArtwork.fileName })}
+apps\web\src\creator\components\StepArrange.tsx:341 | 🗺️ {t(locale, "creator.floorPlanTitle")}
+apps\web\src\creator\components\StepArrange.tsx:513 | {occupant.isFavorite ? "♥" : occupant.kind === "video" ? "▶" : "✓"}
+apps\web\src\creator\components\StepArrange.tsx:532 | 🧺 {t(locale, "creator.unassignedTitle", { count: unassignedArtworks.length })}
+apps\web\src\creator\components\StepArrange.tsx:537 | ✓ {t(locale, "creator.unassignedEmpty")}
+apps\web\src\creator\components\StepArrange.tsx:569 | <span>{art.kind === "video" ? "🎬" : "🖼️"}</span>
+apps\web\src\creator\components\StepArrange.tsx:614 | {art.kind === "video" ? "🎬" : "🖼️"}
+apps\web\src\creator\components\StepPreview.tsx:95 | 🏛️✨
+apps\web\src\creator\components\StepPreview.tsx:141 | ? `⚠️ ${t(locale, "creator.savedMemoryOnly")}`
+apps\web\src\creator\components\StepPreview.tsx:142 | : `🔒 ${t(locale, "creator.previewLocalOnly")}`}
+apps\web\src\creator\components\StepPreview.tsx:302 | 🔒 {t(locale, "share.stoppedMsg")}
+apps\web\src\creator\components\StepPreview.tsx:316 | ✓ {t(locale, "share.deletedMsg")}
+apps\web\src\creator\components\StepPreview.tsx:334 | ✨ {t(locale, "share.readyTitle")}
+apps\web\src\creator\components\StepSize.tsx:75 | 🖼️ {t(locale, "creator.videosNo")}
+apps\web\src\creator\components\StepSize.tsx:89 | 🎬 {t(locale, "creator.videosYes")}
+apps\web\src\creator\components\StepSize.tsx:128 | 🏛️{" "}
+apps\web\src\creator\components\StepTheme.tsx:39 | ✨ {t(locale, "creator.themeSuggestedNote")}
+apps\web\src\creator\components\StepTheme.tsx:95 | ✨ {t(locale, "creator.themeSuggestedBadge")}
+apps\web\src\creator\components\StepTheme.tsx:116 | ✓ {t(locale, "creator.themeSelected")}
+apps\web\src\creator\components\StepUpload.tsx:68 | <span aria-hidden="true">🔒</span>
+apps\web\src\creator\components\StepUpload.tsx:109 | 📸🎞️
+apps\web\src\creator\components\StepUpload.tsx:136 | 💗💗💗{" "}
+apps\web\src\creator\components\StepUpload.tsx:283 | {art.kind === "video" ? "🎬" : "🖼️"}
+apps\web\src\creator\components\StepUpload.tsx:290 | {art.kind === "video" ? "🎬" : "🖼️"} {art.width}×{art.height}
+apps\web\src\creator\components\StepUpload.tsx:305 | ✕
+apps\web\src\creator\components\StepWalls.tsx:295 | ✍️ {t(locale, "walls.title")}
+apps\web\src\creator\components\StepWalls.tsx:397 | ✨ {templateNotice}
+apps\web\src\creator\components\StepWalls.tsx:435 | ✍️ {t(locale, "walls.allowGuestbookLabel")}
+apps\web\src\creator\components\StepWalls.tsx:455 | 🏛️ {t(locale, "walls.specialSpotsHeading")}
+apps\web\src\creator\components\StepWalls.tsx:489 | ? "🌸"
+apps\web\src\creator\components\StepWalls.tsx:491 | ? "💌"
+apps\web\src\creator\components\StepWalls.tsx:493 | ? "✍️"
+apps\web\src\creator\components\StepWalls.tsx:494 | : "🖼️";
+apps\web\src\creator\components\StepWalls.tsx:547 | ✨ {t(locale, "walls.preview3dTitle")} — {labelForTextSlot(selectedSlot, layout, locale)}
+apps\web\src\creator\components\StepWalls.tsx:565 | ✨ Loading 3D preview…
+apps\web\src\creator\components\StepWalls.tsx:610 | {t(locale, "walls.tabEn")} {textEn.trim() ? "✓" : ""}
+apps\web\src\creator\components\StepWalls.tsx:622 | {t(locale, "walls.tabAr")} {textAr.trim() ? "✓" : ""}
+apps\web\src\creator\components\StepWalls.tsx:828 | ✓ {t(locale, "walls.saveWallBtn")}
+apps\web\src\debug\LayoutDebugView.tsx:623 | ? "Reachable ✓"
+apps\web\src\guest\GuestVisitView.tsx:279 | 🏛️✨
+apps\web\src\guest\GuestVisitView.tsx:302 | {stage.reason === "offline" ? "☁️" : stage.reason === "revoked" ? "🔒" : "💌"}
+apps\web\src\guest\GuestVisitView.tsx:369 | 🔐💌
+apps\web\src\guest\GuestVisitView.tsx:450 | 🎁
+apps\web\src\guest\GuestVisitView.tsx:481 | ✨🏛️✨
+apps\web\src\guest\GuestVisitView.tsx:505 | 👩
+apps\web\src\guest\GuestVisitView.tsx:523 | 👨
+apps\web\src\multiplayer\MultiplayerHud.tsx:45 | { id: "wave", icon: "👋", labelKey: "mp.emoteWave" },
+apps\web\src\multiplayer\MultiplayerHud.tsx:46 | { id: "heart", icon: "💖", labelKey: "mp.emoteHeart" },
+apps\web\src\multiplayer\MultiplayerHud.tsx:47 | { id: "happy", icon: "✨", labelKey: "mp.emoteHappy" },
+apps\web\src\multiplayer\MultiplayerHud.tsx:48 | { id: "dance", icon: "💃", labelKey: "mp.emoteDance" },
+apps\web\src\multiplayer\MultiplayerHud.tsx:49 | { id: "sit", icon: "🪑", labelKey: "mp.emoteSit" },
+apps\web\src\multiplayer\MultiplayerHud.tsx:89 | text: `❤️ ${mpState.lastHeart.senderName}`,
+apps\web\src\multiplayer\MultiplayerHud.tsx:100 | text: `${found?.icon ?? "✨"} ${mpState.lastEmote.senderName}`,
+apps\web\src\multiplayer\MultiplayerHud.tsx:282 | ? `🧭 ${t(locale, "mp.followLeading")}`
+apps\web\src\multiplayer\MultiplayerHud.tsx:283 | : `🧭 ${t(locale, "mp.followFollowing", { name: partner?.displayName ?? "Partner" })}`}
+apps\web\src\multiplayer\MultiplayerHud.tsx:323 | 👆 {t(locale, "mp.pointBanner", { name: mpState.pointedArtwork.senderName })}
+apps\web\src\multiplayer\MultiplayerHud.tsx:422 | <span aria-hidden="true">🎙️</span>
+apps\web\src\multiplayer\MultiplayerHud.tsx:447 | ? `🔇 ${t(locale, "mp.voiceUnmuteBtn")}`
+apps\web\src\multiplayer\MultiplayerHud.tsx:448 | : `🎙️ ${t(locale, "mp.voiceMuteBtn")}`}
+apps\web\src\multiplayer\MultiplayerHud.tsx:458 | ✕
+apps\web\src\multiplayer\MultiplayerHud.tsx:487 | ? `🟢 ${t(locale, "mp.voicePttActive")}`
+apps\web\src\multiplayer\MultiplayerHud.tsx:488 | : `🎤 ${t(locale, "mp.voicePttBtn")}`}
+apps\web\src\multiplayer\MultiplayerHud.tsx:504 | <span aria-hidden="true">💬</span>
+apps\web\src\multiplayer\MultiplayerHud.tsx:527 | ❤️
+apps\web\src\multiplayer\MultiplayerHud.tsx:539 | ✨ {t(locale, "mp.emoteOpen")}
+apps\web\src\multiplayer\MultiplayerHud.tsx:580 | <span aria-hidden="true">🧭</span>
+apps\web\src\multiplayer\MultiplayerHud.tsx:594 | <span aria-hidden="true">📸</span>
+apps\web\src\multiplayer\MultiplayerHud.tsx:608 | 🖼️ {t(locale, "mp.selfieGallery", { count: savedKeepsakes.length })}
+apps\web\src\multiplayer\MultiplayerHud.tsx:632 | 💬 {t(locale, "mp.chatTitle")}
+apps\web\src\multiplayer\MultiplayerHud.tsx:751 | 🔒 {t(locale, "mp.selfieSavedLocal")}
+apps\web\src\multiplayer\MultiplayerHud.tsx:795 | 🖼️ {t(locale, "mp.selfieGallery", { count: savedKeepsakes.length })}
+apps\web\src\multiplayer\MultiplayerHud.tsx:818 | {ks.museumTitle} {ks.withPartner ? "💕" : "📸"}
+apps\web\src\multiplayer\RemotePartnerRig.tsx:14 | wave: "👋",
+apps\web\src\multiplayer\RemotePartnerRig.tsx:15 | heart: "💖",
+apps\web\src\multiplayer\RemotePartnerRig.tsx:16 | happy: "✨",
+apps\web\src\multiplayer\RemotePartnerRig.tsx:17 | dance: "💃",
+apps\web\src\multiplayer\RemotePartnerRig.tsx:18 | sit: "🪑",
+apps\web\src\multiplayer\RemotePartnerRig.tsx:147 | const heartTex = useMemo(() => makeReactionSpriteTexture("❤️"), []);
+apps\web\src\multiplayer\selfieCapture.ts:183 | const label = (museumTitle?.trim() || "Our Museum") + " ♥";
+apps\web\src\walk\LandscapeGate.tsx:138 | 🌸 {t(locale, "app.name")}
+apps\web\src\walk\WalkDemo.tsx:1566 | badgeLabel={`${remote.displayName} · ${remote.cameraMode === "first" ? "1P" : "3P"}${remote.voiceSpeaking ? " 🎙️" : ""}`}
+apps\web\src\walk\WalkDemo.tsx:1671 | <span aria-hidden="true">✍️</span>
+apps\web\src\wallText\GuestbookModal.tsx:144 | ✍️ {t(locale, "guestbook.title")}
+apps\web\src\wallText\GuestbookModal.tsx:181 | ✕
+apps\web\src\wallText\GuestbookWall3D.tsx:61 | text: locale === "ar" ? "دفتر الزوار ✍️" : "Our Guestbook ✍️",
+apps\web\src\wallText\wallTextCanvas.ts:385 | ctx.fillText("✦", pad + 34, pad + 34);
+apps\web\src\wallText\wallTextCanvas.ts:386 | ctx.fillText("✦", w - pad - 34, pad + 34);
+apps\web\src\wallText\wallTextCanvas.ts:387 | ctx.fillText("✦", pad + 34, h - pad - 34);
+apps\web\src\wallText\wallTextCanvas.ts:388 | ctx.fillText("✦", w - pad - 34, h - pad - 34);
+apps\web\src\wallText\wallTextCanvas.ts:431 | ctx.fillText("♥", sx, sy + 1);
+apps\web\src\wallText\wallTextCanvas.ts:964 | ? "اضغط هنا لترك أول رسالة في دفتر الزوار 💌"
+apps\web\src\wallText\wallTextCanvas.ts:965 | : "Tap to leave the very first note on this wall 💌"
+apps\web\src\wallText\wallTextCanvas.ts:967 | ? "دفتر الزوار جاهز لذكرياتكم ✨"
+apps\web\src\wallText\wallTextCanvas.ts:968 | : "Guestbook wall — memories live here ✨";
+apps\web\src\wallText\wallTextCanvas.ts:1012 | ? "المضيف ★"
+apps\web\src\wallText\wallTextCanvas.ts:1013 | : "★ Host"
+apps\web\src\wallText\wallTextCanvas.ts:1015 | ? "الضيف ♥"
+apps\web\src\wallText\wallTextCanvas.ts:1016 | : "♥ Guest";
+apps\web\src\wallText\wallTextCanvas.ts:1062 | ? `${totalEntries} رسالة • صفحة ${safePage + 1}/${totalPages} • اضغط للقراءة والكتابة ✍️`
+apps\web\src\wallText\wallTextCanvas.ts:1063 | : `${totalEntries} ${totalEntries === 1 ? "note" : "notes"} • Page ${safePage + 1}/${totalPages} • Tap to read & sign ✍️`;
+packages/ui/src/i18n/en.json:22 | "home.createCardTitle": "Build Your Own Museum ✨",
+packages/ui/src/i18n/en.json:116 | "creator.walkIn3d": "Walk it in 3D ✨",
+packages/ui/src/i18n/en.json:237 | "share.cardTitle": "Invite someone special 💌",
+packages/ui/src/i18n/en.json:246 | "share.publishBtn": "Save & Create Private Link 💌",
+packages/ui/src/i18n/en.json:247 | "share.updateBtn": "Save Changes & Refresh Link ✨",
+packages/ui/src/i18n/en.json:253 | "share.copiedBtn": "Copied! ✓",
+packages/ui/src/i18n/en.json:278 | "guest.passcodeTitle": "A secret little door 🔐",
+packages/ui/src/i18n/en.json:284 | "guest.giftTitle": "Someone built a museum for you 🎁",
+packages/ui/src/i18n/en.json:286 | "guest.giftOpenBtn": "Unwrap gift ✨",
+packages/ui/src/i18n/en.json:290 | "guest.enterMuseumBtn": "Step inside the museum 🏛️",
+packages/ui/src/i18n/en.json:300 | "mp.walkTogetherBtn": "Walk together in 3D 💕",
+packages/ui/src/i18n/en.json:320 | "mp.voiceUnlockAudio": "Tap to hear partner 🔊",
+packages/ui/src/i18n/en.json:347 | "mp.pointArtworkBtn": "Point here 👆",
+packages/ui/src/i18n/en.json:353 | "mp.selfieCapturing": "Smile! 📸",
+packages/ui/src/i18n/en.json:354 | "mp.selfieTitle": "Our Museum Keepsake 💕",
+packages/ui/src/i18n/en.json:414 | "guestbook.submit": "Post on wall 💌",
+packages/ui/src/i18n/en.json:418 | "guestbook.roleHost": "Host ★",
+packages/ui/src/i18n/en.json:419 | "guestbook.roleGuest": "Guest ♥",
+packages/ui/src/i18n/en.json:435 | "ai.getIdeasBtn": "Get Museum Ideas ✨",
+packages/ui/src/i18n/en.json:436 | "ai.refreshIdeasBtn": "Refresh Ideas ✨",
+packages/ui/src/i18n/en.json:458 | "ai.acceptedBadge": "Applied ✓",
+packages/ui/src/i18n/ar.json:22 | "home.createCardTitle": "اصنع متحفك الخاص ✨",
+packages/ui/src/i18n/ar.json:116 | "creator.walkIn3d": "تجول بداخله ثلاثي الأبعاد ✨",
+packages/ui/src/i18n/ar.json:237 | "share.cardTitle": "ادعُ شخصاً مميزاً 💌",
+packages/ui/src/i18n/ar.json:246 | "share.publishBtn": "احفظ وأنشئ رابطاً خاصاً 💌",
+packages/ui/src/i18n/ar.json:247 | "share.updateBtn": "احفظ التعديلات وحدّث الرابط ✨",
+packages/ui/src/i18n/ar.json:253 | "share.copiedBtn": "تم النسخ! ✓",
+packages/ui/src/i18n/ar.json:278 | "guest.passcodeTitle": "باب سري صغير 🔐",
+packages/ui/src/i18n/ar.json:284 | "guest.giftTitle": "صنع أحدهم متحفاً لأجلك 🎁",
+packages/ui/src/i18n/ar.json:286 | "guest.giftOpenBtn": "افتح الهدية ✨",
+packages/ui/src/i18n/ar.json:290 | "guest.enterMuseumBtn": "ادخل إلى المتحف 🏛️",
+packages/ui/src/i18n/ar.json:300 | "mp.walkTogetherBtn": "تجولا معاً في المتحف 💕",
+packages/ui/src/i18n/ar.json:320 | "mp.voiceUnlockAudio": "اضغط لسماع شريكك 🔊",
+packages/ui/src/i18n/ar.json:347 | "mp.pointArtworkBtn": "أشر هنا 👆",
+packages/ui/src/i18n/ar.json:353 | "mp.selfieCapturing": "ابتسما! 📸",
+packages/ui/src/i18n/ar.json:354 | "mp.selfieTitle": "ذكرى متحفنا 💕",
+packages/ui/src/i18n/ar.json:414 | "guestbook.submit": "نشر على الجدار 💌",
+packages/ui/src/i18n/ar.json:418 | "guestbook.roleHost": "المضيف ★",
+packages/ui/src/i18n/ar.json:419 | "guestbook.roleGuest": "الضيف ♥",
+packages/ui/src/i18n/ar.json:435 | "ai.getIdeasBtn": "اقترح أفكاراً لمتحفي ✨",
+packages/ui/src/i18n/ar.json:436 | "ai.refreshIdeasBtn": "تحديث الأفكار ✨",
+packages/ui/src/i18n/ar.json:458 | "ai.acceptedBadge": "تم التطبيق ✓",
+packages/shared/src/wallText.ts:249 | previewBadge: "✨",
+packages/shared/src/wallText.ts:280 | previewBadge: "💡",
+packages/shared/src/wallText.ts:310 | previewBadge: "🖍️",
+packages/shared/src/wallText.ts:340 | previewBadge: "✒️",
+packages/shared/src/wallText.ts:370 | previewBadge: "🖋️",
+packages/shared/src/wallText.ts:400 | previewBadge: "🎨",
+packages/shared/src/wallText.ts:430 | previewBadge: "🌸",
+packages/shared/src/wallText.ts:461 | previewBadge: "✨",
+packages/shared/src/wallText.ts:491 | previewBadge: "🎈",
+packages/shared/src/wallText.ts:521 | previewBadge: "🏛️",
+packages/shared/src/wallText.ts:551 | previewBadge: "🎉",
+packages/shared/src/wallText.ts:582 | emoji: "🎂",
+packages/shared/src/wallText.ts:592 | en: "Happy Birthday! Every room here celebrates you 🎂❤️",
+packages/shared/src/wallText.ts:593 | ar: "عيد ميلاد سعيد! كل زاوية هنا تحتفل بك 🎂❤️",
+packages/shared/src/wallText.ts:596 | en: "Here is to another bright year of laughter and memories together 🎉",
+packages/shared/src/wallText.ts:597 | ar: "أتمنى لك عاماً جديداً مليئاً بالفرح والذكريات الجميلة معاً 🎉",
+packages/shared/src/wallText.ts:600 | en: "Birthday Wishes Wall ✨",
+packages/shared/src/wallText.ts:601 | ar: "جدار أمنيات عيد الميلاد ✨",
+packages/shared/src/wallText.ts:609 | emoji: "💘",
+packages/shared/src/wallText.ts:619 | en: "Welcome to our little museum of love ❤️",
+packages/shared/src/wallText.ts:620 | ar: "أهلاً وسهلاً بك في متحفنا الصغير للحب ❤️",
+packages/shared/src/wallText.ts:623 | en: "I love you forever — every memory here belongs to us ❤️",
+packages/shared/src/wallText.ts:624 | ar: "أحبك إلى الأبد — كل ذكرى هنا لها حكاية جميلة ❤️",
+packages/shared/src/wallText.ts:627 | en: "Leave a Love Note 💌",
+packages/shared/src/wallText.ts:628 | ar: "اترك رسالة حب هنا 💌",
+packages/shared/src/wallText.ts:636 | emoji: "🎄",
+packages/shared/src/wallText.ts:646 | en: "Merry Christmas! Step inside our warm winter memories 🎄✨",
+packages/shared/src/wallText.ts:647 | ar: "كريسماس سعيد! أهلاً بك بين ذكرياتنا الدافئة 🎄✨",
+packages/shared/src/wallText.ts:650 | en: "My favorite gift this year and every year is you 🎁❤️",
+packages/shared/src/wallText.ts:651 | ar: "أجمل هدية في هذا العام وكل عام هي وجودك معي 🎁❤️",
+packages/shared/src/wallText.ts:654 | en: "Winter Notes & Wishes ❄️",
+packages/shared/src/wallText.ts:655 | ar: "رسائل وأمنيات الشتاء ❄️",
+packages/shared/src/wallText.ts:663 | emoji: "🎆",
+packages/shared/src/wallText.ts:673 | en: "Happy New Year! Let's walk through our favorite moments ✨",
+packages/shared/src/wallText.ts:674 | ar: "عام جديد سعيد! لنمشِ معاً بين أجمل لحظاتنا ✨",
+packages/shared/src/wallText.ts:677 | en: "Ready for a brand-new chapter of adventures together 🎆",
+packages/shared/src/wallText.ts:678 | ar: "مستعدون لفصل جديد مليء بالمغامرات الجميلة معاً 🎆",
+packages/shared/src/wallText.ts:681 | en: "New Year Promises 🌟",
+packages/shared/src/wallText.ts:682 | ar: "أمنيات العام الجديد 🌟",
+packages/shared/src/wallText.ts:690 | emoji: "💍",
+packages/shared/src/wallText.ts:700 | en: "Happy Anniversary! Every frame holds a piece of our story ✨",
+packages/shared/src/wallText.ts:701 | ar: "ذكرى سنوية سعيدة! كل صورة هنا تحفظ جزءاً من حكايتنا ✨",
+packages/shared/src/wallText.ts:704 | en: "Thank you for every laugh, every journey, and every quiet moment ❤️",
+packages/shared/src/wallText.ts:705 | ar: "شكراً على كل ضحكة وكل رحلة وكل لحظة جميلة جمعتنا ❤️",
+packages/shared/src/wallText.ts:708 | en: "Our Memory Book 📖",
+packages/shared/src/wallText.ts:709 | ar: "دفتر ذكرياتنا 📖",
+packages/shared/src/wallText.ts:717 | emoji: "🌙",
+packages/shared/src/wallText.ts:727 | en: "Miles apart, yet right here together in our museum 🌙❤️",
+packages/shared/src/wallText.ts:728 | ar: "مهما باعدت بيننا المسافات، نلتقي هنا في متحفنا 🌙❤️",
+packages/shared/src/wallText.ts:731 | en: "Counting the days until I can hold your hand again 💌",
+packages/shared/src/wallText.ts:732 | ar: "أعدّ الأيام حتى ألتقي بك من جديد 💌",
+packages/shared/src/wallText.ts:735 | en: "Notes Across the Miles ✉️",
+packages/shared/src/wallText.ts:736 | ar: "رسائل عبر المسافات ✉️",
+packages/shared/src/wallText.ts:744 | emoji: "🌙",
+packages/shared/src/wallText.ts:754 | en: "Eid Mubarak! Wishing you joy, peace, and warm memories 🌙✨",
+packages/shared/src/wallText.ts:755 | ar: "عيد مبارك! أهلاً وسهلاً بكم في متحفنا المليء بالفرح 🌙✨",
+packages/shared/src/wallText.ts:758 | en: "May every Eid bring us closer and fill our days with light ✨",
+packages/shared/src/wallText.ts:759 | ar: "كل عام وأنت بخير، وعساكم من عواده دائماً بالحب والنور ✨",
+packages/shared/src/wallText.ts:762 | en: "Eid Greetings Wall 🌙",
+packages/shared/src/wallText.ts:763 | ar: "جدار معايدات العيد 🌙",
+packages/shared/src/wallText.ts:771 | emoji: "🎓",
+packages/shared/src/wallText.ts:781 | en: "Congratulations Graduate! So proud of how far you've come 🎓✨",
+packages/shared/src/wallText.ts:782 | ar: "مبارك التخرج! فخورون جداً بكل ما حققته 🎓✨",
+packages/shared/src/wallText.ts:785 | en: "The future is yours — keep shining brightly 🌟",
+packages/shared/src/wallText.ts:786 | ar: "المستقبل أمامك مشرق — واصل التألق دائماً 🌟",
+packages/shared/src/wallText.ts:789 | en: "Proud Wishes Wall 🎓",
+packages/shared/src/wallText.ts:790 | ar: "جدار التهاني والفخر 🎓",
+packages/shared/src/wallText.ts:798 | emoji: "✨",
+packages/shared/src/wallText.ts:808 | en: "Welcome to Our Museum — every wall tells a memory ❤️",
+packages/shared/src/wallText.ts:809 | ar: "أهلاً وسهلاً بكم في متحفنا — كل جدار يحكي ذكرى ❤️",
+packages/shared/src/wallText.ts:812 | en: "Thank you for walking through these memories with me ❤️",
+packages/shared/src/wallText.ts:813 | ar: "شكراً لمشاركتك هذه الذكريات الجميلة معي ❤️",
+packages/shared/src/wallText.ts:816 | en: "Guestbook Wall ✍️",
+packages/shared/src/wallText.ts:817 | ar: "جدار دفتر الزوار ✍️",
+apps/ai/app.py:427 | welcome_en="Happy Birthday! Step inside a museum made just for you 🎂",
+apps/ai/app.py:428 | welcome_ar="عيد ميلاد سعيد! أدخل إلى متحف صُنع خصيصاً لك 🎂",
+apps/ai/app.py:431 | quote_en="Every year with you shines brighter than the last ✨",
+apps/ai/app.py:432 | quote_ar="كل عام معك أجمل وأكثر إشراقاً من الذي قبله ✨",
+apps/ai/app.py:433 | guestbook_en="Birthday Wishes Wall 💌",
+apps/ai/app.py:434 | guestbook_ar="جدار أمنيات عيد الميلاد 💌",
+apps/ai/app.py:455 | welcome_en="Welcome to Our Story — every room holds a chapter we lived together ✨",
+apps/ai/app.py:456 | welcome_ar="أهلاً بك في حكايتنا — كل قاعة هنا تحمل فصلاً جميلاً عشناه معاً ✨",
+apps/ai/app.py:459 | quote_en="Every memory here is a chapter of us 💛",
+apps/ai/app.py:460 | quote_ar="كل ذكرى هنا فصلٌ جميل من حكايتنا 💛",
+apps/ai/app.py:461 | guestbook_en="Sign Our Anniversary Book 💛",
+apps/ai/app.py:462 | guestbook_ar="اكتب كلمة في دفتر ذكراياتنا 💛",
+apps/ai/app.py:483 | welcome_en="Welcome, my love — every picture here is a reason I smile ❤️",
+apps/ai/app.py:484 | welcome_ar="أهلاً بك يا أغلى الناس — كل صورة هنا سبب لابتسامتي ❤️",
+apps/ai/app.py:487 | quote_en="Every memory here has a story I love ❤️",
+apps/ai/app.py:488 | quote_ar="كل ذكرى هنا لها حكاية جميلة أحبها ❤️",
+apps/ai/app.py:489 | guestbook_en="Leave a Love Note 💌",
+apps/ai/app.py:490 | guestbook_ar="اترك رسالة حب هنا 💌",
+apps/ai/app.py:511 | welcome_en="Welcome to Our Travel Journal — passports not required 🌍",
+apps/ai/app.py:512 | welcome_ar="أهلاً بك في دفتر رحلاتنا — الذكريات هنا بلا حدود 🌍",
+apps/ai/app.py:515 | quote_en="Collected miles, candid laughs, and unforgettable stops ✈️",
+apps/ai/app.py:516 | quote_ar="مسافات جميلة وضحكات عفوية ومحطات لا تُنسى ✈️",
+apps/ai/app.py:517 | guestbook_en="Where Should We Go Next? 🗺️",
+apps/ai/app.py:518 | guestbook_ar="إلى أين ستكون رحلتنا القادمة؟ 🗺️",
+apps/ai/app.py:539 | welcome_en="Welcome to Our Friendship Museum — years of laughs under one roof ✨",
+apps/ai/app.py:540 | welcome_ar="أهلاً بك في متحف صداقتنا — سنوات من الضحك والذكريات تحت سقف واحد ✨",
+apps/ai/app.py:543 | quote_en="Growing up together was our favorite adventure 🌟",
+apps/ai/app.py:544 | quote_ar="أجمل مغامرة كانت أننا كبرنا معاً 🌟",
+apps/ai/app.py:545 | guestbook_en="Sign Our Friendship Wall 💛",
+apps/ai/app.py:546 | guestbook_ar="اكتب ذكرى على جدار صداقتنا 💛",
+apps/ai/app.py:567 | welcome_en="Even miles apart, we walk under the same stars ✨",
+apps/ai/app.py:568 | welcome_ar="مهما باعدت بيننا المسافات، نظل نسير تحت نفس السماء ✨",
+apps/ai/app.py:571 | quote_en="Distance never dims the memories we built together 🌙",
+apps/ai/app.py:572 | quote_ar="المسافة لا تُطفئ أبداً دفء الذكريات التي جمعناها 🌙",
+apps/ai/app.py:573 | guestbook_en="Leave a Note Across the Miles 💌",
+apps/ai/app.py:574 | guestbook_ar="اترك رسالة تتجاوز المسافات 💌",
+apps/ai/app.py:595 | welcome_en="Eid Mubarak! Welcome to a museum filled with gratitude and joy 🌙",
+apps/ai/app.py:596 | welcome_ar="عيد مبارك! أهلاً بكم في متحف يجمع الفرح والامتنان والذكريات الجميلة 🌙",
+apps/ai/app.py:599 | quote_en="Joy shines brightest when shared with the people we love ✨",
+apps/ai/app.py:600 | quote_ar="أجمل ما في العيد هو الفرحة التي نشاركها مع من نحب ✨",
+apps/ai/app.py:601 | guestbook_en="Eid Blessings & Wishes 🌙",
+apps/ai/app.py:602 | guestbook_ar="تهاني وأمنيات العيد 🌙",
+apps/ai/app.py:623 | welcome_en="Congratulations Graduate! Every wall celebrates how far you have come 🎓",
+apps/ai/app.py:624 | welcome_ar="مبارك التخرج! كل جدار هنا يحتفي بكل خطوة أوصلتك إلى هذا النجاح 🎓",
+apps/ai/app.py:627 | quote_en="Hard work, late nights, and a dream finally realized 🌟",
+apps/ai/app.py:628 | quote_ar="تعبٌ جميل وسهرٌ طويل وحلمٌ تحقق أخيراً 🌟",
+apps/ai/app.py:629 | guestbook_en="Leave a Proud Note 🎓",
+apps/ai/app.py:630 | guestbook_ar="اترك كلمة تهنئة للخريج 🎓",
+apps/ai/app.py:651 | welcome_en="Welcome in from the cold — a glowing museum of our favorite moments ✨",
+apps/ai/app.py:652 | welcome_ar="أهلاً بك في دفء الذكريات — متحف مضيء بأجمل لحظاتنا ✨",
+apps/ai/app.py:655 | quote_en="Warm lights, quiet gratitude, and memories worth keeping ❄️",
+apps/ai/app.py:656 | quote_ar="أضواء دافئة وامتنان صادق وذكريات تستحق أن تبقى ❄️",
+apps/ai/app.py:657 | guestbook_en="Season Wishes Wall 💌",
+apps/ai/app.py:658 | guestbook_ar="جدار أمنيات العام الجديد 💌",
