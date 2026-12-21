@@ -316,6 +316,7 @@ def add_gallery_character(
     location: Tuple[float, float, float],
     gaze_target: Vector,
     body_offset_deg: float = 0.0,
+    forward_lean_deg: float = 0.0,
     stride: float = 0.0,
     left_arm_pitch_deg: float = 0.0,
     left_arm_roll_deg: float = 0.0,
@@ -334,7 +335,8 @@ def add_gallery_character(
     root = bpy.data.objects.new(name, None)
     bpy.context.collection.objects.link(root)
     root.location = location
-    root.rotation_euler = (0.0, 0.0, math.radians(body_yaw))
+    # Subtle forward_lean_deg tilts whole stance gently toward character front (-Y) via negative Rx
+    root.rotation_euler = (math.radians(-forward_lean_deg), 0.0, math.radians(body_yaw))
 
     is_female = character_base == "female"
 
@@ -568,15 +570,16 @@ def build_walk_together_scene(assets_dir: Path | None = None) -> bpy.types.Scene
     # Exact 3D center of Art_Left2_StillLife (the floral vase oil painting on the left wall)
     focal_painting = Vector((-3.40, 4.95, 1.58))
 
-    # Place the couple harmoniously side by side with clean silhouette breathing room,
-    # BOTH facing and gazing directly at focal_painting with crisp full-figure shadows.
+    # Place the couple warmly close side by side (~0.63m apart), with her just a gentle
+    # step ahead & slightly leaned in with curiosity toward the floral painting while staying right beside him.
     add_gallery_character(
         name="Visitor_Her",
         character_base="female",
-        location=(-1.05, 2.95, 0.0),
+        location=(-1.06, 3.06, 0.0),
         gaze_target=focal_painting,
-        body_offset_deg=-6.0,      # body angled gently toward painting; head +6 deg locks straight on!
-        stride=0.35,
+        body_offset_deg=-5.0,      # body angled smoothly toward painting; head locks straight on
+        forward_lean_deg=2.5,      # subtle interested lean toward the floral oil painting
+        stride=0.45,
         left_arm_pitch_deg=-10.0,  # graceful arms gently tucked forward beside waist (zero clipping)
         left_arm_roll_deg=0.0,
         right_arm_pitch_deg=-10.0,
@@ -586,14 +589,15 @@ def build_walk_together_scene(assets_dir: Path | None = None) -> bpy.types.Scene
     add_gallery_character(
         name="Visitor_Him",
         character_base="male",
-        location=(-0.18, 2.58, 0.0),
+        location=(-0.46, 2.86, 0.0),
         gaze_target=focal_painting,
-        body_offset_deg=-5.0,      # exact parallel stance alongside her; head +5 deg locks straight on!
-        stride=-0.30,
-        left_arm_pitch_deg=6.0,    # relaxed natural arms clearly visible beside jacket
-        left_arm_roll_deg=1.5,
+        body_offset_deg=-4.0,      # standing warmly right beside her, gazing at the same painting
+        forward_lean_deg=0.0,
+        stride=-0.28,
+        left_arm_pitch_deg=5.0,    # relaxed natural arms clearly visible beside jacket
+        left_arm_roll_deg=1.0,
         right_arm_pitch_deg=-5.0,
-        right_arm_roll_deg=2.0,
+        right_arm_roll_deg=1.5,
     )
 
     # Coherent lighting: strengthen the warm window fill from the EXACT right-side window
