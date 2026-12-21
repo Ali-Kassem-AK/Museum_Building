@@ -20,16 +20,8 @@ const EMOJI_PATTERN = /[\u{2600}-\u{27BF}\u{1F000}-\u{1FAFF}]|\u{FE0F}|\u{200D}/
 // Explicit permanent allow-list ONLY for test fixtures verifying user-authored emoji rendering
 const PERMANENT_USER_EMOJI_ALLOWLIST = new Set<string>([]);
 
-// Temporary queue of legacy files awaiting their scheduled redesign slice (emptied to 0 by Step 9)
-const PENDING_REDESIGN_FILES = new Set<string>([
-  "packages/ui/src/i18n/en.json",
-  "packages/ui/src/i18n/ar.json",
-  "packages/shared/src/wallText.ts",
-  "apps/web/src/debug/LayoutDebugView.tsx",
-  "apps/web/src/spikes/SpikeA.tsx",
-  "apps/web/src/spikes/SpikeB.tsx",
-  "apps/web/src/wallText/GuestbookWall3D.tsx",
-]);
+// Emptied to 0 in Step 9 — zero emojis allowed anywhere in app chrome or default content!
+const PENDING_REDESIGN_FILES = new Set<string>([]);
 
 function walkFiles(dir: string, ext: string): string[] {
   const out: string[] = [];
@@ -54,6 +46,7 @@ describe("no-emoji chrome & default-content guard (Section 11.3)", () => {
       path.join(REPO_ROOT, "packages", "ui", "src", "i18n", "ar.json"),
       path.join(REPO_ROOT, "packages", "shared", "src", "wallText.ts"),
       path.join(REPO_ROOT, "packages", "shared", "src", "aiRecommendations.ts"),
+      path.join(REPO_ROOT, "apps", "web", "src", "wallText", "wallTextCanvas.ts"),
       ...walkFiles(path.join(REPO_ROOT, "apps", "web", "src"), ".tsx"),
     ];
 

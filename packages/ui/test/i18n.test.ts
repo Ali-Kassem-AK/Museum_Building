@@ -25,4 +25,21 @@ describe("@our-museum/ui i18n", () => {
     expect(t("en", "spikeB.playersOnline", { count: 2 })).toBe("Visitors here: 2/2");
     expect(t("ar", "spikeB.playersOnline", { count: 1 })).toContain("1/2");
   });
+
+  it("enforces quiet editorial copy rules: zero exclamation marks, zero banned hype words, Western digits in AR (R-174, R-176)", () => {
+    const BANNED_EN_WORDS = /\b(magic|ai-powered|smart|instant|amazing|let's)\b/i;
+    const EASTERN_ARABIC_DIGITS = /[\u0660-\u0669]/;
+    const violations: string[] = [];
+
+    for (const [key, val] of Object.entries(en)) {
+      if (val.includes("!")) violations.push(`en.${key} contains '!': ${val}`);
+      if (BANNED_EN_WORDS.test(val)) violations.push(`en.${key} contains banned word: ${val}`);
+    }
+    for (const [key, val] of Object.entries(ar)) {
+      if (val.includes("!")) violations.push(`ar.${key} contains '!': ${val}`);
+      if (EASTERN_ARABIC_DIGITS.test(val)) violations.push(`ar.${key} contains Eastern Arabic digits: ${val}`);
+    }
+
+    expect(violations).toEqual([]);
+  });
 });

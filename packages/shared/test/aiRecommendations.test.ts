@@ -206,8 +206,47 @@ describe("Phase 8 — Shared AI Recommendations Contract & Multi-Signal Fallback
     const schema = buildGroqRecommendationJsonSchema();
 
     expect(sys).toContain("untrusted user data");
+    expect(sys).toContain("NEVER include emojis");
     expect(usr).toContain("<creator_description>");
     expect(usr).toContain("</creator_description>");
     expect(schema).toHaveProperty("required", ["summary", "detectedOccasion", "cards"]);
+  });
+
+  it("strips emojis from EN and AR model outputs during schema validation while rejecting emoji-only fields (R-180)", () => {
+    const req = AiRecommendRequestSchema.parse({
+      text: "Two years of seaside trips and quiet mornings together",
+      locale: "en",
+    });
+    const base = generateRuleBasedRecommendations(req, "not_configured", 5);
+    const withEmoji = {
+      summary: {
+        en: "A quiet seaside gallery ✨🌊",
+        ar: "معرض هادئ على البحر ✨🌊",
+      },
+      detectedOccasion: base.detectedOccasion,
+      cards: base.cards.map((c, idx) =>
+        idx === 0
+          ? {
+              ...c,
+              title: { en: "Seaside Look ❤️", ar: "إطلالة البحر ❤️" },
+              description: { en: "Warm coastal tones 🎨", ar: "ألوان بحرية دافئة 🎨" },
+            }
+          : c,
+      ),
+    };
+
+    const parsed = validateModelRecommendationPayload(withEmoji);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.data.summary.en).toBe("A quiet seaside gallery");
+      expect(parsed.data.summary.ar).toBe("معرض هادئ على البحر");
+      expect(parsed.data.cards[0]!.title.en).toBe("Seaside Look");
+      expect(parsed.data.cards[0]!.title.ar).toBe("إطلالة البحر");
+    }
+
+    // Emoji-only text becomes empty after stripping -> rejected cleanly
+    const emojiOnly = structuredClone(withEmoji);
+    emojiOnly.summary.en = "✨❤️🎉";
+    expect(validateModelRecommendationPayload(emojiOnly).ok).toBe(false);
   });
 });

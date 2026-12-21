@@ -77,23 +77,38 @@ export const AiFallbackReasonSchema = z.enum(AI_FALLBACK_REASONS);
 const UNSAFE_HTML_OR_URL_RE =
   /<\s*\/?\s*[a-z][^>]*>|javascript:|data:|vbscript:|on[a-z]+\s*=|https?:\/\/|www\./i;
 
+/** Strips emoji, pictographs, VS-16, and ZWJ from AI-generated suggestion strings (Section 11.1, R-180). */
+const GENERATED_EMOJI_RE = /[\u{2600}-\u{27BF}\u{1F000}-\u{1FAFF}]|\u{FE0F}|\u{200D}/gu;
+
+export function stripEmojiFromGeneratedText(text: string): string {
+  return text.replace(GENERATED_EMOJI_RE, "").replace(/\s{2,}/g, " ").trim();
+}
+
 export function isSafeGeneratedText(text: string): boolean {
   return !UNSAFE_HTML_OR_URL_RE.test(text);
 }
 
 const SafeBilingualFieldSchema = z
   .string()
-  .trim()
-  .min(1)
-  .max(240)
-  .refine(isSafeGeneratedText, "Generated text must not contain HTML, scripts, or URLs");
+  .transform(stripEmojiFromGeneratedText)
+  .pipe(
+    z
+      .string()
+      .min(1)
+      .max(240)
+      .refine(isSafeGeneratedText, "Generated text must not contain HTML, scripts, or URLs"),
+  );
 
 const SafeShortBilingualFieldSchema = z
   .string()
-  .trim()
-  .min(1)
-  .max(100)
-  .refine(isSafeGeneratedText, "Generated text must not contain HTML, scripts, or URLs");
+  .transform(stripEmojiFromGeneratedText)
+  .pipe(
+    z
+      .string()
+      .min(1)
+      .max(100)
+      .refine(isSafeGeneratedText, "Generated text must not contain HTML, scripts, or URLs"),
+  );
 
 export const AiLocalizedTextSchema = z
   .object({
@@ -393,6 +408,7 @@ export function buildAiRecommenderSystemPrompt(
     "- Produce 4 concise, practical, directly editable cards: 1 'theme', 1 'welcome_wall' (slotSpecial='welcome'), 1 'final_wall' (slotSpecial='message'), and 1 'guestbook_prompt' (slotSpecial='guestbook').",
     "- Keep EVERY text field short and warm (4-10 words max) so JSON fits cleanly under 850 tokens.",
     "- Provide natural, authentic English (`en`) AND natural, idiomatic Arabic (`ar`) for every localized field (never stiff literal translation).",
+    "- NEVER include emojis, pictographs, sparkle language (such as 'magic', 'AI-powered', 'smart', or 'amazing'), or exclamation marks in any field.",
     "- Use exact 6-digit hex color strings like #D4AF37 or #E11D48.",
     "- Always return `summary`, `detectedOccasion`, and `cards`.",
   ].join("\n");
@@ -1041,8 +1057,8 @@ export function generateRuleBasedRecommendations(
     };
     suggestedTitle = { en: "A Birthday Gallery for You", ar: "معرض عيد ميلادك" };
     welcomeText = {
-      en: "Happy Birthday! Every room in this gallery celebrates the joy you bring",
-      ar: "عيد ميلاد سعيد! كل قاعة في هذا المعرض تحتفل بالبهجة التي تنشرها",
+      en: "Happy birthday. Every room in this gallery celebrates the joy you bring.",
+      ar: "عيد ميلاد سعيد. كل قاعة في هذا المعرض تحتفي بالبهجة التي تنشرها.",
     };
     finalText = {
       en: "May this new year bring quiet mornings, favorite pages, good music, and unforgettable memories.",
@@ -1121,8 +1137,8 @@ export function generateRuleBasedRecommendations(
     };
     suggestedTitle = { en: "The Road to Graduation", ar: "رحلة التخرج والنجاح" };
     welcomeText = {
-      en: "Congratulations! Walk through every milestone that led to this proud day",
-      ar: "مبارك التخرج! تجوّل بين كل المحطات التي قادت إلى هذا اليوم المميز",
+      en: "Congratulations. Walk through every milestone that led to this proud day.",
+      ar: "مبارك التخرج. تجوّل بين كل المحطات التي قادت إلى هذا اليوم المميز.",
     };
     finalText = {
       en: "So proud of everything you achieved — the brightest chapters are only beginning.",
@@ -1154,8 +1170,8 @@ export function generateRuleBasedRecommendations(
       ? { en: "Lanterns & Warm Memories", ar: "فوانيس وذكريات دافئة" }
       : { en: "Warm Lights & New Chapters", ar: "أضواء دافئة وعام جديد" };
     welcomeText = isEid
-      ? { en: "Eid Mubarak! Step inside our warm collection of joyful moments", ar: "عيد مبارك! أهلاً بكم في متحفنا المليء بالدفء والفرح" }
-      : { en: "Welcome to our glowing holiday gallery of favorite moments", ar: "أهلاً بك في معرضنا الدافئ لأجمل لحظات العام" };
+      ? { en: "Eid Mubarak. Step inside our warm collection of shared moments.", ar: "عيد مبارك. أهلًا بكم في متحفنا المليء بالدفء والفرح." }
+      : { en: "Welcome to our glowing holiday gallery of favorite moments.", ar: "أهلًا بك في معرضنا الدافئ لأجمل لحظات العام." };
     finalText = isEid
       ? { en: "May every season bring us peace, light, and more memories together.", ar: "كل عام وأنتم بخير، وأعاده الله علينا دائماً بالمحبة والنور." }
       : { en: "Grateful for every moment we shared — cheers to the year ahead.", ar: "ممتنون لكل لحظة جميلة جمعتنا — نحو عام جديد مليء بالخير." };

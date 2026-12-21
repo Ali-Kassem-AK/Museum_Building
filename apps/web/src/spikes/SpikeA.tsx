@@ -374,7 +374,7 @@ export function SpikeA() {
   };
 
   return (
-    <div className="relative h-[calc(100vh-64px)] w-full overflow-hidden">
+    <div className="relative h-[calc(100dvh-64px)] w-full overflow-hidden">
       <Canvas dpr={[1, 2]} camera={{ position: [0, 1.65, 3.8], fov: 62 }}>
         <GalleryScene autoRotate={autoRotate} onSample={setStats} />
       </Canvas>
