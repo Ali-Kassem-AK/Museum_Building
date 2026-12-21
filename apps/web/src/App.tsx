@@ -1,17 +1,26 @@
 import { Suspense, lazy, useEffect } from "react";
-import { applyLocaleToDocument, t } from "@our-museum/ui";
+import {
+  ToastProvider,
+  applyLocaleToDocument,
+  t,
+  useLowEndMode,
+  useVisualViewport,
+} from "@our-museum/ui";
 import { useAppStore } from "./store.js";
 import { SpikeA } from "./spikes/SpikeA.js";
 import { SpikeB } from "./spikes/SpikeB.js";
 import { WalkDemo } from "./walk/WalkDemo.js";
 import { InstallBanner } from "./components/InstallBanner.js";
 
-// Code-split Creator Wizard & Guest Visit Flow so Home/Walk/Spike initial chunk stays light
+// Code-split Creator Wizard, Guest Visit Flow, and Debug UI Gallery
 const CreatorWizard = lazy(() =>
   import("./creator/components/CreatorWizard.js").then((m) => ({ default: m.CreatorWizard })),
 );
 const GuestVisitView = lazy(() =>
   import("./guest/GuestVisitView.js").then((m) => ({ default: m.GuestVisitView })),
+);
+const UiGalleryView = lazy(() =>
+  import("./debug/UiGalleryView.js").then((m) => ({ default: m.UiGalleryView })),
 );
 
 // Strictly dev-only: Vite replaces import.meta.env.DEV with false in production builds,
@@ -27,6 +36,9 @@ export function App() {
   const setView = useAppStore((s) => s.setView);
   const syncViewFromHash = useAppStore((s) => s.syncViewFromHash);
 
+  useLowEndMode();
+  useVisualViewport();
+
   useEffect(() => {
     applyLocaleToDocument(locale);
   }, [locale]);
@@ -40,13 +52,15 @@ export function App() {
   }, [syncViewFromHash]);
 
   const isImmersiveWalk = view === "walk";
+  const isGalleryDebug = view === "ui-gallery";
 
   return (
+    <ToastProvider>
     <div
       className={isImmersiveWalk ? "h-dvh w-full overflow-hidden" : "min-h-dvh flex flex-col"}
       style={{ background: "var(--om-bg-cream)" }}
     >
-      {!isImmersiveWalk && (
+      {!isImmersiveWalk && !isGalleryDebug && (
         <header
           className="h-16 px-4 flex items-center justify-between gap-2 shrink-0"
           style={{
@@ -152,6 +166,11 @@ export function App() {
         {view === "walk" && <WalkDemo />}
         {view === "spike-a" && <SpikeA />}
         {view === "spike-b" && <SpikeB />}
+        {view === "ui-gallery" && (
+          <Suspense fallback={<div className="p-8 om-small">{t(locale, "status.waking")}</div>}>
+            <UiGalleryView />
+          </Suspense>
+        )}
         {import.meta.env.DEV && view === "layout-debug" && LayoutDebugView && (
           <Suspense
             fallback={
@@ -269,5 +288,6 @@ export function App() {
         )}
       </main>
     </div>
+    </ToastProvider>
   );
 }

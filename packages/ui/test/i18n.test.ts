@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ar, en, getDirection, t } from "../src/i18n/index.js";
+import en from "../src/i18n/en.json" with { type: "json" };
+import ar from "../src/i18n/ar.json" with { type: "json" };
+import { ensureLocaleLoaded, getDirection, t } from "../src/i18n/index.js";
 
 describe("@our-museum/ui i18n", () => {
   it("keeps English and Arabic message keys strictly aligned", () => {
@@ -17,7 +19,9 @@ describe("@our-museum/ui i18n", () => {
     expect(getDirection("en")).toBe("ltr");
   });
 
-  it("interpolates template variables", () => {
+  it("loads locales dynamically and interpolates template variables", async () => {
+    await ensureLocaleLoaded("en");
+    await ensureLocaleLoaded("ar");
     expect(t("en", "spikeB.playersOnline", { count: 2 })).toBe("Visitors here: 2/2");
     expect(t("ar", "spikeB.playersOnline", { count: 1 })).toContain("1/2");
   });

@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+/**
+ * Guard against inline color/spacing/type styles in redesigned UI files (Section 3 & 14, R-210).
+ * Allows only layout-computed dynamic properties (transform, width, height, grid/canvas sizing).
+ */
+import fs from "node:fs";
+import path from "node:path";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+
+const FORBIDDEN_STYLE_PROPS = /\bstyle=\{\{[^}]*\b(color|background|backgroundColor|padding|paddingTop|paddingBottom|paddingLeft|paddingRight|margin|marginTop|marginBottom|marginLeft|marginRight|fontSize|fontFamily|fontWeight|borderRadius|boxShadow|borderColor)\s*:/;
+
+// Directories strictly governed by zero-inline-style chrome rule
+const TARGET_DIRS = [
+  path.join(ROOT, "packages", "ui", "src", "components"),
+  path.join(ROOT, "apps", "web", "src", "debug"),
+  path.join(ROOT, "apps", "web", "src", "landing"),
+];
+
+function walkTsx(dir) {
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...walkTsx(full));
+    else if (e.name.endsWith(".tsx")) out.push(full);
+  }
+  return out;
+}
+
+const violations = [];
+for (const dir of TARGET_DIRS) {
+  for (const file of walkTsx(dir)) {
+    // Exclude pre-existing dev-only LayoutDebugView.tsx
+    if (file.endsWith("LayoutDebugView.tsx")) continue;
+    const rel = path.relative(ROOT, file).replace(/\\/g, "/");
+    const lines = fs.readFileSync(file, "utf8").split(/\r?\n/);
+    lines.forEach((line, idx) => {
+      if (FORBIDDEN_STYLE_PROPS.test(line)) {
+        violations.push(`${rel}:${idx + 1}: ${line.trim().slice(0, 100)}`);
+      }
+    });
+  }
+}
+
+if (violations.length > 0) {
+  console.error("[check-inline-styles] Forbidden inline chrome styles found:");
+  for (const v of violations) console.error("  " + v);
+  process.exit(1);
+}
+console.log("[check-inline-styles] PASS — zero forbidden inline color/spacing/type styles.");

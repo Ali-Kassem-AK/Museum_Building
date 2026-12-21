@@ -1,0 +1,1224 @@
+/* Our Museum — Token-driven UI Primitives Stylesheet (Mobile-first, Logical CSS only) */
+
+/* ── Signature: Placard & Archival Mat Frame (Section 4.6) ─────────────────── */
+.om-placard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: start;
+}
+
+.om-placard-rule {
+  width: 24px;
+  height: 1px;
+  background: var(--om-line);
+  margin-block: var(--om-sp-2);
+}
+
+.om-placard-subtitle {
+  color: var(--om-ink-2);
+}
+
+.om-mat-frame {
+  border: 1px solid var(--om-line);
+  background: var(--om-surface);
+  padding: var(--om-sp-3);
+  border-radius: var(--om-r-image);
+  transition: transform var(--om-dur-std) var(--om-ease);
+}
+
+.om-mat-frame-inner {
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-image);
+  overflow: hidden;
+  background: var(--om-surface-2);
+}
+
+.om-mat-frame-inner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@keyframes omMatSettle {
+  from {
+    transform: scale(1.01);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.om-mat-frame[data-settling="true"] {
+  animation: omMatSettle var(--om-dur-std) var(--om-ease) both;
+}
+
+/* ── Button (Section 5) ─────────────────────────────────────────────────────── */
+.om-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--om-sp-2);
+  border-radius: var(--om-r-control);
+  font-family: var(--om-font-body);
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid transparent;
+  padding-inline: 20px;
+  min-height: var(--om-touch-min);
+  min-width: var(--om-touch-min);
+  white-space: nowrap;
+  transition:
+    background-color var(--om-dur-fast) var(--om-ease),
+    border-color var(--om-dur-fast) var(--om-ease),
+    color var(--om-dur-fast) var(--om-ease),
+    transform var(--om-dur-fast) var(--om-ease);
+}
+
+.om-btn--sm {
+  min-height: var(--om-touch-min);
+  padding-inline: 16px;
+  font-size: 0.875rem;
+}
+
+@media (min-width: 1024px) and (pointer: fine) {
+  .om-btn--sm {
+    min-height: 36px;
+  }
+}
+
+.om-btn--md {
+  min-height: var(--om-touch-min);
+  padding-inline: 20px;
+}
+
+.om-btn--lg {
+  min-height: 52px;
+  padding-inline: 24px;
+}
+
+.om-btn--primary {
+  background: var(--om-accent);
+  color: var(--om-on-accent);
+  border-color: var(--om-accent);
+  min-height: var(--om-primary-min);
+}
+
+.om-btn--primary.om-btn--lg {
+  min-height: 52px;
+}
+
+.om-btn--secondary {
+  background: transparent;
+  color: var(--om-ink);
+  border-color: var(--om-line-strong);
+}
+
+.om-btn--ghost {
+  background: transparent;
+  color: var(--om-ink-2);
+  border-color: transparent;
+}
+
+.om-btn--danger {
+  background: var(--om-danger);
+  color: var(--om-on-accent);
+  border-color: var(--om-danger);
+}
+
+.om-btn--danger-secondary {
+  background: transparent;
+  color: var(--om-danger);
+  border-color: var(--om-danger);
+}
+
+.om-btn--full {
+  width: 100%;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .om-btn--primary:not(:disabled):hover {
+    background: var(--om-accent-hover);
+    border-color: var(--om-accent-hover);
+  }
+  .om-btn--secondary:not(:disabled):hover,
+  .om-btn--ghost:not(:disabled):hover {
+    background: var(--om-surface-2);
+    color: var(--om-ink);
+  }
+  .om-btn--danger:not(:disabled):hover {
+    background: #8b3021;
+    border-color: #8b3021;
+  }
+  .om-btn--danger-secondary:not(:disabled):hover {
+    background: var(--om-danger-soft);
+  }
+}
+
+.om-btn:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+.om-btn--primary:not(:disabled):active {
+  background: var(--om-accent-press);
+  border-color: var(--om-accent-press);
+}
+
+.om-btn:disabled,
+.om-btn[aria-busy="true"] {
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.om-btn:disabled:not([aria-busy="true"]) {
+  background: var(--om-surface-2);
+  color: var(--om-disabled);
+  border-color: var(--om-line);
+}
+
+.om-btn--ghost:disabled:not([aria-busy="true"]) {
+  background: transparent;
+  border-color: transparent;
+}
+
+@keyframes omSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.om-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--om-r-full);
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  animation: omSpin 700ms linear infinite;
+  flex-shrink: 0;
+}
+
+/* ── IconButton (Section 5) ─────────────────────────────────────────────────── */
+.om-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--om-sp-2);
+  min-width: var(--om-touch-min);
+  min-height: var(--om-touch-min);
+  padding-inline: var(--om-sp-2);
+  border-radius: var(--om-r-control);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--om-ink-2);
+  font-family: var(--om-font-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--om-dur-fast) var(--om-ease),
+    color var(--om-dur-fast) var(--om-ease),
+    transform var(--om-dur-fast) var(--om-ease);
+}
+
+.om-icon-btn--bordered {
+  border-color: var(--om-line);
+  background: var(--om-surface);
+  color: var(--om-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .om-icon-btn:not(:disabled):hover {
+    background: var(--om-surface-2);
+    color: var(--om-ink);
+  }
+}
+
+.om-icon-btn:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+.om-icon-btn:disabled {
+  color: var(--om-disabled);
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.om-icon-btn-label {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .om-icon-btn-label {
+    display: inline;
+  }
+}
+
+/* ── Form Fields: TextField, TextArea, Select (Section 5 & 2A.4) ───────────── */
+.om-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+  text-align: start;
+}
+
+.om-field-label {
+  font-size: 0.875rem;
+  line-height: 1.43;
+  font-weight: 600;
+  color: var(--om-ink);
+}
+
+.om-input,
+.om-textarea,
+.om-select {
+  width: 100%;
+  background: var(--om-surface);
+  color: var(--om-ink);
+  border: 1px solid var(--om-line-strong);
+  border-radius: var(--om-r-control);
+  font-family: var(--om-font-body);
+  font-size: 1rem; /* >= 16px prevents iOS Safari focus zoom */
+  line-height: 1.5;
+  padding-inline: var(--om-sp-4);
+  transition: border-color var(--om-dur-fast) var(--om-ease);
+}
+
+.om-input,
+.om-select {
+  min-height: 48px;
+}
+
+.om-textarea {
+  min-height: 144px;
+  max-height: 320px;
+  padding-block: var(--om-sp-3);
+  resize: vertical;
+}
+
+.om-input::placeholder,
+.om-textarea::placeholder {
+  color: var(--om-ink-3);
+}
+
+.om-input:focus-visible,
+.om-textarea:focus-visible,
+.om-select:focus-visible {
+  border-color: var(--om-accent);
+  outline: var(--om-focus);
+  outline-offset: var(--om-focus-offset);
+}
+
+.om-input[aria-invalid="true"],
+.om-textarea[aria-invalid="true"],
+.om-select[aria-invalid="true"] {
+  border-color: var(--om-danger);
+}
+
+.om-input:disabled,
+.om-textarea:disabled,
+.om-select:disabled {
+  background: var(--om-surface-2);
+  color: var(--om-disabled);
+  border-color: var(--om-line);
+}
+
+.om-select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.om-select {
+  appearance: none;
+  padding-inline-end: 44px;
+}
+
+.om-select-chevron {
+  position: absolute;
+  inset-inline-end: var(--om-sp-3);
+  pointer-events: none;
+  color: var(--om-ink-2);
+}
+
+.om-field-footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--om-sp-3);
+}
+
+.om-field-hint {
+  font-size: 0.875rem;
+  line-height: 1.43;
+  color: var(--om-ink-2);
+  margin: 0;
+}
+
+.om-field-error {
+  font-size: 0.875rem;
+  line-height: 1.43;
+  color: var(--om-danger);
+  margin: 0;
+}
+
+.om-field-counter {
+  font-size: 0.75rem;
+  line-height: 1.33;
+  font-weight: 500;
+  color: var(--om-ink-3);
+  font-variant-numeric: tabular-nums;
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+
+.om-field-counter[data-limit="true"] {
+  color: var(--om-danger);
+}
+
+/* ── Switch & Checkbox (Section 5) ─────────────────────────────────────────── */
+.om-switch-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-4);
+  min-height: var(--om-touch-min);
+  cursor: pointer;
+}
+
+.om-switch-row--block {
+  display: flex;
+  width: 100%;
+}
+
+.om-switch-copy {
+  gap: var(--om-sp-1);
+}
+
+.om-switch-track {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: var(--om-r-full);
+  background: var(--om-line-strong);
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--om-dur-fast) var(--om-ease);
+}
+
+.om-switch-track::after {
+  content: "";
+  position: absolute;
+  inset: -10px 0;
+}
+
+.om-switch-track[aria-checked="true"] {
+  background: var(--om-accent);
+}
+
+.om-switch-thumb {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--om-r-full);
+  background: var(--om-surface);
+  box-shadow: var(--om-shadow-1);
+  transition: transform var(--om-dur-fast) var(--om-ease);
+}
+
+.om-switch-track[aria-checked="true"] .om-switch-thumb {
+  transform: translateX(20px);
+}
+
+html[dir="rtl"] .om-switch-track[aria-checked="true"] .om-switch-thumb {
+  transform: translateX(-20px);
+}
+
+.om-checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--om-sp-3);
+  min-height: var(--om-touch-min);
+  cursor: pointer;
+}
+
+.om-checkbox-box {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  border: 1px solid var(--om-line-strong);
+  background: var(--om-surface);
+  color: var(--om-on-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition:
+    background-color var(--om-dur-fast) var(--om-ease),
+    border-color var(--om-dur-fast) var(--om-ease);
+}
+
+.om-checkbox-box::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+
+.om-checkbox-box[data-checked="true"] {
+  background: var(--om-accent);
+  border-color: var(--om-accent);
+}
+
+/* ── RadioCards (Section 5) ─────────────────────────────────────────────────── */
+.om-radio-grid {
+  display: grid;
+  gap: var(--om-sp-4);
+  container-type: inline-size;
+}
+
+.om-radio-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  text-align: start;
+  width: 100%;
+  background: var(--om-surface);
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-card);
+  padding: var(--om-sp-4);
+  min-height: var(--om-touch-min);
+  cursor: pointer;
+  color: var(--om-ink);
+  transition:
+    border-color var(--om-dur-fast) var(--om-ease),
+    background-color var(--om-dur-fast) var(--om-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .om-radio-card:not([aria-checked="true"]):hover {
+    border-color: var(--om-line-strong);
+  }
+}
+
+.om-radio-card[aria-checked="true"] {
+  background: var(--om-accent-soft);
+  border-color: var(--om-accent);
+}
+
+.om-radio-check {
+  position: absolute;
+  inset-block-start: var(--om-sp-3);
+  inset-inline-end: var(--om-sp-3);
+  width: 16px;
+  height: 16px;
+  color: var(--om-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── SegmentedControl (Section 5) ──────────────────────────────────────────── */
+.om-segmented {
+  display: inline-flex;
+  align-items: center;
+  background: var(--om-surface-2);
+  border-radius: var(--om-r-segment);
+  padding: 4px;
+  min-height: 40px;
+  gap: 2px;
+}
+
+.om-segmented-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  min-width: 40px;
+  padding-inline: var(--om-sp-3);
+  border: 0;
+  border-radius: var(--om-r-control);
+  background: transparent;
+  color: var(--om-ink-2);
+  font-family: var(--om-font-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--om-dur-fast) var(--om-ease),
+    color var(--om-dur-fast) var(--om-ease);
+}
+
+.om-segmented-item::after {
+  content: "";
+  position: absolute;
+  inset-block: -6px;
+  inset-inline: 0;
+}
+
+.om-segmented-item[aria-checked="true"],
+.om-segmented-item[aria-pressed="true"] {
+  background: var(--om-surface);
+  color: var(--om-ink);
+  box-shadow: var(--om-shadow-1);
+  font-weight: 600;
+}
+
+/* ── Tabs (Section 5) ──────────────────────────────────────────────────────── */
+.om-tabs-list {
+  display: flex;
+  align-items: center;
+  gap: var(--om-sp-6);
+  border-block-end: 1px solid var(--om-line);
+}
+
+.om-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--om-touch-min);
+  min-height: var(--om-touch-min);
+  padding-inline: var(--om-sp-2);
+  border: 0;
+  background: transparent;
+  color: var(--om-ink-2);
+  font-family: var(--om-font-body);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.om-tab[aria-selected="true"] {
+  color: var(--om-ink);
+  font-weight: 600;
+}
+
+.om-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: -1px;
+  height: 2px;
+  background: var(--om-accent);
+}
+
+/* ── Stepper (Section 7.2) ─────────────────────────────────────────────────── */
+.om-stepper-desktop {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .om-stepper-desktop {
+    display: flex;
+    align-items: stretch;
+    border-block-end: 1px solid var(--om-line);
+    background: var(--om-paper);
+  }
+}
+
+.om-stepper-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--om-sp-2);
+  min-height: 48px;
+  padding-inline: var(--om-sp-4);
+  border: 0;
+  border-inline-end: 1px solid var(--om-line);
+  background: transparent;
+  font-family: var(--om-font-body);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--om-ink-3);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.om-stepper-item:last-child {
+  border-inline-end: 0;
+}
+
+.om-stepper-item[data-state="done"] {
+  color: var(--om-ink);
+}
+
+.om-stepper-item[aria-current="step"] {
+  color: var(--om-ink);
+  font-weight: 600;
+}
+
+.om-stepper-item[aria-current="step"] .om-stepper-num {
+  color: var(--om-accent);
+}
+
+.om-stepper-item[aria-current="step"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: -1px;
+  height: 2px;
+  background: var(--om-accent);
+}
+
+.om-stepper-item:disabled {
+  cursor: default;
+  pointer-events: none;
+}
+
+.om-stepper-mobile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+  padding-inline: var(--om-gutter);
+  padding-block: var(--om-sp-2);
+  background: var(--om-paper);
+  border-block-end: 1px solid var(--om-line);
+}
+
+@media (min-width: 1024px) {
+  .om-stepper-mobile {
+    display: none;
+  }
+}
+
+.om-stepper-mobile-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--om-touch-min);
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--om-ink);
+  font-family: var(--om-font-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+/* ── Card (Section 5: zero shadow, 1px line) ───────────────────────────────── */
+.om-card {
+  background: var(--om-surface);
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-card);
+  padding: var(--om-sp-4);
+  box-shadow: none;
+  container-type: inline-size;
+}
+
+@media (min-width: 768px) {
+  .om-card {
+    padding: var(--om-sp-6);
+  }
+}
+
+/* ── Sheet & Dialog (Section 5 & 2A.4) ─────────────────────────────────────── */
+.om-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(29, 27, 25, 0.4);
+  display: flex;
+  animation: omFadeIn var(--om-dur-std) var(--om-ease) both;
+}
+
+@keyframes omFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes omSheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes omSheetSideLtr {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes omSheetSideRtl {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.om-sheet-backdrop {
+  align-items: flex-end;
+  justify-content: center;
+}
+
+@media (min-width: 768px) {
+  .om-sheet-backdrop {
+    align-items: stretch;
+    justify-content: flex-end;
+  }
+}
+
+.om-sheet {
+  width: 100%;
+  max-height: calc(85dvh - var(--om-keyboard-inset));
+  background: var(--om-surface);
+  border-start-start-radius: var(--om-r-card);
+  border-start-end-radius: var(--om-r-card);
+  border-block-start: 1px solid var(--om-line);
+  box-shadow: var(--om-shadow-overlay);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-block-end: max(var(--om-sp-4), env(safe-area-inset-bottom));
+  animation: omSheetUp var(--om-dur-med) var(--om-ease) both;
+  will-change: transform;
+}
+
+.om-sheet[data-detent="peek"] {
+  max-height: 96px;
+}
+
+.om-sheet[data-detent="half"] {
+  max-height: 55dvh;
+}
+
+.om-sheet[data-detent="full"] {
+  max-height: calc(92dvh - var(--om-keyboard-inset));
+}
+
+@media (min-width: 768px) {
+  .om-sheet {
+    width: 420px;
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--om-line);
+    padding-block-end: env(safe-area-inset-bottom);
+    animation: omSheetSideLtr var(--om-dur-med) var(--om-ease) both;
+  }
+
+  html[dir="rtl"] .om-sheet {
+    animation: omSheetSideRtl var(--om-dur-med) var(--om-ease) both;
+  }
+}
+
+.om-sheet-handle-bar {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--om-sp-3) var(--om-sp-2);
+  touch-action: none;
+  cursor: grab;
+}
+
+@media (min-width: 768px) {
+  .om-sheet-handle-bar {
+    display: none;
+  }
+}
+
+.om-sheet-handle {
+  width: 32px;
+  height: 4px;
+  border-radius: var(--om-r-full);
+  background: var(--om-line-strong);
+}
+
+.om-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-3);
+  padding-inline: var(--om-sp-6);
+  padding-block: var(--om-sp-3) var(--om-sp-4);
+  border-block-end: 1px solid var(--om-line);
+  flex-shrink: 0;
+}
+
+.om-sheet-title-group {
+  display: flex;
+  align-items: center;
+  gap: var(--om-sp-2);
+  min-width: 0;
+}
+
+.om-sheet-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline: var(--om-sp-6);
+  padding-block: var(--om-sp-4);
+}
+
+.om-sheet-footer {
+  padding-inline: var(--om-sp-6);
+  padding-block: var(--om-sp-4);
+  border-block-start: 1px solid var(--om-line);
+  flex-shrink: 0;
+}
+
+.om-dialog-backdrop {
+  align-items: center;
+  justify-content: center;
+  padding: var(--om-sp-4);
+}
+
+.om-dialog {
+  width: 100%;
+  max-width: 480px;
+  max-height: calc(90dvh - var(--om-keyboard-inset));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--om-surface);
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-card);
+  padding: var(--om-sp-6);
+  box-shadow: var(--om-shadow-overlay);
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-4);
+  text-align: start;
+  animation: omFadeIn var(--om-dur-std) var(--om-ease) both;
+}
+
+.om-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--om-sp-4);
+  margin-block-start: var(--om-sp-2);
+}
+
+/* ── Toast (Section 5) ─────────────────────────────────────────────────────── */
+.om-toast-region {
+  position: fixed;
+  z-index: 300;
+  inset-block-end: max(var(--om-sp-4), env(safe-area-inset-bottom));
+  inset-inline: var(--om-sp-4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--om-sp-2);
+  pointer-events: none;
+}
+
+@media (min-width: 768px) {
+  .om-toast-region {
+    align-items: flex-start;
+    inset-inline-start: max(var(--om-sp-6), env(safe-area-inset-left));
+    inset-inline-end: auto;
+  }
+
+  html[dir="rtl"] .om-toast-region {
+    inset-inline-start: max(var(--om-sp-6), env(safe-area-inset-right));
+  }
+}
+
+.om-toast {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 360px;
+  background: var(--om-ink);
+  color: var(--om-paper);
+  border-radius: var(--om-r-control);
+  padding: var(--om-sp-3) var(--om-sp-4);
+  box-shadow: var(--om-shadow-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-3);
+  font-size: 0.875rem;
+  line-height: 1.43;
+  animation: omFadeIn var(--om-dur-std) var(--om-ease) both;
+}
+
+.om-toast-action {
+  background: transparent;
+  border: 0;
+  color: var(--om-paper);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 600;
+  font-size: 0.875rem;
+  cursor: pointer;
+  min-height: 36px;
+  padding-inline: var(--om-sp-2);
+  flex-shrink: 0;
+}
+
+/* ── Tooltip (Section 5) ───────────────────────────────────────────────────── */
+.om-tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.om-tooltip {
+  position: absolute;
+  z-index: 250;
+  inset-block-end: calc(100% + 8px);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  background: var(--om-ink);
+  color: var(--om-paper);
+  font-size: 0.75rem;
+  line-height: 1.33;
+  font-weight: 500;
+  border-radius: 4px;
+  padding: 6px 10px;
+  white-space: normal;
+  width: max-content;
+  max-width: 240px;
+  pointer-events: none;
+  box-shadow: var(--om-shadow-1);
+}
+
+html[dir="rtl"] .om-tooltip {
+  transform: translateX(50%);
+}
+
+/* ── Skeleton (Section 5: slow opacity pulse, zero shimmer) ────────────────── */
+@keyframes omSkeletonPulse {
+  0%,
+  100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.om-skeleton {
+  background: var(--om-surface-2);
+  border-radius: var(--om-r-control);
+  animation: omSkeletonPulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .om-skeleton {
+    animation: none;
+    opacity: 0.85;
+  }
+}
+
+html[data-low-end="true"] .om-skeleton {
+  animation: none;
+  opacity: 0.85;
+}
+
+/* ── EmptyState (Section 5: start-aligned, no illustration) ────────────────── */
+.om-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: start;
+  gap: var(--om-sp-3);
+  padding-block: var(--om-sp-6);
+}
+
+/* ── InlineAlert (Section 5 & 9) ───────────────────────────────────────────── */
+.om-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--om-sp-3);
+  padding: var(--om-sp-4);
+  border-radius: var(--om-r-control);
+  border: 1px solid var(--om-line);
+  background: var(--om-surface-2);
+  color: var(--om-ink);
+  font-size: 0.875rem;
+  line-height: 1.43;
+  text-align: start;
+}
+
+.om-alert--info {
+  border-color: var(--om-line-strong);
+  background: var(--om-surface);
+}
+
+.om-alert--success {
+  border-color: var(--om-success);
+  background: var(--om-success-soft);
+}
+
+.om-alert--warning {
+  border-color: var(--om-warning);
+  background: var(--om-warning-soft);
+}
+
+.om-alert--danger {
+  border-color: var(--om-danger);
+  background: var(--om-danger-soft);
+}
+
+.om-alert-icon {
+  flex-shrink: 0;
+  margin-block-start: 1px;
+}
+
+.om-alert--success .om-alert-icon {
+  color: var(--om-success);
+}
+
+.om-alert--warning .om-alert-icon {
+  color: var(--om-warning);
+}
+
+.om-alert--danger .om-alert-icon {
+  color: var(--om-danger);
+}
+
+.om-alert-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.om-alert-action {
+  background: transparent;
+  border: 0;
+  color: var(--om-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--om-accent);
+  text-underline-offset: 3px;
+  font-weight: 600;
+  font-size: 0.875rem;
+  cursor: pointer;
+  min-height: var(--om-touch-min);
+  padding-inline: var(--om-sp-2);
+  margin-block: -10px;
+  flex-shrink: 0;
+}
+
+/* ── ProgressBar (Section 5: 4px high, radius 2) ───────────────────────────── */
+.om-progress {
+  width: 100%;
+  height: 4px;
+  background: var(--om-line);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.om-progress--thin {
+  height: 2px;
+}
+
+.om-progress-fill {
+  height: 100%;
+  background: var(--om-accent);
+  border-radius: 2px;
+  transition: transform var(--om-dur-std) var(--om-ease);
+  transform-origin: left center;
+}
+
+html[dir="rtl"] .om-progress-fill {
+  transform-origin: right center;
+}
+
+@keyframes omProgressIndeterminate {
+  0% {
+    transform: translateX(-100%) scaleX(0.4);
+  }
+  100% {
+    transform: translateX(250%) scaleX(0.4);
+  }
+}
+
+.om-progress-fill[data-indeterminate="true"] {
+  width: 100%;
+  animation: omProgressIndeterminate 1.4s var(--om-ease) infinite;
+}
+
+/* ── Avatar (Section 5: 32/40 circle) ──────────────────────────────────────── */
+.om-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--om-r-full);
+  background: var(--om-surface-2);
+  border: 1px solid var(--om-line);
+  color: var(--om-ink);
+  font-weight: 600;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.om-avatar--sm {
+  width: 32px;
+  height: 32px;
+  font-size: 0.875rem;
+}
+
+.om-avatar--md {
+  width: 40px;
+  height: 40px;
+  font-size: 1rem;
+}
+
+/* ── Hairline List Row helper ──────────────────────────────────────────────── */
+.om-hairline-list > * + * {
+  border-block-start: 1px solid var(--om-line);
+}
+
+/* ── Forced Colors / High Contrast Accessibility (Section 2A.8, R-227) ─────── */
+@media (forced-colors: active) {
+  .om-btn,
+  .om-icon-btn,
+  .om-input,
+  .om-textarea,
+  .om-select,
+  .om-card,
+  .om-radio-card,
+  .om-dialog,
+  .om-sheet,
+  .om-alert,
+  .om-switch-track,
+  .om-checkbox-box,
+  .om-segmented {
+    border: 1px solid ButtonText;
+    forced-color-adjust: auto;
+  }
+
+  .om-btn--primary,
+  .om-radio-card[aria-checked="true"],
+  .om-switch-track[aria-checked="true"],
+  .om-checkbox-box[data-checked="true"],
+  .om-segmented-item[aria-checked="true"] {
+    outline: 2px solid Highlight;
+  }
+
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

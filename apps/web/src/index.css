@@ -1,5 +1,7 @@
 @import "tailwindcss";
+@import "@our-museum/ui/fonts.css";
 @import "@our-museum/ui/tokens.css";
+@import "@our-museum/ui/primitives.css";
 
 html,
 body,
@@ -7,17 +9,10 @@ body,
   margin: 0;
   padding: 0;
   width: 100%;
-  height: 100%;
-  min-height: 100vh;
   min-height: 100dvh;
-  background: var(--om-bg-cream);
+  background: var(--om-paper);
   color: var(--om-ink);
   -webkit-tap-highlight-color: transparent;
-}
-
-button {
-  min-height: var(--om-touch-min);
-  cursor: pointer;
 }
 
 @keyframes omRotatePhone {

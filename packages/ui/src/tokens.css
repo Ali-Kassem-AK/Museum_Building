@@ -1,39 +1,372 @@
+/* Our Museum — Quiet Private Gallery Design Tokens (Section 4.2 - 4.4) */
+
 :root {
-  --om-bg-cream: #fff9f5;
-  --om-bg-blush: #ffeff4;
-  --om-surface: #ffffff;
-  --om-surface-soft: #fff4f7;
-  --om-primary: #f4a6b7;
-  --om-primary-deep: #e86a8a;
-  --om-secondary: #ffd9e2;
-  --om-accent-warm: #f7b267;
-  --om-mint-soft: #d6f5e3;
-  --om-mint-text: #1e6b47;
-  --om-ink: #4a2e3a;
-  --om-ink-muted: #7d5a68;
-  --om-border-soft: #f3d7e0;
+  /* Neutrals */
+  --om-paper: #F7F4EE;
+  --om-surface: #FFFFFF;
+  --om-surface-2: #EFEAE2;
+  --om-line: #E2DCD2;
+  --om-line-strong: #8C8479; /* AA >= 3:1 across paper, surface, and surface-2 (DL-13) */
+  --om-ink: #1D1B19;
+  --om-ink-2: #5C5650;
+  --om-ink-3: #6F695F;
+  --om-disabled: #A8A196;
 
-  --om-font-heading-en: "Quicksand", "Nunito", system-ui, sans-serif;
-  --om-font-body-en: "Nunito", system-ui, sans-serif;
-  --om-font-heading-ar: "Aref Ruqaa", "Cairo", system-ui, sans-serif;
-  --om-font-body-ar: "Cairo", "Amiri", system-ui, sans-serif;
+  /* Accent (the sole brand hue: oxblood) */
+  --om-accent: #8E2F2F;
+  --om-accent-hover: #772525;
+  --om-accent-press: #641D1D;
+  --om-accent-soft: #F3E4E1;
+  --om-on-accent: #FFFFFF;
 
-  --om-radius-sm: 10px;
-  --om-radius-md: 16px;
-  --om-radius-lg: 24px;
-  --om-radius-pill: 9999px;
+  /* Semantic: real status only */
+  --om-success: #2F6B4F;
+  --om-success-soft: #E3EFE8;
+  --om-warning: #8A5A12;
+  --om-warning-soft: #F6EAD3;
+  --om-danger: #A23B2A;
+  --om-danger-soft: #F7E2DD;
 
-  --om-shadow-soft: 0 8px 24px rgba(154, 88, 112, 0.12);
-  --om-shadow-card: 0 4px 16px rgba(154, 88, 112, 0.1);
-  --om-shadow-floating: 0 12px 32px rgba(74, 46, 58, 0.18);
+  /* HUD (in-museum 3D overlay only) */
+  --om-hud: rgba(20, 18, 16, 0.78);
+  --om-hud-touch: rgba(20, 18, 16, 0.88);
+  --om-hud-line: rgba(255, 255, 255, 0.14);
+  --om-hud-ink: #F7F4EE;
+  --om-hud-ink-2: rgba(247, 244, 238, 0.72);
 
+  /* Focus ring */
+  --om-focus: 2px solid var(--om-accent);
+  --om-focus-offset: 2px;
+
+  /* Shape (never pill buttons; full strictly for avatars & joystick) */
+  --om-r-image: 2px;
+  --om-r-control: 6px;
+  --om-r-segment: 8px;
+  --om-r-card: 10px;
+  --om-r-full: 9999px;
+
+  /* Elevation (exactly two shadows; page cards have zero shadow) */
+  --om-shadow-1: 0 1px 2px rgba(29, 27, 25, 0.06);
+  --om-shadow-overlay: 0 12px 32px rgba(29, 27, 25, 0.14), 0 2px 6px rgba(29, 27, 25, 0.08);
+
+  /* Spacing scale (4 / 8 / 12 / 16 / 24 / 32 / 48 / 64 / 96) */
+  --om-sp-1: 4px;
+  --om-sp-2: 8px;
+  --om-sp-3: 12px;
+  --om-sp-4: 16px;
+  --om-sp-6: 24px;
+  --om-sp-8: 32px;
+  --om-sp-12: 48px;
+  --om-sp-16: 64px;
+  --om-sp-24: 96px;
+  --om-gutter: 20px;
+
+  /* Touch & layout */
   --om-touch-min: 44px;
+  --om-primary-min: 48px;
+  --om-keyboard-inset: 0px;
+
+  /* Motion */
+  --om-ease: cubic-bezier(0.2, 0, 0, 1);
+  --om-dur-fast: 150ms;
+  --om-dur-std: 180ms;
+  --om-dur-med: 240ms;
+
+  /* Fonts */
+  --om-font-display-en: "Fraunces", "Fraunces Fallback", Georgia, serif;
+  --om-font-body-en: "Inter", "Inter Fallback", system-ui, -apple-system, sans-serif;
+  --om-font-display-ar: "Amiri", "Amiri Fallback", Georgia, serif;
+  --om-font-body-ar: "IBM Plex Sans Arabic", "IBM Plex Sans Arabic Fallback", system-ui, sans-serif;
+  --om-font-wordmark: "Fraunces Wordmark", "Fraunces", "Fraunces Fallback", Georgia, serif;
+  --om-font-display: var(--om-font-display-en);
+  --om-font-body: var(--om-font-body-en);
+
+  /* Temporary compatibility aliases during migration of legacy screens (removed in Step 7) */
+  --om-bg-cream: var(--om-paper);
+  --om-bg-blush: var(--om-surface-2);
+  --om-surface-soft: var(--om-surface-2);
+  --om-primary: var(--om-accent-soft);
+  --om-primary-deep: var(--om-accent);
+  --om-secondary: var(--om-surface-2);
+  --om-accent-warm: var(--om-warning);
+  --om-mint-soft: var(--om-success-soft);
+  --om-mint-text: var(--om-success);
+  --om-ink-muted: var(--om-ink-2);
+  --om-border-soft: var(--om-line);
+  --om-shadow-soft: var(--om-shadow-1);
+  --om-shadow-card: none;
+  --om-shadow-floating: var(--om-shadow-overlay);
 }
 
-html[dir="ltr"] body {
-  font-family: var(--om-font-body-en);
+@media (min-width: 768px) {
+  :root {
+    --om-gutter: 32px;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --om-gutter: 48px;
+  }
+}
+
+html[dir="ltr"],
+html[lang="en"] {
+  --om-font-display: var(--om-font-display-en);
+  --om-font-body: var(--om-font-body-en);
+}
+
+html[dir="rtl"],
+html[lang="ar"] {
+  --om-font-display: var(--om-font-display-ar);
+  --om-font-body: var(--om-font-body-ar);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --om-dur-fast: 80ms;
+    --om-dur-std: 80ms;
+    --om-dur-med: 80ms;
+  }
+}
+
+html[data-low-end="true"] {
+  --om-dur-fast: 80ms;
+  --om-dur-std: 80ms;
+  --om-dur-med: 80ms;
+}
+
+/* Base typography & touch reset */
+html {
+  background: var(--om-paper);
+  color: var(--om-ink);
+  font-family: var(--om-font-body);
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+  background: var(--om-paper);
+  color: var(--om-ink);
+  font-family: var(--om-font-body);
+  font-size: 1rem;
+  line-height: 1.5;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: clip;
 }
 
 html[dir="rtl"] body {
-  font-family: var(--om-font-body-ar);
+  line-height: 1.65;
+  letter-spacing: 0;
+}
+
+a,
+button,
+input,
+select,
+textarea,
+[role="button"],
+[role="tab"],
+[role="radio"],
+[role="switch"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: var(--om-focus);
+  outline-offset: var(--om-focus-offset);
+}
+
+/* Type scale classes (fluid rem, optical alignment, Arabic +10% lh & +2px Amiri) */
+.om-wordmark {
+  font-family: var(--om-font-wordmark);
+  font-variation-settings: "SOFT" 0, "WONK" 0;
+  font-size: 1.25rem;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--om-ink);
+}
+
+.om-display {
+  font-family: var(--om-font-display);
+  font-variation-settings: "SOFT" 0, "WONK" 0;
+  font-size: clamp(2.25rem, 1.8rem + 2.1vw, 3.5rem);
+  line-height: 1.075;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  hanging-punctuation: first allow-end;
+  color: var(--om-ink);
+  margin: 0;
+}
+
+.om-h1 {
+  font-family: var(--om-font-display);
+  font-variation-settings: "SOFT" 0, "WONK" 0;
+  font-size: clamp(1.75rem, 1.55rem + 1vw, 2.25rem);
+  line-height: 1.17;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  hanging-punctuation: first allow-end;
+  color: var(--om-ink);
+  margin: 0;
+}
+
+.om-h2 {
+  font-family: var(--om-font-display);
+  font-variation-settings: "SOFT" 0, "WONK" 0;
+  font-size: clamp(1.375rem, 1.32rem + 0.25vw, 1.5rem);
+  line-height: 1.25;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  color: var(--om-ink);
+  margin: 0;
+}
+
+.om-h3 {
+  font-family: var(--om-font-body);
+  font-size: clamp(1.0625rem, 1.03rem + 0.15vw, 1.125rem);
+  line-height: 1.44;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--om-ink);
+  margin: 0;
+}
+
+.om-body {
+  font-family: var(--om-font-body);
+  font-size: 1rem;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: 0;
+  max-width: 62ch;
+  text-wrap: pretty;
+}
+
+.om-small {
+  font-family: var(--om-font-body);
+  font-size: 0.875rem;
+  line-height: 1.43;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.om-caption {
+  font-family: var(--om-font-body);
+  font-size: 0.75rem;
+  line-height: 1.33;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.om-label {
+  font-family: var(--om-font-body);
+  font-size: 0.75rem;
+  line-height: 1.33;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--om-ink-2);
+}
+
+.om-numeral {
+  font-family: var(--om-font-display-en);
+  font-variation-settings: "SOFT" 0, "WONK" 0;
+  font-size: clamp(2.5rem, 2.2rem + 1.4vw, 3.5rem);
+  line-height: 1.07;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--om-ink-3);
+}
+
+.om-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Arabic RTL typographic adjustments (+10% line-height, 0 letter-spacing, no uppercase, Amiri +2px) */
+html[dir="rtl"] .om-display {
+  font-size: clamp(2.375rem, 1.92rem + 2.1vw, 3.625rem);
+  line-height: 1.24;
+  letter-spacing: 0;
+}
+
+html[dir="rtl"] .om-h1 {
+  font-size: clamp(1.875rem, 1.67rem + 1vw, 2.375rem);
+  line-height: 1.32;
+  letter-spacing: 0;
+}
+
+html[dir="rtl"] .om-h2 {
+  font-size: clamp(1.5rem, 1.44rem + 0.25vw, 1.625rem);
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+html[dir="rtl"] .om-h3 {
+  line-height: 1.58;
+  letter-spacing: 0;
+}
+
+html[dir="rtl"] .om-body {
+  line-height: 1.65;
+  letter-spacing: 0;
+}
+
+html[dir="rtl"] .om-small {
+  line-height: 1.58;
+  letter-spacing: 0;
+}
+
+html[dir="rtl"] .om-caption,
+html[dir="rtl"] .om-label {
+  line-height: 1.5;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Optical RTL icon mirroring for directional icons only */
+.om-icon-mirror {
+  display: inline-flex;
+}
+
+html[dir="rtl"] .om-icon-mirror {
+  transform: scaleX(-1);
+}
+
+/* Skip link */
+.om-skip-link {
+  position: fixed;
+  inset-block-start: -100px;
+  inset-inline-start: var(--om-sp-4);
+  z-index: 1000;
+  background: var(--om-ink);
+  color: var(--om-paper);
+  padding: var(--om-sp-3) var(--om-sp-4);
+  border-radius: var(--om-r-control);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.om-skip-link:focus {
+  inset-block-start: max(var(--om-sp-4), env(safe-area-inset-top));
+}
+
+.om-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

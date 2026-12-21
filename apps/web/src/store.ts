@@ -6,7 +6,7 @@ import type {
   MuseumLayout,
   MuseumWallText,
 } from "@our-museum/shared";
-import { applyLocaleToDocument } from "@our-museum/ui";
+import { applyLocaleToDocument, ensureLocaleLoaded } from "@our-museum/ui";
 import type { ThemeFrameEntry } from "./artwork/frameStyles.js";
 import type { CreatorDraft } from "./creator/creatorDraft.js";
 import type { ArtworkMediaResolver } from "./creator/localMediaResolver.js";
@@ -16,7 +16,7 @@ import type {
   GuestbookSubmitResult,
 } from "./lib/museumApiClient.js";
 import type { MultiplayerSessionConfig } from "./multiplayer/realtimeClient.js";
-import { parseHashRoute, parseVisitTokenFromHash } from "./lib/viewport.js";
+import { isDebugModeEnabled, parseHashRoute, parseVisitTokenFromHash } from "./lib/viewport.js";
 
 export interface WalkGuestbookActions {
   viewerRole: "host" | "guest" | "preview";
@@ -35,7 +35,8 @@ export type ViewMode =
   | "walk"
   | "spike-a"
   | "spike-b"
-  | "layout-debug";
+  | "layout-debug"
+  | "ui-gallery";
 
 export interface GeneratedWalkSession {
   layout: MuseumLayout;
@@ -75,9 +76,16 @@ export interface GeneratedWalkSession {
  * #layout-debug is strictly dev-only (dead-code eliminated in production builds).
  * #visit/<shareToken> opens the private Phase 5 Guest Flow (token stays strictly in URL fragment).
  */
-export function resolveViewFromHash(hash: string, isDev = Boolean(import.meta.env.DEV)): ViewMode {
+export function resolveViewFromHash(
+  hash: string,
+  isDev = Boolean(import.meta.env.DEV),
+  search = typeof window !== "undefined" ? window.location.search : "",
+): ViewMode {
   const h = parseHashRoute(hash);
-  if (h === "create" || h === "walk" || h === "spike-a" || h === "spike-b") return h;
+  const debugEnabled = isDebugModeEnabled(search, hash);
+  if (h === "create" || h === "walk") return h;
+  if (h === "spike-a" || h === "spike-b") return h;
+  if (h === "ui-gallery" && (debugEnabled || isDev)) return "ui-gallery";
   if (h.startsWith("visit/")) return "visit";
   if (import.meta.env.DEV && isDev && h === "layout-debug") return "layout-debug";
   return "home";
@@ -180,13 +188,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     return fallback;
   },
   setLocale: (locale) => {
-    applyLocaleToDocument(locale);
-    set({ locale });
+    void ensureLocaleLoaded(locale).then(() => {
+      applyLocaleToDocument(locale);
+      set({ locale });
+    });
   },
   toggleLocale: () => {
     const next: Locale = get().locale === "en" ? "ar" : "en";
-    applyLocaleToDocument(next);
-    set({ locale: next });
+    void ensureLocaleLoaded(next).then(() => {
+      applyLocaleToDocument(next);
+      set({ locale: next });
+    });
   },
   setView: (view) => {
     syncWindowHash(view);
