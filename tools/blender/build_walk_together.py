@@ -24,7 +24,9 @@ import bpy
 from mathutils import Euler, Vector
 
 from build_gallery import (
+    add_box,
     build_gallery_scene,
+    hex_to_linear_rgba,
     kelvin_to_rgb_linear,
     make_matte_material,
 )
@@ -548,39 +550,373 @@ def add_gallery_character(
     return root
 
 
-def _swap_artwork_image(art_base_name: str, image_path: Path) -> None:
-    """Replace the Image Texture node on a framed artwork canvas created by build_gallery."""
+def _make_museum_glass_material(name: str = "Mat_MuseumGlass") -> bpy.types.Material:
+    """Anti-reflective gallery conservation glass: crystal clear with a whisper of grazing sheen."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    transp = nt.nodes.new("ShaderNodeBsdfTransparent")
+    glossy = nt.nodes.new("ShaderNodeBsdfGlossy")
+    fresnel = nt.nodes.new("ShaderNodeFresnel")
+    math_mul = nt.nodes.new("ShaderNodeMath")
+
+    fresnel.inputs["IOR"].default_value = 1.46
+    math_mul.operation = "MULTIPLY"
+    math_mul.inputs[1].default_value = 0.24  # anti-reflective museum coating (subtle edge sheen only)
+
+    glossy.inputs["Color"].default_value = (1.0, 0.99, 0.97, 1.0)
+    glossy.inputs["Roughness"].default_value = 0.04
+
+    nt.links.new(fresnel.outputs["Fac"], math_mul.inputs[0])
+    nt.links.new(math_mul.outputs["Value"], mix.inputs["Fac"])
+    nt.links.new(transp.outputs["BSDF"], mix.inputs[1])
+    nt.links.new(glossy.outputs["BSDF"], mix.inputs[2])
+    nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+    return mat
+
+
+def _make_brushed_brass_material(name: str = "Mat_AntiqueBrass") -> bpy.types.Material:
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = hex_to_linear_rgba("#A88A56")
+        bsdf.inputs["Metallic"].default_value = 0.92
+        bsdf.inputs["Roughness"].default_value = 0.34
+    return mat
+
+
+def _make_premium_frame_material(name: str = "Mat_ShadowBoxWalnut") -> bpy.types.Material:
+    """Deep ebonized walnut museum shadow-box frame with subtle satin wood micro-grain."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    tex_coord = nt.nodes.new("ShaderNodeTexCoord")
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    bump = nt.nodes.new("ShaderNodeBump")
+
+    noise.inputs["Scale"].default_value = 48.0
+    noise.inputs["Detail"].default_value = 6.0
+    bump.inputs["Strength"].default_value = 0.025
+    bump.inputs["Distance"].default_value = 0.002
+
+    bsdf.inputs["Base Color"].default_value = hex_to_linear_rgba("#1C1917")
+    bsdf.inputs["Roughness"].default_value = 0.44
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.38
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.14
+        bsdf.inputs["Coat Roughness"].default_value = 0.28
+
+    nt.links.new(tex_coord.outputs["Object"], noise.inputs["Vector"])
+    nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
+
+
+def _make_fine_art_print_material(name: str, image_path: Path) -> bpy.types.Material:
+    """Cotton-rag museum giclee print with subtle paper tooth & rich tonal depth."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    tex_img = nt.nodes.new("ShaderNodeTexImage")
+    tex_coord = nt.nodes.new("ShaderNodeTexCoord")
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    bump = nt.nodes.new("ShaderNodeBump")
+
+    img = bpy.data.images.load(str(image_path.resolve()), check_existing=False)
+    img.colorspace_settings.name = "sRGB"
+    tex_img.image = img
+    tex_img.extension = "EXTEND"
+
+    noise.inputs["Scale"].default_value = 180.0
+    noise.inputs["Detail"].default_value = 5.0
+    bump.inputs["Strength"].default_value = 0.018
+    bump.inputs["Distance"].default_value = 0.001
+
+    bsdf.inputs["Roughness"].default_value = 0.62
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.24
+
+    nt.links.new(tex_img.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(tex_coord.outputs["Object"], noise.inputs["Vector"])
+    nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
+
+
+def _add_premium_shadowbox_artwork(
+    name: str,
+    image_path: Path,
+    wall: str,
+    pos_along_wall: float,
+    center_z: float,
+    img_width: float,
+    img_height: float,
+    wall_coord: float,
+    mat_margin: float,
+    mat_frame: bpy.types.Material,
+    mat_mount: bpy.types.Material,
+    mat_mat_bevel: bpy.types.Material,
+    mat_glass: bpy.types.Material,
+    mat_brass: bpy.types.Material,
+    mat_placard: bpy.types.Material,
+    add_picture_light: bool = False,
+) -> None:
+    """
+    Build a deep, luxury 3D museum shadow-box artwork assembly:
+    - 7.2 cm deep ebonized-walnut outer shadow-box frame casting real wall shadows
+    - Recessed stepped 4-piece archival window mat (2.0 cm physical step in front of the print!)
+      casting a delicate crisp inner shadow onto the photograph edges
+    - Subtle brushed antique-brass inner hairline fillet accent
+    - Anti-reflective museum conservation glass plane in the front rabbet
+    - Tactile beveled museum wall placard beside the frame
+    - Optional minimalist slim antique-brass gallery picture light above the frame
+    """
     if not image_path.exists():
         raise FileNotFoundError(f"Missing girl plate image: {image_path}")
-    mat = bpy.data.materials.get(f"Mat_{art_base_name}")
-    if mat is None or not mat.use_nodes:
-        raise RuntimeError(f"Expected material Mat_{art_base_name} not found in scene")
-    for node in mat.node_tree.nodes:
-        if node.type == "TEX_IMAGE":
-            img = bpy.data.images.load(str(image_path.resolve()), check_existing=False)
-            img.colorspace_settings.name = "sRGB"
-            node.image = img
-            return
-    raise RuntimeError(f"No TEX_IMAGE node found in Mat_{art_base_name}")
+
+    frame_depth = 0.072
+    frame_face = 0.036
+    fillet_w = 0.006
+    mount_w = img_width + 2.0 * mat_margin
+    mount_h = img_height + 2.0 * mat_margin
+    outer_w = mount_w + 2.0 * frame_face
+    outer_h = mount_h + 2.0 * frame_face
+
+    root = bpy.data.objects.new(f"{name}_Premium", None)
+    bpy.context.collection.objects.link(root)
+
+    def make_part(pname: str, loc: Tuple[float, float, float], size: Tuple[float, float, float], mat: bpy.types.Material, bevel: float = 0.0025) -> bpy.types.Object:
+        obj = add_box(pname, loc, size, mat, bevel_width=bevel, bevel_segments=3)
+        obj.parent = root
+        return obj
+
+    # 1. Deep shadow-box outer frame rails (from y=0 at wall out to y=-frame_depth)
+    fy = -frame_depth * 0.5
+    make_part(f"{name}_PFrameTop", (0.0, fy, mount_h * 0.5 + frame_face * 0.5), (outer_w, frame_depth, frame_face), mat_frame, 0.003)
+    make_part(f"{name}_PFrameBot", (0.0, fy, -(mount_h * 0.5 + frame_face * 0.5)), (outer_w, frame_depth, frame_face), mat_frame, 0.003)
+    make_part(f"{name}_PFrameLeft", (-(mount_w * 0.5 + frame_face * 0.5), fy, 0.0), (frame_face, frame_depth, mount_h), mat_frame, 0.003)
+    make_part(f"{name}_PFrameRight", (mount_w * 0.5 + frame_face * 0.5, fy, 0.0), (frame_face, frame_depth, mount_h), mat_frame, 0.003)
+
+    # 2. Delicate brushed antique-brass inner fillet lining the inside rabbet (catches warm highlights!)
+    fillet_y = -(frame_depth - 0.016)
+    make_part(f"{name}_FilletTop", (0.0, fillet_y, mount_h * 0.5 - fillet_w * 0.5), (mount_w, 0.012, fillet_w), mat_brass, 0.001)
+    make_part(f"{name}_FilletBot", (0.0, fillet_y, -(mount_h * 0.5 - fillet_w * 0.5)), (mount_w, 0.012, fillet_w), mat_brass, 0.001)
+    make_part(f"{name}_FilletLeft", (-(mount_w * 0.5 - fillet_w * 0.5), fillet_y, 0.0), (fillet_w, 0.012, mount_h - 2 * fillet_w), mat_brass, 0.001)
+    make_part(f"{name}_FilletRight", (mount_w * 0.5 - fillet_w * 0.5, fillet_y, 0.0), (fillet_w, 0.012, mount_h - 2 * fillet_w), mat_brass, 0.001)
+
+    # 3. Solid archival backing board deep inside the box (y = -0.010)
+    make_part(f"{name}_Backing", (0.0, -0.010, 0.0), (mount_w, 0.010, mount_h), mat_mount, 0.0005)
+
+    # 4. Recessed fine-art giclee print sitting at y = -0.017 (deep inside the 7.2 cm box!)
+    art_mat = _make_fine_art_print_material(f"Mat_{name}_PremiumPrint", image_path)
+    bpy.ops.mesh.primitive_plane_add(size=1.0, location=(0.0, -0.017, 0.0))
+    plane = bpy.context.active_object
+    plane.name = f"{name}_PPrint"
+    plane.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+    plane.scale = (img_width + 0.006, img_height + 0.006, 1.0)
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    plane.data.materials.append(art_mat)
+    plane.parent = root
+
+    # 5. TRUE 3D RECESSED WINDOW MAT (4 thick rag-board bars stepping 2.2 cm proud of the print!)
+    # Casts an authentic, crisp inner gallery shadow onto the top & side edge of every photograph!
+    mat_thick = 0.020
+    mat_y = -0.017 - mat_thick * 0.5
+    make_part(f"{name}_MatTop", (0.0, mat_y, img_height * 0.5 + mat_margin * 0.5), (mount_w, mat_thick, mat_margin), mat_mount, 0.0025)
+    make_part(f"{name}_MatBot", (0.0, mat_y, -(img_height * 0.5 + mat_margin * 0.5)), (mount_w, mat_thick, mat_margin), mat_mount, 0.0025)
+    make_part(f"{name}_MatLeft", (-(img_width * 0.5 + mat_margin * 0.5), mat_y, 0.0), (mat_margin, mat_thick, img_height), mat_mount, 0.0025)
+    make_part(f"{name}_MatRight", (img_width * 0.5 + mat_margin * 0.5, mat_y, 0.0), (mat_margin, mat_thick, img_height), mat_mount, 0.0025)
+
+    # Crisp 45-deg bevel core liner right at the window aperture
+    core_w = 0.004
+    core_y = -0.022
+    make_part(f"{name}_CoreTop", (0.0, core_y, img_height * 0.5 + core_w * 0.5), (img_width + 2 * core_w, 0.010, core_w), mat_mat_bevel, 0.0005)
+    make_part(f"{name}_CoreBot", (0.0, core_y, -(img_height * 0.5 + core_w * 0.5)), (img_width + 2 * core_w, 0.010, core_w), mat_mat_bevel, 0.0005)
+    make_part(f"{name}_CoreLeft", (-(img_width * 0.5 + core_w * 0.5), core_y, 0.0), (core_w, 0.010, img_height), mat_mat_bevel, 0.0005)
+    make_part(f"{name}_CoreRight", (img_width * 0.5 + core_w * 0.5, core_y, 0.0), (core_w, 0.010, img_height), mat_mat_bevel, 0.0005)
+
+    # 6. Anti-reflective conservation museum glass pane inside front rabbet (y = -0.058)
+    bpy.ops.mesh.primitive_plane_add(size=1.0, location=(0.0, -0.058, 0.0))
+    glass = bpy.context.active_object
+    glass.name = f"{name}_PGlass"
+    glass.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+    glass.scale = (mount_w - 0.004, mount_h - 0.004, 1.0)
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    glass.data.materials.append(mat_glass)
+    if hasattr(glass, "visible_shadow"):
+        glass.visible_shadow = False
+    glass.parent = root
+
+    # 7. Tactile chamfered museum wall placard (10 mm proud of wall with subtle shadow)
+    px = outer_w * 0.5 + 0.17
+    pz = -(outer_h * 0.5) + 0.16
+    make_part(f"{name}_PPlacard", (px, -0.005, pz), (0.125, 0.010, 0.085), mat_placard, 0.0015)
+
+    # 8. Minimalist architectural antique-brass museum picture light above hero frames
+    if add_picture_light:
+        bar_len = min(0.56, img_width * 0.58)
+        lamp_z = outer_h * 0.5 + 0.155
+        lamp_y = -0.22
+        # Slim brass horizontal light hood
+        bpy.ops.mesh.primitive_cylinder_add(
+            vertices=32,
+            radius=0.015,
+            depth=bar_len,
+            location=(0.0, lamp_y, lamp_z),
+            rotation=(0.0, math.radians(90.0), 0.0),
+        )
+        hood = bpy.context.active_object
+        hood.name = f"{name}_LampHood"
+        hood.data.materials.append(mat_brass)
+        for poly in hood.data.polygons:
+            poly.use_smooth = True
+        hood.parent = root
+
+        # Wall backplate + slim cantilevered arm
+        make_part(f"{name}_LampPlate", (0.0, -0.008, lamp_z - 0.01), (0.11, 0.016, 0.045), mat_brass, 0.003)
+        make_part(f"{name}_LampArm", (0.0, lamp_y * 0.5, lamp_z), (0.012, abs(lamp_y), 0.012), mat_brass, 0.002)
+
+        # Warm physical area light tucked right underneath the brass hood washing the print!
+        pl_data = bpy.data.lights.new(f"{name}_PicLight", type="AREA")
+        pl_data.shape = "RECTANGLE"
+        pl_data.size = bar_len * 0.90
+        pl_data.size_y = 0.035
+        pl_data.energy = 14.0
+        pl_data.spread = math.radians(82.0)
+        pl_data.color = kelvin_to_rgb_linear(3850.0)
+        pl_obj = bpy.data.objects.new(f"{name}_PicLight", pl_data)
+        bpy.context.collection.objects.link(pl_obj)
+        pl_obj.location = (0.0, lamp_y + 0.01, lamp_z - 0.020)
+        # Aim downward & inward toward the center of the recessed print (local +Y is toward wall, -Z is down)
+        pl_obj.rotation_euler = (Vector((0.0, -0.02, -0.08)) - pl_obj.location).to_track_quat("-Z", "Y").to_euler()
+        pl_obj.parent = root
+
+    if wall == "back":
+        root.location = (pos_along_wall, wall_coord, center_z)
+        root.rotation_euler = (0.0, 0.0, 0.0)
+    elif wall == "left":
+        root.location = (wall_coord, pos_along_wall, center_z)
+        root.rotation_euler = (0.0, 0.0, math.radians(90.0))
 
 
 def build_walk_together_scene(assets_dir: Path | None = None) -> bpy.types.Scene:
     """
     Build the Landing Step 03 scene: both visitors standing warmly close side by side
-    in late-afternoon gallery light, admiring a romantic museum filled with her framed
-    memory photographs across every wall.
+    in late-afternoon gallery light, admiring a romantic premium 3D museum filled with
+    her recessed shadow-box framed memory photographs and brass gallery picture lights.
     """
     if assets_dir is None:
         assets_dir = Path(__file__).resolve().parent / "assets" / "cc0_plates"
 
     scene = build_gallery_scene(preset="late-afternoon", assets_dir=assets_dir)
 
-    # Hang her 4 custom fine-art memory photographs on every wall of the museum
+    # Remove the original flat gallery frames so we can replace all 4 with deep,
+    # luxury 3D shadow-box museum assemblies + brass picture lights + her custom portraits
+    for obj in list(scene.objects):
+        if obj.name.startswith("Art_"):
+            bpy.data.objects.remove(obj, do_unlink=True)
+
     girl_dir = Path(__file__).resolve().parent / "assets" / "girl_plates"
-    _swap_artwork_image("Art_Left2_StillLife", girl_dir / "girl_01_portrait.png")
-    _swap_artwork_image("Art_BackHero_Coast", girl_dir / "girl_02_sunset_terrace.png")
-    _swap_artwork_image("Art_Left1_Mountain", girl_dir / "girl_03_mountain_morning.png")
-    _swap_artwork_image("Art_Room2_Sea", girl_dir / "girl_04_seaside_walk.png")
+    mat_frame = _make_premium_frame_material()
+    mat_mount = make_matte_material("Mat_PremiumArchivalMount", "#FAF7F2", roughness=0.92, specular=0.12, bump_scale=120.0, bump_strength=0.012)
+    mat_mat_bevel = make_matte_material("Mat_PremiumBevelCore", "#F0ECE4", roughness=0.88, specular=0.12)
+    mat_glass = _make_museum_glass_material()
+    mat_brass = _make_brushed_brass_material()
+    mat_placard = make_matte_material("Mat_PremiumPlacard", "#F3EFE8", roughness=0.85, specular=0.14)
+
+    # 1. Focal Left-Wall Portrait (the one BOTH visitors admire — with antique brass picture light!)
+    _add_premium_shadowbox_artwork(
+        name="Art_Left2_StillLife",
+        image_path=girl_dir / "girl_01_portrait.png",
+        wall="left",
+        pos_along_wall=4.95,
+        center_z=1.58,
+        img_width=0.72,
+        img_height=1.02,
+        wall_coord=-3.40,
+        mat_margin=0.11,
+        mat_frame=mat_frame,
+        mat_mount=mat_mount,
+        mat_mat_bevel=mat_mat_bevel,
+        mat_glass=mat_glass,
+        mat_brass=mat_brass,
+        mat_placard=mat_placard,
+        add_picture_light=True,
+    )
+
+    # 2. Back Wall Hero (above the oxblood bench — with antique brass picture light!)
+    _add_premium_shadowbox_artwork(
+        name="Art_BackHero_Coast",
+        image_path=girl_dir / "girl_02_sunset_terrace.png",
+        wall="back",
+        pos_along_wall=1.55,
+        center_z=1.58,
+        img_width=1.29,
+        img_height=0.86,
+        wall_coord=6.60,
+        mat_margin=0.12,
+        mat_frame=mat_frame,
+        mat_mount=mat_mount,
+        mat_mat_bevel=mat_mat_bevel,
+        mat_glass=mat_glass,
+        mat_brass=mat_brass,
+        mat_placard=mat_placard,
+        add_picture_light=True,
+    )
+
+    # 3. Left Wall Foreground (alpine morning balcony — with matching brass picture light!)
+    _add_premium_shadowbox_artwork(
+        name="Art_Left1_Mountain",
+        image_path=girl_dir / "girl_03_mountain_morning.png",
+        wall="left",
+        pos_along_wall=2.25,
+        center_z=1.58,
+        img_width=1.32,
+        img_height=0.88,
+        wall_coord=-3.40,
+        mat_margin=0.12,
+        mat_frame=mat_frame,
+        mat_mount=mat_mount,
+        mat_mat_bevel=mat_mat_bevel,
+        mat_glass=mat_glass,
+        mat_brass=mat_brass,
+        mat_placard=mat_placard,
+        add_picture_light=True,
+    )
+
+    # 4. Room 2 Far Wall (visible through the glowing portal — deep shadow-box frame!)
+    _add_premium_shadowbox_artwork(
+        name="Art_Room2_Sea",
+        image_path=girl_dir / "girl_04_seaside_walk.png",
+        wall="back",
+        pos_along_wall=-1.30,
+        center_z=1.56,
+        img_width=1.20,
+        img_height=0.80,
+        wall_coord=11.30,
+        mat_margin=0.11,
+        mat_frame=mat_frame,
+        mat_mount=mat_mount,
+        mat_mat_bevel=mat_mat_bevel,
+        mat_glass=mat_glass,
+        mat_brass=mat_brass,
+        mat_placard=mat_placard,
+        add_picture_light=True,
+    )
 
     # Reposition the oxblood gallery bench gracefully to the right midground
     bench_dx = 0.55

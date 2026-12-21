@@ -342,51 +342,52 @@ def add_blossom_branch(parent: bpy.types.Object, start_loc: Tuple[float, float, 
 def render_plate_01_focal_portrait(cc0_dir: Path, out_path: Path) -> None:
     """
     PORTRAIT (900x1260) — Goes in Art_Left2_StillLife (the focal portrait BOTH visitors admire!).
-    Warm sunlit Mediterranean garden archway portrait of Her framed by cream limestone
-    and delicate blush/ivory floral sprigs against a soft golden bokeh garden backdrop.
+    Rich, jewel-toned conservatory floral portrait of Her framed in warm dark walnut
+    window trim against lush golden-amber floral bokeh so she pops dramatically inside
+    the white archival gallery mat.
     """
     clear_scene()
     scene = bpy.context.scene
 
-    # Soft sunlit limestone archway framing her closely + dreamy golden floral bokeh behind
-    mat_plaster = make_matte_material("ArchPlaster", "#F4ECE0", roughness=0.88, specular=0.14)
-    add_box("TerraceFloor", (0.0, 0.2, -0.05), (6.0, 4.0, 0.10), mat_plaster)
-    add_box("ArchPierLeft", (-0.88, 0.42, 1.35), (0.55, 0.40, 2.70), mat_plaster, bevel_width=0.018)
-    add_box("ArchPierRight", (0.94, 0.42, 1.35), (0.55, 0.40, 2.70), mat_plaster, bevel_width=0.018)
-    add_box("ArchLintel", (0.03, 0.42, 2.26), (2.40, 0.40, 0.45), mat_plaster, bevel_width=0.018)
+    # Deep warm espresso-walnut conservatory window trim (rich figure-ground contrast vs white mat!)
+    mat_wood = make_matte_material("ConservatoryWalnut", "#3E2E26", roughness=0.58, specular=0.26, bump_scale=28.0, bump_strength=0.025)
+    mat_floor = make_matte_material("TerraceFloorDark", "#5A483D", roughness=0.72, specular=0.18)
+    add_box("TerraceFloor", (0.0, 0.2, -0.05), (6.0, 4.0, 0.10), mat_floor)
+    add_box("ArchPierLeft", (-0.98, 0.48, 1.35), (0.42, 0.35, 2.70), mat_wood, bevel_width=0.015)
+    add_box("ArchPierRight", (1.02, 0.48, 1.35), (0.42, 0.35, 2.70), mat_wood, bevel_width=0.015)
+    add_box("ArchLintel", (0.02, 0.48, 2.28), (2.40, 0.35, 0.36), mat_wood, bevel_width=0.015)
 
-    # Rich painterly golden floral backdrop softly defocused through the archway
-    add_backdrop_plane("Backdrop_WarmGarden", cc0_dir / "plate_05_floral_vase.jpg", (0.0, 3.8, 1.32), 4.6, 6.2, strength=0.92)
+    # Rich painterly golden floral oil backdrop softly defocused behind her
+    add_backdrop_plane("Backdrop_WarmGarden", cc0_dir / "plate_05_floral_vase.jpg", (0.0, 3.6, 1.34), 4.2, 5.8, strength=0.88)
 
-    # Her standing gracefully in golden 3/4 portrait pose looking warmly toward camera
+    # Her standing gracefully in golden 3/4 portrait pose with dimensional sculptural side lighting
     girl = build_girl_subject(
         name="Girl_Portrait",
-        location=(-0.03, -0.04, 0.0),
-        yaw_deg=-14.0,
-        head_turn_deg=12.0,
+        location=(-0.03, -0.05, 0.0),
+        yaw_deg=-15.0,
+        head_turn_deg=13.0,
         head_pitch_deg=-2.0,
         head_tilt_deg=4.0,
         left_arm_deg=(-10.0, 9.0),
         right_arm_deg=(6.0, -9.0),
         stride=0.18,
     )
-    # Delicate foreground blossom sprig softly tucked into the top-left archway corner
-    add_blossom_branch(girl, (-0.62, -0.52, 2.02))
+    add_blossom_branch(girl, (-0.64, -0.52, 2.02))
 
-    # Golden late-afternoon portrait lighting (warm key + luminous hair rim + soft bounce fill)
-    add_area_light(scene, "Key_Golden", (-1.85, -1.75, 2.35), (0.0, 0.0, 1.25), energy=150.0, kelvin=4150.0, size=2.2, size_y=2.4)
-    add_area_light(scene, "Rim_Sunset", (1.60, 1.45, 2.20), (0.0, 0.0, 1.38), energy=135.0, kelvin=3450.0, size=1.8, size_y=1.8)
-    add_area_light(scene, "Fill_Soft", (2.10, -1.95, 1.55), (0.0, 0.0, 1.20), energy=52.0, kelvin=5600.0, size=2.8, size_y=2.4)
+    # Dramatic museum-portrait Rembrandt key + golden rim + restrained fill for deep 3D modeling
+    add_area_light(scene, "Key_Golden", (-1.95, -1.65, 2.45), (0.0, 0.0, 1.25), energy=155.0, kelvin=4000.0, size=1.7, size_y=2.0)
+    add_area_light(scene, "Rim_Sunset", (1.55, 1.35, 2.25), (0.0, 0.0, 1.38), energy=155.0, kelvin=3300.0, size=1.5, size_y=1.6)
+    add_area_light(scene, "Fill_Soft", (2.15, -1.90, 1.55), (0.0, 0.0, 1.20), energy=24.0, kelvin=5800.0, size=2.6, size_y=2.2)
 
     setup_world_and_camera(
         scene,
-        world_hex="#F5E6D3",
-        world_strength=0.45,
-        cam_loc=(0.05, -2.55, 1.24),
-        cam_target=(-0.02, 0.0, 1.18),
-        lens=52.0,
-        fstop=2.2,
-        exposure=0.06,
+        world_hex="#3A2E26",
+        world_strength=0.18,
+        cam_loc=(0.05, -2.50, 1.25),
+        cam_target=(-0.02, 0.0, 1.20),
+        lens=54.0,
+        fstop=2.0,
+        exposure=-0.06,
     )
     configure_plate_cycles(scene, 900, 1260, samples=112)
     scene.render.filepath = str(out_path)
@@ -396,22 +397,20 @@ def render_plate_01_focal_portrait(cc0_dir: Path, out_path: Path) -> None:
 def render_plate_02_sunset_terrace(cc0_dir: Path, out_path: Path) -> None:
     """
     LANDSCAPE 3:2 (1350x900) — Goes in Art_BackHero_Coast (above the oxblood bench!).
-    Wide romantic golden-hour seaside overlook with Her beside a warm stone balustrade
-    admiring the sunset sea.
+    Rich, deep-toned golden-hour seaside overlook with warm travertine balustrade
+    and dramatic backlit sunset silhouette glow.
     """
     clear_scene()
     scene = bpy.context.scene
 
-    mat_stone = make_matte_material("TerraceStone", "#E5DDD1", roughness=0.82, specular=0.16, bump_scale=28.0, bump_strength=0.03)
-    mat_cap = make_matte_material("BalustradeCap", "#EFE9DF", roughness=0.76, specular=0.18)
+    mat_stone = make_matte_material("TerraceStone", "#B8A896", roughness=0.80, specular=0.18, bump_scale=30.0, bump_strength=0.035)
+    mat_cap = make_matte_material("BalustradeCap", "#CEBFB0", roughness=0.72, specular=0.20)
     add_box("PromenadeFloor", (0.0, 0.0, -0.05), (9.0, 4.5, 0.10), mat_stone)
-    # Warm stone seaside parapet wall behind her
     add_box("ParapetWall", (0.0, 0.92, 0.36), (9.0, 0.24, 0.72), mat_stone, bevel_width=0.01)
     add_box("ParapetCap", (0.0, 0.92, 0.75), (9.0, 0.32, 0.08), mat_cap, bevel_width=0.012)
 
-    add_backdrop_plane("Backdrop_SunsetSea", cc0_dir / "plate_01_coast.jpg", (0.0, 6.2, 1.65), 14.5, 9.6, strength=1.22)
+    add_backdrop_plane("Backdrop_SunsetSea", cc0_dir / "plate_01_coast.jpg", (0.0, 6.2, 1.65), 14.5, 9.6, strength=1.08)
 
-    # Her positioned on the rule-of-thirds left, gazing warmly back/sideways with sunset glow
     build_girl_subject(
         name="Girl_SunsetCoast",
         location=(-0.58, 0.10, 0.0),
@@ -424,19 +423,19 @@ def render_plate_02_sunset_terrace(cc0_dir: Path, out_path: Path) -> None:
         stride=0.35,
     )
 
-    add_area_light(scene, "Sun_BackRim", (1.8, 2.8, 2.2), (-0.4, 0.1, 1.15), energy=220.0, kelvin=3150.0, size=2.4, size_y=1.8)
-    add_area_light(scene, "Key_Warm", (-2.2, -1.8, 2.1), (-0.5, 0.1, 1.10), energy=115.0, kelvin=4300.0, size=2.6, size_y=2.2)
-    add_area_light(scene, "Fill_Sky", (2.4, -2.2, 1.8), (-0.4, 0.1, 1.05), energy=48.0, kelvin=6200.0, size=3.2, size_y=2.4)
+    add_area_light(scene, "Sun_BackRim", (1.8, 2.8, 2.2), (-0.4, 0.1, 1.15), energy=260.0, kelvin=3050.0, size=2.1, size_y=1.6)
+    add_area_light(scene, "Key_Warm", (-2.2, -1.7, 2.1), (-0.5, 0.1, 1.10), energy=110.0, kelvin=4200.0, size=2.1, size_y=1.9)
+    add_area_light(scene, "Fill_Sky", (2.4, -2.2, 1.8), (-0.4, 0.1, 1.05), energy=26.0, kelvin=6400.0, size=3.0, size_y=2.2)
 
     setup_world_and_camera(
         scene,
-        world_hex="#F3DCC7",
-        world_strength=0.40,
+        world_hex="#5A4538",
+        world_strength=0.22,
         cam_loc=(0.15, -2.85, 1.15),
         cam_target=(-0.18, 0.15, 1.08),
         lens=48.0,
-        fstop=2.4,
-        exposure=0.05,
+        fstop=2.2,
+        exposure=-0.06,
     )
     configure_plate_cycles(scene, 1350, 900, samples=112)
     scene.render.filepath = str(out_path)
@@ -446,19 +445,19 @@ def render_plate_02_sunset_terrace(cc0_dir: Path, out_path: Path) -> None:
 def render_plate_03_mountain_morning(cc0_dir: Path, out_path: Path) -> None:
     """
     LANDSCAPE 3:2 (1350x900) — Goes in Art_Left1_Mountain (left wall foreground).
-    Bright airy morning balcony overlook with pale oak railing & mountain horizon.
+    Rich alpine morning overlook with warm oiled cedar balcony railing & crisp depth.
     """
     clear_scene()
     scene = bpy.context.scene
 
-    mat_wood = make_matte_material("BalconyOak", "#C9B99F", roughness=0.64, specular=0.22, bump_scale=22.0, bump_strength=0.025)
+    mat_wood = make_matte_material("BalconyCedar", "#967B60", roughness=0.60, specular=0.24, bump_scale=24.0, bump_strength=0.03)
     add_box("DeckFloor", (0.0, 0.0, -0.05), (9.0, 4.5, 0.10), mat_wood)
     add_box("TopRail", (0.0, 0.90, 0.86), (9.0, 0.10, 0.06), mat_wood, bevel_width=0.008)
     add_box("MidRail", (0.0, 0.90, 0.44), (9.0, 0.06, 0.04), mat_wood, bevel_width=0.005)
     for px in (-2.4, -1.2, 0.0, 1.2, 2.4):
         add_box(f"Post_{px}", (px, 0.90, 0.43), (0.07, 0.07, 0.86), mat_wood, bevel_width=0.006)
 
-    add_backdrop_plane("Backdrop_Mountain", cc0_dir / "plate_02_mountain.jpg", (0.0, 6.2, 1.55), 14.5, 9.6, strength=1.12)
+    add_backdrop_plane("Backdrop_Mountain", cc0_dir / "plate_02_mountain.jpg", (0.0, 6.2, 1.55), 14.5, 9.6, strength=1.02)
 
     build_girl_subject(
         name="Girl_Mountain",
@@ -472,19 +471,19 @@ def render_plate_03_mountain_morning(cc0_dir: Path, out_path: Path) -> None:
         stride=-0.25,
     )
 
-    add_area_light(scene, "Key_Morning", (2.2, -1.7, 2.5), (0.4, 0.1, 1.15), energy=150.0, kelvin=5100.0, size=2.6, size_y=2.2)
-    add_area_light(scene, "Rim_CoolWarm", (-2.0, 2.2, 2.1), (0.4, 0.1, 1.25), energy=110.0, kelvin=4600.0, size=2.2, size_y=1.8)
-    add_area_light(scene, "Fill_Morning", (-2.3, -2.0, 1.6), (0.4, 0.1, 1.05), energy=52.0, kelvin=6400.0, size=3.0, size_y=2.2)
+    add_area_light(scene, "Key_Morning", (2.2, -1.6, 2.5), (0.4, 0.1, 1.15), energy=155.0, kelvin=4900.0, size=2.1, size_y=1.9)
+    add_area_light(scene, "Rim_CoolWarm", (-2.0, 2.2, 2.1), (0.4, 0.1, 1.25), energy=130.0, kelvin=4200.0, size=2.0, size_y=1.7)
+    add_area_light(scene, "Fill_Morning", (-2.3, -2.0, 1.6), (0.4, 0.1, 1.05), energy=28.0, kelvin=6600.0, size=2.8, size_y=2.2)
 
     setup_world_and_camera(
         scene,
-        world_hex="#ECE7E2",
-        world_strength=0.45,
+        world_hex="#5A5D66",
+        world_strength=0.22,
         cam_loc=(-0.10, -2.75, 1.18),
         cam_target=(0.18, 0.15, 1.10),
         lens=50.0,
-        fstop=2.4,
-        exposure=0.02,
+        fstop=2.2,
+        exposure=-0.06,
     )
     configure_plate_cycles(scene, 1350, 900, samples=112)
     scene.render.filepath = str(out_path)
@@ -494,14 +493,14 @@ def render_plate_03_mountain_morning(cc0_dir: Path, out_path: Path) -> None:
 def render_plate_04_seaside_walk(cc0_dir: Path, out_path: Path) -> None:
     """
     LANDSCAPE 3:2 (1350x900) — Goes in Art_Room2_Sea (visible through the doorway!).
-    Sunlit golden beach boardwalk with Her strolling warmly in backlit sea glow.
+    Rich golden backlit beach boardwalk photograph with warm contrast.
     """
     clear_scene()
     scene = bpy.context.scene
 
-    mat_board = make_matte_material("BoardwalkOak", "#D3C4AF", roughness=0.72, specular=0.18, bump_scale=24.0, bump_strength=0.03)
+    mat_board = make_matte_material("BoardwalkOak", "#A9937A", roughness=0.70, specular=0.20, bump_scale=26.0, bump_strength=0.035)
     add_box("Boardwalk", (0.0, 0.0, -0.05), (9.0, 5.0, 0.10), mat_board)
-    add_backdrop_plane("Backdrop_GoldenSea", cc0_dir / "plate_03_sea.jpg", (0.0, 6.0, 1.65), 14.0, 9.3, strength=1.18)
+    add_backdrop_plane("Backdrop_GoldenSea", cc0_dir / "plate_03_sea.jpg", (0.0, 6.0, 1.65), 14.0, 9.3, strength=1.06)
 
     build_girl_subject(
         name="Girl_SeasideWalk",
@@ -515,19 +514,19 @@ def render_plate_04_seaside_walk(cc0_dir: Path, out_path: Path) -> None:
         stride=0.50,
     )
 
-    add_area_light(scene, "Sun_GoldenBack", (-0.8, 3.0, 2.3), (0.1, 0.15, 1.15), energy=200.0, kelvin=3500.0, size=2.4, size_y=1.8)
-    add_area_light(scene, "Key_Beach", (2.1, -1.9, 2.2), (0.1, 0.15, 1.15), energy=125.0, kelvin=4600.0, size=2.6, size_y=2.2)
-    add_area_light(scene, "Fill_Soft", (-2.2, -1.8, 1.6), (0.1, 0.15, 1.05), energy=50.0, kelvin=5800.0, size=2.8, size_y=2.2)
+    add_area_light(scene, "Sun_GoldenBack", (-0.8, 3.0, 2.3), (0.1, 0.15, 1.15), energy=230.0, kelvin=3350.0, size=2.1, size_y=1.6)
+    add_area_light(scene, "Key_Beach", (2.1, -1.8, 2.2), (0.1, 0.15, 1.15), energy=125.0, kelvin=4500.0, size=2.2, size_y=1.9)
+    add_area_light(scene, "Fill_Soft", (-2.2, -1.8, 1.6), (0.1, 0.15, 1.05), energy=26.0, kelvin=6000.0, size=2.6, size_y=2.2)
 
     setup_world_and_camera(
         scene,
-        world_hex="#F4E4CE",
-        world_strength=0.45,
+        world_hex="#685642",
+        world_strength=0.22,
         cam_loc=(-0.05, -2.75, 1.16),
         cam_target=(0.06, 0.15, 1.08),
         lens=50.0,
-        fstop=2.4,
-        exposure=0.05,
+        fstop=2.2,
+        exposure=-0.06,
     )
     configure_plate_cycles(scene, 1350, 900, samples=112)
     scene.render.filepath = str(out_path)
