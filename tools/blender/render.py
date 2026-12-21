@@ -22,6 +22,7 @@ if str(THIS_DIR) not in sys.path:
 
 from build_characters import build_character_portrait_scene  # noqa: E402
 from build_gallery import THEME_LOOKS, build_gallery_scene  # noqa: E402
+from build_walk_together import build_walk_together_scene  # noqa: E402
 
 
 def configure_cycles(scene: bpy.types.Scene, width: int, height: int, samples: int, bit_depth: int = 16) -> None:
@@ -85,6 +86,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--all", action="store_true", help="Render all three lighting presets")
     parser.add_argument("--themes", action="store_true", help="Render all 5 theme previews (1600x1000)")
     parser.add_argument("--characters", action="store_true", help="Render male and female character portraits (900x1200)")
+    parser.add_argument("--walk-together", action="store_true", help="Render Landing Step 03 walk-together scene (1600x1000)")
     parser.add_argument("--width", type=int, default=3200)
     parser.add_argument("--height", type=int, default=2000)
     parser.add_argument("--samples", type=int, default=160)
@@ -102,6 +104,21 @@ def main() -> None:
     args = parse_args()
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.walk_together:
+        w = args.width if args.width != 3200 else 1600
+        h = args.height if args.height != 2000 else 1000
+        t0 = time.time()
+        print(f"[render.py] Building walk-together scene ({w}x{h}, {args.samples} samples, {args.bit_depth}-bit PNG)...")
+        scene = build_walk_together_scene(assets_dir=THIS_DIR / "assets" / "cc0_plates")
+        configure_cycles(scene, w, h, args.samples, args.bit_depth)
+        out_path = out_dir / "how-03-walk.png"
+        scene.render.filepath = str(out_path)
+        bpy.ops.render.render(write_still=True)
+        elapsed = time.time() - t0
+        size_mb = out_path.stat().st_size / (1024 * 1024) if out_path.exists() else 0.0
+        print(f"[render.py] Wrote {out_path} ({size_mb:.2f} MB) in {elapsed:.1f}s")
+        return
 
     if args.characters:
         w = args.width if args.width != 3200 else 900
