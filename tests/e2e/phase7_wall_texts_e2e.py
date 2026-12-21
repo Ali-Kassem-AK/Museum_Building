@@ -282,19 +282,24 @@ def run_e2e(base_url: str, api_url: str, screenshots_dir: Path | None) -> dict[s
                 assert position_facing_slot(guest_page, "welcome", 2.0)
                 guest_page.wait_for_timeout(800)
                 snap(guest_page, "lobby-welcome-wall.png")
-                # Switch Guest to Arabic to capture Arabic shaping on the real 3D Lobby Welcome Wall!
-                guest_page.locator('button[aria-label*="العربية"], button:has-text("العربية")').first.click()
+                # Switch Guest to Arabic via Menu Sheet to capture Arabic shaping on the real 3D Lobby Welcome Wall!
+                guest_page.get_by_test_id("hud-menu-btn").click()
+                guest_page.get_by_test_id("lang-btn-ar").click()
+                guest_page.keyboard.press("Escape")
                 guest_page.wait_for_timeout(1200)
                 snap(guest_page, "arabic-shaping-rtl.png")
                 # Switch back to English and face Final Message Wall
-                guest_page.locator('button[aria-label*="English"], button:has-text("English")').first.click()
+                guest_page.get_by_test_id("hud-menu-btn").click()
+                guest_page.get_by_test_id("lang-btn-en").click()
+                guest_page.keyboard.press("Escape")
                 guest_page.wait_for_timeout(500)
                 assert position_facing_slot(guest_page, "message", 2.0)
                 guest_page.wait_for_timeout(900)
                 snap(guest_page, "final-message-wall.png")
             mark("11_guest_verified_3d_walls")
 
-            # 12. Guest submits a persistent bilingual Arabic + English + emoji guestbook entry
+            # 12. Guest submits a persistent bilingual Arabic + English + emoji guestbook entry (via Menu Sheet)
+            guest_page.get_by_test_id("hud-menu-btn").click()
             guest_page.get_by_test_id("walk-guestbook-btn").click()
             guest_page.get_by_test_id("guestbook-modal").wait_for(timeout=8_000)
             msg1 = "أجمل متحف في العالم ❤️ Best museum ever!"
@@ -341,6 +346,7 @@ def run_e2e(base_url: str, api_url: str, screenshots_dir: Path | None) -> dict[s
 
             # 17 & 18. Guest attempts HTML/script injection -> harmless plain text, ZERO XSS execution
             xss_payload = "<script>window.__PHASE7_XSS=1</script><img src=x onerror='window.__PHASE7_XSS=1'>"
+            guest_page.get_by_test_id("hud-menu-btn").click()
             guest_page.get_by_test_id("walk-guestbook-btn").click()
             guest_page.get_by_test_id("guestbook-input").fill(xss_payload)
             guest_page.get_by_test_id("guestbook-submit-btn").click()
@@ -355,6 +361,7 @@ def run_e2e(base_url: str, api_url: str, screenshots_dir: Path | None) -> dict[s
             mark("17_18_xss_rendered_harmlessly_as_text")
 
             # 19. Disable guestbook -> confirm server rejects guest submission with 403 GUESTBOOK_DISABLED
+            creator_page.get_by_test_id("hud-menu-btn").click()
             creator_page.get_by_test_id("walk-guestbook-btn").click()
             creator_page.get_by_test_id("guestbook-toggle-allow-btn").click()
             wait_for_diag(creator_page, "d.guestbook && d.guestbook.allowGuestbook === false", 10_000)
@@ -376,6 +383,7 @@ def run_e2e(base_url: str, api_url: str, screenshots_dir: Path | None) -> dict[s
             # 20. Re-enable guestbook & test another valid entry
             creator_page.get_by_test_id("guestbook-toggle-allow-btn").click()
             wait_for_diag(creator_page, "d.guestbook && d.guestbook.allowGuestbook === true", 10_000)
+            guest_page.get_by_test_id("hud-menu-btn").click()
             guest_page.get_by_test_id("walk-guestbook-btn").click()
             guest_page.get_by_test_id("guestbook-input").fill("Re-enabled note! ✨")
             guest_page.get_by_test_id("guestbook-submit-btn").click()

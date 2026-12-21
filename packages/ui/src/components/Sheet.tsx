@@ -18,6 +18,7 @@ export interface SheetProps {
   onDetentChange?: (detent: SheetDetent) => void;
   /** Optional leading element in header (e.g. back arrow for nested sheet view — never modal-on-modal) */
   headerLeading?: ReactNode;
+  closeTestId?: string;
   testId?: string;
 }
 
@@ -38,6 +39,7 @@ export function Sheet({
   detent,
   onDetentChange,
   headerLeading,
+  closeTestId,
   testId,
 }: SheetProps) {
   const titleId = useId();
@@ -201,6 +203,7 @@ export function Sheet({
           <IconButton
             label={closeLabel}
             icon={<X size={20} strokeWidth={1.5} />}
+            data-testid={closeTestId}
             onClick={onClose}
           />
         </div>

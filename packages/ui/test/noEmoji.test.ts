@@ -25,15 +25,9 @@ const PENDING_REDESIGN_FILES = new Set<string>([
   "packages/ui/src/i18n/en.json",
   "packages/ui/src/i18n/ar.json",
   "packages/shared/src/wallText.ts",
-  "apps/web/src/artwork/LookCloserModal.tsx",
   "apps/web/src/debug/LayoutDebugView.tsx",
-  "apps/web/src/multiplayer/MultiplayerHud.tsx",
-  "apps/web/src/multiplayer/RemotePartnerRig.tsx",
   "apps/web/src/spikes/SpikeA.tsx",
   "apps/web/src/spikes/SpikeB.tsx",
-  "apps/web/src/walk/LandscapeGate.tsx",
-  "apps/web/src/walk/WalkDemo.tsx",
-  "apps/web/src/wallText/GuestbookModal.tsx",
   "apps/web/src/wallText/GuestbookWall3D.tsx",
 ]);
 

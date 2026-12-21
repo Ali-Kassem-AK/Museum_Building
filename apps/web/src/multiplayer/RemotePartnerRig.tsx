@@ -10,13 +10,81 @@ import type { RemotePartnerInterpolator } from "./remotePlayerInterpolator.js";
  * and floating emote / heart visual reaction sprites.
  */
 
-const EMOTE_EMOJI: Record<MuseumEmoteId, string> = {
-  wave: "👋",
-  heart: "💖",
-  happy: "✨",
-  dance: "💃",
-  sit: "🪑",
-};
+type ReactionGlyphKind = MuseumEmoteId | "quick_heart";
+
+function drawReactionGlyph(ctx: CanvasRenderingContext2D, kind: ReactionGlyphKind): void {
+  ctx.save();
+  ctx.translate(80, 80);
+  ctx.strokeStyle = kind === "heart" || kind === "quick_heart" ? "#8E2F2F" : "#1D1B19";
+  ctx.fillStyle = kind === "heart" || kind === "quick_heart" ? "#8E2F2F" : "#1D1B19";
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  if (kind === "heart" || kind === "quick_heart") {
+    ctx.beginPath();
+    ctx.moveTo(0, 26);
+    ctx.bezierCurveTo(-36, 4, -38, -24, -18, -28);
+    ctx.bezierCurveTo(-6, -30, 0, -18, 0, -14);
+    ctx.bezierCurveTo(0, -18, 6, -30, 18, -28);
+    ctx.bezierCurveTo(38, -24, 36, 4, 0, 26);
+    ctx.closePath();
+    ctx.fill();
+  } else if (kind === "wave") {
+    // Open welcoming hand + two motion arcs
+    ctx.beginPath();
+    ctx.moveTo(-10, 22);
+    ctx.lineTo(-10, -14);
+    ctx.moveTo(0, 22);
+    ctx.lineTo(0, -22);
+    ctx.moveTo(10, 22);
+    ctx.lineTo(10, -16);
+    ctx.moveTo(20, 14);
+    ctx.lineTo(20, -6);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-22, -16, 12, Math.PI * 0.8, Math.PI * 1.35);
+    ctx.stroke();
+  } else if (kind === "happy") {
+    // Minimal calm smile face
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-9, -6, 2.8, 0, Math.PI * 2);
+    ctx.arc(9, -6, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 2, 12, 0.2 * Math.PI, 0.8 * Math.PI);
+    ctx.stroke();
+  } else if (kind === "dance") {
+    // Double musical note
+    ctx.beginPath();
+    ctx.moveTo(-12, 16);
+    ctx.lineTo(-12, -18);
+    ctx.lineTo(18, -24);
+    ctx.lineTo(18, 10);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-18, 16, 7, 0, Math.PI * 2);
+    ctx.arc(12, 10, 7, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Sit / bench silhouette
+    ctx.beginPath();
+    ctx.moveTo(-24, 2);
+    ctx.lineTo(24, 2);
+    ctx.moveTo(-18, 2);
+    ctx.lineTo(-18, 22);
+    ctx.moveTo(18, 2);
+    ctx.lineTo(18, 22);
+    ctx.moveTo(-18, 2);
+    ctx.lineTo(-18, -20);
+    ctx.lineTo(18, -20);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 
 function makeNameBadgeTexture(label: string, speaking: boolean): THREE.CanvasTexture | null {
   if (typeof document === "undefined") return null;
@@ -28,12 +96,12 @@ function makeNameBadgeTexture(label: string, speaking: boolean): THREE.CanvasTex
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Rounded pill background
+  // Quiet dark museum badge (radius 18px on 512px canvas ~= 8px visual)
   const padX = 24;
   const padY = 18;
   const w = canvas.width - padX * 2;
   const h = canvas.height - padY * 2;
-  const r = h / 2;
+  const r = 18;
   ctx.beginPath();
   ctx.moveTo(padX + r, padY);
   ctx.lineTo(padX + w - r, padY);
@@ -46,17 +114,24 @@ function makeNameBadgeTexture(label: string, speaking: boolean): THREE.CanvasTex
   ctx.quadraticCurveTo(padX, padY, padX + r, padY);
   ctx.closePath();
 
-  ctx.fillStyle = speaking ? "rgba(22, 101, 52, 0.88)" : "rgba(42, 26, 38, 0.84)";
+  ctx.fillStyle = "rgba(20, 18, 16, 0.86)";
   ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = speaking ? "#86efac" : "rgba(255, 214, 228, 0.72)";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = speaking ? "#4ade80" : "rgba(247, 244, 238, 0.22)";
   ctx.stroke();
 
-  ctx.fillStyle = "#FFF8FA";
-  ctx.font = "700 34px system-ui, -apple-system, sans-serif";
+  if (speaking) {
+    ctx.fillStyle = "#4ade80";
+    ctx.beginPath();
+    ctx.arc(padX + 34, canvas.height / 2, 10, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = "#F7F4EE";
+  ctx.font = "600 32px Inter, system-ui, -apple-system, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(label.slice(0, 26), canvas.width / 2, canvas.height / 2 + 2);
+  ctx.fillText(label.slice(0, 26), canvas.width / 2 + (speaking ? 14 : 0), canvas.height / 2 + 2);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -64,7 +139,7 @@ function makeNameBadgeTexture(label: string, speaking: boolean): THREE.CanvasTex
   return tex;
 }
 
-function makeReactionSpriteTexture(symbol: string): THREE.CanvasTexture | null {
+function makeReactionSpriteTexture(kind: ReactionGlyphKind): THREE.CanvasTexture | null {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
   canvas.width = 160;
@@ -72,14 +147,14 @@ function makeReactionSpriteTexture(symbol: string): THREE.CanvasTexture | null {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   ctx.clearRect(0, 0, 160, 160);
-  ctx.fillStyle = "rgba(255, 248, 250, 0.92)";
+  ctx.fillStyle = "#F7F4EE";
   ctx.beginPath();
   ctx.arc(80, 80, 62, 0, Math.PI * 2);
   ctx.fill();
-  ctx.font = "78px system-ui, Apple Color Emoji, Segoe UI Emoji, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(symbol, 80, 86);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#E2DCD2";
+  ctx.stroke();
+  drawReactionGlyph(ctx, kind);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
@@ -135,7 +210,7 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
   }, [badgeTex]);
 
   const emoteTex = useMemo(
-    () => (activeEmote ? makeReactionSpriteTexture(EMOTE_EMOJI[activeEmote]) : null),
+    () => (activeEmote ? makeReactionSpriteTexture(activeEmote) : null),
     [activeEmote],
   );
   useEffect(() => {
@@ -144,7 +219,7 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
     };
   }, [emoteTex]);
 
-  const heartTex = useMemo(() => makeReactionSpriteTexture("❤️"), []);
+  const heartTex = useMemo(() => makeReactionSpriteTexture("quick_heart"), []);
   useEffect(() => {
     return () => {
       heartTex?.dispose();
