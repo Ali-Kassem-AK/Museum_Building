@@ -27,10 +27,14 @@
 
 ## Current State
 
-- **Current Step:** Step 10 — Merge `redesign/ui-ux` to `main`, Deploy Web + API Worker, Run 3 Live E2E Suites & Write `FINAL_REPORT.md`
-- **Last Commit:** Step 10 Local QA, Cross-Browser Playwright Matrix, Visual Baselines, Lighthouse Mobile & Docs (all local checks GREEN)
-- **Next Action:** Merge `redesign/ui-ux` -> `main`, deploy `AliiiS/museum-web` HF Static Space and `our-museum-api` Cloudflare Worker (do NOT touch `our-museum-realtime`), run all 3 live E2E suites (`phase6`, `phase7`, `phase8`), complete Final Audit Pass (`0 TODO / 0 IN PROGRESS`), and write `docs/redesign/FINAL_REPORT.md`
-- **Open BLOCKED Rows:** None
+- **Current Step:** COMPLETE — Merged to `main` (`ec12dde`), Deployed to Production, All 3 Live E2E Suites PASS, Final Audit Pass COMPLETE (`245/245 DONE`), `FINAL_REPORT.md` Written
+- **Deployed Production Versions:**
+  - **Frontend (`AliiiS/museum-web` HF Static Space):** `e5c6d610f915ae9d4604b132f4a2c8118ca4f248` (`https://aliiis-museum-web.static.hf.space` — HTTP 200, `446.63 kB` live mobile transfer, 0 B Three.js, 0 Google Fonts)
+  - **API Worker (`our-museum-api`):** `bba0b7bf-73a0-4726-9ae1-6b879196aaf5` (`https://our-museum-api.our-museum-realtime-edge.workers.dev/health` — HTTP 200, `phase: 8`, `aiConfigured: true`, `voiceConfigured: true`)
+  - **Realtime Worker (`our-museum-realtime`):** Untouched
+- **Live E2E Verification:** `phase8_ai_e2e.py` PASS | `phase7_wall_texts_e2e.py` 23/23 PASS | `phase6_multiplayer_e2e.py --voice-mode live` 16/16 PASS
+- **Next Action:** Supervisor review of `docs/redesign/FINAL_REPORT.md`, `docs/redesign/DECISIONS_LOG.md`, `docs/redesign/PROPOSALS.md`, and physical phone verification using `docs/redesign/PHONE_TEST_CHECKLIST.md`.
+- **Open BLOCKED Rows:** None (`245 DONE / 0 TODO / 0 IN PROGRESS / 0 BLOCKED / 0 DEVIATION`)
 
 ## Checkpoint History
 
