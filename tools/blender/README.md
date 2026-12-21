@@ -1,0 +1,34 @@
+# Our Museum — Reproducible Blender Render Pipeline
+
+This directory contains the scripted Blender 5.3 + Cycles scene builder and `sharp` responsive export pipeline for the authored hero gallery renders (Section 2B.2).
+
+Nothing from Blender runs at runtime in the browser; the live 3D walk engine remains untouched.
+
+## One-command regeneration
+
+From the repository root (requires Blender 5.3+ and `pnpm install`):
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --python tools/blender/render.py -- --all --width 3200 --height 2000 --samples 160 --bit-depth 16
+node tools/blender/export_images.mjs --preset late-afternoon
+```
+
+Or render a single preset quickly for preview:
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --python tools/blender/render.py -- --preset late-afternoon --width 1280 --height 800 --samples 32 --bit-depth 8
+```
+
+## Scene specifications
+
+- **Palette:** Matte plaster `#F7F4EE`, pale European oak floor matching `#EFEAE2`, dark ink matte frames `#1D1B19`, and a single woven oxblood `#8E2F2F` wool-linen bench cushion.
+- **Camera:** 36–40 mm equivalent, eye height `1.60 m`, slightly off-center one-point perspective, level horizon (`0°` roll, `90°` pitch).
+- **Lighting:** Three presets (`morning`, `late-afternoon`, `dusk`) combining directional daylight through deep recessed right-wall window bays and a baffled skylight coffer. No lens flare, no bloom, no vignette.
+- **Render:** Cycles GPU (OptiX / CUDA fallback to CPU), 160 samples + OpenImageDenoise (`RGB_ALBEDO_NORMAL`), AgX view transform (`AgX - Base Contrast`), 3200x2000 16-bit PNG masters (stored in gitignored `tools/blender/masters/`).
+- **CC0 Artworks:** Framed plates are sourced from `tools/blender/assets/cc0_plates/` and credited in `tools/blender/assets/cc0_plates/ATTRIBUTION.json` and `docs/CREDITS.md`.
+- **Responsive Exports (`export_images.mjs`):**
+  - `apps/web/public/hero/hero-desktop-{1600,1200}.{avif,webp}` (16:10)
+  - `apps/web/public/hero/hero-tablet-1200.{avif,webp}` (4:3)
+  - `apps/web/public/hero/hero-phone-{720,540}.{avif,webp}` (4:5, strictly `<= 80 kB`)
+  - `apps/web/public/og-share.jpg` (1200x630 social share card)
+  - `docs/redesign/alternates/` (unchosen lighting options archived for optional future swap)
