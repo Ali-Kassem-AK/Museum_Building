@@ -286,7 +286,7 @@ html[data-low-end="true"] .om-step-stage[data-dir="back"] {
 
 .om-wizard-next-btn {
   flex: 1 1 65%;
-  min-height: var(--om-touch-primary);
+  min-height: max(52px, var(--om-primary-min));
 }
 
 .om-wizard-next-btn--solo {
