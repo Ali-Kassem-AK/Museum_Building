@@ -24,6 +24,13 @@ const TARGET_FILES = [
   path.join(ROOT, "apps", "web", "src", "creator", "components", "StepSize.tsx"),
   path.join(ROOT, "apps", "web", "src", "creator", "components", "StepLook.tsx"),
   path.join(ROOT, "apps", "web", "src", "creator", "components", "StepPhotos.tsx"),
+  path.join(ROOT, "apps", "web", "src", "creator", "components", "StepArrange.tsx"),
+  path.join(ROOT, "apps", "web", "src", "creator", "components", "ArtworkInspector.tsx"),
+  path.join(ROOT, "apps", "web", "src", "creator", "components", "StepWords.tsx"),
+  path.join(ROOT, "apps", "web", "src", "creator", "components", "StepWalls.tsx"),
+  path.join(ROOT, "apps", "web", "src", "creator", "components", "WallTextPreview3D.tsx"),
+  path.join(ROOT, "apps", "web", "src", "creator", "components", "StepShare.tsx"),
+  path.join(ROOT, "apps", "web", "src", "creator", "components", "StepPreview.tsx"),
   path.join(ROOT, "apps", "web", "src", "creator", "components", "AiSuggestionsSheet.tsx"),
   path.join(ROOT, "apps", "web", "src", "creator", "components", "PhotoAiPrivacySection.tsx"),
 ];

@@ -123,8 +123,8 @@ describe("Phase 5 — Frontend Share, Fragment Routing & Guest Flow", () => {
     );
     expect(previewHtml).toContain('data-testid="share-publish-card"');
     expect(previewHtml).toContain('data-testid="share-publish-btn"');
-    expect(previewHtml).toContain('data-testid="share-passcode-input"');
-    expect(previewHtml).toContain('data-testid="share-expiry-select"');
+    expect(previewHtml).toContain('data-testid="share-passcode-switch"');
+    expect(previewHtml).toContain('data-testid="share-expiry-switch"');
 
     const guestHtml = renderToStaticMarkup(createElement(GuestVisitView));
     expect(guestHtml).toContain('data-testid="guest-visit-view"');

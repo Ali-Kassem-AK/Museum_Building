@@ -182,7 +182,7 @@ html[dir="rtl"] .om-hero-lead {
   overflow: hidden;
 }
 
-@media (min-width: 641px) and (max-width: 1023px) {
+@media (min-width: 641px) {
   .om-hero-frame-inner {
     aspect-ratio: 4 / 3;
   }

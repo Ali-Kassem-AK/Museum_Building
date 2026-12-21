@@ -171,10 +171,15 @@ export function CreatorWizard() {
 
       const applyNav = () => creator.goToStep(targetStep);
       const docWithVt = document as Document & {
-        startViewTransition?: (cb: () => void) => void;
+        startViewTransition?: (cb: () => void) => {
+          ready?: Promise<unknown>;
+          finished?: Promise<unknown>;
+        };
       };
       if (!isLowEnd && typeof docWithVt.startViewTransition === "function") {
-        docWithVt.startViewTransition(applyNav);
+        const vt = docWithVt.startViewTransition(applyNav);
+        vt?.ready?.catch(() => {});
+        vt?.finished?.catch(() => {});
       } else {
         applyNav();
       }
@@ -637,6 +642,7 @@ export function CreatorWizard() {
                   onDeleteVoiceNote={creator.handleDeleteVoiceNote}
                   onUndo={creator.handleUndo}
                   onRedo={creator.handleRedo}
+                  onWalkIn3D={() => void handleWalkIn3D()}
                 />
               )}
 
@@ -662,6 +668,7 @@ export function CreatorWizard() {
                   locale={locale}
                   draft={draft}
                   layout={activeLayout}
+                  thumbUrls={creator.thumbUrls}
                   usingMemoryFallback={creator.usingMemoryFallback}
                   onWalkIn3D={() => void handleWalkIn3D()}
                   apiAvailable={Boolean(apiBaseUrl)}
@@ -670,6 +677,14 @@ export function CreatorWizard() {
                   onPublishShare={(opts) => void publish.handlePublishShare(opts)}
                   onStopSharing={() => void publish.handleStopSharing()}
                   onDeleteEverything={() => void publish.handleDeleteEverything()}
+                  photoAiConsent={draft.photoAiConsent}
+                  onChangePhotoAiConsent={(enabled: boolean) => {
+                    creator.commitUndoableDraft("photo-ai-consent", (prev) => ({
+                      ...prev,
+                      photoAiConsent: enabled,
+                      updatedAt: new Date().toISOString(),
+                    }));
+                  }}
                 />
               )}
             </Suspense>
@@ -726,17 +741,7 @@ export function CreatorWizard() {
                 >
                   {t(locale, "creator.next")}
                 </Button>
-              ) : (
-                <Button
-                  variant="secondary"
-                  size="md"
-                  disabled={!activeLayout}
-                  data-testid="creator-footer-walk-btn"
-                  onClick={() => void handleWalkIn3D()}
-                >
-                  {t(locale, "creator.walkIn3d")}
-                </Button>
-              )}
+              ) : null}
             </div>
           </div>
         </div>

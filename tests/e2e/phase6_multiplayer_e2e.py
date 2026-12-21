@@ -715,6 +715,8 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
             host_page.locator('button:has-text("Exit")').first.click()
             host_page.wait_for_selector('[data-testid="share-stop-btn"]', timeout=15000)
             host_page.click('[data-testid="share-stop-btn"]')
+            host_page.wait_for_selector('[data-testid="share-stop-confirm-yes"]', timeout=5000)
+            host_page.click('[data-testid="share-stop-confirm-yes"]')
             host_page.wait_for_selector('[data-testid="share-stopped-banner"]', timeout=20000)
 
             guest_evicted = wait_for_diag(

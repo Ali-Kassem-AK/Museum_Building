@@ -155,17 +155,26 @@ def run_e2e(base_url: str, api_url: str, screenshots_dir: Path | None) -> dict[s
             photo_input.fill("12")
             creator_page.wait_for_timeout(300)
 
-            # 2. Go to Walls step
+            # 2. Go to Walls step and open the Start from a template Sheet
             creator_page.get_by_test_id("wizard-step-tab-walls").click()
             creator_page.get_by_test_id("step-walls").wait_for(timeout=10_000)
+            creator_page.get_by_test_id("walls-open-templates-btn").click()
+            creator_page.get_by_test_id("occasion-template-grid").wait_for(timeout=5_000)
             # Verify all 9 occasion template cards exist
             occasion_count = creator_page.locator('[data-testid^="occasion-card-"]').count()
             assert occasion_count == 9, f"Expected 9 occasion templates, got {occasion_count}"
             mark("02_creator_opens_walls_with_9_occasions")
 
-            # 3. Choose Valentine occasion template
+            # 3. Choose Valentine occasion template (confirm inside sheet if existing text)
             creator_page.get_by_test_id("occasion-card-valentine").locator("button").click()
+            confirm_tpl = creator_page.locator('[data-testid="occasion-template-confirm-apply"]')
+            if confirm_tpl.count() > 0 and confirm_tpl.is_visible():
+                confirm_tpl.click()
             creator_page.get_by_test_id("occasion-template-notice").wait_for(timeout=5_000)
+            # Expand More options disclosure for recipient name & font controls
+            more_btn = creator_page.get_by_test_id("walls-more-options-btn")
+            if more_btn.get_attribute("aria-expanded") != "true":
+                more_btn.click()
             creator_page.get_by_test_id("walls-recipient-input").fill("Sara")
             mark("03_occasion_template_applied")
 
@@ -213,18 +222,23 @@ def run_e2e(base_url: str, api_url: str, screenshots_dir: Path | None) -> dict[s
 
             # 7. Ensure guestbook writing is enabled
             gb_toggle = creator_page.get_by_test_id("walls-allow-guestbook-toggle")
-            assert gb_toggle.is_checked(), "Expected allowGuestbook enabled by default"
+            assert gb_toggle.get_attribute("aria-checked") == "true", "Expected allowGuestbook enabled by default"
             mark("07_guestbook_enabled")
 
             # Capture Mobile Editor screenshots (390x844 EN + AR RTL)
             if screenshots_dir:
                 mobile_page.goto(f"{base_url.rstrip('/')}/#create", wait_until="networkidle")
-                mobile_page.get_by_test_id("wizard-step-tab-walls").click()
+                step_tab = mobile_page.get_by_test_id("wizard-step-tab-walls")
+                if step_tab.is_visible():
+                    step_tab.click()
+                else:
+                    mobile_page.locator(".om-stepper-mobile-trigger").first.click()
+                    mobile_page.get_by_test_id("wizard-step-tab-walls-mobile").click()
                 mobile_page.get_by_test_id("step-walls").wait_for(timeout=10_000)
                 mobile_page.wait_for_timeout(900)
                 snap(mobile_page, "mobile-editor-en.png")
                 # Switch mobile UI to Arabic RTL
-                mobile_page.locator("header button", has_text="العربية").first.click()
+                mobile_page.get_by_test_id("lang-btn-ar").click()
                 mobile_page.wait_for_timeout(700)
                 assert mobile_page.evaluate("() => document.documentElement.dir") == "rtl"
                 snap(mobile_page, "mobile-editor-ar-rtl.png")
@@ -387,6 +401,8 @@ def run_e2e(base_url: str, api_url: str, screenshots_dir: Path | None) -> dict[s
             creator_page.locator('button[aria-label*="Exit"], button:has-text("Exit")').first.click()
             creator_page.get_by_test_id("share-stop-btn").wait_for(timeout=10_000)
             creator_page.get_by_test_id("share-stop-btn").click()
+            creator_page.get_by_test_id("share-stop-confirm-yes").wait_for(timeout=5_000)
+            creator_page.get_by_test_id("share-stop-confirm-yes").click()
             wait_for_diag(guest_page, "d.multiplayer && d.multiplayer.status === 'revoked'", 15_000)
             guest_page.goto(share_url, wait_until="networkidle")
             guest_page.get_by_test_id("guest-error-revoked").wait_for(timeout=15_000)
