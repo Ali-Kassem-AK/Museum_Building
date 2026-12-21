@@ -1,0 +1,393 @@
+import { memo } from "react";
+import {
+  Armchair,
+  BookOpen,
+  Camera,
+  Compass,
+  Hand,
+  Heart,
+  HeartHandshake,
+  Images,
+  Mic,
+  MicOff,
+  Music,
+  PhoneOff,
+  Smile,
+} from "lucide-react";
+import {
+  MUSEUM_EMOTE_IDS,
+  type Locale,
+  type MuseumEmoteId,
+} from "@our-museum/shared";
+import {
+  Button,
+  SegmentedControl,
+  Sheet,
+  Switch,
+  formatNumber,
+  t,
+} from "@our-museum/ui";
+import type { CameraMode, CharacterBase } from "./walkController.js";
+import type { MultiplayerClientState } from "../multiplayer/realtimeClient.js";
+import type { VoiceClientSnapshot } from "../multiplayer/voiceClient.js";
+import type { SavedSelfieKeepsake } from "../multiplayer/selfieCapture.js";
+
+export interface HudMenuSheetProps {
+  open: boolean;
+  onClose: () => void;
+  locale: Locale;
+  onChangeLocale: (next: Locale) => void;
+  cameraMode: CameraMode;
+  onSelectCameraMode: (next: CameraMode) => void;
+  canUsePointerLock: boolean;
+  pointerLocked: boolean;
+  onRequestPointerLock: () => void;
+  muted: boolean;
+  onChangeMuted: (nextMuted: boolean) => void;
+  characterBase: CharacterBase;
+  onSelectCharacter: (next: CharacterBase) => void;
+  hasGuestbook: boolean;
+  guestbookCount: number;
+  onOpenGuestbook: () => void;
+  mpState: MultiplayerClientState | null;
+  voiceState?: VoiceClientSnapshot;
+  selfieCapturing?: boolean;
+  savedKeepsakes?: readonly SavedSelfieKeepsake[];
+  onOpenKeepsakes?: () => void;
+  onCaptureSelfie?: () => void;
+  onRequestFollow?: () => void;
+  onStopFollow?: () => void;
+  onSendEmote?: (emoteId: MuseumEmoteId) => void;
+  onSendHeart?: () => void;
+  onSetPtt?: (active: boolean) => void;
+  onDisconnectVoice?: () => void;
+  onToggleVoiceMute?: () => void;
+}
+
+const REACTION_ITEMS = [
+  { id: "wave" as const, labelKey: "mp.emoteWave", Icon: Hand },
+  { id: "heart" as const, labelKey: "mp.emoteHeart", Icon: Heart },
+  { id: "happy" as const, labelKey: "mp.emoteHappy", Icon: Smile },
+  { id: "dance" as const, labelKey: "mp.emoteDance", Icon: Music },
+  { id: "sit" as const, labelKey: "mp.emoteSit", Icon: Armchair },
+] as const;
+
+/**
+ * Unified in-museum Menu Sheet (Section 8.2, R-161, R-162):
+ * Desktop side panel / mobile bottom sheet holding secondary controls so the persistent HUD
+ * stays minimal (max 4 persistent phone controls: Exit, Mic, Menu, Chat).
+ */
+export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps) {
+  const {
+    open,
+    onClose,
+    locale,
+    onChangeLocale,
+    cameraMode,
+    onSelectCameraMode,
+    canUsePointerLock,
+    pointerLocked,
+    onRequestPointerLock,
+    muted,
+    onChangeMuted,
+    characterBase,
+    onSelectCharacter,
+    hasGuestbook,
+    guestbookCount,
+    onOpenGuestbook,
+    mpState,
+    voiceState,
+    selfieCapturing = false,
+    savedKeepsakes = [],
+    onOpenKeepsakes,
+    onCaptureSelfie,
+    onRequestFollow,
+    onStopFollow,
+    onSendEmote,
+    onSendHeart,
+    onSetPtt,
+    onDisconnectVoice,
+    onToggleVoiceMute,
+  } = props;
+
+  const partner = mpState?.partner ?? null;
+  const follow = mpState?.followState ?? null;
+  const isFollowActive = Boolean(follow && follow.status !== "idle");
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={t(locale, "walk.menuTitle")}
+      closeLabel={t(locale, "guestbook.close")}
+      testId="hud-menu-sheet"
+    >
+      <div className="om-hud-menu-sections">
+        {/* Language */}
+        <section className="om-hud-menu-section">
+          <p className="om-caption om-hud-menu-label">{t(locale, "walk.menuSectionLanguage")}</p>
+          <SegmentedControl<Locale>
+            ariaLabel={t(locale, "walk.menuSectionLanguage")}
+            value={locale}
+            onChange={onChangeLocale}
+            options={[
+              { value: "en", label: "EN", testId: "lang-btn-en" },
+              { value: "ar", label: "العربية", testId: "lang-btn-ar" },
+            ]}
+          />
+        </section>
+
+        {/* View */}
+        <section className="om-hud-menu-section">
+          <p className="om-caption om-hud-menu-label">{t(locale, "walk.menuSectionView")}</p>
+          <SegmentedControl<CameraMode>
+            ariaLabel={t(locale, "walk.menuSectionView")}
+            value={cameraMode}
+            onChange={onSelectCameraMode}
+            options={[
+              { value: "first", label: t(locale, "walk.viewFirstShort"), testId: "hud-view-first" },
+              { value: "third", label: t(locale, "walk.viewThirdShort"), testId: "hud-view-third" },
+            ]}
+          />
+          {canUsePointerLock && (
+            <div className="om-hud-menu-row">
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  onClose();
+                  onRequestPointerLock();
+                }}
+              >
+                {pointerLocked ? t(locale, "walk.mouseLocked") : t(locale, "walk.lockMouse")}
+              </Button>
+            </div>
+          )}
+        </section>
+
+        {/* Sound */}
+        <section className="om-hud-menu-section">
+          <p className="om-caption om-hud-menu-label">{t(locale, "walk.menuSectionSound")}</p>
+          <Switch
+            checked={!muted}
+            onChange={(soundOn) => onChangeMuted(!soundOn)}
+            label={t(locale, "walk.soundSwitchLabel")}
+            testId="hud-sound-switch"
+          />
+        </section>
+
+        {/* Character */}
+        <section className="om-hud-menu-section">
+          <p className="om-caption om-hud-menu-label">{t(locale, "walk.menuSectionCharacter")}</p>
+          <SegmentedControl<CharacterBase>
+            ariaLabel={t(locale, "walk.menuSectionCharacter")}
+            value={characterBase}
+            onChange={onSelectCharacter}
+            options={[
+              { value: "female", label: t(locale, "walk.charFemaleShort"), testId: "hud-char-female" },
+              { value: "male", label: t(locale, "walk.charMaleShort"), testId: "hud-char-male" },
+            ]}
+          />
+        </section>
+
+        {/* Guestbook */}
+        {hasGuestbook && (
+          <section className="om-hud-menu-section">
+            <p className="om-caption om-hud-menu-label">{t(locale, "walk.menuSectionGuestbook")}</p>
+            <div className="om-hud-menu-row">
+              <Button
+                variant="secondary"
+                size="md"
+                data-testid="walk-guestbook-btn"
+                leadingIcon={<BookOpen size={16} strokeWidth={1.5} />}
+                onClick={() => {
+                  onClose();
+                  onOpenGuestbook();
+                }}
+              >
+                {guestbookCount > 0
+                  ? `${t(locale, "guestbook.hudBtn")} (${formatNumber(locale, guestbookCount)})`
+                  : t(locale, "guestbook.hudBtn")}
+              </Button>
+            </div>
+          </section>
+        )}
+
+        {/* Multiplayer: Photo */}
+        {mpState && onCaptureSelfie && (
+          <section className="om-hud-menu-section">
+            <p className="om-caption om-hud-menu-label">{t(locale, "walk.menuSectionPhoto")}</p>
+            <div className="om-hud-menu-row">
+              <Button
+                variant="secondary"
+                size="md"
+                data-testid="mp-selfie-btn"
+                loading={selfieCapturing}
+                disabled={selfieCapturing}
+                leadingIcon={<Camera size={16} strokeWidth={1.5} />}
+                onClick={() => {
+                  onClose();
+                  onCaptureSelfie();
+                }}
+              >
+                {selfieCapturing ? t(locale, "mp.selfieCapturing") : t(locale, "mp.selfieBtn")}
+              </Button>
+              {savedKeepsakes.length > 0 && onOpenKeepsakes && (
+                <Button
+                  variant="ghost"
+                  size="md"
+                  data-testid="mp-keepsakes-btn"
+                  leadingIcon={<Images size={16} strokeWidth={1.5} />}
+                  onClick={() => {
+                    onClose();
+                    onOpenKeepsakes();
+                  }}
+                >
+                  {t(locale, "mp.selfieGallery", { count: formatNumber(locale, savedKeepsakes.length) })}
+                </Button>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Multiplayer: Together (Follow-Me + Voice Push-to-Talk & Leave) */}
+        {mpState && (
+          <section className="om-hud-menu-section">
+            <p className="om-caption om-hud-menu-label">{t(locale, "walk.menuSectionTogether")}</p>
+            {partner && !isFollowActive && onRequestFollow && (
+              <div className="om-hud-menu-row">
+                <Button
+                  variant="secondary"
+                  size="md"
+                  data-testid="mp-follow-invite-btn"
+                  leadingIcon={<Compass size={16} strokeWidth={1.5} />}
+                  onClick={() => {
+                    onRequestFollow();
+                    onClose();
+                  }}
+                >
+                  {t(locale, "mp.followInviteBtn")}
+                </Button>
+              </div>
+            )}
+            {isFollowActive && onStopFollow && (
+              <div className="om-hud-menu-row">
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onClick={() => {
+                    onStopFollow();
+                    onClose();
+                  }}
+                >
+                  {follow?.status === "pending" ? t(locale, "mp.followCancelBtn") : t(locale, "mp.followStop")}
+                </Button>
+              </div>
+            )}
+            {voiceState?.status === "connected" && (
+              <div className="om-hud-menu-row">
+                {onToggleVoiceMute && (
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    leadingIcon={
+                      voiceState.muted ? (
+                        <MicOff size={16} strokeWidth={1.5} />
+                      ) : (
+                        <Mic size={16} strokeWidth={1.5} />
+                      )
+                    }
+                    onClick={onToggleVoiceMute}
+                  >
+                    {voiceState.muted ? t(locale, "mp.voiceUnmuteBtn") : t(locale, "mp.voiceMuteBtn")}
+                  </Button>
+                )}
+                {onSetPtt && (
+                  <button
+                    type="button"
+                    data-testid="mp-voice-ptt-btn"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      try {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                      } catch {
+                        // Ignore synthetic pointer capture error
+                      }
+                      onSetPtt(true);
+                    }}
+                    onPointerUp={(e) => {
+                      e.stopPropagation();
+                      onSetPtt(false);
+                    }}
+                    onPointerCancel={() => onSetPtt(false)}
+                    onLostPointerCapture={() => onSetPtt(false)}
+                    className={`om-btn om-btn--md ${voiceState.pttActive ? "om-btn--primary" : "om-btn--secondary"}`}
+                  >
+                    <Mic size={16} strokeWidth={1.5} aria-hidden="true" />
+                    <span>
+                      {voiceState.pttActive ? t(locale, "mp.voicePttActive") : t(locale, "mp.voicePttBtn")}
+                    </span>
+                  </button>
+                )}
+                {onDisconnectVoice && (
+                  <Button
+                    variant="ghost"
+                    size="md"
+                    data-testid="mp-voice-leave-btn"
+                    leadingIcon={<PhoneOff size={16} strokeWidth={1.5} />}
+                    onClick={() => {
+                      onDisconnectVoice();
+                      onClose();
+                    }}
+                  >
+                    {t(locale, "mp.voiceDisconnect")}
+                  </Button>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Multiplayer: Reactions (Section 8.2, R-162) */}
+        {mpState && onSendEmote && (
+          <section className="om-hud-menu-section">
+            <p className="om-caption om-hud-menu-label">{t(locale, "walk.menuSectionReactions")}</p>
+            <div data-testid="mp-emote-wheel" className="om-reactions-grid">
+              {REACTION_ITEMS.filter((item) => MUSEUM_EMOTE_IDS.includes(item.id)).map(
+                ({ id, labelKey, Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    data-testid={`mp-emote-${id}`}
+                    className="om-reaction-tile"
+                    onClick={() => {
+                      onSendEmote(id);
+                      onClose();
+                    }}
+                  >
+                    <Icon size={20} strokeWidth={1.5} aria-hidden="true" />
+                    <span>{t(locale, labelKey)}</span>
+                  </button>
+                ),
+              )}
+              {onSendHeart && (
+                <button
+                  type="button"
+                  data-testid="mp-quick-heart-btn"
+                  className="om-reaction-tile"
+                  onClick={() => {
+                    onSendHeart();
+                    onClose();
+                  }}
+                >
+                  <HeartHandshake size={20} strokeWidth={1.5} aria-hidden="true" />
+                  <span>{t(locale, "mp.quickHeart")}</span>
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+    </Sheet>
+  );
+});

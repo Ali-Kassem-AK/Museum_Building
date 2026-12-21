@@ -755,7 +755,7 @@ export function SpikeB() {
   };
 
   return (
-    <div className="relative h-[calc(100vh-64px)] w-full overflow-hidden">
+    <div className="relative h-[calc(100dvh-64px)] w-full overflow-hidden">
       <Canvas dpr={[1, 2]} camera={{ position: [0, 8.5, 9.5], fov: 50 }}>
         <SharedRoomScene
           roster={roster}

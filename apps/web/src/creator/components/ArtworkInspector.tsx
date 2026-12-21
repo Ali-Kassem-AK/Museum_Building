@@ -1,10 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Film, Image as ImageIcon, Mic, Square, Trash2 } from "lucide-react";
 import type { Locale } from "@our-museum/shared";
-import { t } from "@our-museum/ui";
+import {
+  Button,
+  Checkbox,
+  EmptyState,
+  InlineAlert,
+  Placard,
+  RadioCards,
+  TextArea,
+  formatNumber,
+  t,
+  type RadioCardOption,
+} from "@our-museum/ui";
 import {
   ALL_FRAME_STYLE_KEYS,
   FRAME_STYLE_CATALOG,
   resolveFrameStyleKey,
+  type FrameStyleKey,
 } from "../../artwork/frameStyles.js";
 import type {
   CreatorArtworkRecord,
@@ -20,6 +33,7 @@ import {
 export interface ArtworkInspectorProps {
   locale: Locale;
   artwork: CreatorArtworkRecord | null;
+  artworkIndex?: number;
   voiceNote: CreatorVoiceNoteRecord | null;
   voicePlaybackUrl: string | null;
   thumbUrl: string | null;
@@ -35,6 +49,7 @@ export interface ArtworkInspectorProps {
 export function ArtworkInspector({
   locale,
   artwork,
+  artworkIndex = 1,
   voiceNote,
   voicePlaybackUrl,
   thumbUrl,
@@ -62,24 +77,44 @@ export function ArtworkInspector({
 
   if (!artwork) {
     return (
-      <div
-        data-testid="artwork-inspector-empty"
-        className="rounded-3xl p-5 text-center text-xs sm:text-sm"
-        style={{
-          background: "var(--om-surface)",
-          border: "1px solid var(--om-border-soft)",
-          color: "var(--om-ink-muted)",
-        }}
-      >
-        🎨 {t(locale, "creator.inspectorEmpty")}
+      <div className="om-inspector-empty-wrap" data-testid="artwork-inspector-empty">
+        <EmptyState
+          title={t(locale, "creator.inspectorEmptyTitle")}
+          description={t(locale, "creator.inspectorEmpty")}
+        />
       </div>
     );
   }
 
-  const activeFrameKey = resolveFrameStyleKey(artwork.frameStyleId) ?? "wood";
+  const activeFrameKey: FrameStyleKey = resolveFrameStyleKey(artwork.frameStyleId) ?? "wood";
   const currentCaption =
-    (locale === "ar" ? artwork.caption?.ar ?? artwork.caption?.en : artwork.caption?.en ?? artwork.caption?.ar) ??
-    "";
+    (locale === "ar"
+      ? artwork.caption?.ar ?? artwork.caption?.en
+      : artwork.caption?.en ?? artwork.caption?.ar) ?? "";
+
+  const paddedNum = String(Math.max(1, artworkIndex)).padStart(2, "0");
+  const dimsText = `${formatNumber(locale, artwork.width)}×${formatNumber(locale, artwork.height)}${
+    artwork.takenAt ? ` · ${artwork.takenAt}` : ""
+  }`;
+
+  const frameOptions: RadioCardOption<FrameStyleKey>[] = ALL_FRAME_STYLE_KEYS.map((key) => {
+    const def = FRAME_STYLE_CATALOG[key];
+    const label = (locale === "ar" ? def.label.ar ?? def.label.en : def.label.en) ?? key;
+    return {
+      value: key,
+      label,
+      testId: `frame-style-btn-${key}`,
+      content: (
+        <span className="om-frame-card-inner">
+          <span
+            className={`om-frame-swatch om-frame-swatch--${key}`}
+            aria-hidden="true"
+          />
+          <span className="om-small om-frame-card-label">{label}</span>
+        </span>
+      ),
+    };
+  });
 
   const handleStartRecording = async () => {
     setVoiceError(null);
@@ -114,195 +149,143 @@ export function ArtworkInspector({
     }
   };
 
+  const thumbVars = { "--om-thumb-bg": artwork.dominantHex } as CSSProperties;
+
   return (
-    <div
-      data-testid="artwork-inspector"
-      className="rounded-3xl p-4 flex flex-col gap-4"
-      style={{
-        background: "var(--om-surface)",
-        border: "1px solid var(--om-border-soft)",
-        boxShadow: "var(--om-shadow-card)",
-      }}
-    >
-      <div className="flex items-center gap-3">
-        <div
-          className="w-16 h-16 rounded-2xl overflow-hidden shrink-0 flex items-center justify-center border"
-          style={{
-            background: artwork.dominantHex,
-            borderColor: "var(--om-border-soft)",
-          }}
-        >
+    <div className="om-inspector" data-testid="artwork-inspector">
+      <div className="om-inspector-head">
+        <div className="om-inspector-thumb" style={thumbVars}>
           {thumbUrl ? (
-            <img src={thumbUrl} alt={artwork.fileName} className="w-full h-full object-cover" />
+            <img
+              src={thumbUrl}
+              alt={artwork.fileName}
+              decoding="async"
+              className="om-inspector-thumb-img"
+            />
+          ) : artwork.kind === "video" ? (
+            <Film size={20} strokeWidth={1.5} aria-hidden="true" />
           ) : (
-            <span aria-hidden="true">{artwork.kind === "video" ? "🎬" : "🖼️"}</span>
+            <ImageIcon size={20} strokeWidth={1.5} aria-hidden="true" />
           )}
         </div>
-        <div className="min-w-0 flex-1">
-          <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--om-primary-deep)" }}>
-            {t(locale, "creator.inspectorTitle")}
-          </div>
-          <div className="text-sm font-bold truncate" style={{ color: "var(--om-ink)" }}>
-            {artwork.fileName}
-          </div>
-          <div className="text-[11px]" style={{ color: "var(--om-ink-muted)" }}>
-            {artwork.width}×{artwork.height}
-            {artwork.takenAt ? ` · ${artwork.takenAt}` : ""}
-          </div>
+        <div className="om-inspector-head-meta">
+          <Placard
+            label={t(locale, "creator.inspectorPlacard", { num: paddedNum })}
+            title={artwork.fileName}
+            subtitle={dimsText}
+          />
         </div>
       </div>
 
-      {/* Caption editor */}
-      <label className="flex flex-col gap-1.5">
-        <span className="text-xs font-bold" style={{ color: "var(--om-ink)" }}>
-          {t(locale, "creator.captionLabel")}
-        </span>
-        <textarea
-          rows={2}
-          maxLength={300}
-          data-testid="inspector-caption-input"
-          value={currentCaption}
-          onChange={(e) => onChangeCaption(artwork.id, e.target.value)}
-          placeholder={t(locale, "creator.captionPlaceholder")}
-          className="w-full rounded-2xl p-3 text-sm border outline-none focus:ring-2"
-          style={{
-            background: "#ffffff",
-            borderColor: "var(--om-border-soft)",
-            color: "var(--om-ink)",
+      <TextArea
+        label={t(locale, "creator.captionLabel")}
+        placeholder={t(locale, "creator.captionPlaceholder")}
+        value={currentCaption}
+        onChange={(e) => onChangeCaption(artwork.id, e.target.value)}
+        maxChars={300}
+        showCounter
+        rows={3}
+        data-testid="inspector-caption-input"
+      />
+
+      <div className="om-inspector-section">
+        <span className="om-field-label">{t(locale, "creator.frameStyleLabel")}</span>
+        <RadioCards<FrameStyleKey>
+          ariaLabel={t(locale, "creator.frameStyleLabel")}
+          value={activeFrameKey}
+          onChange={(nextKey) => {
+            const def = FRAME_STYLE_CATALOG[nextKey];
+            onChangeFrameStyle(artwork.id, def.id);
           }}
+          options={frameOptions}
+          className="om-frame-grid"
+          cardClassName="om-frame-card"
         />
-      </label>
-
-      {/* Frame style selector — all 6 Phase 3 data-driven frame styles */}
-      <div className="flex flex-col gap-2">
-        <span className="text-xs font-bold" style={{ color: "var(--om-ink)" }}>
-          {t(locale, "creator.frameStyleLabel")}
-        </span>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {ALL_FRAME_STYLE_KEYS.map((key) => {
-            const def = FRAME_STYLE_CATALOG[key];
-            const isSelected = activeFrameKey === key;
-            const label = locale === "ar" ? def.label.ar ?? def.label.en : def.label.en;
-            return (
-              <button
-                key={key}
-                type="button"
-                data-testid={`frame-style-btn-${key}`}
-                aria-pressed={isSelected}
-                onClick={() => onChangeFrameStyle(artwork.id, def.id)}
-                className="min-h-[44px] rounded-2xl px-2.5 py-2 text-xs font-bold flex items-center gap-2 border transition-all"
-                style={{
-                  background: isSelected ? "var(--om-secondary)" : "#ffffff",
-                  borderColor: isSelected ? "var(--om-primary-deep)" : "var(--om-border-soft)",
-                  color: "var(--om-ink)",
-                }}
-              >
-                <span
-                  className="w-4 h-4 rounded-md shrink-0 border"
-                  style={{
-                    background: def.hasOuterBars ? def.frameColor : "transparent",
-                    borderColor: def.hasOuterBars ? "rgba(0,0,0,0.18)" : "var(--om-ink-muted)",
-                    borderStyle: def.hasOuterBars ? "solid" : "dashed",
-                  }}
-                  aria-hidden="true"
-                />
-                <span className="truncate">{label}</span>
-              </button>
-            );
-          })}
-        </div>
       </div>
 
-      {/* Favorite toggle (featured in Main Hall) */}
-      <label className="flex items-center gap-2.5 min-h-[44px] cursor-pointer text-xs sm:text-sm font-semibold">
-        <input
-          type="checkbox"
-          data-testid="inspector-favorite-toggle"
+      <div className="om-inspector-section om-inspector-divider">
+        <Checkbox
           checked={Boolean(artwork.isFavorite)}
           onChange={() => onToggleFavorite(artwork.id)}
-          className="w-4 h-4 accent-pink-500"
+          label={t(locale, "creator.favoriteToggle")}
+          testId="inspector-favorite-toggle"
         />
-        <span>♥ {t(locale, "creator.favoriteToggle")}</span>
-      </label>
+      </div>
 
-      {/* Basic per-picture Voice Note recorder */}
       <div
+        className="om-inspector-section om-inspector-divider"
         data-testid="inspector-voice-section"
-        className="rounded-2xl p-3 flex flex-col gap-2"
-        style={{
-          background: "var(--om-surface-soft)",
-          border: "1px solid var(--om-border-soft)",
-        }}
       >
-        <span className="text-xs font-bold" style={{ color: "var(--om-ink)" }}>
-          🎙️ {t(locale, "creator.voiceNoteTitle")}
-        </span>
+        <span className="om-field-label">{t(locale, "creator.voiceNoteTitle")}</span>
 
         {!voiceSupported ? (
-          <p className="text-xs m-0" data-testid="voice-unsupported-msg" style={{ color: "var(--om-ink-muted)" }}>
+          <p className="om-small om-inspector-muted" data-testid="voice-unsupported-msg">
             {t(locale, "creator.voiceUnsupported")}
           </p>
         ) : (
           <>
             {voiceNote && voicePlaybackUrl && !isRecording && (
-              <div className="flex flex-col gap-2">
-                <span className="text-xs font-semibold" style={{ color: "var(--om-mint-text)" }}>
-                  ✓ {t(locale, "creator.voiceDuration", { sec: voiceNote.durationSec })}
+              <div className="om-voice-playback">
+                <span className="om-small om-voice-ready">
+                  {t(locale, "creator.voiceDuration", {
+                    sec: formatNumber(locale, voiceNote.durationSec),
+                  })}
                 </span>
-                <audio controls src={voicePlaybackUrl} data-testid="voice-playback-audio" className="w-full h-9" />
+                <audio
+                  controls
+                  src={voicePlaybackUrl}
+                  data-testid="voice-playback-audio"
+                  className="om-voice-audio"
+                />
               </div>
             )}
 
             {isRecording && (
-              <span className="text-xs font-bold" style={{ color: "#be123c" }}>
-                ● {t(locale, "creator.voiceRecordingActive")}
-              </span>
+              <p className="om-small om-voice-recording" role="status">
+                {t(locale, "creator.voiceRecordingActive")}
+              </p>
             )}
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="om-inspector-btn-row">
               {!isRecording ? (
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="md"
+                  leadingIcon={<Mic size={16} strokeWidth={1.5} aria-hidden="true" />}
                   data-testid="voice-record-btn"
                   onClick={() => void handleStartRecording()}
-                  className="min-h-[44px] rounded-full px-4 text-xs font-bold text-white"
-                  style={{ background: "var(--om-primary-deep)" }}
                 >
                   {voiceNote ? t(locale, "creator.voiceReplace") : t(locale, "creator.voiceRecord")}
-                </button>
+                </Button>
               ) : (
-                <button
-                  type="button"
+                <Button
+                  variant="danger"
+                  size="md"
+                  leadingIcon={<Square size={16} strokeWidth={1.5} aria-hidden="true" />}
                   data-testid="voice-stop-btn"
                   onClick={() => void handleStopRecording()}
-                  className="min-h-[44px] rounded-full px-4 text-xs font-bold text-white"
-                  style={{ background: "#be123c" }}
                 >
                   {t(locale, "creator.voiceStop")}
-                </button>
+                </Button>
               )}
 
               {voiceNote && !isRecording && (
-                <button
-                  type="button"
+                <Button
+                  variant="danger-secondary"
+                  size="md"
+                  leadingIcon={<Trash2 size={16} strokeWidth={1.5} aria-hidden="true" />}
                   data-testid="voice-delete-btn"
                   onClick={() => onDeleteVoiceNote(artwork.id)}
-                  className="min-h-[44px] rounded-full px-3.5 text-xs font-bold border"
-                  style={{
-                    background: "#ffffff",
-                    borderColor: "#fda4af",
-                    color: "#9f1239",
-                  }}
                 >
                   {t(locale, "creator.voiceDelete")}
-                </button>
+                </Button>
               )}
             </div>
           </>
         )}
 
         {voiceError && (
-          <p className="text-xs m-0 font-semibold" data-testid="voice-error-msg" style={{ color: "#9f1239" }}>
+          <InlineAlert tone="danger" testId="voice-error-msg">
             {voiceError === "save_failed"
               ? t(locale, "creator.voiceSaveFailed")
               : voiceError === "permission_denied"
@@ -312,40 +295,29 @@ export function ArtworkInspector({
                   : voiceError === "unsupported"
                     ? t(locale, "creator.voiceUnsupported")
                     : t(locale, "creator.voiceFailed")}
-          </p>
+          </InlineAlert>
         )}
       </div>
 
-      {/* Slot & deletion actions */}
-      <div className="flex flex-wrap items-center gap-2 pt-1">
+      <div className="om-inspector-actions om-inspector-divider">
         {artwork.slotId && (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="md"
             data-testid="inspector-move-tray-btn"
             onClick={() => onMoveToTray(artwork.id)}
-            className="flex-1 min-h-[44px] rounded-full px-3 text-xs font-bold border"
-            style={{
-              background: "#ffffff",
-              borderColor: "var(--om-border-soft)",
-              color: "var(--om-ink)",
-            }}
           >
             {t(locale, "creator.removeFromWall")}
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
+        <Button
+          variant="danger-secondary"
+          size="md"
           data-testid="inspector-delete-btn"
           onClick={() => onDeleteArtwork(artwork.id)}
-          className="flex-1 min-h-[44px] rounded-full px-3 text-xs font-bold border"
-          style={{
-            background: "#fff1f2",
-            borderColor: "#fda4af",
-            color: "#9f1239",
-          }}
         >
           {t(locale, "creator.deleteArtwork")}
-        </button>
+        </Button>
       </div>
     </div>
   );

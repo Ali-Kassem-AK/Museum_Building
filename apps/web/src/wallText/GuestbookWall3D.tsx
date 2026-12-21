@@ -58,7 +58,7 @@ export const GuestbookWall3D = memo(function GuestbookWall3D({
       );
     }
     return {
-      text: locale === "ar" ? "دفتر الزوار ✍️" : "Our Guestbook ✍️",
+      text: locale === "ar" ? "سجل الزوار" : "Our Guestbook",
       languageUsed: locale,
       direction: (locale === "ar" ? "rtl" : "ltr") as "ltr" | "rtl",
     };

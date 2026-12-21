@@ -620,8 +620,8 @@ export function LayoutDebugView() {
                   }}
                 >
                   {result.stats.allRoomsPhysicallyReachable && result.stats.allSlotsReachable
-                    ? "Reachable ✓"
-                    : "Unreachable !"}
+                    ? "Reachable"
+                    : "Unreachable"}
                 </span>
               </div>
 

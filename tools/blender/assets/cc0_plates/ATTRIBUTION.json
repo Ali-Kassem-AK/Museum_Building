@@ -1,0 +1,45 @@
+[
+  {
+    "title": "File:Amazing sunset (Unsplash).jpg",
+    "width": 5184,
+    "height": 3456,
+    "license": "CC0",
+    "artist": "Alexandre Godreau <a rel=\"nofollow\" class=\"external text\" href=\"https://unsplash.com/@alexandre_godreau\">alexandre_godre",
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/Amazing_sunset_%28Unsplash%29.jpg/1920px-Amazing_sunset_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Amazing_sunset_(Unsplash).jpg",
+    "file": "plate_02_mountain.jpg",
+    "bytes": 304733
+  },
+  {
+    "file": "plate_01_coast.jpg",
+    "title": "File:Leigh-on-Sea beach sunset (Unsplash).jpg",
+    "license": "CC0",
+    "artist": "Joshua Fuller <a rel=\"nofollow\" class=\"external text\" href=\"https://unsplash.com/@joshuafuller\">joshuafuller</a>",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Leigh-on-Sea_beach_sunset_(Unsplash).jpg",
+    "bytes": 505232
+  },
+  {
+    "file": "plate_03_sea.jpg",
+    "title": "File:Beauty Of Andamans (259536473).jpeg",
+    "license": "CC0",
+    "artist": "<div class=\"fn value\">\n<a rel=\"nofollow\" class=\"external text\" href=\"https://500px.com/LucBennet\">Luc Bennet</a></div>",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Beauty_Of_Andamans_(259536473).jpeg",
+    "bytes": 472320
+  },
+  {
+    "file": "plate_04_floral_grey.jpg",
+    "title": "File:Flowers in a vase with water and grey background -- 30 of 33.jpg",
+    "license": "CC0",
+    "artist": "<bdi><a href=\"https://www.wikidata.org/wiki/Q109484706\" class=\"extiw\" title=\"d:Q109484706\"><span title=\"US American pain",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Flowers_in_a_vase_with_water_and_grey_background_--_30_of_33.jpg",
+    "bytes": 690073
+  },
+  {
+    "file": "plate_05_floral_vase.jpg",
+    "title": "File:Flowers in a Blue Vase MET DT2791.jpg",
+    "license": "CC0",
+    "artist": "<bdi><a href=\"https://en.wikipedia.org/wiki/en:Adolphe_Monticelli\" class=\"extiw\" title=\"w:en:Adolphe Monticelli\"><span t",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Flowers_in_a_Blue_Vase_MET_DT2791.jpg",
+    "bytes": 1849095
+  }
+]

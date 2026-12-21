@@ -1,22 +1,25 @@
-import { type MutableRefObject, type PointerEvent, useCallback, useEffect, useRef } from "react";
+import { memo, type MutableRefObject, type PointerEvent, useCallback, useEffect, useRef } from "react";
 import { type WalkInputController } from "./walkController.js";
 
-const BASE_RADIUS_PX = 52;
-const KNOB_MAX_TRAVEL_PX = 36;
+const BASE_RADIUS_PX = 48;
+const KNOB_MAX_TRAVEL_PX = 28;
 
 /**
- * Pointer-captured mobile virtual joystick (isolated by pointerId so simultaneous
- * right-side drag-to-look never interferes). Updates knob DOM transform via ref
- * for zero React re-renders per touchmove.
+ * Pointer-captured mobile virtual joystick (Section 8.2, R-163, R-064).
+ * - 96px outer ring, 40px thumb, rgba(247,244,238,0.18) fill, 1px hud-line border.
+ * - Updates thumb DOM transform via ref for zero React re-renders per touchmove.
+ * - Sets `will-change: transform` ONLY while dragging and clears it on release.
  */
-export function TouchJoystick({
+export const TouchJoystick = memo(function TouchJoystick({
   inputRef,
   onUserGesture,
   ariaLabel,
+  className = "",
 }: {
   inputRef: MutableRefObject<WalkInputController>;
   onUserGesture: () => void;
   ariaLabel: string;
+  className?: string;
 }) {
   const baseRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
@@ -24,15 +27,14 @@ export function TouchJoystick({
 
   const updateKnobVisual = useCallback((normX: number, normY: number, active: boolean) => {
     const knob = knobRef.current;
-    if (knob) {
-      const tx = normX * KNOB_MAX_TRAVEL_PX;
-      const ty = -normY * KNOB_MAX_TRAVEL_PX; // screen Y down = negative forward
-      knob.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
-      knob.style.opacity = active ? "1" : "0.88";
-    }
+    if (!knob) return;
+    const tx = normX * KNOB_MAX_TRAVEL_PX;
+    const ty = -normY * KNOB_MAX_TRAVEL_PX;
+    knob.style.willChange = active ? "transform" : "auto";
+    knob.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+    knob.style.opacity = active ? "1" : "0.86";
   }, []);
 
-  // Reset joystick visual knob & ring to neutral whenever inputs are cleared (blur, visibility, pagehide, bfcache pageshow)
   useEffect(() => {
     return inputRef.current.onClear(() => {
       updateKnobVisual(0, 0, false);
@@ -48,7 +50,7 @@ export function TouchJoystick({
     const ratio = clampedDist / BASE_RADIUS_PX;
     return {
       x: (dx / dist) * ratio,
-      y: -(dy / dist) * ratio, // pushing finger UP = +forward
+      y: -(dy / dist) * ratio,
     };
   };
 
@@ -71,7 +73,7 @@ export function TouchJoystick({
     try {
       e.currentTarget.setPointerCapture?.(e.pointerId);
     } catch {
-      // Fallback if synthetic pointer event cannot be captured
+      // Ignore synthetic pointer capture error
     }
 
     const vec = computeNormalized(e.clientX, e.clientY);
@@ -107,51 +109,20 @@ export function TouchJoystick({
 
   return (
     <div
-      dir="ltr"
       role="application"
       aria-label={ariaLabel}
+      data-walk-hud="joystick"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={release}
       onPointerCancel={release}
       onLostPointerCapture={release}
       onContextMenu={(e) => e.preventDefault()}
-      className="absolute z-20 p-2.5 touch-none select-none cursor-grab active:cursor-grabbing"
-      style={{
-        bottom: "max(10px, env(safe-area-inset-bottom))",
-        left: "max(12px, env(safe-area-inset-left))",
-      }}
+      className={`om-joystick-zone ${className}`.trim()}
     >
-      <div
-        ref={baseRef}
-        className="relative w-[104px] h-[104px] rounded-full flex items-center justify-center backdrop-blur-md"
-        style={{
-          background: "rgba(255, 250, 248, 0.72)",
-          boxShadow: "var(--om-shadow-soft)",
-        }}
-      >
-        <div
-          className="absolute inset-0 rounded-full border-2 pointer-events-none"
-          style={{ borderColor: "var(--om-border-soft)" }}
-        />
-        {/* Subtle directional dots */}
-        <span className="absolute top-1.5 text-[9px] opacity-40 pointer-events-none">▲</span>
-        <span className="absolute bottom-1.5 text-[9px] opacity-40 pointer-events-none">▼</span>
-        <span className="absolute left-2 text-[9px] opacity-40 pointer-events-none">◀</span>
-        <span className="absolute right-2 text-[9px] opacity-40 pointer-events-none">▶</span>
-
-        <div
-          ref={knobRef}
-          data-joystick-knob="true"
-          className="w-[46px] h-[46px] rounded-full pointer-events-none"
-          style={{
-            background: "var(--om-primary-deep)",
-            boxShadow: "var(--om-shadow-card)",
-            opacity: 0.9,
-            willChange: "transform",
-          }}
-        />
+      <div ref={baseRef} className="om-joystick-base">
+        <div ref={knobRef} data-joystick-knob="true" className="om-joystick-thumb" />
       </div>
     </div>
   );
-}
+});

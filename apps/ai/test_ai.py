@@ -235,3 +235,62 @@ def test_recommend_handles_timeout_and_disabled_and_validation_and_rate_limit() 
     limited = client.post("/recommend", json={"text": "Our trips and funny moments together", "locale": "en"})
     assert limited.status_code == 429
     assert limited.json()["code"] == "AI_RATE_LIMITED"
+
+
+def test_no_emoji_in_fallback_profiles_and_strips_emoji_from_groq_output() -> None:
+    from app import EMOJI_STRIP_RE, FALLBACK_PROFILES, build_system_prompt
+
+    # 1. Every rule-based fallback profile string must be completely emoji-free and exclamation-free (R-178, R-244)
+    for prof in FALLBACK_PROFILES:
+        for field in (
+            prof.title_en,
+            prof.title_ar,
+            prof.summary_en,
+            prof.summary_ar,
+            prof.welcome_en,
+            prof.welcome_ar,
+            prof.final_en,
+            prof.final_ar,
+            prof.quote_en,
+            prof.quote_ar,
+            prof.guestbook_en,
+            prof.guestbook_ar,
+            prof.reason_en,
+            prof.reason_ar,
+        ):
+            assert EMOJI_STRIP_RE.search(field) is None, f"Emoji in fallback {prof.key}: {field}"
+            assert "!" not in field, f"Exclamation in fallback {prof.key}: {field}"
+
+    # 2. System prompt explicitly forbids emoji, sparkle language, and exclamation marks (R-179)
+    sys_prompt = build_system_prompt(("grand-gallery",), ("golden-engraved",), ("playfair",))
+    assert "NEVER use emojis" in sys_prompt
+
+    # 3. Mocked Groq payload containing EN & AR emojis is sanitized cleanly (R-180, R-244)
+    emoji_payload = _valid_model_payload()
+    emoji_payload["summary"]["en"] = "A quiet gallery of memories ✨❤️"
+    emoji_payload["summary"]["ar"] = "معرض هادئ لأجمل الذكريات ✨❤️"
+    emoji_payload["cards"][1]["payload"]["text"]["en"] = "Welcome inside 💌"
+    emoji_payload["cards"][1]["payload"]["text"]["ar"] = "أهلًا بك في الداخل 💌"
+
+    fake_client, _ = _make_fake_client(
+        lambda **_: SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(emoji_payload)))]
+        )
+    )
+    provider = GroqSdkProvider(
+        api_key="gsk_test_fake_key_never_real_12345",
+        client_factory=lambda _k, _t: fake_client,
+    )
+    client = TestClient(create_app(provider=provider))
+    res = client.post(
+        "/recommend",
+        json={"text": "Two quiet years together by the sea", "locale": "en", "occasion": "anniversary"},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["source"] == "ai"
+    assert body["summary"]["en"] == "A quiet gallery of memories"
+    assert body["summary"]["ar"] == "معرض هادئ لأجمل الذكريات"
+    assert body["cards"][1]["payload"]["text"]["en"] == "Welcome inside"
+    assert body["cards"][1]["payload"]["text"]["ar"] == "أهلًا بك في الداخل"
+    assert EMOJI_STRIP_RE.search(json.dumps(body, ensure_ascii=False)) is None

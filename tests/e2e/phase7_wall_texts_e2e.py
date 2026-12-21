@@ -155,17 +155,26 @@ def run_e2e(base_url: str, api_url: str, screenshots_dir: Path | None) -> dict[s
             photo_input.fill("12")
             creator_page.wait_for_timeout(300)
 
-            # 2. Go to Walls step
+            # 2. Go to Walls step and open the Start from a template Sheet
             creator_page.get_by_test_id("wizard-step-tab-walls").click()
             creator_page.get_by_test_id("step-walls").wait_for(timeout=10_000)
+            creator_page.get_by_test_id("walls-open-templates-btn").click()
+            creator_page.get_by_test_id("occasion-template-grid").wait_for(timeout=5_000)
             # Verify all 9 occasion template cards exist
             occasion_count = creator_page.locator('[data-testid^="occasion-card-"]').count()
             assert occasion_count == 9, f"Expected 9 occasion templates, got {occasion_count}"
             mark("02_creator_opens_walls_with_9_occasions")
 
-            # 3. Choose Valentine occasion template
+            # 3. Choose Valentine occasion template (confirm inside sheet if existing text)
             creator_page.get_by_test_id("occasion-card-valentine").locator("button").click()
+            confirm_tpl = creator_page.locator('[data-testid="occasion-template-confirm-apply"]')
+            if confirm_tpl.count() > 0 and confirm_tpl.is_visible():
+                confirm_tpl.click()
             creator_page.get_by_test_id("occasion-template-notice").wait_for(timeout=5_000)
+            # Expand More options disclosure for recipient name & font controls
+            more_btn = creator_page.get_by_test_id("walls-more-options-btn")
+            if more_btn.get_attribute("aria-expanded") != "true":
+                more_btn.click()
             creator_page.get_by_test_id("walls-recipient-input").fill("Sara")
             mark("03_occasion_template_applied")
 
@@ -213,18 +222,23 @@ def run_e2e(base_url: str, api_url: str, screenshots_dir: Path | None) -> dict[s
 
             # 7. Ensure guestbook writing is enabled
             gb_toggle = creator_page.get_by_test_id("walls-allow-guestbook-toggle")
-            assert gb_toggle.is_checked(), "Expected allowGuestbook enabled by default"
+            assert gb_toggle.get_attribute("aria-checked") == "true", "Expected allowGuestbook enabled by default"
             mark("07_guestbook_enabled")
 
             # Capture Mobile Editor screenshots (390x844 EN + AR RTL)
             if screenshots_dir:
                 mobile_page.goto(f"{base_url.rstrip('/')}/#create", wait_until="networkidle")
-                mobile_page.get_by_test_id("wizard-step-tab-walls").click()
+                step_tab = mobile_page.get_by_test_id("wizard-step-tab-walls")
+                if step_tab.is_visible():
+                    step_tab.click()
+                else:
+                    mobile_page.locator(".om-stepper-mobile-trigger").first.click()
+                    mobile_page.get_by_test_id("wizard-step-tab-walls-mobile").click()
                 mobile_page.get_by_test_id("step-walls").wait_for(timeout=10_000)
                 mobile_page.wait_for_timeout(900)
                 snap(mobile_page, "mobile-editor-en.png")
                 # Switch mobile UI to Arabic RTL
-                mobile_page.locator("header button", has_text="العربية").first.click()
+                mobile_page.get_by_test_id("lang-btn-ar").click()
                 mobile_page.wait_for_timeout(700)
                 assert mobile_page.evaluate("() => document.documentElement.dir") == "rtl"
                 snap(mobile_page, "mobile-editor-ar-rtl.png")
@@ -268,19 +282,24 @@ def run_e2e(base_url: str, api_url: str, screenshots_dir: Path | None) -> dict[s
                 assert position_facing_slot(guest_page, "welcome", 2.0)
                 guest_page.wait_for_timeout(800)
                 snap(guest_page, "lobby-welcome-wall.png")
-                # Switch Guest to Arabic to capture Arabic shaping on the real 3D Lobby Welcome Wall!
-                guest_page.locator('button[aria-label*="العربية"], button:has-text("العربية")').first.click()
+                # Switch Guest to Arabic via Menu Sheet to capture Arabic shaping on the real 3D Lobby Welcome Wall!
+                guest_page.get_by_test_id("hud-menu-btn").click()
+                guest_page.get_by_test_id("lang-btn-ar").click()
+                guest_page.keyboard.press("Escape")
                 guest_page.wait_for_timeout(1200)
                 snap(guest_page, "arabic-shaping-rtl.png")
                 # Switch back to English and face Final Message Wall
-                guest_page.locator('button[aria-label*="English"], button:has-text("English")').first.click()
+                guest_page.get_by_test_id("hud-menu-btn").click()
+                guest_page.get_by_test_id("lang-btn-en").click()
+                guest_page.keyboard.press("Escape")
                 guest_page.wait_for_timeout(500)
                 assert position_facing_slot(guest_page, "message", 2.0)
                 guest_page.wait_for_timeout(900)
                 snap(guest_page, "final-message-wall.png")
             mark("11_guest_verified_3d_walls")
 
-            # 12. Guest submits a persistent bilingual Arabic + English + emoji guestbook entry
+            # 12. Guest submits a persistent bilingual Arabic + English + emoji guestbook entry (via Menu Sheet)
+            guest_page.get_by_test_id("hud-menu-btn").click()
             guest_page.get_by_test_id("walk-guestbook-btn").click()
             guest_page.get_by_test_id("guestbook-modal").wait_for(timeout=8_000)
             msg1 = "أجمل متحف في العالم ❤️ Best museum ever!"
@@ -327,6 +346,7 @@ def run_e2e(base_url: str, api_url: str, screenshots_dir: Path | None) -> dict[s
 
             # 17 & 18. Guest attempts HTML/script injection -> harmless plain text, ZERO XSS execution
             xss_payload = "<script>window.__PHASE7_XSS=1</script><img src=x onerror='window.__PHASE7_XSS=1'>"
+            guest_page.get_by_test_id("hud-menu-btn").click()
             guest_page.get_by_test_id("walk-guestbook-btn").click()
             guest_page.get_by_test_id("guestbook-input").fill(xss_payload)
             guest_page.get_by_test_id("guestbook-submit-btn").click()
@@ -341,6 +361,7 @@ def run_e2e(base_url: str, api_url: str, screenshots_dir: Path | None) -> dict[s
             mark("17_18_xss_rendered_harmlessly_as_text")
 
             # 19. Disable guestbook -> confirm server rejects guest submission with 403 GUESTBOOK_DISABLED
+            creator_page.get_by_test_id("hud-menu-btn").click()
             creator_page.get_by_test_id("walk-guestbook-btn").click()
             creator_page.get_by_test_id("guestbook-toggle-allow-btn").click()
             wait_for_diag(creator_page, "d.guestbook && d.guestbook.allowGuestbook === false", 10_000)
@@ -362,6 +383,7 @@ def run_e2e(base_url: str, api_url: str, screenshots_dir: Path | None) -> dict[s
             # 20. Re-enable guestbook & test another valid entry
             creator_page.get_by_test_id("guestbook-toggle-allow-btn").click()
             wait_for_diag(creator_page, "d.guestbook && d.guestbook.allowGuestbook === true", 10_000)
+            guest_page.get_by_test_id("hud-menu-btn").click()
             guest_page.get_by_test_id("walk-guestbook-btn").click()
             guest_page.get_by_test_id("guestbook-input").fill("Re-enabled note! ✨")
             guest_page.get_by_test_id("guestbook-submit-btn").click()
@@ -387,6 +409,8 @@ def run_e2e(base_url: str, api_url: str, screenshots_dir: Path | None) -> dict[s
             creator_page.locator('button[aria-label*="Exit"], button:has-text("Exit")').first.click()
             creator_page.get_by_test_id("share-stop-btn").wait_for(timeout=10_000)
             creator_page.get_by_test_id("share-stop-btn").click()
+            creator_page.get_by_test_id("share-stop-confirm-yes").wait_for(timeout=5_000)
+            creator_page.get_by_test_id("share-stop-confirm-yes").click()
             wait_for_diag(guest_page, "d.multiplayer && d.multiplayer.status === 'revoked'", 15_000)
             guest_page.goto(share_url, wait_until="networkidle")
             guest_page.get_by_test_id("guest-error-revoked").wait_for(timeout=15_000)

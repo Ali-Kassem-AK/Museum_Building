@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import type {
   Locale,
@@ -6,13 +6,21 @@ import type {
   MuseumSlot,
   MuseumWallText,
 } from "@our-museum/shared";
+import { t } from "@our-museum/ui";
 import { GeneratedLayoutGeometry } from "../../walk/GeneratedLayoutGeometry.js";
 import { WallTextLayer } from "../../wallText/WallTextLayer.js";
 
 const DEG_TO_RAD = Math.PI / 180;
 
-function WallFocusCamera({ slot }: { slot: MuseumSlot }) {
-  const { camera } = useThree();
+function WallFocusCamera({
+  slot,
+  invalidateKey,
+}: {
+  slot: MuseumSlot;
+  invalidateKey: string;
+}) {
+  const { camera, invalidate } = useThree();
+
   useEffect(() => {
     const rotRad = slot.rotationY * DEG_TO_RAD;
     const nx = Math.sin(rotRad);
@@ -25,7 +33,16 @@ function WallFocusCamera({ slot }: { slot: MuseumSlot }) {
     );
     camera.lookAt(slot.position[0], slot.position[1], slot.position[2]);
     camera.updateProjectionMatrix();
-  }, [camera, slot]);
+    invalidate();
+  }, [camera, invalidate, slot]);
+
+  // Re-render demand frame whenever wall text content/style/locale updates or fonts resolve
+  useEffect(() => {
+    invalidate();
+    const timer = window.setTimeout(() => invalidate(), 360);
+    return () => window.clearTimeout(timer);
+  }, [invalidate, invalidateKey]);
+
   return null;
 }
 
@@ -58,12 +75,14 @@ function SelectableEmptyTextSlots({
               onSelectSlot(s.id);
             }}
           >
-            <planeGeometry args={[Math.max(0.55, s.maxWidth - 0.1), Math.max(0.45, s.maxHeight - 0.1)]} />
+            <planeGeometry
+              args={[Math.max(0.55, s.maxWidth - 0.1), Math.max(0.45, s.maxHeight - 0.1)]}
+            />
             <meshStandardMaterial
-              color={isSel ? "#FBCFE8" : "#CCFBF1"}
-              emissive={isSel ? "#E86A8A" : "#0F766E"}
-              emissiveIntensity={isSel ? 0.35 : 0.12}
-              roughness={0.7}
+              color={isSel ? "#F3E4E1" : "#E2DCD2"}
+              emissive={isSel ? "#8E2F2F" : "#5C5650"}
+              emissiveIntensity={isSel ? 0.16 : 0.05}
+              roughness={0.85}
             />
           </mesh>
         );
@@ -83,9 +102,11 @@ export interface WallTextPreview3DProps {
 }
 
 /**
- * Interactive 3D museum wall preview inside the Creator Wizard's "Words on the Walls" step.
- * Positions the camera directly in front of the chosen wall inside the REAL generated museum
- * geometry, renders the live 3D `WallTextLayer`, and supports tapping/clicking text walls in 3D.
+ * Embedded 3D wall preview for Step 6 Words (Section 2A.6 & 7.8, R-061, R-237):
+ * - Renders strictly on demand (`frameloop="demand"`) instead of a continuous loop
+ * - Caps `devicePixelRatio` at 1.5
+ * - Pauses & unmounts WebGL context when off-screen (IntersectionObserver) or tab hidden
+ *   (`visibilitychange`) so only one WebGL context ever exists at a time.
  */
 export function WallTextPreview3D({
   layout,
@@ -96,6 +117,33 @@ export function WallTextPreview3D({
   reducedMotion,
   onSelectSlot,
 }: WallTextPreview3DProps) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [inView, setInView] = useState(true);
+  const [tabVisible, setTabVisible] = useState(() =>
+    typeof document === "undefined" ? true : document.visibilityState !== "hidden",
+  );
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onVis = () => setTabVisible(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const el = hostRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setInView(entries.some((e) => e.isIntersecting));
+      },
+      { rootMargin: "120px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const textSlots = useMemo(
     () => layout.slots.filter((s) => s.kind === "text" || s.kind === "any"),
     [layout.slots],
@@ -109,43 +157,68 @@ export function WallTextPreview3D({
     return set;
   }, [wallTexts, layout.slots]);
 
+  const invalidateKey = useMemo(() => {
+    const active = wallTexts.find((w) => w.slotId === selectedSlot.id);
+    return [
+      selectedSlot.id,
+      locale,
+      allowGuestbook ? "1" : "0",
+      reducedMotion ? "1" : "0",
+      active?.text.en ?? "",
+      active?.text.ar ?? "",
+      active?.styleId ?? "",
+      active?.fontId ?? "",
+      active?.color ?? "",
+      active?.scale ?? 1,
+      active?.direction ?? "auto",
+      active?.animation ?? "none",
+      wallTexts.length,
+    ].join("|");
+  }, [allowGuestbook, locale, reducedMotion, selectedSlot.id, wallTexts]);
+
+  const shouldRenderCanvas = inView && tabVisible;
+
   return (
     <div
+      ref={hostRef}
       data-testid="wall-text-3d-preview"
-      className="relative w-full h-[250px] sm:h-[310px] rounded-2xl overflow-hidden border"
-      style={{
-        borderColor: "var(--om-border-soft)",
-        background: "#FFEFF4",
-      }}
+      className="om-wall-preview-stage"
     >
-      <Canvas
-        dpr={[1, 1.75]}
-        camera={{ fov: 50, near: 0.08, far: 80 }}
-        gl={{ antialias: true, preserveDrawingBuffer: true, powerPreference: "high-performance" }}
-      >
-        <WallFocusCamera slot={selectedSlot} />
-        <GeneratedLayoutGeometry layout={layout} occupiedSlotIds={occupiedSlotIds} />
-        <WallTextLayer
-          layout={layout}
-          wallTexts={wallTexts}
-          guestbookEntries={[]}
-          allowGuestbook={allowGuestbook}
-          locale={locale}
-          reducedMotion={reducedMotion}
-          highlightedSlotId={selectedSlot.id}
-          onSelectTextSlot={onSelectSlot}
-          onOpenGuestbook={() => {
-            const gb = layout.slots.find((s) => s.special === "guestbook");
-            if (gb) onSelectSlot(gb.id);
-          }}
-        />
-        <SelectableEmptyTextSlots
-          slots={textSlots}
-          occupiedIds={occupiedSlotIds}
-          selectedSlotId={selectedSlot.id}
-          onSelectSlot={onSelectSlot}
-        />
-      </Canvas>
+      {shouldRenderCanvas ? (
+        <Canvas
+          frameloop="demand"
+          dpr={[1, 1.5]}
+          camera={{ fov: 50, near: 0.08, far: 80 }}
+          gl={{ antialias: true, preserveDrawingBuffer: true, powerPreference: "default" }}
+        >
+          <WallFocusCamera slot={selectedSlot} invalidateKey={invalidateKey} />
+          <GeneratedLayoutGeometry layout={layout} occupiedSlotIds={occupiedSlotIds} />
+          <WallTextLayer
+            layout={layout}
+            wallTexts={wallTexts}
+            guestbookEntries={[]}
+            allowGuestbook={allowGuestbook}
+            locale={locale}
+            reducedMotion={reducedMotion}
+            highlightedSlotId={selectedSlot.id}
+            onSelectTextSlot={onSelectSlot}
+            onOpenGuestbook={() => {
+              const gb = layout.slots.find((s) => s.special === "guestbook");
+              if (gb) onSelectSlot(gb.id);
+            }}
+          />
+          <SelectableEmptyTextSlots
+            slots={textSlots}
+            occupiedIds={occupiedSlotIds}
+            selectedSlotId={selectedSlot.id}
+            onSelectSlot={onSelectSlot}
+          />
+        </Canvas>
+      ) : (
+        <div className="om-wall-preview-paused">
+          <span className="om-small">{t(locale, "walls.previewPaused")}</span>
+        </div>
+      )}
     </div>
   );
 }

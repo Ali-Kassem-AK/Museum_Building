@@ -36,8 +36,8 @@ describe("PWA manifest, icons, service worker, and install banner logic", () => 
     expect(manifest.display_override).toEqual(["fullscreen", "standalone"]);
     // Must not force orientation via manifest lock
     expect(manifest.orientation).toBeUndefined();
-    expect(manifest.theme_color).toBe("#FFEFF4");
-    expect(manifest.background_color).toBe("#FFF9F5");
+    expect(manifest.theme_color).toBe("#F7F4EE");
+    expect(manifest.background_color).toBe("#F7F4EE");
 
     const requiredIcons = [
       { sizes: "192x192", purpose: "any" },

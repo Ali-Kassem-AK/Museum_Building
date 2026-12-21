@@ -7,7 +7,11 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "validate": "pnpm --filter @our-museum/shared validate",
+    "validate": "pnpm --filter @our-museum/shared validate && node scripts/check-contrast.mjs && node scripts/check-inline-styles.mjs",
+    "check:budgets": "node scripts/check-budgets.mjs",
+    "check:budgets:warn": "node scripts/check-budgets.mjs --warn",
+    "check:contrast": "node scripts/check-contrast.mjs",
+    "check:lighthouse": "node scripts/run-lighthouse.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -21,11 +25,15 @@
     "dev:api": "pnpm --filter @our-museum/api dev"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.25.0",
+    "@playwright/test": "^1.66.1",
     "eslint": "^9.25.0",
     "eslint-plugin-react-hooks": "^5.2.0",
     "globals": "^16.0.0",
+    "lighthouse": "^13.9.1",
     "prettier": "^3.5.3",
+    "sharp": "^0.35.6",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.31.0",
     "vitest": "^3.1.2"

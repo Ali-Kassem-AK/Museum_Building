@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ArrowLeft, Eye, Menu, Mic, MicOff, X } from "lucide-react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type * as THREE from "three";
 import type {
@@ -18,8 +19,9 @@ import type {
   MuseumEmoteId,
   MuseumWallText,
 } from "@our-museum/shared";
-import { t } from "@our-museum/ui";
+import { Button, ProgressBar, t, useLowEndMode } from "@our-museum/ui";
 import { useAppStore } from "../store.js";
+import "./hud.css";
 import type {
   ArtworkDiagnosticsSnapshot,
   ArtworkSystemBridge,
@@ -110,7 +112,7 @@ import {
   type CharacterPose,
 } from "./characterAnimation.js";
 import { CharacterRig } from "./CharacterRig.js";
-import { LandscapeGate } from "./LandscapeGate.js";
+import { HudMenuSheet } from "./HudMenuSheet.js";
 import { PHASE1_TEST_ROOM } from "./testRoomFixture.js";
 import { TouchJoystick } from "./TouchControls.js";
 import { WalkAudioEngine } from "./walkAudio.js";
@@ -387,6 +389,7 @@ function WalkRigLoop({
   mpClientRef,
   forceLocalVisibleRef,
   sceneBridgeRef,
+  onFirstFrame,
 }: {
   characterBase: CharacterBase;
   targetFov: number;
@@ -404,6 +407,7 @@ function WalkRigLoop({
   mpClientRef: MutableRefObject<MuseumMultiplayerClient | null>;
   forceLocalVisibleRef: MutableRefObject<boolean>;
   sceneBridgeRef: MutableRefObject<{ gl: THREE.WebGLRenderer; scene: THREE.Scene } | null>;
+  onFirstFrame?: () => void;
 }) {
   const { camera, gl, scene } = useThree();
   const samplesRef = useRef<number[]>([]);
@@ -411,6 +415,7 @@ function WalkRigLoop({
   const startedAtRef = useRef(performance.now());
   const lastReportRef = useRef(performance.now());
   const allTimeMinRef = useRef(Number.POSITIVE_INFINITY);
+  const firstFrameFiredRef = useRef(false);
 
   useEffect(() => {
     sceneBridgeRef.current = { gl, scene };
@@ -433,6 +438,11 @@ function WalkRigLoop({
   }, [camera, targetFov, targetFar]);
 
   useFrame((_state, delta) => {
+    if (!firstFrameFiredRef.current) {
+      firstFrameFiredRef.current = true;
+      onFirstFrame?.();
+    }
+    if (typeof document !== "undefined" && document.hidden) return;
     // 1. Step movement, collision & dual camera controller (zero React state updates)
     const snap = controllerRef.current.step(
       delta,
@@ -534,14 +544,17 @@ const INITIAL_PERF: WalkPerfSnapshot = {
   animState: "idle",
 };
 
+const WALK_HINT_STORAGE_KEY = "om_walk_hint_seen_v2";
+
 export function WalkDemo() {
   const locale = useAppStore((s) => s.locale);
-  const toggleLocale = useAppStore((s) => s.toggleLocale);
+  const setLocale = useAppStore((s) => s.setLocale);
   const exitWalk = useAppStore((s) => s.exitWalk);
   const walkSession = useAppStore((s) => s.walkSession);
   const activeColliders = walkSession ? walkSession.layout.colliders : PHASE1_TEST_ROOM.colliders;
   const activeSpawn = walkSession ? walkSession.spawn : PHASE1_TEST_ROOM.spawn;
   const viewport = useMobileViewport();
+  const { isLowEnd } = useLowEndMode();
 
   const [debugMode, setDebugMode] = useState<boolean>(() =>
     typeof window !== "undefined"
@@ -554,7 +567,24 @@ export function WalkDemo() {
   const [muted, setMuted] = useState(false);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [hintDismissed, setHintDismissed] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [keepsakesOpen, setKeepsakesOpen] = useState(false);
+  const [tabHidden, setTabHidden] = useState<boolean>(() =>
+    typeof document !== "undefined" ? document.hidden : false,
+  );
+  // 3D Loading fade (400ms) + delayed HUD reveal (600ms delay -> 240ms fade; Section 2B.4, R-088, R-158)
+  const [loadingPhase, setLoadingPhase] = useState<"loading" | "fading" | "done">("loading");
+  const [hudRevealed, setHudRevealed] = useState<boolean>(false);
+  const [hudIdle, setHudIdle] = useState<boolean>(false);
+  const hudIdleRef = useRef(false);
+  const [hintDismissed, setHintDismissed] = useState<boolean>(() => {
+    try {
+      return typeof window !== "undefined" && window.localStorage.getItem(WALK_HINT_STORAGE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
   const [perfDisplay, setPerfDisplay] = useState<WalkPerfSnapshot>(INITIAL_PERF);
   const [lookCloser, setLookCloser] = useState<LookCloserArtworkContext | null>(null);
   const [nearbyVideo, setNearbyVideo] = useState<{
@@ -680,7 +710,7 @@ export function WalkDemo() {
   const canUsePointerLockRef = useRef(viewport.canUsePointerLock);
   const lastPointerTypeRef = useRef<string | null>(null);
   const debugModeRef = useRef(debugMode);
-  const gateActiveRef = useRef(viewport.showLandscapeGate);
+  const gateActiveRef = useRef(false);
   const walkSessionRef = useRef(walkSession);
   const activeCollidersRef = useRef(activeColliders);
   const interactedMoveRef = useRef(false);
@@ -690,9 +720,10 @@ export function WalkDemo() {
   pointerLockedRef.current = pointerLocked;
   canUsePointerLockRef.current = viewport.canUsePointerLock;
   debugModeRef.current = debugMode;
-  gateActiveRef.current = viewport.showLandscapeGate;
+  gateActiveRef.current = false;
   walkSessionRef.current = walkSession;
   activeCollidersRef.current = activeColliders;
+  hudIdleRef.current = hudIdle;
 
   // Cleanly reset controller, animation, camera mode, Look Closer, and input when switching
   // between the Phase 1 test room and a generated museum layout.
@@ -767,27 +798,97 @@ export function WalkDemo() {
     });
   }, [framing]);
 
-  // Clear inputs whenever portrait gate activates (unmounting Canvas)
-  useEffect(() => {
-    if (viewport.showLandscapeGate) {
-      inputRef.current.clearAll();
+  const dismissWalkHint = useCallback(() => {
+    setHintDismissed(true);
+    try {
+      window.localStorage.setItem(WALK_HINT_STORAGE_KEY, "1");
+    } catch {
+      // Ignore storage quota errors
     }
-  }, [viewport.showLandscapeGate]);
+  }, []);
 
-  // Auto-dismiss first-use hint after 8 seconds so the museum remains unobstructed
+  // First-frame 400ms loading fade -> 600ms delay -> 240ms HUD reveal (Section 2B.4, R-088, R-158)
+  const handleFirstFrame = useCallback(() => {
+    setLoadingPhase((prev) => (prev === "loading" ? "fading" : prev));
+  }, []);
+
   useEffect(() => {
-    if (viewport.showLandscapeGate || hintDismissed) return;
-    const timer = window.setTimeout(() => setHintDismissed(true), 8000);
+    const safetyTimer = window.setTimeout(() => {
+      setLoadingPhase((prev) => (prev === "loading" ? "fading" : prev));
+    }, 1800);
+    return () => window.clearTimeout(safetyTimer);
+  }, []);
+
+  useEffect(() => {
+    if (loadingPhase !== "fading") return;
+    const reduced =
+      isLowEnd ||
+      (typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const doneTimer = window.setTimeout(() => setLoadingPhase("done"), reduced ? 0 : 400);
+    return () => window.clearTimeout(doneTimer);
+  }, [loadingPhase, isLowEnd]);
+
+  useEffect(() => {
+    if (loadingPhase !== "done") return;
+    const reduced =
+      isLowEnd ||
+      (typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    // 400ms loading fade + 200ms calm pause = 600ms after first frame before HUD fades in over 240ms (R-088)
+    const hudTimer = window.setTimeout(() => setHudRevealed(true), reduced ? 0 : 200);
+    return () => window.clearTimeout(hudTimer);
+  }, [loadingPhase, isLowEnd]);
+
+  // Pause 3D render loop when tab is hidden (Section 2A.4, R-048)
+  useEffect(() => {
+    const onVis = () => setTabHidden(document.hidden);
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+
+  // Auto-dismiss first-use hint after 6 seconds (Section 8.2, R-165)
+  useEffect(() => {
+    if (hintDismissed || !hudRevealed) return;
+    const timer = window.setTimeout(dismissWalkHint, 6000);
     return () => window.clearTimeout(timer);
-  }, [viewport.showLandscapeGate, hintDismissed]);
+  }, [hintDismissed, hudRevealed, dismissWalkHint]);
+
+  // HUD Auto-Hide after 4s idle while walking; paused when any overlay/sheet/modal is open (R-164, R-242)
+  const overlayBlocksAutoHide =
+    menuOpen || chatOpen || guestbookOpen || Boolean(lookCloser) || Boolean(selfiePreview) || keepsakesOpen;
+
+  useEffect(() => {
+    if (overlayBlocksAutoHide) {
+      setHudIdle(false);
+      return;
+    }
+    let idleTimer = window.setTimeout(() => setHudIdle(true), 4000);
+    const wakeHud = () => {
+      if (hudIdleRef.current) setHudIdle(false);
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(() => setHudIdle(true), 4000);
+    };
+    window.addEventListener("pointerdown", wakeHud, { passive: true });
+    window.addEventListener("pointermove", wakeHud, { passive: true });
+    window.addEventListener("keydown", wakeHud, { passive: true });
+    window.addEventListener("touchstart", wakeHud, { passive: true });
+    return () => {
+      window.clearTimeout(idleTimer);
+      window.removeEventListener("pointerdown", wakeHud);
+      window.removeEventListener("pointermove", wakeHud);
+      window.removeEventListener("keydown", wakeHud);
+      window.removeEventListener("touchstart", wakeHud);
+    };
+  }, [overlayBlocksAutoHide]);
 
   const markInteracted = useCallback((kind: "move" | "look") => {
     if (kind === "move") interactedMoveRef.current = true;
     else interactedLookRef.current = true;
     if (interactedMoveRef.current && interactedLookRef.current) {
-      setHintDismissed(true);
+      dismissWalkHint();
     }
-  }, []);
+  }, [dismissWalkHint]);
 
   const ensureAudioUnlocked = useCallback(() => {
     audioRef.current.unlock();
@@ -821,9 +922,38 @@ export function WalkDemo() {
     });
     voiceClientRef.current = voiceClient;
 
+    // Throttle non-urgent presence UI state updates to <= 4/sec (Section 2A.6, R-063)
+    let lastMpCommit = 0;
+    let pendingMpTimer: number | null = null;
+    let pendingMpNext: MultiplayerClientState | null = null;
+    let prevUrgentKey = "";
+
+    const commitMpState = (next: MultiplayerClientState) => {
+      lastMpCommit = performance.now();
+      pendingMpNext = null;
+      setMpState(next);
+    };
+
     const client = new MuseumMultiplayerClient(mpConfig, {
       onStateChange: (next) => {
-        setMpState(next);
+        const urgentKey = `${next.status}|${next.chatMessages.length}|${next.followState.status}|${next.pointedArtwork?.artworkId ?? ""}|${next.lastEmote?.nonce ?? 0}|${next.lastHeart?.nonce ?? 0}`;
+        const now = performance.now();
+        if (urgentKey !== prevUrgentKey || now - lastMpCommit >= 250) {
+          prevUrgentKey = urgentKey;
+          if (pendingMpTimer !== null) {
+            window.clearTimeout(pendingMpTimer);
+            pendingMpTimer = null;
+          }
+          commitMpState(next);
+        } else {
+          pendingMpNext = next;
+          if (pendingMpTimer === null) {
+            pendingMpTimer = window.setTimeout(() => {
+              pendingMpTimer = null;
+              if (pendingMpNext) commitMpState(pendingMpNext);
+            }, 250 - (now - lastMpCommit));
+          }
+        }
         if (next.lastHeart) {
           const senderKey = next.lastHeart.senderParticipantId ?? next.lastHeart.senderRole;
           if (senderKey !== next.selfParticipantId) {
@@ -888,6 +1018,7 @@ export function WalkDemo() {
     window.addEventListener("pagehide", onPageHide);
 
     return () => {
+      if (pendingMpTimer !== null) window.clearTimeout(pendingMpTimer);
       window.removeEventListener("pagehide", onPageHide);
       client.dispose();
       mpClientRef.current = null;
@@ -1036,6 +1167,54 @@ export function WalkDemo() {
     exitWalk();
   }, [exitWalk]);
 
+  const handleSelectCameraMode = useCallback(
+    (next: CameraMode) => {
+      if (next === cameraMode) return;
+      ensureAudioUnlocked();
+      const applied = controllerRef.current.toggleCameraMode();
+      setCameraMode(applied);
+      mpClientRef.current?.sendProfile({ cameraMode: applied });
+    },
+    [cameraMode, ensureAudioUnlocked],
+  );
+
+  const handleSelectCharacter = useCallback(
+    (next: CharacterBase) => {
+      if (next === characterBase) return;
+      ensureAudioUnlocked();
+      setCharacterBase(next);
+      mpClientRef.current?.sendProfile({ characterBase: next });
+    },
+    [characterBase, ensureAudioUnlocked],
+  );
+
+  const handleSetMuted = useCallback(
+    (nextMuted: boolean) => {
+      ensureAudioUnlocked();
+      audioRef.current.setMuted(nextMuted);
+      setMuted(nextMuted);
+    },
+    [ensureAudioUnlocked],
+  );
+
+  const handleOpenGuestbookModal = useCallback(() => {
+    inputRef.current.clearAll();
+    if (document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+    setGuestbookError(null);
+    setGuestbookOpen(true);
+    const refresh = walkSessionRef.current?.guestbookActions?.refreshEntries;
+    if (refresh) {
+      void refresh().then((res) => {
+        if (res.ok) {
+          setGuestbookEntries(res.guestbookEntries);
+          setAllowGuestbook(res.allowGuestbook);
+        }
+      });
+    }
+  }, []);
+
   const handleSelectArtwork = useCallback((artwork: MuseumArtwork, isCinemaScreen: boolean) => {
     // Pause walking input cleanly before presenting Look Closer so movement never sticks
     inputRef.current.clearAll();
@@ -1051,13 +1230,35 @@ export function WalkDemo() {
           artworkBridgeRef.current?.getVideoItem(artwork.id) ??
           null
         : null;
+    const list = walkSessionRef.current?.artworks ?? EMPTY_ARTWORKS;
+    const idx = list.findIndex((a) => a.id === artwork.id);
     setLookCloser({
       artwork,
       isCinemaScreen,
       surfaceId,
+      artworkIndex: idx >= 0 ? idx + 1 : 1,
       videoState,
     });
   }, []);
+
+  const handleNavigateLookCloser = useCallback(
+    (direction: "prev" | "next") => {
+      const list = walkSessionRef.current?.artworks ?? EMPTY_ARTWORKS;
+      const current = lookCloserRef.current;
+      if (!current || list.length < 2) return;
+      const idx = list.findIndex((a) => a.id === current.artwork.id);
+      const safeIdx = idx >= 0 ? idx : 0;
+      const nextIdx =
+        direction === "next"
+          ? (safeIdx + 1) % list.length
+          : (safeIdx - 1 + list.length) % list.length;
+      const nextArtwork = list[nextIdx];
+      if (nextArtwork) {
+        handleSelectArtwork(nextArtwork, false);
+      }
+    },
+    [handleSelectArtwork],
+  );
 
   const handleCloseLookCloser = useCallback(() => {
     const current = lookCloserRef.current;
@@ -1481,30 +1682,10 @@ export function WalkDemo() {
     }
   };
 
-  // Portrait phone gate: do NOT mount the expensive 3D Canvas until the phone is horizontal
-  if (viewport.showLandscapeGate) {
-    return (
-      <LandscapeGate
-        locale={locale}
-        onToggleLocale={toggleLocale}
-        onExit={handleExit}
-      />
-    );
-  }
-
-  const glassPillStyle = {
-    minHeight: "44px",
-    background: "rgba(255, 250, 248, 0.84)",
-    border: "1px solid var(--om-border-soft)",
-    boxShadow: "var(--om-shadow-card)",
-    color: "var(--om-ink)",
-  } as const;
+  const placedArtworksCount = walkSession?.artworks?.length ?? 0;
 
   return (
-    <div
-      className="fixed inset-0 w-full overflow-hidden overscroll-none select-none"
-      style={{ height: "100dvh" }}
-    >
+    <div dir={locale === "ar" ? "rtl" : "ltr"} className="om-walk-root">
       {/* Interactive full-viewport 3D look surface */}
       <div
         ref={canvasSurfaceRef}
@@ -1515,9 +1696,13 @@ export function WalkDemo() {
         onLostPointerCapture={onSurfacePointerEnd}
         onDoubleClick={viewport.canUsePointerLock ? handleRequestPointerLock : undefined}
         onContextMenu={(e) => e.preventDefault()}
-        className="h-full w-full touch-none cursor-grab active:cursor-grabbing"
+        className="om-walk-surface"
       >
-        <Canvas dpr={[1, 2]} camera={{ fov: framing.fov, near: 0.1, far: walkSession ? 220 : 60 }}>
+        <Canvas
+          frameloop={tabHidden ? "never" : "always"}
+          dpr={[1, 2]}
+          camera={{ fov: framing.fov, near: 0.1, far: walkSession ? 220 : 60 }}
+        >
           {walkSession ? (
             <Suspense fallback={null}>
               <GeneratedLayoutGeometry
@@ -1542,14 +1727,7 @@ export function WalkDemo() {
                 allowGuestbook={allowGuestbook}
                 locale={locale}
                 guestbookPage={guestbookWallPage}
-                onOpenGuestbook={() => {
-                  inputRef.current.clearAll();
-                  if (document.pointerLockElement) {
-                    document.exitPointerLock?.();
-                  }
-                  setGuestbookError(null);
-                  setGuestbookOpen(true);
-                }}
+                onOpenGuestbook={handleOpenGuestbookModal}
                 onDiagnostics={(snap) => {
                   wallTextDiagRef.current = snap;
                 }}
@@ -1563,7 +1741,7 @@ export function WalkDemo() {
                         key={pid}
                         interpolator={remoteRegistryRef.current.getOrCreate(pid)}
                         characterBase={remote.characterBase}
-                        badgeLabel={`${remote.displayName} · ${remote.cameraMode === "first" ? "1P" : "3P"}${remote.voiceSpeaking ? " 🎙️" : ""}`}
+                        badgeLabel={`${remote.displayName} · ${remote.cameraMode === "first" ? "1P" : "3P"}`}
                         voiceSpeaking={Boolean(remote.voiceSpeaking)}
                         activeEmote={remote.emoteId ?? null}
                         heartBurstNonce={heartNoncesById[pid] ?? 0}
@@ -1598,480 +1776,351 @@ export function WalkDemo() {
             mpClientRef={mpClientRef}
             forceLocalVisibleRef={forceLocalVisibleRef}
             sceneBridgeRef={sceneBridgeRef}
+            onFirstFrame={handleFirstFrame}
           />
         </Canvas>
       </div>
 
-      {/* Minimal, premium single-row floating top HUD (safe-area aware, zero debug clutter) */}
-      <div
-        data-walk-hud="topbar"
-        className="pointer-events-none absolute top-0 left-0 right-0 z-20 flex items-center justify-between gap-2"
-        style={{
-          paddingTop: "max(10px, env(safe-area-inset-top))",
-          paddingLeft: "max(12px, env(safe-area-inset-left))",
-          paddingRight: "max(12px, env(safe-area-inset-right))",
-        }}
-      >
-        {/* Start cluster: Exit + Language */}
-        <div className="pointer-events-auto flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleExit}
-            aria-label={t(locale, "walk.exit")}
-            className="inline-flex items-center gap-1.5 rounded-full px-3.5 text-xs sm:text-sm font-bold backdrop-blur-md transition-transform active:scale-95"
-            style={glassPillStyle}
-          >
-            <span aria-hidden="true">{locale === "ar" ? "→" : "←"}</span>
-            <span>{t(locale, "walk.exit")}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleLocale}
-            aria-label={
-              locale === "en" ? t(locale, "lang.switchToAr") : t(locale, "lang.switchToEn")
-            }
-            className="inline-flex items-center justify-center rounded-full px-3 text-xs font-bold backdrop-blur-md transition-transform active:scale-95"
-            style={{
-              ...glassPillStyle,
-              color: "var(--om-primary-deep)",
-            }}
-          >
-            {locale === "en" ? t(locale, "lang.switchToAr") : t(locale, "lang.switchToEn")}
-          </button>
+      {/* 3D Loading Overlay (Section 7.11, R-088, R-158): fades 400ms to first frame */}
+      {loadingPhase !== "done" && (
+        <div
+          data-testid="walk-loading-overlay"
+          className={`om-walk-loading ${loadingPhase === "fading" ? "om-walk-loading--fade" : ""}`.trim()}
+        >
+          <span className="om-walk-loading-wordmark">Our Museum</span>
+          <p className="om-caption om-walk-loading-caption">{t(locale, "walk.preparingRooms")}</p>
+          <div className="om-walk-loading-bar">
+            <ProgressBar label={t(locale, "walk.preparingRooms")} />
+          </div>
         </div>
+      )}
 
-        {/* End cluster: Guestbook, View (1P/3P), Character (Her/Him), Sound (On/Muted), Desktop-only Mouse Look */}
-        <div className="pointer-events-auto flex items-center gap-1.5">
-          {walkSession && (
+      {/* Only permitted gradient in the app: 96px top HUD scrim (Section 8.6, R-170) */}
+      <div className="om-hud-top-scrim" aria-hidden="true" />
+
+      {/* Quiet-gallery HUD Layer (fades in 240ms after 600ms delay; auto-hides after 4s idle) */}
+      <div
+        className={[
+          "om-hud-layer",
+          !hudRevealed ? "om-hud-layer--hidden" : "",
+          hudIdle ? "om-hud-layer--idle" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      >
+        {/* Persistent Top HUD Row (max 4 phone controls: Exit, Mic, Menu, Chat; R-075, R-160) */}
+        <div data-walk-hud="topbar" className="om-hud-top">
+          <div className="om-hud-cluster">
             <button
               type="button"
-              data-testid="walk-guestbook-btn"
+              data-testid="walk-exit-btn"
+              onClick={handleExit}
+              aria-label={t(locale, "walk.exit")}
+              className="om-hud-btn om-hud-surface om-hud-exit om-hud-btn--labeled"
+            >
+              <ArrowLeft size={20} strokeWidth={1.5} className="om-icon-mirror" aria-hidden="true" />
+              <span className="om-hud-desktop-label">{t(locale, "walk.exit")}</span>
+            </button>
+          </div>
+
+          <div className="om-hud-cluster om-hud-autohide">
+            {/* Voice Mic toggle (multiplayer sessions only) */}
+            {walkSession?.multiplayer && mpState && (
+              voiceState.status !== "connected" ? (
+                <button
+                  type="button"
+                  data-testid="mp-voice-join-btn"
+                  aria-label={t(locale, "mp.voiceJoin")}
+                  onClick={() => {
+                    ensureAudioUnlocked();
+                    const cfg = walkSession.multiplayer;
+                    if (cfg) {
+                      void voiceClientRef.current?.connect(() => cfg.fetchVoiceTicket(cfg.displayName));
+                    }
+                  }}
+                  className="om-hud-btn om-hud-surface"
+                >
+                  <Mic size={20} strokeWidth={1.5} aria-hidden="true" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="mp-voice-mute-btn"
+                  aria-pressed={!voiceState.muted}
+                  aria-label={voiceState.muted ? t(locale, "mp.voiceUnmuteBtn") : t(locale, "mp.voiceMuteBtn")}
+                  onClick={() => {
+                    ensureAudioUnlocked();
+                    void voiceClientRef.current?.toggleMute();
+                  }}
+                  className={`om-hud-btn om-hud-surface ${voiceState.muted ? "" : "om-hud-btn--live"}`.trim()}
+                >
+                  {voiceState.muted ? (
+                    <MicOff size={20} strokeWidth={1.5} aria-hidden="true" />
+                  ) : (
+                    <Mic size={20} strokeWidth={1.5} aria-hidden="true" />
+                  )}
+                </button>
+              )
+            )}
+
+            {/* View toggle (desktop >= 768px persistent; mobile lives in Menu Sheet per 2A.7) */}
+            <button
+              type="button"
+              data-testid="walk-view-toggle-btn"
+              onClick={handleToggleCamera}
+              aria-label={
+                cameraMode === "first"
+                  ? t(locale, "walk.switchToThird")
+                  : t(locale, "walk.switchToFirst")
+              }
+              className={`om-hud-btn om-hud-surface om-hud-view-desktop ${cameraMode === "third" ? "om-hud-btn--active" : ""}`.trim()}
+            >
+              <Eye size={20} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+
+            {/* Menu Sheet button */}
+            <button
+              type="button"
+              data-testid="hud-menu-btn"
+              aria-label={t(locale, "walk.menuOpen")}
+              aria-expanded={menuOpen}
               onClick={() => {
                 inputRef.current.clearAll();
-                if (document.pointerLockElement) {
-                  document.exitPointerLock?.();
-                }
-                setGuestbookError(null);
-                setGuestbookOpen(true);
-                const refresh = walkSession.guestbookActions?.refreshEntries;
-                if (refresh) {
-                  void refresh().then((res) => {
-                    if (res.ok) {
-                      setGuestbookEntries(res.guestbookEntries);
-                      setAllowGuestbook(res.allowGuestbook);
-                    }
-                  });
-                }
+                if (document.pointerLockElement) document.exitPointerLock?.();
+                setMenuOpen(true);
               }}
-              aria-label={t(locale, "guestbook.hudBtn")}
-              className="inline-flex items-center gap-1.5 rounded-full px-3 text-xs sm:text-sm font-bold backdrop-blur-md transition-transform active:scale-95"
-              style={glassPillStyle}
+              className="om-hud-btn om-hud-surface"
             >
-              <span aria-hidden="true">✍️</span>
-              <span className="hidden sm:inline">{t(locale, "guestbook.hudBtn")}</span>
-              {guestbookEntries.length > 0 && (
-                <span
-                  data-testid="walk-guestbook-badge"
-                  className="rounded-full px-1.5 py-0.2 text-[10px] font-extrabold text-white"
-                  style={{ background: "var(--om-primary-deep)" }}
-                >
-                  {guestbookEntries.length}
-                </span>
-              )}
+              <Menu size={20} strokeWidth={1.5} aria-hidden="true" />
             </button>
-          )}
-          <button
-            type="button"
-            onClick={handleToggleCamera}
-            aria-label={
-              cameraMode === "first"
-                ? t(locale, "walk.switchToThird")
-                : t(locale, "walk.switchToFirst")
-            }
-            className="inline-flex items-center gap-1.5 rounded-full px-3.5 text-xs sm:text-sm font-bold backdrop-blur-md transition-transform active:scale-95"
-            style={{
-              ...glassPillStyle,
-              background:
-                cameraMode === "third" ? "rgba(244, 166, 183, 0.92)" : glassPillStyle.background,
+          </div>
+        </div>
+
+        {/* Touch Virtual Joystick (96px outer / 40px thumb; touch devices only; R-163) */}
+        {viewport.isCoarsePointer && (
+          <TouchJoystick
+            inputRef={inputRef}
+            onUserGesture={() => {
+              ensureAudioUnlocked();
+              markInteracted("move");
             }}
-          >
-            <svg viewBox="0 0 20 20" className="w-4 h-4 shrink-0" fill="none" aria-hidden="true">
-              <path
-                d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5Z"
-                stroke="currentColor"
-                strokeWidth="1.8"
-              />
-              <circle cx="10" cy="10" r="2.3" fill="currentColor" />
-            </svg>
-            <span>
-              {cameraMode === "first" ? t(locale, "walk.viewFirstShort") : t(locale, "walk.viewThirdShort")}
-            </span>
-          </button>
+            ariaLabel={t(locale, "walk.joystickLabel")}
+            className="om-hud-autohide"
+          />
+        )}
 
-          <button
-            type="button"
-            onClick={handleToggleCharacter}
-            aria-label={
-              characterBase === "female"
-                ? t(locale, "walk.charFemaleShort")
-                : t(locale, "walk.charMaleShort")
-            }
-            className="inline-flex items-center gap-1.5 rounded-full px-3.5 text-xs sm:text-sm font-bold backdrop-blur-md transition-transform active:scale-95"
-            style={glassPillStyle}
+        {/* Nearby Video / Cinema Screen compact dark HUD controls */}
+        {walkSession && nearbyVideo && !lookCloser && (
+          <div
+            data-testid="nearby-video-hud"
+            className="om-nearby-video-bar om-hud-surface"
+            onPointerDown={(e) => e.stopPropagation()}
           >
-            <svg viewBox="0 0 20 20" className="w-4 h-4 shrink-0" fill="none" aria-hidden="true">
-              <circle cx="10" cy="6.2" r="3" stroke="currentColor" strokeWidth="1.8" />
-              <path
-                d="M4.5 16.5c.8-3 2.8-4.5 5.5-4.5s4.7 1.5 5.5 4.5"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
-            </svg>
-            <span>
-              {characterBase === "female"
-                ? t(locale, "walk.charFemaleShort")
-                : t(locale, "walk.charMaleShort")}
+            <span className="om-nearby-video-title">
+              {nearbyVideo.snapshot.isCinemaScreen
+                ? t(locale, "artwork.cinemaTitle")
+                : (locale === "ar"
+                    ? nearbyVideo.artwork.caption?.ar ?? nearbyVideo.artwork.caption?.en
+                    : nearbyVideo.artwork.caption?.en ?? nearbyVideo.artwork.caption?.ar) ??
+                  t(locale, "artwork.lookCloser")}
             </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleToggleMute}
-            aria-pressed={muted}
-            aria-label={muted ? t(locale, "walk.soundMutedShort") : t(locale, "walk.soundOnShort")}
-            className="inline-flex items-center gap-1.5 rounded-full px-3.5 text-xs sm:text-sm font-bold backdrop-blur-md transition-transform active:scale-95"
-            style={{
-              ...glassPillStyle,
-              background: muted ? "rgba(255, 217, 226, 0.9)" : "rgba(214, 245, 227, 0.9)",
-              color: muted ? "var(--om-ink)" : "var(--om-mint-text)",
-            }}
-          >
-            {muted ? (
-              <svg viewBox="0 0 20 20" className="w-4 h-4 shrink-0" fill="none" aria-hidden="true">
-                <path
-                  d="M3.5 7.5h3l4-3.2v11.4l-4-3.2h-3V7.5Z"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M13.5 7.5 17 11m0-3.5L13.5 11"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 20 20" className="w-4 h-4 shrink-0" fill="none" aria-hidden="true">
-                <path
-                  d="M3.5 7.5h3l4-3.2v11.4l-4-3.2h-3V7.5Z"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M13.3 7.2a4 4 0 0 1 0 5.6M15.4 5.2a6.8 6.8 0 0 1 0 9.6"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                />
-              </svg>
-            )}
-            <span className="hidden md:inline">
-              {muted ? t(locale, "walk.soundMutedShort") : t(locale, "walk.soundOnShort")}
-            </span>
-          </button>
-
-          {/* Desktop-only pointer-lock button (strictly hidden on all touch/mobile devices) */}
-          {viewport.canUsePointerLock && (
             <button
               type="button"
-              onClick={handleRequestPointerLock}
-              className="hidden lg:inline-flex items-center rounded-full px-3 text-xs font-semibold backdrop-blur-md transition-transform active:scale-95"
-              style={glassPillStyle}
+              data-testid="nearby-video-play"
+              onClick={() => handleToggleVideoPlay(nearbyVideo.snapshot.id)}
+              className="om-hud-banner-btn om-hud-banner-btn--primary"
             >
-              {pointerLocked ? t(locale, "walk.mouseLocked") : t(locale, "walk.lockMouse")}
+              {nearbyVideo.snapshot.state === "playing"
+                ? t(locale, "artwork.videoPause")
+                : nearbyVideo.snapshot.state === "error"
+                  ? t(locale, "artwork.videoRetry")
+                  : t(locale, "artwork.videoPlay")}
             </button>
-          )}
-        </div>
+            <button
+              type="button"
+              data-testid="nearby-video-mute"
+              onClick={() => handleToggleVideoMute(nearbyVideo.snapshot.id)}
+              aria-pressed={!nearbyVideo.snapshot.muted}
+              className="om-hud-banner-btn"
+            >
+              {nearbyVideo.snapshot.muted
+                ? t(locale, "artwork.videoUnmute")
+                : t(locale, "artwork.videoMute")}
+            </button>
+            <button
+              type="button"
+              data-testid="nearby-video-closer"
+              onClick={() =>
+                handleSelectArtwork(nearbyVideo.artwork, nearbyVideo.snapshot.isCinemaScreen)
+              }
+              className="om-hud-banner-btn"
+            >
+              {t(locale, "artwork.lookCloser")}
+            </button>
+          </div>
+        )}
+
+        {/* First-Run 6s Dismissible Hint Pill (Section 8.2, R-165) */}
+        {hudRevealed && !hintDismissed && !debugMode && !nearbyVideo && !menuOpen && !chatOpen && (
+          <div data-walk-hud="hint" className="om-walk-hint om-hud-surface">
+            <span>
+              {viewport.isCoarsePointer
+                ? t(locale, "walk.firstHintMobile")
+                : t(locale, "walk.firstHintDesktop")}
+            </span>
+            <button
+              type="button"
+              onClick={dismissWalkHint}
+              aria-label={t(locale, "walk.dismissHint")}
+              className="om-walk-hint-close"
+            >
+              <X size={16} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {/* Developer Diagnostics ONLY when explicitly enabled via ?debug=1 */}
+        {debugMode && (
+          <div data-walk-hud="debug" className="om-walk-debug">
+            {debugOpen && (
+              <div className="om-walk-debug-card om-hud-surface">
+                <div className="om-caption om-tabular">
+                  {t(locale, "walk.debugTitle")} · {perfDisplay.fps} FPS (avg {perfDisplay.avgFps} / min {perfDisplay.rollingMinFps})
+                </div>
+                <div className="om-caption om-tabular">
+                  {perfDisplay.frameMs} ms · {perfDisplay.drawCalls} calls · {perfDisplay.triangles} tris
+                  {perfDisplay.memoryMB !== null ? ` · ${perfDisplay.memoryMB} MB` : ""}
+                </div>
+                <Button variant="primary" size="md" onClick={handleCopy}>
+                  {copied ? t(locale, "action.copied") : t(locale, "action.copyResults")}
+                </Button>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setDebugOpen((v) => !v)}
+              className="om-hud-btn om-hud-surface"
+            >
+              {debugOpen ? t(locale, "walk.debugHide") : t(locale, "walk.debugShow")}
+            </button>
+          </div>
+        )}
+
+        {/* Phase 6 Multiplayer Partner Chip, Chat, Transient Alerts & Selfie Dialogs */}
+        {walkSession?.multiplayer && mpState && !lookCloser && (
+          <Suspense fallback={null}>
+            <MultiplayerHud
+              locale={locale}
+              isTouch={viewport.isCoarsePointer}
+              mpState={mpState}
+              voiceState={voiceState}
+              selfiePreview={selfiePreview}
+              selfieError={selfieError}
+              savedKeepsakes={savedKeepsakes}
+              keepsakesOpen={keepsakesOpen}
+              onCloseKeepsakes={() => setKeepsakesOpen(false)}
+              onChatOpenChange={setChatOpen}
+              onReconnect={() => {
+                mpClientRef.current?.connect();
+              }}
+              onSetPtt={(active) => {
+                ensureAudioUnlocked();
+                void voiceClientRef.current?.setPushToTalk(active);
+              }}
+              onUnlockVoiceAudio={() => {
+                ensureAudioUnlocked();
+                void voiceClientRef.current?.unlockAudioPlayback();
+              }}
+              onSendChat={(text) => {
+                mpClientRef.current?.sendChat(text);
+              }}
+              onRespondFollow={(accept) => {
+                mpClientRef.current?.respondFollow(accept);
+              }}
+              onStopFollow={() => {
+                mpClientRef.current?.stopFollow();
+              }}
+              onFaceLeader={handleFaceLeader}
+              onLookAtPointedArtwork={handleLookAtPointedArtwork}
+              onOpenPointedArtwork={(artworkId) => {
+                artworkBridgeRef.current?.openArtworkById(artworkId);
+              }}
+              onClearPointedArtwork={() => {
+                mpClientRef.current?.pointArtwork(null);
+              }}
+              onCloseSelfiePreview={() => {
+                setSelfiePreview(null);
+                setSelfieError(false);
+              }}
+              onDownloadSelfie={() => {
+                if (selfiePreview) downloadSelfieKeepsake(selfiePreview.blob);
+              }}
+              onShareSelfie={() => {
+                if (selfiePreview) {
+                  void shareOrDownloadSelfieKeepsake(
+                    selfiePreview.blob,
+                    walkSession.museumTitle ?? "Our Museum",
+                  );
+                }
+              }}
+              onOpenSavedKeepsake={(mediaId) => {
+                void handleOpenSavedKeepsake(mediaId);
+              }}
+            />
+          </Suspense>
+        )}
       </div>
 
-      {/* Pointer-captured Mobile Virtual Joystick (safe-area bottom-left, never overlaps top HUD) */}
-      <TouchJoystick
-        inputRef={inputRef}
-        onUserGesture={() => {
-          ensureAudioUnlocked();
-          markInteracted("move");
+      {/* Unified Menu Sheet (Section 8.2, R-161, R-162) */}
+      <HudMenuSheet
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        locale={locale}
+        onChangeLocale={setLocale}
+        cameraMode={cameraMode}
+        onSelectCameraMode={handleSelectCameraMode}
+        canUsePointerLock={viewport.canUsePointerLock}
+        pointerLocked={pointerLocked}
+        onRequestPointerLock={handleRequestPointerLock}
+        muted={muted}
+        onChangeMuted={handleSetMuted}
+        characterBase={characterBase}
+        onSelectCharacter={handleSelectCharacter}
+        hasGuestbook={Boolean(walkSession)}
+        guestbookCount={guestbookEntries.length}
+        onOpenGuestbook={handleOpenGuestbookModal}
+        mpState={walkSession?.multiplayer ? mpState : null}
+        voiceState={voiceState}
+        selfieCapturing={selfieCapturing}
+        savedKeepsakes={savedKeepsakes}
+        onOpenKeepsakes={() => setKeepsakesOpen(true)}
+        onCaptureSelfie={() => {
+          void handleCaptureSelfie();
         }}
-        ariaLabel={t(locale, "walk.joystickLabel")}
+        onRequestFollow={() => {
+          mpClientRef.current?.requestFollow();
+        }}
+        onStopFollow={() => {
+          mpClientRef.current?.stopFollow();
+        }}
+        onSendEmote={(emoteId: MuseumEmoteId) => {
+          mpClientRef.current?.sendEmote(emoteId);
+        }}
+        onSendHeart={() => {
+          mpClientRef.current?.sendHeart();
+        }}
+        onSetPtt={(active) => {
+          ensureAudioUnlocked();
+          void voiceClientRef.current?.setPushToTalk(active);
+        }}
+        onDisconnectVoice={() => {
+          void voiceClientRef.current?.disconnect();
+        }}
+        onToggleVoiceMute={() => {
+          ensureAudioUnlocked();
+          void voiceClientRef.current?.toggleMute();
+        }}
       />
-
-      {/* Nearby Video / Cinema Screen compact HUD controls (Play/Pause, Mute/Unmute, Look closer) */}
-      {walkSession && nearbyVideo && !lookCloser && (
-        <div
-          data-testid="nearby-video-hud"
-          dir={locale === "ar" ? "rtl" : "ltr"}
-          className="absolute z-20 flex items-center gap-1.5 rounded-full px-2 py-1 backdrop-blur-md"
-          style={{
-            bottom: debugMode ? "max(60px, calc(env(safe-area-inset-bottom) + 48px))" : "max(14px, env(safe-area-inset-bottom))",
-            right: "max(14px, env(safe-area-inset-right))",
-            background: "rgba(32, 22, 38, 0.88)",
-            border: "1px solid rgba(255, 224, 236, 0.25)",
-            boxShadow: "0 8px 24px rgba(20, 12, 26, 0.35)",
-            color: "#FFF8FA",
-          }}
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <span className="px-2 text-xs font-bold truncate max-w-[130px] sm:max-w-[180px]">
-            {nearbyVideo.snapshot.isCinemaScreen
-              ? t(locale, "artwork.cinemaTitle")
-              : (locale === "ar"
-                  ? nearbyVideo.artwork.caption?.ar ?? nearbyVideo.artwork.caption?.en
-                  : nearbyVideo.artwork.caption?.en ?? nearbyVideo.artwork.caption?.ar) ??
-                t(locale, "artwork.lookCloser")}
-          </span>
-          {nearbyVideo.snapshot.errorReason && (
-            <span
-              data-testid="nearby-video-status"
-              className="hidden md:inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold"
-              style={{
-                background:
-                  nearbyVideo.snapshot.errorReason === "autoplay_blocked"
-                    ? "rgba(255, 214, 153, 0.22)"
-                    : "rgba(248, 113, 113, 0.25)",
-                color: "#FFEBF0",
-              }}
-            >
-              {nearbyVideo.snapshot.errorReason === "autoplay_blocked"
-                ? t(locale, "artwork.videoAutoplayBlocked")
-                : nearbyVideo.snapshot.errorReason === "codec_unsupported"
-                  ? t(locale, "artwork.videoUnsupportedCodec")
-                  : t(locale, "artwork.videoLoadFailed")}
-            </span>
-          )}
-          <button
-            type="button"
-            data-testid="nearby-video-play"
-            onClick={() => handleToggleVideoPlay(nearbyVideo.snapshot.id)}
-            className="min-h-[44px] rounded-full px-3 text-xs font-bold transition-transform active:scale-95"
-            style={{ background: "var(--om-primary-deep)", color: "#ffffff" }}
-          >
-            {nearbyVideo.snapshot.state === "playing"
-              ? t(locale, "artwork.videoPause")
-              : nearbyVideo.snapshot.state === "error"
-                ? t(locale, "artwork.videoRetry")
-                : t(locale, "artwork.videoPlay")}
-          </button>
-          <button
-            type="button"
-            data-testid="nearby-video-mute"
-            onClick={() => handleToggleVideoMute(nearbyVideo.snapshot.id)}
-            aria-pressed={!nearbyVideo.snapshot.muted}
-            className="min-h-[44px] rounded-full px-3 text-xs font-bold transition-transform active:scale-95"
-            style={{
-              background: nearbyVideo.snapshot.muted ? "rgba(255,255,255,0.16)" : "#34d399",
-              color: nearbyVideo.snapshot.muted ? "#ffffff" : "#064e3b",
-            }}
-          >
-            {nearbyVideo.snapshot.muted
-              ? t(locale, "artwork.videoUnmute")
-              : t(locale, "artwork.videoMute")}
-          </button>
-          <button
-            type="button"
-            data-testid="nearby-video-closer"
-            onClick={() =>
-              handleSelectArtwork(nearbyVideo.artwork, nearbyVideo.snapshot.isCinemaScreen)
-            }
-            className="hidden sm:inline-flex items-center min-h-[44px] rounded-full px-3 text-xs font-bold transition-transform active:scale-95"
-            style={{ background: "rgba(255,255,255,0.14)", color: "#ffffff" }}
-          >
-            {t(locale, "artwork.lookCloser")}
-          </button>
-        </div>
-      )}
-
-      {/* Subtle, dismissible first-use guidance toast (auto-fades after interaction or 8s) */}
-      {!hintDismissed && !debugMode && !nearbyVideo && (
-        <div
-          data-walk-hud="hint"
-          className="absolute z-20 flex items-center gap-2 rounded-full ps-3.5 pe-1.5 text-xs font-semibold backdrop-blur-md"
-          style={{
-            bottom: "max(14px, env(safe-area-inset-bottom))",
-            right: "max(14px, env(safe-area-inset-right))",
-            maxWidth: "min(62vw, 380px)",
-            minHeight: "40px",
-            background: "rgba(255, 249, 245, 0.88)",
-            border: "1px solid var(--om-border-soft)",
-            boxShadow: "var(--om-shadow-card)",
-            color: "var(--om-ink)",
-          }}
-        >
-          <span className="truncate">
-            {viewport.isCoarsePointer
-              ? t(locale, "walk.firstHintMobile")
-              : t(locale, "walk.firstHintDesktop")}
-          </span>
-          <button
-            type="button"
-            onClick={() => setHintDismissed(true)}
-            aria-label={t(locale, "walk.dismissHint")}
-            className="inline-flex items-center justify-center rounded-full w-8 h-8 text-sm font-bold shrink-0"
-            style={{
-              minHeight: "32px",
-              color: "var(--om-ink-muted)",
-              background: "transparent",
-            }}
-          >
-            ×
-          </button>
-        </div>
-      )}
-
-      {/* Developer/Supervisor diagnostics ONLY when explicitly enabled via ?debug=1 */}
-      {debugMode && (
-        <div
-          data-walk-hud="debug"
-          className="absolute z-20 flex flex-col items-end gap-1.5"
-          style={{
-            bottom: "max(12px, env(safe-area-inset-bottom))",
-            right: "max(12px, env(safe-area-inset-right))",
-          }}
-        >
-          {debugOpen && (
-            <div
-              className="w-64 rounded-2xl p-2.5 text-[11px] backdrop-blur-md"
-              style={{
-                background: "rgba(255, 249, 245, 0.94)",
-                border: "1px solid var(--om-border-soft)",
-                boxShadow: "var(--om-shadow-soft)",
-              }}
-            >
-              <div className="flex items-center justify-between font-bold mb-1">
-                <span>{t(locale, "walk.debugTitle")}</span>
-                <span>
-                  {perfDisplay.fps} FPS (avg {perfDisplay.avgFps} / min {perfDisplay.rollingMinFps})
-                </span>
-              </div>
-              <div className="opacity-80 mb-2">
-                {perfDisplay.frameMs} ms · {perfDisplay.drawCalls} calls · {perfDisplay.triangles}{" "}
-                tris · {perfDisplay.geometries} geom
-                {perfDisplay.memoryMB !== null ? ` · ${perfDisplay.memoryMB} MB` : ""}
-              </div>
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="w-full rounded-full font-bold text-xs text-white transition-transform active:scale-95"
-                style={{
-                  minHeight: "36px",
-                  background: "var(--om-primary-deep)",
-                }}
-              >
-                {copied ? t(locale, "action.copied") : t(locale, "action.copyResults")}
-              </button>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setDebugOpen((v) => !v)}
-            className="rounded-full px-3 text-xs font-bold backdrop-blur-md"
-            style={{
-              ...glassPillStyle,
-              minHeight: "36px",
-            }}
-          >
-            {debugOpen ? t(locale, "walk.debugHide") : t(locale, "walk.debugShow")}
-          </button>
-        </div>
-      )}
-
-      {/* Phase 6 Multiplayer, Voice, Chat, Emotes, Follow-Me & Selfie HUD */}
-      {walkSession?.multiplayer && mpState && !lookCloser && (
-        <Suspense fallback={null}>
-          <MultiplayerHud
-            locale={locale}
-            debugMode={debugMode}
-            mpState={mpState}
-            voiceState={voiceState}
-            selfieCapturing={selfieCapturing}
-            selfiePreview={selfiePreview}
-            selfieError={selfieError}
-            savedKeepsakes={savedKeepsakes}
-            onConnectVoice={() => {
-              ensureAudioUnlocked();
-              const cfg = walkSession.multiplayer;
-              if (cfg) {
-                void voiceClientRef.current?.connect(() => cfg.fetchVoiceTicket(cfg.displayName));
-              }
-            }}
-            onToggleVoiceMute={() => {
-              ensureAudioUnlocked();
-              void voiceClientRef.current?.toggleMute();
-            }}
-            onSetPtt={(active) => {
-              ensureAudioUnlocked();
-              void voiceClientRef.current?.setPushToTalk(active);
-            }}
-            onDisconnectVoice={() => {
-              void voiceClientRef.current?.disconnect();
-            }}
-            onUnlockVoiceAudio={() => {
-              ensureAudioUnlocked();
-              void voiceClientRef.current?.unlockAudioPlayback();
-            }}
-            onSendChat={(text) => {
-              mpClientRef.current?.sendChat(text);
-            }}
-            onSendEmote={(emoteId: MuseumEmoteId) => {
-              mpClientRef.current?.sendEmote(emoteId);
-            }}
-            onSendHeart={() => {
-              mpClientRef.current?.sendHeart();
-            }}
-            onRequestFollow={() => {
-              mpClientRef.current?.requestFollow();
-            }}
-            onRespondFollow={(accept) => {
-              mpClientRef.current?.respondFollow(accept);
-            }}
-            onStopFollow={() => {
-              mpClientRef.current?.stopFollow();
-            }}
-            onFaceLeader={handleFaceLeader}
-            onLookAtPointedArtwork={handleLookAtPointedArtwork}
-            onOpenPointedArtwork={(artworkId) => {
-              artworkBridgeRef.current?.openArtworkById(artworkId);
-            }}
-            onClearPointedArtwork={() => {
-              mpClientRef.current?.pointArtwork(null);
-            }}
-            onCaptureSelfie={() => {
-              void handleCaptureSelfie();
-            }}
-            onCloseSelfiePreview={() => {
-              setSelfiePreview(null);
-              setSelfieError(false);
-            }}
-            onDownloadSelfie={() => {
-              if (selfiePreview) downloadSelfieKeepsake(selfiePreview.blob);
-            }}
-            onShareSelfie={() => {
-              if (selfiePreview) {
-                void shareOrDownloadSelfieKeepsake(
-                  selfiePreview.blob,
-                  walkSession.museumTitle ?? "Our Museum Keepsake",
-                );
-              }
-            }}
-            onOpenSavedKeepsake={(mediaId) => {
-              void handleOpenSavedKeepsake(mediaId);
-            }}
-          />
-        </Suspense>
-      )}
 
       {/* Phase 7 Persistent Guestbook Wall companion modal */}
       {walkSession && guestbookOpen && (
@@ -2173,6 +2222,7 @@ export function WalkDemo() {
             onToggleVideoPlay={handleToggleVideoPlay}
             onToggleVideoMute={handleToggleVideoMute}
             getVideoSrc={(id) => artworkBridgeRef.current?.getVideoSrc(id) ?? null}
+            onNavigateArtwork={placedArtworksCount > 1 ? handleNavigateLookCloser : undefined}
             onPointAtArtwork={
               walkSession.multiplayer && mpState?.status === "connected"
                 ? (artworkId) => {

@@ -197,7 +197,9 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
 
             host_page.wait_for_selector('[data-testid="step-size"]', timeout=10000)
             host_page.fill('[data-testid="creator-photo-count"]', "2")
-            host_page.click('[data-testid="creator-videos-no"]')
+            vid_switch = host_page.locator('[data-testid="creator-videos-switch"]')
+            if vid_switch.count() > 0 and vid_switch.get_attribute("aria-checked") == "true":
+                vid_switch.click()
             host_page.click('[data-testid="creator-next-btn"]')
 
             host_page.wait_for_selector('[data-testid="step-theme"]', timeout=10000)
@@ -376,23 +378,27 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
             print("  Bidirectional EN + AR + emoji chat passed.")
             results["bidirectional_chat"] = "PASS"
 
-            # 7. Emotes & Quick Heart
+            # 7. Emotes & Quick Heart (via Menu Sheet per Gate G / DL-07)
             print("[7/16] Testing emotes & quick hearts...")
             host_page.bring_to_front()
-            host_page.click('[data-testid="mp-emote-toggle-btn"]')
+            host_page.click('[data-testid="hud-menu-btn"]')
             host_page.wait_for_selector('[data-testid="mp-emote-wheel"]', timeout=5000)
             host_page.click('[data-testid="mp-emote-wave"]')
             guest_page.wait_for_selector('[data-testid="mp-reaction-toast"]', timeout=10000)
 
             guest_page.bring_to_front()
+            guest_page.click('[data-testid="hud-menu-btn"]')
+            guest_page.wait_for_selector('[data-testid="mp-quick-heart-btn"]', timeout=5000)
             guest_page.click('[data-testid="mp-quick-heart-btn"]')
             host_page.wait_for_selector('[data-testid="mp-reaction-toast"]', timeout=10000)
             print("  Emotes (wave) + Quick Heart synced.")
             results["emotes_and_hearts"] = "PASS"
 
-            # 8. Follow-Me Mode
+            # 8. Follow-Me Mode (initiated from Menu Sheet per Gate G / DL-07)
             print("[8/16] Testing Follow-Me mode...")
             host_page.bring_to_front()
+            host_page.click('[data-testid="hud-menu-btn"]')
+            host_page.wait_for_selector('[data-testid="mp-follow-invite-btn"]', timeout=5000)
             host_page.click('[data-testid="mp-follow-invite-btn"]')
             guest_page.bring_to_front()
             guest_page.wait_for_selector('[data-testid="mp-follow-invite-banner"]', timeout=10000)
@@ -484,6 +490,8 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
 
             selfie_requests: list[str] = []
             host_page.on("request", lambda req: selfie_requests.append(f"{req.method} {req.url}"))
+            host_page.click('[data-testid="hud-menu-btn"]')
+            host_page.wait_for_selector('[data-testid="mp-selfie-btn"]', timeout=5000)
             host_page.click('[data-testid="mp-selfie-btn"]')
             host_page.wait_for_selector('[data-testid="mp-selfie-image"]', timeout=15000)
             data_url = host_page.locator('[data-testid="mp-selfie-image"]').get_attribute("src")
@@ -611,8 +619,10 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
                     label="host mic muted",
                 )
 
-                # Push-to-Talk on Guest -> hold unmutes & publishes, release re-mutes
+                # Push-to-Talk on Guest (via Menu Sheet per Gate G / DL-07) -> hold unmutes & publishes, release re-mutes
                 guest_page.bring_to_front()
+                guest_page.click('[data-testid="hud-menu-btn"]')
+                guest_page.wait_for_selector('[data-testid="mp-voice-ptt-btn"]', timeout=5000)
                 ptt_btn = guest_page.locator('[data-testid="mp-voice-ptt-btn"]')
                 ptt_btn.dispatch_event("pointerdown")
                 wait_for_diag(
@@ -629,6 +639,7 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
                     timeout_s=10.0,
                     label="guest PTT released",
                 )
+                guest_page.keyboard.press("Escape")
 
                 # Confirm text chat still works while voice is active
                 host_page.bring_to_front()
@@ -713,6 +724,8 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
             host_page.locator('button:has-text("Exit")').first.click()
             host_page.wait_for_selector('[data-testid="share-stop-btn"]', timeout=15000)
             host_page.click('[data-testid="share-stop-btn"]')
+            host_page.wait_for_selector('[data-testid="share-stop-confirm-yes"]', timeout=5000)
+            host_page.click('[data-testid="share-stop-confirm-yes"]')
             host_page.wait_for_selector('[data-testid="share-stopped-banner"]', timeout=20000)
 
             guest_evicted = wait_for_diag(

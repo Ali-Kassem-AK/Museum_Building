@@ -192,11 +192,7 @@ def run_browser_checks(app_url: str) -> dict[str, Any]:
         page.get_by_test_id("creator-wizard").wait_for(state="visible", timeout=15000)
         page.get_by_test_id("step-purpose").wait_for(state="visible", timeout=15000)
 
-        # Verify default-OFF photo consent
-        consent_card = page.get_by_test_id("photo-ai-consent-card")
-        assert consent_card.get_attribute("data-photo-ai-consent") == "off"
-
-        # Fill EN story & trigger recommendations
+        # Fill EN story & trigger recommendations (opens Suggestions Sheet)
         page.get_by_test_id("creator-purpose-input").fill(
             "I want to make a romantic museum for my girlfriend. We have been together for two years."
         )
@@ -216,13 +212,13 @@ def run_browser_checks(app_url: str) -> dict[str, Any]:
         assert last_body.get("photoAiConsent") is False
         assert "photos" not in last_body and "artworks" not in last_body and "media" not in last_body
 
-        # Accept the theme card & verify Applied badge
+        # Accept the theme row & verify Applied state
         theme_card = page.locator('[data-card-category="theme"]').first
         theme_card_id = theme_card.get_attribute("data-testid").replace("ai-card-", "")
         page.get_by_test_id(f"ai-accept-{theme_card_id}").click()
         page.get_by_test_id(f"ai-card-accepted-{theme_card_id}").wait_for(state="visible")
 
-        # Test Tweak on welcome_wall card
+        # Test Edit on welcome_wall row
         welcome_card = page.locator('[data-card-category="welcome_wall"]').first
         welcome_id = welcome_card.get_attribute("data-testid").replace("ai-card-", "")
         page.get_by_test_id(f"ai-tweak-{welcome_id}").click()
@@ -230,27 +226,32 @@ def run_browser_checks(app_url: str) -> dict[str, Any]:
         page.get_by_test_id(f"ai-tweak-apply-{welcome_id}").click()
         page.get_by_test_id(f"ai-card-accepted-{welcome_id}").wait_for(state="visible")
 
-        # Test Ignore on guestbook_prompt card
+        # Test Dismiss on guestbook_prompt row
         gb_card = page.locator('[data-card-category="guestbook_prompt"]').first
         gb_id = gb_card.get_attribute("data-testid").replace("ai-card-", "")
         page.get_by_test_id(f"ai-ignore-{gb_id}").click()
         assert page.get_by_test_id(f"ai-card-{gb_id}").count() == 0
 
-        # Test Undo & Redo buttons
+        # Test Undo & Redo buttons in Suggestions Sheet footer
         page.get_by_test_id("ai-undo-btn").click()
         page.get_by_test_id("ai-redo-btn").click()
 
-        # Test explicit Photo-AI Consent opt-in and withdrawal
+        # Test explicit Photo-AI Consent opt-in and withdrawal via in-sheet Privacy view (DL-05, no modal-on-modal)
+        page.get_by_test_id("ai-privacy-link").click()
+        consent_card = page.get_by_test_id("photo-ai-consent-card")
+        consent_card.wait_for(state="visible", timeout=5000)
+        assert consent_card.get_attribute("data-photo-ai-consent") == "off"
         page.get_by_test_id("photo-ai-consent-open-btn").click()
         page.get_by_test_id("photo-ai-consent-confirm-btn").click()
         assert consent_card.get_attribute("data-photo-ai-consent") == "on"
         page.get_by_test_id("photo-ai-consent-withdraw-btn").click()
         assert consent_card.get_attribute("data-photo-ai-consent") == "off"
+        page.keyboard.press("Escape")  # close suggestions sheet
 
         # Switch to Arabic RTL and test Arabic recommendations
-        lang_btn = page.locator("button", has_text="العربية").first
+        lang_btn = page.get_by_test_id("lang-btn-ar")
         lang_btn.click()
-        assert page.locator("html").get_attribute("dir") == "rtl"
+        page.wait_for_function("() => document.documentElement.dir === 'rtl'", timeout=5000)
         page.get_by_test_id("creator-purpose-input").fill(
             "أريد عمل متحف عيد ميلاد مليء بالزهور والكتب والموسيقى"
         )

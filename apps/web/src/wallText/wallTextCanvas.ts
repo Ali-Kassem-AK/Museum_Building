@@ -377,15 +377,22 @@ function drawStyleBackdropAndDecor(
       ctx.stroke();
       ctx.restore();
 
-      // Cute chalk corner sparkles
+      // Geometric chalk corner diamonds
       ctx.fillStyle = "#FBD38D";
-      ctx.font = "28px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("✦", pad + 34, pad + 34);
-      ctx.fillText("✦", w - pad - 34, pad + 34);
-      ctx.fillText("✦", pad + 34, h - pad - 34);
-      ctx.fillText("✦", w - pad - 34, h - pad - 34);
+      for (const [dx, dy] of [
+        [pad + 34, pad + 34],
+        [w - pad - 34, pad + 34],
+        [pad + 34, h - pad - 34],
+        [w - pad - 34, h - pad - 34],
+      ] as const) {
+        ctx.beginPath();
+        ctx.moveTo(dx, dy - 8);
+        ctx.lineTo(dx + 8, dy);
+        ctx.lineTo(dx, dy + 8);
+        ctx.lineTo(dx - 8, dy);
+        ctx.closePath();
+        ctx.fill();
+      }
       break;
     }
 
@@ -425,10 +432,9 @@ function drawStyleBackdropAndDecor(
       ctx.arc(sx, sy, 20, 0, Math.PI * 2);
       ctx.stroke();
       ctx.fillStyle = "#FFF5F7";
-      ctx.font = "20px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("♥", sx, sy + 1);
+      ctx.beginPath();
+      ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+      ctx.fill();
       break;
     }
 
@@ -961,11 +967,11 @@ export function renderGuestbookWallToCanvas(params: GuestbookWallRenderParams): 
     ctx.fillStyle = "#8C6B79";
     const emptyMsg = params.allowGuestbook
       ? params.locale === "ar"
-        ? "اضغط هنا لترك أول رسالة في دفتر الزوار 💌"
-        : "Tap to leave the very first note on this wall 💌"
+        ? "اضغط هنا لترك أول رسالة في سجل الزوار"
+        : "Tap to leave the first note on this wall"
       : params.locale === "ar"
-        ? "دفتر الزوار جاهز لذكرياتكم ✨"
-        : "Guestbook wall — memories live here ✨";
+        ? "سجل الزوار"
+        : "Guestbook wall";
     ctx.fillText(emptyMsg, width * 0.5, gridTop + gridHeight * 0.48, width - 96);
     ctx.restore();
   } else {
@@ -1006,14 +1012,14 @@ export function renderGuestbookWallToCanvas(params: GuestbookWallRenderParams): 
       ctx.arc(cx + cardW * 0.5, cy + 12, 5.5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Author pill label
+      // Author label
       const authorLabel = isHost
         ? params.locale === "ar"
-          ? "المضيف ★"
-          : "★ Host"
+          ? "المضيف"
+          : "Host"
         : params.locale === "ar"
-          ? "الضيف ♥"
-          : "♥ Guest";
+          ? "الضيف"
+          : "Guest";
       ctx.direction = params.locale === "ar" ? "rtl" : "ltr";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -1059,8 +1065,8 @@ export function renderGuestbookWallToCanvas(params: GuestbookWallRenderParams): 
   ctx.fillStyle = "#7D485F";
   const footerText =
     params.locale === "ar"
-      ? `${totalEntries} رسالة • صفحة ${safePage + 1}/${totalPages} • اضغط للقراءة والكتابة ✍️`
-      : `${totalEntries} ${totalEntries === 1 ? "note" : "notes"} • Page ${safePage + 1}/${totalPages} • Tap to read & sign ✍️`;
+      ? `${totalEntries} رسالة · صفحة ${safePage + 1}/${totalPages} · اضغط للقراءة والكتابة`
+      : `${totalEntries} ${totalEntries === 1 ? "note" : "notes"} · Page ${safePage + 1}/${totalPages} · Tap to read and sign`;
   ctx.fillText(footerText, width * 0.5, height - footerHeight * 0.5 - 6, width - 64);
   ctx.restore();
 

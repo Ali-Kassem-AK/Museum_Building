@@ -120,7 +120,7 @@ describe("Phase 4 — Theme Packs, Bounded History, Voice Recorder & Bilingual W
       },
     ];
 
-    // Step 1 — exact supervisor prompt question in EN + AR
+    // Step 1 — clean Story fields in EN + AR (heading rendered by Wizard Shell)
     const purposeEn = renderToStaticMarkup(
       createElement(StepPurpose, {
         locale: "en",
@@ -130,7 +130,9 @@ describe("Phase 4 — Theme Packs, Bounded History, Voice Recorder & Bilingual W
         onChangeTitle: () => {},
       }),
     );
-    expect(purposeEn).toContain("Tell me about this museum. Who is it for, and what&#x27;s the occasion?");
+    expect(purposeEn).toContain("Your story");
+    expect(purposeEn).toContain('data-testid="creator-purpose-input"');
+    expect(purposeEn).toContain('data-testid="ai-get-ideas-btn"');
 
     const purposeAr = renderToStaticMarkup(
       createElement(StepPurpose, {
@@ -141,7 +143,8 @@ describe("Phase 4 — Theme Packs, Bounded History, Voice Recorder & Bilingual W
         onChangeTitle: () => {},
       }),
     );
-    expect(purposeAr).toContain("أخبرني عن هذا المتحف");
+    expect(purposeAr).toContain("قصتك");
+    expect(purposeAr).toContain('data-testid="ai-get-ideas-btn"');
 
     // Step 2 — free-typed numeric inputs (no preset size buttons)
     const sizeHtml = renderToStaticMarkup(
@@ -171,7 +174,7 @@ describe("Phase 4 — Theme Packs, Bounded History, Voice Recorder & Bilingual W
     expect(themeHtml).toContain('data-testid="theme-card-cherry-blossom-garden"');
     expect(themeHtml).toContain('data-testid="theme-suggested-cherry-blossom-garden"');
 
-    // Step 4 — Upload privacy badge & file picker
+    // Step 4 — Upload privacy hint & file picker
     const uploadHtml = renderToStaticMarkup(
       createElement(StepUpload, {
         locale: "en",
@@ -186,7 +189,7 @@ describe("Phase 4 — Theme Packs, Bounded History, Voice Recorder & Bilingual W
         onRemoveArtwork: () => {},
       }),
     );
-    expect(uploadHtml).toContain("EXIF");
+    expect(uploadHtml).toContain("Location data is removed");
     expect(uploadHtml).toContain('data-testid="creator-file-input"');
 
     // Step 5 — Floor plan, all 4 auto-arrange modes, all 6 frame style buttons & voice fallback

@@ -1,0 +1,1125 @@
+/* Our Museum — In-Museum Walk HUD, Look Closer, Guestbook & 3D Loading (Sections 7.11 & 8)
+ * Mobile-first, logical CSS properties only, zero 100vh, zero max-width queries.
+ * DL-01 / R-064: Solid rgba(20,18,16,0.88) NO blur on touch; blur(12px) strictly on desktop fine pointer.
+ * R-170: Only allowed gradient in the entire app is the 96px top HUD scrim.
+ */
+
+.om-walk-root {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  background: var(--om-paper);
+}
+
+.om-walk-surface {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+.om-walk-surface:active {
+  cursor: grabbing;
+}
+
+/* 3D Loading Overlay (Section 7.11, 2B.4, R-088, R-158) */
+.om-walk-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--om-paper);
+  color: var(--om-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--om-sp-4);
+  padding: var(--om-sp-6);
+  opacity: 1;
+  transition: opacity 400ms var(--om-ease);
+}
+
+.om-walk-loading--fade {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.om-walk-loading-wordmark {
+  font-family: var(--om-font-wordmark);
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--om-ink);
+}
+
+.om-walk-loading-caption {
+  margin: 0;
+  color: var(--om-ink-2);
+}
+
+.om-walk-loading-bar {
+  width: 100%;
+  max-width: 220px;
+}
+
+/* HUD Entrance & Idle Auto-Hide Layer (R-088, R-164, R-242) */
+.om-hud-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 240ms var(--om-ease);
+}
+
+.om-hud-layer--hidden {
+  opacity: 0;
+}
+
+.om-hud-autohide {
+  transition: opacity 240ms var(--om-ease);
+}
+
+.om-hud-layer--idle .om-hud-autohide {
+  opacity: 0.25;
+}
+
+.om-hud-layer--idle .om-hud-exit {
+  opacity: 0.6;
+}
+
+/* Top Scrim — the ONLY permitted gradient in the entire app (Section 8.6, R-170) */
+.om-hud-top-scrim {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: 96px;
+  pointer-events: none;
+  z-index: 15;
+  background: linear-gradient(rgba(20, 18, 16, 0.35), transparent);
+}
+
+/* Base dark HUD surface (touch default: solid 0.88, ZERO backdrop-filter per DL-01 / R-064) */
+.om-hud-surface {
+  background: var(--om-hud-touch);
+  border: 1px solid var(--om-hud-line);
+  color: var(--om-hud-ink);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .om-hud-surface {
+    background: var(--om-hud);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+}
+
+.om-hud-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--om-sp-2);
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  font-family: var(--om-font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 150ms var(--om-ease), opacity 200ms var(--om-ease), background-color 150ms var(--om-ease);
+}
+
+.om-hud-btn:active {
+  transform: translateY(1px);
+}
+
+.om-hud-btn:focus-visible {
+  outline: var(--om-focus);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .om-hud-btn:hover {
+    background: rgba(36, 33, 30, 0.88);
+  }
+}
+
+.om-hud-btn--active {
+  border-color: var(--om-accent);
+  background: rgba(142, 47, 47, 0.86);
+  color: var(--om-on-accent);
+}
+
+.om-hud-btn--live {
+  border-color: rgba(110, 231, 183, 0.45);
+}
+
+.om-hud-desktop-label {
+  display: none;
+}
+
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .om-hud-desktop-label {
+    display: inline;
+  }
+  .om-hud-btn--labeled {
+    padding-inline: var(--om-sp-3);
+  }
+}
+
+/* Persistent Top HUD Row (Section 8.2, R-075, R-160) */
+.om-hud-top {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-2);
+  padding-block-start: max(12px, env(safe-area-inset-top));
+  padding-inline-start: max(12px, env(safe-area-inset-left));
+  padding-inline-end: max(12px, env(safe-area-inset-right));
+  pointer-events: none;
+}
+
+.om-hud-cluster {
+  display: flex;
+  align-items: center;
+  gap: var(--om-sp-2);
+}
+
+.om-hud-view-desktop {
+  display: none;
+}
+
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .om-hud-view-desktop {
+    display: inline-flex;
+  }
+}
+
+/* Transient Top-Center Alerts (Center is ALWAYS empty when idle; Section 8.5, R-169) */
+.om-hud-alerts {
+  position: fixed;
+  inset-block-start: max(64px, calc(env(safe-area-inset-top) + 56px));
+  inset-inline: var(--om-sp-3);
+  z-index: 28;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--om-sp-2);
+  pointer-events: none;
+}
+
+.om-hud-alert-card {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 480px;
+}
+
+.om-hud-banner {
+  pointer-events: auto;
+  max-width: 480px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--om-sp-2);
+  padding: var(--om-sp-2) var(--om-sp-3);
+  border-radius: var(--om-r-card);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.om-hud-banner-btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: var(--om-sp-3);
+  border-radius: var(--om-r-control);
+  border: 1px solid var(--om-hud-line);
+  background: rgba(247, 244, 238, 0.12);
+  color: var(--om-hud-ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.om-hud-banner-btn--primary {
+  background: var(--om-accent);
+  border-color: var(--om-accent);
+  color: var(--om-on-accent);
+}
+
+/* Bottom-Start Partner Presence Chip (Section 8.2, R-160, R-215) */
+.om-partner-chip {
+  position: fixed;
+  inset-block-end: max(16px, env(safe-area-inset-bottom));
+  inset-inline-start: max(16px, env(safe-area-inset-left));
+  z-index: 25;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--om-sp-2);
+  min-height: 44px;
+  max-width: min(256px, calc(100vw - 120px));
+  padding-inline: 6px var(--om-sp-3);
+  padding-block: 4px;
+  border-radius: var(--om-r-card);
+}
+
+/* When touch joystick is visible at bottom-left, lift partner chip cleanly above the 96px joystick */
+.om-partner-chip--above-joystick {
+  inset-block-end: max(124px, calc(env(safe-area-inset-bottom) + 124px));
+}
+
+.om-partner-chip .om-avatar {
+  background: rgba(247, 244, 238, 0.14);
+  border-color: var(--om-hud-line);
+  color: var(--om-hud-ink);
+}
+
+.om-partner-chip-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--om-hud-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.om-partner-chip-name--waiting {
+  color: var(--om-hud-ink-2);
+}
+
+/* 8px Speaking Indicator Dot (1.2s opacity pulse, static under reduced motion; R-215) */
+.om-speaking-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--om-r-full);
+  flex-shrink: 0;
+  background: #4ade80;
+  animation: omSpeakingPulse 1.2s ease-in-out infinite;
+}
+
+.om-speaking-dot--idle {
+  background: rgba(247, 244, 238, 0.35);
+  animation: none;
+}
+
+@keyframes omSpeakingPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* Bottom-End Chat Button & Unread Tabular Badge (Section 8.2, R-160) */
+.om-hud-chat-wrap {
+  position: fixed;
+  inset-block-end: max(16px, env(safe-area-inset-bottom));
+  inset-inline-end: max(16px, env(safe-area-inset-right));
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: var(--om-sp-2);
+}
+
+.om-hud-chat-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding-inline: 6px;
+  border-radius: 6px;
+  background: var(--om-accent);
+  color: var(--om-on-accent);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Touch Virtual Joystick (Section 8.2, R-163, R-064) — inline-start so it never overlaps Chat in RTL */
+.om-joystick-zone {
+  position: fixed;
+  inset-block-end: max(16px, env(safe-area-inset-bottom));
+  inset-inline-start: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+  z-index: 24;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+}
+
+.om-joystick-zone:active {
+  cursor: grabbing;
+}
+
+.om-joystick-base {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border-radius: var(--om-r-full);
+  background: rgba(247, 244, 238, 0.18);
+  border: 1px solid var(--om-hud-line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.om-joystick-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--om-r-full);
+  background: rgba(247, 244, 238, 0.86);
+  border: 1px solid rgba(20, 18, 16, 0.2);
+  pointer-events: none;
+  opacity: 0.88;
+}
+
+/* First-Run 6s Dismissible Hint Pill (Section 8.2, R-165)
+ * On narrow portrait phones (< 640px), lifts cleanly above joystick + partner chip so zero overlap.
+ */
+.om-walk-hint {
+  position: fixed;
+  inset-block-end: max(180px, calc(env(safe-area-inset-bottom) + 180px));
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: 24;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--om-sp-2);
+  max-width: min(340px, calc(100vw - 32px));
+  min-height: 44px;
+  padding-inline: var(--om-sp-3) 4px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+@media (min-width: 640px) {
+  .om-walk-hint {
+    inset-block-end: max(16px, env(safe-area-inset-bottom));
+    max-width: min(360px, calc(100vw - 260px));
+  }
+}
+
+[dir="rtl"] .om-walk-hint {
+  transform: translateX(50%);
+}
+
+.om-walk-hint-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--om-hud-ink-2);
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+/* Nearby Video Compact HUD Bar */
+.om-nearby-video-bar {
+  position: fixed;
+  inset-block-end: max(72px, calc(env(safe-area-inset-bottom) + 68px));
+  inset-inline-end: max(16px, env(safe-area-inset-right));
+  z-index: 26;
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--om-sp-2);
+  padding: var(--om-sp-2) var(--om-sp-3);
+  border-radius: var(--om-r-card);
+  max-width: min(420px, calc(100vw - 32px));
+}
+
+.om-nearby-video-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--om-hud-ink);
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Desktop Collapsible Chat Panel (320x360; Section 8.2, R-160) */
+.om-chat-desktop-panel {
+  position: fixed;
+  inset-block-end: max(72px, calc(env(safe-area-inset-bottom) + 68px));
+  inset-inline-end: max(16px, env(safe-area-inset-right));
+  z-index: 35;
+  pointer-events: auto;
+  width: 320px;
+  height: 360px;
+  max-height: calc(100dvh - 140px);
+  display: flex;
+  flex-direction: column;
+  background: var(--om-surface);
+  color: var(--om-ink);
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-card);
+  box-shadow: var(--om-shadow-overlay);
+  overflow: hidden;
+}
+
+.om-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-2);
+  padding: var(--om-sp-2) var(--om-sp-4);
+  border-bottom: 1px solid var(--om-line);
+}
+
+.om-chat-messages {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--om-sp-3) var(--om-sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-3);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.om-chat-empty {
+  margin: auto 0;
+  color: var(--om-ink-2);
+}
+
+.om-chat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 86%;
+}
+
+.om-chat-row--mine {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.om-chat-row--partner {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.om-chat-sender {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--om-ink-3);
+}
+
+.om-chat-bubble {
+  padding: var(--om-sp-2) var(--om-sp-3);
+  border-radius: var(--om-r-control);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: var(--om-surface-2);
+  color: var(--om-ink);
+  border: 1px solid var(--om-line);
+}
+
+.om-chat-bubble--mine {
+  background: var(--om-accent-soft);
+  border-color: var(--om-accent);
+  color: var(--om-ink);
+}
+
+.om-chat-form {
+  display: flex;
+  align-items: center;
+  gap: var(--om-sp-2);
+  padding: var(--om-sp-3);
+  border-top: 1px solid var(--om-line);
+  background: var(--om-surface);
+}
+
+.om-chat-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: var(--om-sp-3);
+  border: 1px solid var(--om-line-strong);
+  border-radius: var(--om-r-control);
+  background: var(--om-surface);
+  color: var(--om-ink);
+  font-family: var(--om-font-sans);
+  font-size: 16px;
+}
+
+.om-chat-input:focus {
+  border-color: var(--om-accent);
+  outline: var(--om-focus);
+  outline-offset: 2px;
+}
+
+.om-chat-sheet-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 46dvh;
+  max-height: 68dvh;
+}
+
+/* Menu Sheet Sections (Section 8.2, R-161, R-162) */
+.om-hud-menu-sections {
+  display: flex;
+  flex-direction: column;
+}
+
+.om-hud-menu-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-3);
+  padding-block: var(--om-sp-4);
+  border-bottom: 1px solid var(--om-line);
+}
+
+.om-hud-menu-section:first-child {
+  padding-block-start: 0;
+}
+
+.om-hud-menu-section:last-child {
+  border-bottom: none;
+  padding-block-end: 0;
+}
+
+.om-hud-menu-label {
+  margin: 0;
+  color: var(--om-ink-2);
+}
+
+.om-hud-menu-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--om-sp-2);
+}
+
+.om-reactions-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--om-sp-2);
+}
+
+.om-reaction-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--om-sp-1);
+  min-height: 56px;
+  padding: var(--om-sp-2);
+  border-radius: var(--om-r-control);
+  border: 1px solid var(--om-line);
+  background: var(--om-surface);
+  color: var(--om-ink);
+  font-family: var(--om-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 150ms var(--om-ease), background-color 150ms var(--om-ease);
+}
+
+.om-reaction-tile:active {
+  transform: translateY(1px);
+}
+
+.om-reaction-tile:focus-visible {
+  outline: var(--om-focus);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .om-reaction-tile:hover {
+    background: var(--om-surface-2);
+    border-color: var(--om-line-strong);
+  }
+}
+
+/* Look Closer Fullscreen Lightbox (Section 8.3, R-167, R-211, R-214) */
+.om-closer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(20, 18, 16, 0.92);
+  color: var(--om-hud-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--om-sp-4);
+  padding-block-start: max(16px, env(safe-area-inset-top));
+  padding-block-end: max(20px, env(safe-area-inset-bottom));
+  padding-inline-start: max(16px, env(safe-area-inset-left));
+  padding-inline-end: max(16px, env(safe-area-inset-right));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.om-closer-close {
+  position: fixed;
+  inset-block-start: max(16px, env(safe-area-inset-top));
+  inset-inline-end: max(16px, env(safe-area-inset-right));
+  z-index: 56;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--om-hud-line);
+  background: rgba(20, 18, 16, 0.88);
+  color: var(--om-hud-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.om-closer-close:focus-visible {
+  outline: var(--om-focus);
+  outline-offset: 2px;
+}
+
+.om-closer-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--om-sp-3);
+  width: 100%;
+  max-width: 92vw;
+  padding-block-start: var(--om-sp-8);
+}
+
+.om-closer-nav-btn {
+  display: none;
+  flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--om-hud-line);
+  background: rgba(20, 18, 16, 0.82);
+  color: var(--om-hud-ink);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+@media (min-width: 768px) {
+  .om-closer-nav-btn {
+    display: inline-flex;
+  }
+}
+
+.om-closer-nav-mobile {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--om-sp-2);
+}
+
+@media (min-width: 768px) {
+  .om-closer-nav-mobile {
+    display: none;
+  }
+}
+
+.om-closer-nav-btn:focus-visible {
+  outline: var(--om-focus);
+  outline-offset: 2px;
+}
+
+.om-closer-media {
+  max-width: min(90vw, 960px);
+  max-height: 64dvh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 2px;
+  display: block;
+}
+
+.om-closer-media-fallback {
+  min-width: 240px;
+  min-height: 180px;
+  padding: var(--om-sp-6);
+  border: 1px solid var(--om-hud-line);
+  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--om-hud-ink-2);
+}
+
+.om-closer-placard {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--om-sp-2);
+  padding-inline: var(--om-sp-2);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.om-closer-placard .om-placard-label {
+  color: var(--om-hud-ink-2);
+}
+
+.om-closer-placard .om-placard-rule {
+  background: var(--om-hud-line);
+}
+
+.om-closer-placard .om-placard-sub {
+  color: var(--om-hud-ink-2);
+}
+
+.om-closer-caption {
+  margin: 0;
+  font-family: var(--om-font-display);
+  font-size: 20px;
+  line-height: 1.35;
+  font-weight: 400;
+  color: var(--om-hud-ink);
+}
+
+.om-closer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--om-sp-3);
+  margin: 0;
+  color: var(--om-hud-ink-2);
+  font-size: 12px;
+}
+
+.om-closer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--om-sp-2);
+  margin-block-start: var(--om-sp-2);
+}
+
+.om-closer-audio {
+  width: 100%;
+  max-width: 360px;
+  margin-block-start: var(--om-sp-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-1);
+}
+
+.om-closer-audio-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--om-sp-1);
+  color: var(--om-hud-ink-2);
+}
+
+.om-closer-audio-el {
+  width: 100%;
+  height: 36px;
+}
+
+/* Guestbook Desktop Dialog / Mobile Full-Height Sheet (Section 8.4, R-168, R-243) */
+.om-gb-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgba(29, 27, 25, 0.44);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+@media (min-width: 768px) {
+  .om-gb-backdrop {
+    align-items: center;
+    padding: var(--om-sp-6);
+  }
+}
+
+.om-gb-panel {
+  width: 100%;
+  max-height: 92dvh;
+  background: var(--om-surface);
+  color: var(--om-ink);
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-card) var(--om-r-card) 0 0;
+  box-shadow: var(--om-shadow-overlay);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-block-end: env(safe-area-inset-bottom);
+}
+
+@media (min-width: 768px) {
+  .om-gb-panel {
+    max-width: 520px;
+    max-height: 84dvh;
+    border-radius: var(--om-r-card);
+    padding-block-end: 0;
+  }
+}
+
+.om-gb-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--om-sp-3);
+  padding: var(--om-sp-4) var(--om-sp-6);
+  border-bottom: 1px solid var(--om-line);
+}
+
+.om-gb-head-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-1);
+  min-width: 0;
+}
+
+.om-gb-count {
+  margin: 0;
+  color: var(--om-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.om-gb-moderation {
+  padding: var(--om-sp-3) var(--om-sp-6);
+  border-bottom: 1px solid var(--om-line);
+  background: var(--om-paper);
+}
+
+.om-gb-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--om-sp-6);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.om-gb-empty {
+  padding-block: var(--om-sp-8);
+  color: var(--om-ink-2);
+  margin: 0;
+}
+
+.om-gb-entry {
+  padding-block: var(--om-sp-4);
+  border-bottom: 1px solid var(--om-line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+}
+
+.om-gb-entry:last-child {
+  border-bottom: none;
+}
+
+.om-gb-entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-2);
+}
+
+.om-gb-entry-author {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--om-ink);
+}
+
+.om-gb-entry-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--om-sp-2);
+}
+
+.om-gb-entry-date {
+  color: var(--om-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.om-gb-entry-body {
+  margin: 0;
+  color: var(--om-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.om-gb-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-2);
+  padding: var(--om-sp-3) var(--om-sp-6);
+  border-top: 1px solid var(--om-line);
+  background: var(--om-paper);
+}
+
+.om-gb-page-group {
+  display: flex;
+  align-items: center;
+  gap: var(--om-sp-2);
+}
+
+.om-gb-form-wrap {
+  padding: var(--om-sp-4) var(--om-sp-6);
+  border-top: 1px solid var(--om-line);
+  background: var(--om-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-3);
+}
+
+.om-gb-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-3);
+}
+
+.om-gb-form .om-textarea {
+  min-height: 72px;
+  max-height: 150px;
+}
+
+.om-gb-form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Selfie & Keepsakes Dialogs */
+.om-selfie-img {
+  width: 100%;
+  max-height: 52dvh;
+  object-fit: contain;
+  border: 1px solid var(--om-line);
+  border-radius: 2px;
+  display: block;
+}
+
+.om-keepsake-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.om-keepsake-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-3);
+  min-height: 48px;
+  padding-block: var(--om-sp-3);
+  border: none;
+  border-bottom: 1px solid var(--om-line);
+  background: transparent;
+  color: var(--om-ink);
+  text-align: start;
+  cursor: pointer;
+}
+
+.om-keepsake-row:last-child {
+  border-bottom: none;
+}
+
+/* Debug Overlay (only when ?debug=1) */
+.om-walk-debug {
+  position: fixed;
+  inset-block-end: max(72px, calc(env(safe-area-inset-bottom) + 68px));
+  inset-inline-start: max(16px, env(safe-area-inset-left));
+  z-index: 30;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--om-sp-2);
+}
+
+.om-walk-debug-card {
+  width: 260px;
+  padding: var(--om-sp-3);
+  border-radius: var(--om-r-card);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+}
+
+/* Landscape Gate (fallback utility component kept clean for unit tests) */
+.om-landscape-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  height: 100dvh;
+  background: var(--om-paper);
+  color: var(--om-ink);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-block-start: max(16px, env(safe-area-inset-top));
+  padding-block-end: max(24px, env(safe-area-inset-bottom));
+  padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right));
+}
+
+.om-landscape-gate-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-2);
+}
+
+.om-landscape-gate-body {
+  max-width: 360px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-3);
+}
+
+/* Reduced motion & low-end adaptations */
+@media (prefers-reduced-motion: reduce) {
+  .om-walk-loading,
+  .om-hud-layer,
+  .om-hud-autohide {
+    transition: none;
+  }
+  .om-speaking-dot {
+    animation: none;
+  }
+}
+
+html[data-low-end="true"] .om-walk-loading,
+html[data-low-end="true"] .om-hud-layer,
+html[data-low-end="true"] .om-hud-autohide {
+  transition: none;
+}
+
+html[data-low-end="true"] .om-speaking-dot {
+  animation: none;
+}

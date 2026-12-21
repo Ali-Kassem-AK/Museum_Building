@@ -19,10 +19,15 @@ describe("Phase 2 Step B — #layout-debug model & dev-only isolation", () => {
     expect(resolveViewFromHash("#/layout-debug?foo=1", true)).toBe("layout-debug");
     expect(resolveViewFromHash("#layout-debug", false)).toBe("home");
     expect(resolveViewFromHash("#/layout-debug", false)).toBe("home");
-    // Normal routes continue working identically in both modes
+    // Normal routes continue working identically in both modes; debug routes require ?debug=1 in production
     expect(resolveViewFromHash("#walk", false)).toBe("walk");
-    expect(resolveViewFromHash("#spike-a", false)).toBe("spike-a");
-    expect(resolveViewFromHash("#spike-b", false)).toBe("spike-b");
+    expect(resolveViewFromHash("#create", false)).toBe("create");
+    expect(resolveViewFromHash("#spike-a", false, "")).toBe("home");
+    expect(resolveViewFromHash("#spike-b", false, "")).toBe("home");
+    expect(resolveViewFromHash("#ui-gallery", false, "")).toBe("home");
+    expect(resolveViewFromHash("#spike-a?debug=1", false, "")).toBe("spike-a");
+    expect(resolveViewFromHash("#spike-b?debug=1", false, "")).toBe("spike-b");
+    expect(resolveViewFromHash("#ui-gallery", false, "?debug=1")).toBe("ui-gallery");
   });
 
   it("matches the real theme.cherry-blossom-garden.json layoutPreferences verbatim", () => {
