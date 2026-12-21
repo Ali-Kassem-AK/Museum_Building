@@ -555,21 +555,35 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
                 host_page.click('[data-testid="mp-voice-join-btn"]')
                 host_d_v = wait_for_diag(
                     host_page,
-                    "d.multiplayer && d.multiplayer.voiceStatus === 'connected'",
+                    "d.multiplayer && d.multiplayer.voiceStatus === 'connected' && d.multiplayer.voiceMuted === false",
                     timeout_s=20.0,
                     label="host connected to LiveKit voice",
                 )
-                assert host_d_v["multiplayer"]["voiceMuted"] is True, "Host mic must start muted"
+                assert host_d_v["multiplayer"]["voiceMuted"] is False, "One tap on the mic must join AND turn the mic on (no second tap)"
 
                 guest_page.bring_to_front()
                 guest_page.click('[data-testid="mp-voice-join-btn"]')
                 guest_d_v = wait_for_diag(
                     guest_page,
-                    "d.multiplayer && d.multiplayer.voiceStatus === 'connected'",
+                    "d.multiplayer && d.multiplayer.voiceStatus === 'connected' && d.multiplayer.voiceMuted === false",
                     timeout_s=20.0,
                     label="guest connected to LiveKit voice",
                 )
-                assert guest_d_v["multiplayer"]["voiceMuted"] is True, "Guest mic must start muted"
+                assert guest_d_v["multiplayer"]["voiceMuted"] is False, "Guest one-tap join must turn the mic on"
+                # Guest turns mic OFF again (used below to verify PTT) and the OS capture track must be released
+                guest_page.click('[data-testid="mp-voice-mute-btn"]')
+                wait_for_diag(
+                    guest_page,
+                    "d.multiplayer && d.multiplayer.voiceMuted === true",
+                    timeout_s=10.0,
+                    label="guest mic muted",
+                )
+                guest_released = guest_page.evaluate(
+                    "async () => await window.__WALK_DIAGNOSTICS__().multiplayer.getVoiceAudioDiagnostics()"
+                )
+                assert guest_released["liveMicCaptureTrackCount"] == 0, (
+                    f"Guest mic hardware still captured after mute: {guest_released}"
+                )
 
                 host_v_init = host_page.evaluate(
                     "async () => await window.__WALK_DIAGNOSTICS__().multiplayer.getVoiceAudioDiagnostics()"
@@ -583,9 +597,8 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
                 assert host_v_init["localIdentity"] == "host"
                 assert guest_v_init["localIdentity"] == "guest"
 
-                # Explicit unmute on Host -> verify local mic publishing AND Guest remote track + playback
+                # Host mic is already ON from the single join tap -> verify local publishing + Guest playback
                 host_page.bring_to_front()
-                host_page.click('[data-testid="mp-voice-mute-btn"]')
                 wait_for_diag(
                     host_page,
                     "d.multiplayer && d.multiplayer.voiceMuted === false && d.multiplayer.voiceDetails.localAudioPublished === true",
@@ -617,6 +630,12 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
                     "d.multiplayer && d.multiplayer.voiceMuted === true && d.multiplayer.voiceDetails.localAudioPublished === false",
                     timeout_s=10.0,
                     label="host mic muted",
+                )
+                host_released = host_page.evaluate(
+                    "async () => await window.__WALK_DIAGNOSTICS__().multiplayer.getVoiceAudioDiagnostics()"
+                )
+                assert host_released["liveMicCaptureTrackCount"] == 0, (
+                    f"Host mic hardware still captured after mute: {host_released}"
                 )
 
                 # Push-to-Talk on Guest (via Menu Sheet per Gate G / DL-07) -> hold unmutes & publishes, release re-mutes
@@ -670,7 +689,8 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
                         "roomName": host_v_init["roomName"],
                         "hostIdentity": host_v_init["localIdentity"],
                         "guestIdentity": guest_v_init["localIdentity"],
-                        "startedMuted": True,
+                        "oneTapJoinedUnmuted": True,
+                        "hardwareReleasedOnMute": True,
                     },
                     "micPublishing": {
                         "passed": True,

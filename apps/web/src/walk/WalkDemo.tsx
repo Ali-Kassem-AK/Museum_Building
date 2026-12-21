@@ -1831,16 +1831,20 @@ export function WalkDemo() {
                   type="button"
                   data-testid="mp-voice-join-btn"
                   aria-label={t(locale, "mp.voiceJoin")}
+                  aria-busy={voiceState.status === "connecting"}
+                  disabled={voiceState.status === "connecting"}
                   onClick={() => {
                     ensureAudioUnlocked();
                     const cfg = walkSession.multiplayer;
                     if (cfg) {
-                      void voiceClientRef.current?.connect(() => cfg.fetchVoiceTicket(cfg.displayName));
+                      // ONE tap = join voice + turn the microphone on (no second tap required)
+                      void voiceClientRef.current?.joinAndUnmute(() => cfg.fetchVoiceTicket(cfg.displayName));
                     }
                   }}
                   className="om-hud-btn om-hud-surface"
                 >
-                  <Mic size={20} strokeWidth={1.5} aria-hidden="true" />
+                  {/* Mic is OFF until connected & unmuted — icon must never imply it is already live */}
+                  <MicOff size={20} strokeWidth={1.5} aria-hidden="true" />
                 </button>
               ) : (
                 <button

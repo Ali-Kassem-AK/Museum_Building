@@ -190,6 +190,140 @@ describe("Phase 6 — Frontend Multiplayer Interpolation, Lazy Voice & Selfie Ke
     expect(micEnabled).toBe(false);
   });
 
+  it("one-tap join turns the mic on, and muting truly releases the microphone hardware (tracks stopped + unpublished)", async () => {
+    const stops = { track: 0, mediaStreamTrack: 0, unpublished: 0, mic: 0 };
+    const pubs = new Map<string, { kind: string; isMuted: boolean; track: Record<string, unknown> }>();
+
+    class FakeHardwareRoom {
+      name = "museum_hw";
+      canPlaybackAudio = true;
+      localParticipant = {
+        identity: "host",
+        audioTrackPublications: pubs,
+        isMicrophoneEnabled: false,
+        setMicrophoneEnabled: async (enabled: boolean) => {
+          if (enabled) {
+            stops.mic += 1;
+            const ms = { readyState: "live", stop: () => { stops.mediaStreamTrack += 1; ms.readyState = "ended"; } };
+            pubs.set("mic", {
+              kind: "audio",
+              isMuted: false,
+              track: { kind: "audio", isMuted: false, mediaStreamTrack: ms, stop: () => { stops.track += 1; } },
+            });
+          }
+          // NOTE: like the real SDK, a soft disable alone does NOT stop the capture stream
+        },
+        unpublishTrack: async () => {
+          stops.unpublished += 1;
+          pubs.clear();
+        },
+      };
+      on() {}
+      async connect() {}
+      async startAudio() {}
+      async disconnect() {}
+    }
+
+    const client = new MuseumVoiceClient(
+      () => {},
+      async () => ({
+        Room: FakeHardwareRoom as never,
+        RoomEvent: {},
+        Track: { Kind: { Audio: "audio" } },
+      }),
+    );
+    const ticket = async () => ({
+      ok: true as const,
+      livekitUrl: "wss://example.livekit.cloud",
+      token: "jwt",
+      roomName: "museum_hw",
+      identity: "host" as const,
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    });
+
+    // ONE call joins AND unmutes (no second tap)
+    expect(await client.joinAndUnmute(ticket)).toBe(true);
+    expect(client.getSnapshot().status).toBe("connected");
+    expect(client.getSnapshot().muted).toBe(false);
+    expect((await client.getAudioDiagnostics()).liveMicCaptureTrackCount).toBe(1);
+
+    // Mute must hard-stop the capture track and unpublish it so the OS mic indicator turns off
+    expect(await client.toggleMute()).toBe(true);
+    expect(client.getSnapshot().muted).toBe(true);
+    expect(stops.unpublished).toBe(1);
+    expect(stops.track).toBe(1);
+    expect(stops.mediaStreamTrack).toBe(1);
+    expect((await client.getAudioDiagnostics()).liveMicCaptureTrackCount).toBe(0);
+
+    // Unmute re-acquires a FRESH capture track; leaving voice releases everything again
+    expect(await client.toggleMute()).toBe(true);
+    expect((await client.getAudioDiagnostics()).liveMicCaptureTrackCount).toBe(1);
+    await client.disconnect();
+    expect(stops.track).toBe(2);
+    expect(stops.mediaStreamTrack).toBe(2);
+    expect(stops.unpublished).toBe(1);
+  });
+
+  it("releases microphone hardware if disconnected while the permission prompt is still open", async () => {
+    let resolveMic: (() => void) | null = null;
+    let msStopped = 0;
+    const pubs = new Map<string, { kind: string; isMuted: boolean; track: Record<string, unknown> }>();
+
+    class DelayedMicRoom {
+      name = "museum_race";
+      canPlaybackAudio = true;
+      localParticipant = {
+        identity: "host",
+        audioTrackPublications: pubs,
+        isMicrophoneEnabled: false,
+        setMicrophoneEnabled: async (enabled: boolean) => {
+          if (enabled) {
+            await new Promise<void>((resolve) => {
+              resolveMic = resolve;
+            });
+            const ms = { readyState: "live", stop: () => { msStopped += 1; ms.readyState = "ended"; } };
+            pubs.set("mic", {
+              kind: "audio",
+              isMuted: false,
+              track: { kind: "audio", isMuted: false, mediaStreamTrack: ms, stop: () => {} },
+            });
+          }
+        },
+      };
+      on() {}
+      async connect() {}
+      async startAudio() {}
+      async disconnect() {}
+    }
+
+    const client = new MuseumVoiceClient(
+      () => {},
+      async () => ({
+        Room: DelayedMicRoom as never,
+        RoomEvent: {},
+        Track: { Kind: { Audio: "audio" } },
+      }),
+    );
+    const joinPromise = client.joinAndUnmute(async () => ({
+      ok: true as const,
+      livekitUrl: "wss://example.livekit.cloud",
+      token: "jwt",
+      roomName: "museum_race",
+      identity: "host" as const,
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    }));
+    // Wait until setMicrophoneEnabled(true) is awaiting the OS permission prompt
+    for (let i = 0; i < 20 && !resolveMic; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(resolveMic).not.toBeNull();
+    // Disconnect BEFORE the user taps "Allow"
+    await client.disconnect();
+    resolveMic!();
+    const ok = await joinPromise;
+    expect(ok).toBe(false);
+    expect(msStopped).toBe(1);
+  });
   it("frames both participants for Selfie Together and persists private keepsakes locally without uploading", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const pose = computeSelfieCameraPose(

@@ -51,6 +51,8 @@ export interface VoiceAudioDiagnostics {
   remoteAudioSubscribedCount: number;
   attachedAudioCount: number;
   attachedAudioPlayingCount: number;
+  /** Number of LIVE OS-level microphone capture tracks still held by the browser (must be 0 when muted). */
+  liveMicCaptureTrackCount: number;
   outboundAudioPacketsSent: number;
   outboundAudioBytesSent: number;
   inboundAudioPacketsReceived: number;
@@ -61,6 +63,8 @@ export interface VoiceAudioDiagnostics {
 interface LiveKitTrackLike {
   kind?: string;
   isMuted?: boolean;
+  mediaStreamTrack?: MediaStreamTrack;
+  stop?: () => void;
   attach?: () => HTMLMediaElement;
   detach?: () => HTMLMediaElement[];
   getRTCStatsReport?: () => Promise<RTCStatsReport | undefined>;
@@ -88,6 +92,7 @@ interface LiveKitRoomLike {
   localParticipant: {
     identity?: string;
     setMicrophoneEnabled(enabled: boolean): Promise<unknown>;
+    unpublishTrack?(track: unknown, stopOnUnpublish?: boolean): Promise<unknown>;
     isMicrophoneEnabled: boolean;
     audioTrackPublications?: Map<string, LiveKitTrackPublicationLike>;
   };
@@ -113,6 +118,10 @@ export class MuseumVoiceClient {
   private room: LiveKitRoomLike | null = null;
   private attachedAudioEls: HTMLMediaElement[] = [];
   private destroyed = false;
+  /** Serializes every mic hardware operation so rapid taps / PTT can never race or leave the mic open. */
+  private opChain: Promise<unknown> = Promise.resolve();
+  private micBusy = false;
+  private lifecycleCleanup: (() => void) | null = null;
   private snapshot: VoiceClientSnapshot = {
     status: "idle",
     muted: true,
@@ -198,6 +207,86 @@ export class MuseumVoiceClient {
     this.emit(this.computeParticipantTelemetry(this.room));
   }
 
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.opChain.then(fn, fn);
+    this.opChain = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Count of local audio capture tracks whose underlying OS microphone stream is still LIVE. */
+  private countLiveMicCaptureTracks(room: LiveKitRoomLike | null): number {
+    if (!room) return 0;
+    const pubs = room.localParticipant.audioTrackPublications;
+    if (!pubs || typeof pubs.values !== "function") return 0;
+    let live = 0;
+    for (const pub of pubs.values()) {
+      const ms = pub.track?.mediaStreamTrack;
+      if (ms && ms.readyState === "live") live += 1;
+    }
+    return live;
+  }
+
+  /**
+   * TRULY turns the microphone off: mutes AND unpublishes AND stops every local capture track so the
+   * browser/OS releases the hardware (the phone's orange/green mic indicator disappears and no app is
+   * "listening" in system privacy settings). A soft mute alone keeps the capture stream open.
+   */
+  private async releaseMicHardware(room: LiveKitRoomLike | null, skipUnpublish = false): Promise<void> {
+    if (!room) return;
+    const lp = room.localParticipant;
+    if (!skipUnpublish && lp.isMicrophoneEnabled) {
+      await lp.setMicrophoneEnabled(false).catch(() => {});
+    }
+    const pubs = lp.audioTrackPublications;
+    if (!pubs || typeof pubs.values !== "function") return;
+    for (const pub of Array.from(pubs.values())) {
+      const track = pub.track;
+      if (!track) continue;
+      if (!skipUnpublish) {
+        try {
+          if (typeof lp.unpublishTrack === "function") await lp.unpublishTrack(track, true);
+        } catch {
+          // Ignore unpublish errors; hard-stop below still releases the device
+        }
+      }
+      try {
+        track.stop?.();
+      } catch {
+        // Ignore
+      }
+      try {
+        track.mediaStreamTrack?.stop?.();
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  private installLifecycleGuards(): void {
+    if (typeof document === "undefined" || typeof window === "undefined") return;
+    this.removeLifecycleGuards();
+    // Backgrounding the tab/app must never leave the phone microphone open.
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden" && !this.snapshot.muted) {
+        void this.setMuted(true);
+      }
+    };
+    const onPageHide = () => {
+      void this.disconnect();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+    this.lifecycleCleanup = () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }
+
+  private removeLifecycleGuards(): void {
+    this.lifecycleCleanup?.();
+    this.lifecycleCleanup = null;
+  }
+
   public async connect(fetchTicket: () => Promise<VoiceTicketResult>): Promise<boolean> {
     if (this.destroyed) return false;
     if (this.snapshot.status === "connecting" || this.snapshot.status === "connected") {
@@ -226,6 +315,8 @@ export class MuseumVoiceClient {
       const room = new sdk.Room({
         adaptiveStream: false,
         dynacast: false,
+        stopLocalTrackOnUnpublish: true,
+        stopMicTrackOnMute: true,
         audioCaptureDefaults: {
           echoCancellation: true,
           noiseSuppression: true,
@@ -316,7 +407,8 @@ export class MuseumVoiceClient {
       }
 
       // Always start strictly muted by default (never silently open microphone!)
-      await room.localParticipant.setMicrophoneEnabled(false).catch(() => {});
+      await this.releaseMicHardware(room);
+      this.installLifecycleGuards();
       // Best-effort unlock playback inside the user's tap gesture
       if (room.canPlaybackAudio === false && typeof room.startAudio === "function") {
         await room.startAudio().catch(() => {});
@@ -346,17 +438,43 @@ export class MuseumVoiceClient {
     }
   }
 
-  public async setMuted(muted: boolean): Promise<boolean> {
+  /**
+   * One-tap join: connects to voice AND turns the mic on in a single user gesture.
+   * If permission is denied the mic stays truly off and status becomes `permission_denied`.
+   */
+  public async joinAndUnmute(fetchTicket: () => Promise<VoiceTicketResult>): Promise<boolean> {
+    const connected = await this.connect(fetchTicket);
+    if (!connected) return false;
+    return this.setMuted(false);
+  }
+
+  public setMuted(muted: boolean): Promise<boolean> {
+    return this.enqueue(() => this.applyMuted(muted));
+  }
+
+  private async applyMuted(muted: boolean): Promise<boolean> {
     if (!this.room || this.snapshot.status !== "connected") return false;
+    const room = this.room;
+    this.micBusy = true;
     try {
-      await this.room.localParticipant.setMicrophoneEnabled(!muted);
+      if (muted) {
+        await this.releaseMicHardware(room);
+      } else {
+        await room.localParticipant.setMicrophoneEnabled(true);
+        // If disconnected/destroyed while the OS mic permission prompt was open, immediately release hardware.
+        if (this.destroyed || this.room !== room) {
+          await this.releaseMicHardware(room, true);
+          return false;
+        }
+      }
       this.emit({
         muted,
         pttActive: muted ? false : this.snapshot.pttActive,
-        ...this.computeParticipantTelemetry(this.room),
+        ...this.computeParticipantTelemetry(room),
       });
       return true;
     } catch (err) {
+      await this.releaseMicHardware(room).catch(() => {});
       const msg = String(err ?? "").toLowerCase();
       if (msg.includes("notallowed") || msg.includes("permission") || msg.includes("notfound")) {
         this.emit({ status: "permission_denied", muted: true, pttActive: false });
@@ -364,11 +482,15 @@ export class MuseumVoiceClient {
         this.emit({ muted: true, pttActive: false });
       }
       return false;
+    } finally {
+      this.micBusy = false;
     }
   }
 
   public async toggleMute(): Promise<boolean> {
-    return this.setMuted(!this.snapshot.muted);
+    // Ignore taps while a mic operation is in flight (permission prompt / device start-up)
+    if (this.micBusy) return false;
+    return this.enqueue(() => this.applyMuted(!this.snapshot.muted));
   }
 
   /**
@@ -482,6 +604,7 @@ export class MuseumVoiceClient {
       remoteAudioSubscribedCount: telemetry.remoteAudioSubscribedCount,
       attachedAudioCount: telemetry.attachedAudioCount,
       attachedAudioPlayingCount,
+      liveMicCaptureTrackCount: this.countLiveMicCaptureTracks(this.room),
       outboundAudioPacketsSent,
       outboundAudioBytesSent,
       inboundAudioPacketsReceived,
@@ -493,10 +616,12 @@ export class MuseumVoiceClient {
   public async disconnect(): Promise<void> {
     const r = this.room;
     this.room = null;
+    this.removeLifecycleGuards();
     this.cleanupAudioElements();
     if (r) {
       try {
-        await r.localParticipant.setMicrophoneEnabled(false).catch(() => {});
+        // Hard-stop local capture tracks immediately without sending a doomed unpublish into teardown.
+        await this.releaseMicHardware(r, true);
         await r.disconnect();
       } catch {
         // Ignore disconnect errors
