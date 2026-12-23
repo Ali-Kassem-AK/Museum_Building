@@ -55,6 +55,7 @@ export interface ThemeArchitectureSceneData {
   ceilingDetails: BoxInstanceSpec[];
   wallsPrimary: BoxInstanceSpec[];
   wallsSecondary: BoxInstanceSpec[];
+  wallLintels: BoxInstanceSpec[];
   hedges: BoxInstanceSpec[];
   baseboards: BoxInstanceSpec[];
   cornices: BoxInstanceSpec[];
@@ -533,6 +534,7 @@ export function buildThemeArchitectureData(
   const ceilingDetails: BoxInstanceSpec[] = [];
   const wallsPrimary: BoxInstanceSpec[] = [];
   const wallsSecondary: BoxInstanceSpec[] = [];
+  const wallLintels: BoxInstanceSpec[] = [];
   const hedges: BoxInstanceSpec[] = [];
   const baseboards: BoxInstanceSpec[] = [];
   const cornices: BoxInstanceSpec[] = [];
@@ -696,7 +698,20 @@ export function buildThemeArchitectureData(
       continue;
     }
 
-    const useAlt = hasSecondaryWall && !isLintel && wallIdx % 3 === 1;
+    if (isLintel) {
+      // Door lintels sit strictly above openings (~2.6m..top), so render plain calm wall tone
+      // without repeating lower floor-level wainscot or tile dado patterns!
+      wallLintels.push({
+        position: [col.center[0], col.center[1], col.center[2]],
+        rotationYRad: rotRad,
+        scale: [col.size[0], col.size[1], col.size[2]],
+        color: pack.palette.wall,
+      });
+      wallIdx += 1;
+      continue;
+    }
+
+    const useAlt = hasSecondaryWall && wallIdx % 3 === 1;
     const spec: BoxInstanceSpec = {
       position: [col.center[0], col.center[1], col.center[2]],
       rotationYRad: rotRad,
@@ -806,6 +821,7 @@ export function buildThemeArchitectureData(
     ceilingDetails,
     wallsPrimary,
     wallsSecondary,
+    wallLintels,
     hedges,
     baseboards,
     cornices,

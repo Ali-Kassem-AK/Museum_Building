@@ -1,0 +1,238 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "islamic-geometric-courtyard",
+  "version": "1.0.0",
+  "name": {
+    "en": "Islamic Geometric Courtyard",
+    "ar": "فناء الزخارف الهندسية"
+  },
+  "description": {
+    "en": "Sunlit open courtyard with warm limestone, turquoise and cobalt geometric tilework, twin columns, and octagonal fountain.",
+    "ar": "فناء مشمس من الحجر الجيري الدافئ وبلاط هندسي فيروزي وكوبالت وأعمدة مزدوجة ونافورة ثمانية."
+  },
+  "category": "cultural",
+  "tags": ["cultural", "islamic", "geometric", "courtyard", "andalusia", "fountain", "turquoise", "cobalt", "eid", "ramadan", "arabesque", "mashrabiya"],
+  "tagsAr": ["ثقافي", "إسلامي", "هندسي", "زخارف", "فناء", "نافورة", "أندلسي", "رمضان", "عيد", "مشربية"],
+  "occasions": ["eid", "ramadan", "wedding", "anniversary"],
+  "previewAssetId": "preview",
+  "preview": "themes/islamic-geometric-courtyard/preview.webp",
+  "palette": {
+    "primary": "#1F7A7A",
+    "secondary": "#E7DCC6",
+    "accent": "#B8924A",
+    "wall": "#E7DCC6",
+    "floor": "#E7DCC6",
+    "ceiling": "#DFD1B8",
+    "text": "#26201A",
+    "background": "#CFE1EF"
+  },
+  "materials": {
+    "wallRoughness": 0.88,
+    "floorRoughness": 0.62,
+    "ceilingRoughness": 0.9,
+    "trimRoughness": 0.56,
+    "trimMetalness": 0.24,
+    "secondaryFloorColor": "#1F7A7A",
+    "dadoColors": ["#1F7A7A", "#1F4E79", "#E7DCC6"],
+    "trimColor": "#D8C9AE",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.18
+  },
+  "lighting": {
+    "ambient": { "color": "#FFF6E6", "intensity": 0.72 },
+    "key": { "color": "#FFE4B5", "intensity": 0.92, "direction": [-0.35, -1, -0.3], "castShadows": false },
+    "artworkSpot": { "color": "#FFF3D8", "intensity": 2.1, "angleDeg": 38, "penumbra": 0.6 },
+    "artworkPool": { "color": "#FFF1CE", "intensity": 0.85, "radius": 1.25, "opacity": 0.28 },
+    "hemisphere": { "sky": "#C7DEEE", "ground": "#CBBCA2", "intensity": 0.45 },
+    "floorDecalPattern": "mashrabiya",
+    "floorDecalTints": ["#1F4E79", "#B8924A"],
+    "timeOfDay": ["day", "golden"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.06, "keyMultiplier": 0.96 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#8CB8DA", "colorBottom": "#F4ECD8" },
+  "sky": {
+    "type": "gradient",
+    "topColor": "#8CB8DA",
+    "horizonColor": "#D7E6EF",
+    "bottomColor": "#F4ECD8",
+    "outdoor": true
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_fountain",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "tiled-dado",
+    "floorKit": "star-tile",
+    "ceilingKit": "muqarnas-lite",
+    "openingKit": "horseshoe-arch",
+    "columnKit": "slender-twin",
+    "baseboard": { "color": "#1F4E79", "height": 0.14, "depth": 0.03 },
+    "cornice": { "color": "#B8924A", "height": 0.18 },
+    "wainscotHeight": 0.92,
+    "columnModuleM": 3.0,
+    "ceilingRibColor": "#B8924A",
+    "furniture": ["fountain", "lantern-hanging", "screen"]
+  },
+  "frames": [
+    {
+      "id": "frame_brass_geometric",
+      "name": { "en": "Brass Geometric", "ar": "نحاسي هندسي رفيع" },
+      "assetId": "frame_brass_geometric",
+      "innerMargin": 0.038,
+      "default": true,
+      "profile": "stepped",
+      "color": "#7E5F24",
+      "accentColor": "#B8924A",
+      "matColor": "#F6F0E4",
+      "borderWidth": 0.044,
+      "depth": 0.04,
+      "roughness": 0.38,
+      "metalness": 0.56
+    },
+    {
+      "id": "frame_dark_cedar",
+      "name": { "en": "Dark Cedar", "ar": "خشب أرز داكن" },
+      "assetId": "frame_dark_cedar",
+      "innerMargin": 0.04,
+      "profile": "bevel",
+      "color": "#4A301F",
+      "matColor": "#F4ECDC",
+      "borderWidth": 0.054,
+      "depth": 0.042,
+      "roughness": 0.62,
+      "metalness": 0.06
+    },
+    {
+      "id": "frame_turquoise_tile",
+      "name": { "en": "Turquoise Tile Border", "ar": "إطار بلاط فيروزي" },
+      "assetId": "frame_turquoise_tile",
+      "innerMargin": 0.038,
+      "profile": "tile-border",
+      "color": "#1F7A7A",
+      "accentColor": "#B8924A",
+      "matColor": "#F7F2E8",
+      "borderWidth": 0.064,
+      "depth": 0.042,
+      "roughness": 0.44,
+      "metalness": 0.14
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_fountain",
+      "kind": "fountain",
+      "assetId": "prop_fountain",
+      "placement": "centerOfRoom",
+      "density": 0.95,
+      "maxPerRoom": 1,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#D8C9AE",
+      "accentColor": "#1F7A7A",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_lantern",
+      "kind": "lantern-hanging",
+      "assetId": "prop_lantern",
+      "placement": "ceiling",
+      "density": 0.9,
+      "maxPerRoom": 2,
+      "roomKinds": ["lobby", "hall", "gallery", "nook"],
+      "color": "#B8924A",
+      "accentColor": "#FFE4A6",
+      "hasCollider": false
+    },
+    {
+      "id": "prop_screen",
+      "kind": "screen",
+      "assetId": "prop_screen",
+      "placement": "corner",
+      "density": 0.8,
+      "maxPerRoom": 1,
+      "roomKinds": ["hall", "gallery", "nook"],
+      "color": "#6B4528",
+      "accentColor": "#B8924A",
+      "hasCollider": true
+    }
+  ],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.16,
+      "footstepStyle": "marble",
+      "noise": {
+        "color": "pink",
+        "filterType": "bandpass",
+        "filterHz": 1250,
+        "q": 1.1,
+        "gain": 0.02,
+        "modHz": 0.25,
+        "modDepth": 0.3
+      },
+      "events": {
+        "kind": "oud-pluck",
+        "minIntervalSec": 4.2,
+        "maxIntervalSec": 9.5,
+        "gain": 0.05
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["hubSpoke", "rotunda"],
+    "roomHeight": 4.4,
+    "corridorWidth": 2.8,
+    "wallSpacingPerArtwork": 2.4,
+    "ceilingStyle": "open-sky",
+    "outdoorFeel": true
+  },
+  "layout": {
+    "shapes": ["hubSpoke", "rotunda"],
+    "roomHeight": 4.4,
+    "corridorWidth": 2.8,
+    "artSpacing": 1.0,
+    "ceilingStyle": "muqarnas-lite",
+    "indoor": false
+  },
+  "budgets": {
+    "maxTriangles": 120000,
+    "maxTextureMemoryMB": 96,
+    "maxDownloadMB": 0.35,
+    "maxDrawCalls": 120,
+    "downloadKB": 32,
+    "textureMB": 18,
+    "triangles": 28000,
+    "drawCalls": 42
+  },
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/islamic-geometric-courtyard/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/tiled-dado", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/star-tile", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/muqarnas-lite", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/slender-twin", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/horseshoe-arch", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_fountain", "type": "procedural", "path": "procedural/fountain", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_lantern", "type": "procedural", "path": "procedural/lantern-hanging", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_screen", "type": "procedural", "path": "procedural/screen", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_brass_geometric", "type": "procedural", "path": "procedural/frame-stepped", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_dark_cedar", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_turquoise_tile", "type": "procedural", "path": "procedural/frame-tile-border", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-fountain-oud", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

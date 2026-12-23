@@ -1,0 +1,230 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "renaissance-palazzo",
+  "version": "1.0.0",
+  "name": {
+    "en": "Renaissance Palazzo",
+    "ar": "قصر عصر النهضة"
+  },
+  "description": {
+    "en": "Ochre-rose limewash, checker marble floors, painted soft-blue ceilings with gilt ribs, and warm afternoon light.",
+    "ar": "جدران وردية ترابية وأرضية رخام مربعة وأسقف زرقاء ناعمة بأضلاع مذهبة في ضوء عصر دافئ."
+  },
+  "category": "classic",
+  "tags": ["classic", "renaissance", "palazzo", "italy", "italian", "florence", "venice", "ochre", "gilt", "palace", "romantic", "art"],
+  "tagsAr": ["كلاسيكي", "نهضة", "قصر", "إيطاليا", "فلورنسا", "مذهب", "فني", "رومانسي"],
+  "occasions": ["anniversary", "wedding", "valentine", "custom"],
+  "previewAssetId": "preview",
+  "preview": "themes/renaissance-palazzo/preview.webp",
+  "palette": {
+    "primary": "#C99572",
+    "secondary": "#E6D9C3",
+    "accent": "#C3A05A",
+    "wall": "#C99572",
+    "floor": "#E6D9C3",
+    "ceiling": "#9FB3BF",
+    "text": "#2B2018",
+    "background": "#E6D9C3"
+  },
+  "materials": {
+    "wallRoughness": 0.9,
+    "floorRoughness": 0.58,
+    "ceilingRoughness": 0.88,
+    "trimRoughness": 0.48,
+    "trimMetalness": 0.34,
+    "secondaryFloorColor": "#9C4F3A",
+    "trimColor": "#E6D9C3",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.18
+  },
+  "lighting": {
+    "ambient": { "color": "#FFEAD0", "intensity": 0.68 },
+    "key": { "color": "#FFD9A8", "intensity": 0.88, "direction": [-0.5, -1, -0.3], "castShadows": false },
+    "artworkSpot": { "color": "#FFEBCA", "intensity": 2.2, "angleDeg": 36, "penumbra": 0.55 },
+    "artworkPool": { "color": "#FFE7C2", "intensity": 0.92, "radius": 1.3, "opacity": 0.32 },
+    "hemisphere": { "sky": "#DFECF2", "ground": "#9E6A4E", "intensity": 0.36 },
+    "timeOfDay": ["golden", "day"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.1, "keyMultiplier": 0.96 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#9FB3BF", "colorBottom": "#F2DEC8" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#9FB3BF",
+    "bottomColor": "#F2DEC8",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_bench",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "limewash",
+    "floorKit": "checker-marble",
+    "ceilingKit": "barrel-painted",
+    "openingKit": "roman-arch",
+    "columnKit": "ionic-pilaster",
+    "baseboard": { "color": "#E6D9C3", "height": 0.16, "depth": 0.03 },
+    "cornice": { "color": "#C3A05A", "height": 0.2 },
+    "columnModuleM": 3.0,
+    "ceilingRibColor": "#C3A05A",
+    "furniture": ["candelabrum", "rug", "bench"]
+  },
+  "frames": [
+    {
+      "id": "frame_carved_gilt",
+      "name": { "en": "Carved Gilt", "ar": "مذهب منحوت" },
+      "assetId": "frame_carved_gilt",
+      "innerMargin": 0.044,
+      "default": true,
+      "profile": "ornate-carved",
+      "color": "#7E5C21",
+      "accentColor": "#C3A05A",
+      "matColor": "#F4EBDC",
+      "borderWidth": 0.07,
+      "depth": 0.052,
+      "roughness": 0.38,
+      "metalness": 0.56
+    },
+    {
+      "id": "frame_ebony_ogee",
+      "name": { "en": "Ebony Ogee", "ar": "أبنوسي منحوت" },
+      "assetId": "frame_ebony_ogee",
+      "innerMargin": 0.042,
+      "profile": "ogee",
+      "color": "#231E1B",
+      "accentColor": "#C3A05A",
+      "matColor": "#EFE5D6",
+      "borderWidth": 0.064,
+      "depth": 0.048,
+      "roughness": 0.44,
+      "metalness": 0.12
+    },
+    {
+      "id": "frame_tabernacle_gold",
+      "name": { "en": "Tabernacle Gold", "ar": "إطار قصر مذهب" },
+      "assetId": "frame_tabernacle_gold",
+      "innerMargin": 0.04,
+      "profile": "stepped",
+      "color": "#876325",
+      "accentColor": "#C3A05A",
+      "matColor": "#F4EBDC",
+      "borderWidth": 0.064,
+      "depth": 0.05,
+      "roughness": 0.38,
+      "metalness": 0.54,
+      "topMoulding": true
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_candelabrum",
+      "kind": "candelabrum",
+      "assetId": "prop_candelabrum",
+      "placement": "corner",
+      "density": 0.85,
+      "maxPerRoom": 2,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#7E5C21",
+      "accentColor": "#FFE4A8",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_rug",
+      "kind": "rug",
+      "assetId": "prop_rug",
+      "placement": "centerOfRoom",
+      "density": 0.9,
+      "maxPerRoom": 1,
+      "roomKinds": ["hall", "gallery"],
+      "color": "#9C4F3A",
+      "accentColor": "#C3A05A",
+      "hasCollider": false
+    },
+    {
+      "id": "prop_bench",
+      "kind": "bench",
+      "assetId": "prop_bench",
+      "placement": "wallFloor",
+      "density": 0.8,
+      "maxPerRoom": 1,
+      "roomKinds": ["lobby", "hall", "gallery", "nook"],
+      "color": "#5E3A25",
+      "accentColor": "#C3A05A",
+      "hasCollider": true
+    }
+  ],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.16,
+      "footstepStyle": "marble",
+      "sequence": {
+        "scaleHz": [220.0, 261.63, 293.66, 329.63, 392.0, 440.0],
+        "wave": "triangle",
+        "minIntervalSec": 4.2,
+        "maxIntervalSec": 8.5,
+        "decaySec": 1.8,
+        "gain": 0.052,
+        "arpeggio": true,
+        "reverbTailSec": 1.1
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["corridor", "grid"],
+    "roomHeight": 4.6,
+    "corridorWidth": 2.8,
+    "wallSpacingPerArtwork": 2.3,
+    "ceilingStyle": "vaulted",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["corridor", "grid"],
+    "roomHeight": 4.6,
+    "corridorWidth": 2.8,
+    "artSpacing": 0.9,
+    "ceilingStyle": "barrel-painted",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 120000,
+    "maxTextureMemoryMB": 96,
+    "maxDownloadMB": 0.35,
+    "maxDrawCalls": 120,
+    "downloadKB": 32,
+    "textureMB": 18,
+    "triangles": 26000,
+    "drawCalls": 40
+  },
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/renaissance-palazzo/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/limewash", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/checker-marble", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/barrel-painted", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/ionic-pilaster", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/roman-arch", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_candelabrum", "type": "procedural", "path": "procedural/candelabrum", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_rug", "type": "procedural", "path": "procedural/rug", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_bench", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_carved_gilt", "type": "procedural", "path": "procedural/frame-ornate-carved", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_ebony_ogee", "type": "procedural", "path": "procedural/frame-ogee", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_tabernacle_gold", "type": "procedural", "path": "procedural/frame-stepped", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-plucked-strings", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

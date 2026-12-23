@@ -254,10 +254,25 @@ declare global {
       openGuestbook?: () => void;
       layoutSlots?: Array<{
         id: string;
+        roomId?: string;
         kind: string;
         special?: string;
         position: [number, number, number];
         rotationY: number;
+      }>;
+      layoutRooms?: Array<{
+        id: string;
+        kind: string;
+        minX: number;
+        maxX: number;
+        minZ: number;
+        maxZ: number;
+        height: number;
+      }>;
+      layoutDoors?: Array<{
+        position: [number, number, number];
+        width: number;
+        roomIds: string[];
       }>;
       setPlayerPose?: (pose: { x: number; z: number; yawRad?: number }) => void;
       openArtworkById?: (artworkId: string) => boolean;
@@ -1727,10 +1742,33 @@ export function WalkDemo() {
         layoutSlots: sess
           ? sess.layout.slots.map((s) => ({
               id: s.id,
+              roomId: s.roomId,
               kind: s.kind,
               special: s.special,
               position: [s.position[0], s.position[1], s.position[2]] as [number, number, number],
               rotationY: s.rotationY,
+            }))
+          : undefined,
+        layoutRooms: sess
+          ? sess.layout.rooms.map((r) => {
+              let minX = Number.POSITIVE_INFINITY;
+              let maxX = Number.NEGATIVE_INFINITY;
+              let minZ = Number.POSITIVE_INFINITY;
+              let maxZ = Number.NEGATIVE_INFINITY;
+              for (const [fx, fz] of r.footprint) {
+                if (fx < minX) minX = fx;
+                if (fx > maxX) maxX = fx;
+                if (fz < minZ) minZ = fz;
+                if (fz > maxZ) maxZ = fz;
+              }
+              return { id: r.id, kind: r.kind, minX, maxX, minZ, maxZ, height: r.height };
+            })
+          : undefined,
+        layoutDoors: sess
+          ? sess.layout.doors.map((d) => ({
+              position: [d.position[0], d.position[1], d.position[2]] as [number, number, number],
+              width: d.width,
+              roomIds: [...d.roomIds],
             }))
           : undefined,
         setPlayerPose: (pose: { x: number; z: number; yawRad?: number }) => {

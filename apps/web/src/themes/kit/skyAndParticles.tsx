@@ -16,52 +16,39 @@ import { getQualityTierConfig, type QualityTier } from "../../walk/qualityTier.j
 function paintSkyTexture(sky: ThemeSkySpec): THREE.CanvasTexture | null {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
-  canvas.width = 256;
+  canvas.width = 512;
   canvas.height = 256;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
+  // On SphereGeometry, V=0 is zenith (top), V=0.5 is eye-level horizon, V=1 is nadir.
+  // Keep top->horizon->bottom transition cleanly inside the visible upper sky dome!
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
   grad.addColorStop(0, sky.topColor);
+  grad.addColorStop(0.38, sky.topColor);
   if (sky.horizonColor) {
-    grad.addColorStop(0.54, sky.horizonColor);
+    grad.addColorStop(0.47, sky.horizonColor);
   }
-  grad.addColorStop(0.7, sky.bottomColor);
+  grad.addColorStop(0.55, sky.bottomColor);
   grad.addColorStop(1, sky.bottomColor);
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, 512, 256);
 
   if (sky.type === "garden-horizon") {
-    // Soft distant treeline / meadow horizon silhouette below equator
-    ctx.fillStyle = "rgba(116, 138, 102, 0.35)";
+    // Soft distant treeline / meadow horizon silhouette right along the equator
+    ctx.fillStyle = "rgba(116, 138, 102, 0.32)";
     ctx.beginPath();
     ctx.moveTo(0, 256);
-    for (let x = 0; x <= 256; x += 16) {
-      const y = 148 + Math.sin(x * 0.09) * 8 + Math.cos(x * 0.04) * 5;
+    for (let x = 0; x <= 512; x += 16) {
+      const y = 138 + Math.sin(x * 0.045) * 6 + Math.cos(x * 0.02) * 4;
       ctx.lineTo(x, y);
     }
-    ctx.lineTo(256, 256);
+    ctx.lineTo(512, 256);
     ctx.closePath();
     ctx.fill();
   } else if (sky.type === "gradient-stars") {
-    // Deterministic subtle stars in upper hemisphere
-    let s = 0x51a7beef;
-    const rand = () => {
-      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-      return s / 4294967296;
-    };
-    const count = Math.round(90 + (sky.starDensity ?? 0.7) * 140);
-    for (let i = 0; i < count; i += 1) {
-      const x = rand() * 256;
-      const y = rand() * 145;
-      const r = 0.6 + rand() * 1.3;
-      ctx.fillStyle = i % 7 === 0 ? "#F6DBA0" : "#E8F0FF";
-      ctx.globalAlpha = 0.45 + rand() * 0.5;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
+    // Keep the sky dome a smooth, artifact-free deep twilight gradient;
+    // crisp pinpoint stars are rendered in 3D via instanced star particles overhead.
   }
 
   const tex = new THREE.CanvasTexture(canvas);

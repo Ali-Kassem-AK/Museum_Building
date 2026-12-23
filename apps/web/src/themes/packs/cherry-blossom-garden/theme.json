@@ -51,8 +51,8 @@
   "skybox": { "type": "gradient", "colorTop": "#BFD6E8", "colorBottom": "#F7E4E4" },
   "sky": {
     "type": "garden-horizon",
-    "topColor": "#BFD6E8",
-    "horizonColor": "#E9E3E8",
+    "topColor": "#A5C7E4",
+    "horizonColor": "#DCE8F2",
     "bottomColor": "#F7E4E4",
     "outdoor": true
   },
@@ -124,11 +124,13 @@
       "kind": "sakura-tree",
       "assetId": "prop_sakura",
       "placement": "corner",
-      "density": 0.9,
+      "density": 1.0,
       "maxPerRoom": 2,
       "roomKinds": ["lobby", "hall", "gallery", "nook"],
       "color": "#F2C4CF",
       "accentColor": "#E6A4B4",
+      "scale": 0.9,
+      "clearanceRadiusM": 0.3,
       "hasCollider": true
     },
     {

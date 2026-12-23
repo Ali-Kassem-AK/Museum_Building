@@ -20,7 +20,26 @@ import {
   filterManifestEntries,
   themePackToManifestEntry,
 } from "../src/themes/runtime/registry.js";
-import { validateThemePacksDirectory } from "../../../scripts/validate-themes.mjs";
+
+interface ThemeValidationReport {
+  ok: boolean;
+  errors: Array<{ themeId: string; path: string; message: string }>;
+  summary: Array<{ themeId: string; category: string; downloadKB: number; contrast: number | null }>;
+}
+
+async function runThemeValidator(opts: {
+  packsDir: string;
+  publicDir: string;
+  schemaPath: string;
+  requireFiles: boolean;
+  allowPlaceholders: boolean;
+}): Promise<ThemeValidationReport> {
+  const modPath = "../../../scripts/validate-themes.mjs";
+  const mod = (await import(/* @vite-ignore */ modPath)) as {
+    validateThemePacksDirectory: (o: typeof opts) => ThemeValidationReport;
+  };
+  return mod.validateThemePacksDirectory(opts);
+}
 
 const PACKS_DIR = path.resolve(import.meta.dirname, "../src/themes/packs");
 const PUBLIC_DIR = path.resolve(import.meta.dirname, "../public");
@@ -258,7 +277,7 @@ describe("Phase 9 — Theme Pack System (Discovery, Loader, Validator, Kit, Audi
     }
   });
 
-  it("validator catches duplicate IDs, dangling assets, missing files, bad license, path traversal, external URLs, placeholders, and low contrast", () => {
+  it("validator catches duplicate IDs, dangling assets, missing files, bad license, path traversal, external URLs, placeholders, and low contrast", async () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "om-theme-val-"));
     try {
       const packsDir = path.join(tmpRoot, "packs");
@@ -307,7 +326,7 @@ describe("Phase 9 — Theme Pack System (Discovery, Loader, Validator, Kit, Audi
       };
       fs.writeFileSync(path.join(packsDir, "broken-pack", "theme.json"), JSON.stringify(broken, null, 2));
 
-      const report = validateThemePacksDirectory({
+      const report = await runThemeValidator({
         packsDir,
         publicDir: pubDir,
         schemaPath: SCHEMA_PATH,
@@ -355,8 +374,8 @@ describe("Phase 9 — Theme Pack System (Discovery, Loader, Validator, Kit, Audi
     engine.dispose();
   });
 
-  it("current repo packs pass scripts/validate-themes.mjs cleanly", () => {
-    const report = validateThemePacksDirectory({
+  it("current repo packs pass scripts/validate-themes.mjs cleanly", async () => {
+    const report = await runThemeValidator({
       packsDir: PACKS_DIR,
       publicDir: PUBLIC_DIR,
       schemaPath: SCHEMA_PATH,

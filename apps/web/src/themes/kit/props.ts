@@ -242,33 +242,44 @@ function emitPropGeometry(
       break;
     }
     case "potted-plant": {
-      out.cylinders.push({ position: pt(0, 0.24, 0), rotation: [0, 0, 0], scale: [0.22 * s, 0.46 * s, 0.22 * s], color: primary });
+      out.cylinders.push(
+        { position: pt(0, 0.22, 0), rotation: [0, 0, 0], scale: [0.21 * s, 0.42 * s, 0.21 * s], color: primary },
+        { position: pt(0, 0.44, 0), rotation: [0, 0, 0], scale: [0.25 * s, 0.06 * s, 0.25 * s], color: primary },
+        { position: pt(0, 0.62, 0), rotation: [0, 0, 0], scale: [0.032 * s, 0.36 * s, 0.032 * s], color: "#5E4632" },
+      );
       out.spheres.push(
-        { position: pt(0, 0.72, 0), scale: [0.3 * s, 0.34 * s, 0.3 * s], color: accent },
-        { position: pt(0.12, 0.95, 0.06), scale: [0.22 * s, 0.24 * s, 0.22 * s], color: accent },
+        { position: pt(0, 0.92, 0), scale: [0.28 * s, 0.16 * s, 0.28 * s], color: accent },
+        { position: pt(0.16, 0.84, 0.08), scale: [0.18 * s, 0.12 * s, 0.18 * s], color: accent },
+        { position: pt(-0.15, 0.86, -0.07), scale: [0.19 * s, 0.12 * s, 0.19 * s], color: accent },
+        { position: pt(0.02, 1.08, -0.04), scale: [0.17 * s, 0.13 * s, 0.17 * s], color: accent },
       );
       break;
     }
     case "olive-tree": {
       out.cylinders.push(
-        { position: pt(0, 0.28, 0), rotation: [0, 0, 0], scale: [0.28 * s, 0.54 * s, 0.28 * s], color: primary },
-        { position: pt(0, 1.05, 0), rotation: [0, 0, 0.06], scale: [0.075 * s, 1.15 * s, 0.075 * s], color: "#6E553D" },
+        { position: pt(0, 0.26, 0), rotation: [0, 0, 0], scale: [0.26 * s, 0.5 * s, 0.26 * s], color: primary },
+        { position: pt(0, 0.52, 0), rotation: [0, 0, 0], scale: [0.3 * s, 0.06 * s, 0.3 * s], color: primary },
+        { position: pt(0, 1.05, 0), rotation: [0, 0, 0.06], scale: [0.065 * s, 1.12 * s, 0.065 * s], color: "#6E553D" },
+        { position: pt(0.16, 1.45, 0.06), rotation: [0, 0, -0.45], scale: [0.036 * s, 0.48 * s, 0.036 * s], color: "#6E553D" },
       );
       out.spheres.push(
-        { position: pt(0, 1.82, 0), scale: [0.46 * s, 0.34 * s, 0.44 * s], color: accent },
-        { position: pt(0.24, 1.66, 0.14), scale: [0.28 * s, 0.22 * s, 0.28 * s], color: accent },
+        { position: pt(0, 1.84, 0), scale: [0.46 * s, 0.28 * s, 0.44 * s], color: accent },
+        { position: pt(0.28, 1.66, 0.14), scale: [0.28 * s, 0.18 * s, 0.28 * s], color: accent },
+        { position: pt(-0.24, 1.72, -0.1), scale: [0.26 * s, 0.18 * s, 0.26 * s], color: accent },
       );
       break;
     }
     case "sakura-tree": {
       out.cylinders.push(
-        { position: pt(0, 1.15, 0), rotation: [0, 0, 0.05], scale: [0.11 * s, 2.3 * s, 0.11 * s], color: "#5E4337" },
-        { position: pt(0.28, 1.85, 0.1), rotation: [0, 0, -0.55], scale: [0.05 * s, 0.85 * s, 0.05 * s], color: "#5E4337" },
+        { position: pt(0, 1.12, 0), rotation: [0, 0, 0.05], scale: [0.1 * s, 2.24 * s, 0.1 * s], color: "#5E4337" },
+        { position: pt(0.3, 1.85, 0.1), rotation: [0, 0, -0.55], scale: [0.048 * s, 0.85 * s, 0.048 * s], color: "#5E4337" },
+        { position: pt(-0.26, 1.78, -0.08), rotation: [0, 0, 0.5], scale: [0.045 * s, 0.75 * s, 0.045 * s], color: "#5E4337" },
       );
       out.spheres.push(
-        { position: pt(0, 2.45, 0), scale: [0.78 * s, 0.46 * s, 0.72 * s], color: accent },
-        { position: pt(0.45, 2.2, 0.18), scale: [0.48 * s, 0.32 * s, 0.46 * s], color: accent },
-        { position: pt(-0.38, 2.28, -0.15), scale: [0.44 * s, 0.3 * s, 0.44 * s], color: primary },
+        { position: pt(0, 2.45, 0), scale: [0.78 * s, 0.36 * s, 0.72 * s], color: accent },
+        { position: pt(0.48, 2.2, 0.18), scale: [0.48 * s, 0.26 * s, 0.46 * s], color: accent },
+        { position: pt(-0.42, 2.26, -0.15), scale: [0.44 * s, 0.24 * s, 0.44 * s], color: primary },
+        { position: pt(0.08, 2.66, -0.14), scale: [0.42 * s, 0.22 * s, 0.4 * s], color: primary },
       );
       break;
     }
@@ -479,12 +490,22 @@ export function buildThemePropsAndColliders(
         candidates.push({ x: rb.cx, y: floorY, z: rb.cz, rotY: 0 });
       } else if (propDef.placement === "ceiling") {
         const cy = floorY + room.height;
-        candidates.push({ x: rb.cx, y: cy, z: rb.cz, rotY: 0 });
-        if (rb.w >= 7) {
+        const isCourtyardOpen = pack.architecture?.ceilingKit === "muqarnas-lite";
+        if (isCourtyardOpen) {
+          // Hang courtyard lanterns under perimeter gallery eaves rather than floating in open sky
+          const eaveOff = Math.min(0.85, Math.min(rb.w, rb.d) * 0.16);
           candidates.push(
-            { x: rb.cx - rb.w * 0.25, y: cy, z: rb.cz, rotY: 0 },
-            { x: rb.cx + rb.w * 0.25, y: cy, z: rb.cz, rotY: 0 },
+            { x: rb.x0 + eaveOff, y: cy - 0.1, z: rb.cz, rotY: 0 },
+            { x: rb.x1 - eaveOff, y: cy - 0.1, z: rb.cz, rotY: 0 },
           );
+        } else {
+          candidates.push({ x: rb.cx, y: cy, z: rb.cz, rotY: 0 });
+          if (rb.w >= 7) {
+            candidates.push(
+              { x: rb.cx - rb.w * 0.25, y: cy, z: rb.cz, rotY: 0 },
+              { x: rb.cx + rb.w * 0.25, y: cy, z: rb.cz, rotY: 0 },
+            );
+          }
         }
       } else if (propDef.placement === "corner") {
         candidates.push(
@@ -493,22 +514,32 @@ export function buildThemePropsAndColliders(
           { x: rb.x0 + pad, y: floorY, z: rb.z1 - pad, rotY: (3 * Math.PI) / 4 },
           { x: rb.x1 - pad, y: floorY, z: rb.z1 - pad, rotY: (-3 * Math.PI) / 4 },
         );
+        // For outdoor garden sakura trees, also offer perimeter spots just beyond the low hedge
+        // so pink blossom canopies gracefully frame every outdoor gallery room without intruding on art.
+        if (kind === "sakura-tree" && pack.architecture?.outdoorWallPanels) {
+          emitPropGeometry(kind, rb.x0 - 0.9, floorY, rb.z0 - 0.9, 0.4, scale * 1.15, primaryColor, accentColor, out);
+          emitPropGeometry(kind, rb.x1 + 0.9, floorY, rb.z0 - 0.9, -0.5, scale * 1.1, primaryColor, accentColor, out);
+          out.placedCount += 2;
+        }
       } else if (propDef.placement === "besideDoor") {
+        const mountY = fp.wallMounted ? floorY + 2.05 : floorY;
         for (const door of layout.doors) {
           if (!door.roomIds.includes(room.id)) continue;
           const isVert = door.rotationY === 90 || door.rotationY === 270;
           const off = door.width * 0.5 + 0.85 + radius;
           if (isVert) {
-            const inwardX = door.position[0] < rb.cx ? door.position[0] + 0.65 : door.position[0] - 0.65;
+            const inwardX = door.position[0] < rb.cx ? door.position[0] + (fp.wallMounted ? 0.18 : 0.65) : door.position[0] - (fp.wallMounted ? 0.18 : 0.65);
+            const wallRot = door.position[0] < rb.cx ? Math.PI / 2 : -Math.PI / 2;
             candidates.push(
-              { x: inwardX, y: floorY, z: door.position[2] - off, rotY: 0 },
-              { x: inwardX, y: floorY, z: door.position[2] + off, rotY: 0 },
+              { x: inwardX, y: mountY, z: door.position[2] - off, rotY: wallRot },
+              { x: inwardX, y: mountY, z: door.position[2] + off, rotY: wallRot },
             );
           } else {
-            const inwardZ = door.position[2] < rb.cz ? door.position[2] + 0.65 : door.position[2] - 0.65;
+            const inwardZ = door.position[2] < rb.cz ? door.position[2] + (fp.wallMounted ? 0.18 : 0.65) : door.position[2] - (fp.wallMounted ? 0.18 : 0.65);
+            const wallRot = door.position[2] < rb.cz ? 0 : Math.PI;
             candidates.push(
-              { x: door.position[0] - off, y: floorY, z: inwardZ, rotY: 0 },
-              { x: door.position[0] + off, y: floorY, z: inwardZ, rotY: 0 },
+              { x: door.position[0] - off, y: mountY, z: inwardZ, rotY: wallRot },
+              { x: door.position[0] + off, y: mountY, z: inwardZ, rotY: wallRot },
             );
           }
         }

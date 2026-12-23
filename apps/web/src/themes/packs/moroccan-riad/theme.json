@@ -1,0 +1,253 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "moroccan-riad",
+  "version": "1.0.0",
+  "name": {
+    "en": "Moroccan Riad",
+    "ar": "رياض مغربي"
+  },
+  "description": {
+    "en": "Terracotta-rose limewash, emerald and saffron zellige tiles, keyhole arches, carved cedar ceilings, and star lanterns.",
+    "ar": "جدران وردية طينية وزليج أخضر وزعفراني وأقواس مغربية وأسقف أرز منحوتة وفوانيس نجمية."
+  },
+  "category": "cultural",
+  "tags": ["cultural", "moroccan", "morocco", "marrakech", "fez", "riad", "zellige", "terracotta", "lantern", "courtyard", "warm", "majorelle", "citrus"],
+  "tagsAr": ["ثقافي", "مغربي", "المغرب", "مراكش", "فاس", "رياض", "زليج", "فوانيس", "فناء", "دافئ"],
+  "occasions": ["eid", "ramadan", "anniversary", "birthday", "wedding"],
+  "previewAssetId": "preview",
+  "preview": "themes/moroccan-riad/preview.webp",
+  "palette": {
+    "primary": "#C97B5A",
+    "secondary": "#2F6B55",
+    "accent": "#2F4FA8",
+    "wall": "#C97B5A",
+    "floor": "#E7DEC9",
+    "ceiling": "#6B4226",
+    "text": "#2A1F18",
+    "background": "#E6CEB8"
+  },
+  "materials": {
+    "wallRoughness": 0.9,
+    "floorRoughness": 0.56,
+    "ceilingRoughness": 0.84,
+    "trimRoughness": 0.62,
+    "trimMetalness": 0.16,
+    "secondaryFloorColor": "#2F6B55",
+    "dadoColors": ["#2F6B55", "#D9992B", "#F4EFE6"],
+    "trimColor": "#EFE5D6",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.18
+  },
+  "lighting": {
+    "ambient": { "color": "#FFE3BE", "intensity": 0.64 },
+    "key": { "color": "#FFCE8F", "intensity": 0.88, "direction": [-0.4, -1, -0.35], "castShadows": false },
+    "artworkSpot": { "color": "#FFE6B8", "intensity": 2.2, "angleDeg": 38, "penumbra": 0.6 },
+    "artworkPool": { "color": "#FFE2AC", "intensity": 0.95, "radius": 1.3, "opacity": 0.34 },
+    "hemisphere": { "sky": "#FFE8C8", "ground": "#9A5B40", "intensity": 0.4 },
+    "floorDecalPattern": "lantern-pool",
+    "floorDecalTints": ["#FFCE8F", "#D9992B"],
+    "timeOfDay": ["day", "golden", "dusk"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.1, "keyMultiplier": 0.96 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#C8A07E", "colorBottom": "#F2DFC6" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#C8A07E",
+    "bottomColor": "#F2DFC6",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_cushions",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "tiled-dado",
+    "floorKit": "zellige",
+    "ceilingKit": "lattice-wood",
+    "openingKit": "keyhole-arch",
+    "columnKit": "slender-twin",
+    "baseboard": { "color": "#2F6B55", "height": 0.14, "depth": 0.03 },
+    "cornice": { "color": "#6B4226", "height": 0.18 },
+    "wainscotHeight": 0.92,
+    "columnModuleM": 3.0,
+    "ceilingRibColor": "#4F2F1A",
+    "furniture": ["lantern-hanging", "potted-plant", "fountain", "bench"]
+  },
+  "frames": [
+    {
+      "id": "frame_carved_cedar",
+      "name": { "en": "Carved Cedar", "ar": "خشب أرز منحوت" },
+      "assetId": "frame_carved_cedar",
+      "innerMargin": 0.04,
+      "default": true,
+      "profile": "bevel",
+      "color": "#4A2B17",
+      "accentColor": "#C89D4C",
+      "matColor": "#F4ECDC",
+      "borderWidth": 0.058,
+      "depth": 0.044,
+      "roughness": 0.58,
+      "metalness": 0.08
+    },
+    {
+      "id": "frame_hammered_brass",
+      "name": { "en": "Hammered Brass", "ar": "نحاس مطروق" },
+      "assetId": "frame_hammered_brass",
+      "innerMargin": 0.042,
+      "profile": "ornate-carved",
+      "color": "#9C7830",
+      "accentColor": "#D9B058",
+      "matColor": "#F6EFE0",
+      "borderWidth": 0.064,
+      "depth": 0.048,
+      "roughness": 0.38,
+      "metalness": 0.56
+    },
+    {
+      "id": "frame_zellige_tile",
+      "name": { "en": "Tile Border", "ar": "إطار زليج" },
+      "assetId": "frame_zellige_tile",
+      "innerMargin": 0.038,
+      "profile": "tile-border",
+      "color": "#2F6B55",
+      "accentColor": "#D9992B",
+      "matColor": "#F6F0E4",
+      "borderWidth": 0.064,
+      "depth": 0.042,
+      "roughness": 0.46,
+      "metalness": 0.12
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_lantern",
+      "kind": "lantern-hanging",
+      "assetId": "prop_lantern",
+      "placement": "ceiling",
+      "density": 0.9,
+      "maxPerRoom": 2,
+      "roomKinds": ["lobby", "hall", "gallery", "nook"],
+      "color": "#B58A3C",
+      "accentColor": "#FFDC9C",
+      "hasCollider": false
+    },
+    {
+      "id": "prop_citrus",
+      "kind": "potted-plant",
+      "assetId": "prop_citrus",
+      "placement": "corner",
+      "density": 0.85,
+      "maxPerRoom": 2,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#2F4FA8",
+      "accentColor": "#3E6F45",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_fountain",
+      "kind": "fountain",
+      "assetId": "prop_fountain",
+      "placement": "centerOfRoom",
+      "density": 0.9,
+      "maxPerRoom": 1,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#EFE5D6",
+      "accentColor": "#2F6B55",
+      "scale": 0.85,
+      "hasCollider": true
+    },
+    {
+      "id": "prop_cushions",
+      "kind": "bench",
+      "assetId": "prop_cushions",
+      "placement": "wallFloor",
+      "density": 0.8,
+      "maxPerRoom": 1,
+      "roomKinds": ["hall", "gallery", "nook"],
+      "color": "#2F4FA8",
+      "accentColor": "#D9992B",
+      "scale": 0.88,
+      "hasCollider": true
+    }
+  ],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.16,
+      "footstepStyle": "marble",
+      "noise": {
+        "color": "pink",
+        "filterType": "bandpass",
+        "filterHz": 1100,
+        "q": 1.0,
+        "gain": 0.02,
+        "modHz": 0.22,
+        "modDepth": 0.35
+      },
+      "events": {
+        "kind": "drum",
+        "minIntervalSec": 2.4,
+        "maxIntervalSec": 5.5,
+        "gain": 0.036
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["hubSpoke", "rotunda"],
+    "roomHeight": 4.0,
+    "corridorWidth": 2.6,
+    "wallSpacingPerArtwork": 2.3,
+    "ceilingStyle": "flat",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["hubSpoke", "rotunda"],
+    "roomHeight": 4.0,
+    "corridorWidth": 2.6,
+    "artSpacing": 0.9,
+    "ceilingStyle": "lattice-wood",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 120000,
+    "maxTextureMemoryMB": 96,
+    "maxDownloadMB": 0.35,
+    "maxDrawCalls": 120,
+    "downloadKB": 32,
+    "textureMB": 18,
+    "triangles": 28000,
+    "drawCalls": 42
+  },
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/moroccan-riad/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/tiled-dado", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/zellige", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/lattice-wood", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/slender-twin", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/keyhole-arch", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_lantern", "type": "procedural", "path": "procedural/lantern-hanging", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_citrus", "type": "procedural", "path": "procedural/potted-plant", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_fountain", "type": "procedural", "path": "procedural/fountain", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_cushions", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_carved_cedar", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_hammered_brass", "type": "procedural", "path": "procedural/frame-ornate-carved", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_zellige_tile", "type": "procedural", "path": "procedural/frame-tile-border", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-riad-fountain", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

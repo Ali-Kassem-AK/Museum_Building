@@ -1,0 +1,357 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "capturedAt": "2026-12-23T05:46:28.932Z",
+  "closestPair": {
+    "a": "art-deco",
+    "b": "starry-night",
+    "mae": 15.5
+  },
+  "metrics": [
+    {
+      "themeId": "grand-gallery",
+      "category": "classic",
+      "previewKB": 17,
+      "desktop": {
+        "drawCalls": 30,
+        "triangles": 10220,
+        "textures": 26,
+        "geometries": 21,
+        "heapMB": 16.3,
+        "avgFps": 6,
+        "propsPlaced": 12,
+        "propColliders": 12
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 22,
+        "triangles": 10204,
+        "textures": 13,
+        "heapMB": 10.1,
+        "avgFps": 7
+      }
+    },
+    {
+      "themeId": "greek-roman-marble",
+      "category": "classic",
+      "previewKB": 9.5,
+      "desktop": {
+        "drawCalls": 30,
+        "triangles": 11166,
+        "textures": 25,
+        "geometries": 22,
+        "heapMB": 16.3,
+        "avgFps": 7,
+        "propsPlaced": 15,
+        "propColliders": 15
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 22,
+        "triangles": 11150,
+        "textures": 14,
+        "heapMB": 10.1,
+        "avgFps": 9
+      }
+    },
+    {
+      "themeId": "renaissance-palazzo",
+      "category": "classic",
+      "previewKB": 20.7,
+      "desktop": {
+        "drawCalls": 30,
+        "triangles": 11278,
+        "textures": 27,
+        "geometries": 22,
+        "heapMB": 16.3,
+        "avgFps": 10,
+        "propsPlaced": 18,
+        "propColliders": 13
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 22,
+        "triangles": 11262,
+        "textures": 13,
+        "heapMB": 10.1,
+        "avgFps": 11
+      }
+    },
+    {
+      "themeId": "gothic-cathedral",
+      "category": "classic",
+      "previewKB": 12,
+      "desktop": {
+        "drawCalls": 31,
+        "triangles": 12688,
+        "textures": 28,
+        "geometries": 25,
+        "heapMB": 16.3,
+        "avgFps": 11,
+        "propsPlaced": 15,
+        "propColliders": 15
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 23,
+        "triangles": 12672,
+        "textures": 15,
+        "heapMB": 10.1,
+        "avgFps": 12
+      }
+    },
+    {
+      "themeId": "white-cube",
+      "category": "modern",
+      "previewKB": 5.2,
+      "desktop": {
+        "drawCalls": 26,
+        "triangles": 6250,
+        "textures": 28,
+        "geometries": 22,
+        "heapMB": 16.3,
+        "avgFps": 12,
+        "propsPlaced": 5,
+        "propColliders": 5
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 18,
+        "triangles": 6234,
+        "textures": 14,
+        "heapMB": 10.1,
+        "avgFps": 12
+      }
+    },
+    {
+      "themeId": "industrial-loft",
+      "category": "modern",
+      "previewKB": 13.3,
+      "desktop": {
+        "drawCalls": 31,
+        "triangles": 13956,
+        "textures": 29,
+        "geometries": 24,
+        "heapMB": 16.3,
+        "avgFps": 12,
+        "propsPlaced": 30,
+        "propColliders": 14
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 23,
+        "triangles": 13940,
+        "textures": 15,
+        "heapMB": 10.1,
+        "avgFps": 12
+      }
+    },
+    {
+      "themeId": "art-deco",
+      "category": "modern",
+      "previewKB": 31.9,
+      "desktop": {
+        "drawCalls": 31,
+        "triangles": 11548,
+        "textures": 27,
+        "geometries": 24,
+        "heapMB": 16.3,
+        "avgFps": 12,
+        "propsPlaced": 26,
+        "propColliders": 14
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 23,
+        "triangles": 11532,
+        "textures": 14,
+        "heapMB": 10.1,
+        "avgFps": 12
+      }
+    },
+    {
+      "themeId": "scandinavian-cozy",
+      "category": "modern",
+      "previewKB": 12.7,
+      "desktop": {
+        "drawCalls": 29,
+        "triangles": 8994,
+        "textures": 29,
+        "geometries": 22,
+        "heapMB": 16.3,
+        "avgFps": 12,
+        "propsPlaced": 22,
+        "propColliders": 15
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 21,
+        "triangles": 8978,
+        "textures": 15,
+        "heapMB": 10.1,
+        "avgFps": 12
+      }
+    },
+    {
+      "themeId": "egyptian-temple",
+      "category": "cultural",
+      "previewKB": 15.5,
+      "desktop": {
+        "drawCalls": 31,
+        "triangles": 15726,
+        "textures": 26,
+        "geometries": 24,
+        "heapMB": 16.3,
+        "avgFps": 12,
+        "propsPlaced": 15,
+        "propColliders": 15
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 23,
+        "triangles": 15710,
+        "textures": 13,
+        "heapMB": 10.1,
+        "avgFps": 12
+      }
+    },
+    {
+      "themeId": "islamic-geometric-courtyard",
+      "category": "cultural",
+      "previewKB": 28.8,
+      "desktop": {
+        "drawCalls": 31,
+        "triangles": 14452,
+        "textures": 28,
+        "geometries": 24,
+        "heapMB": 16.3,
+        "avgFps": 12,
+        "propsPlaced": 21,
+        "propColliders": 7
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 23,
+        "triangles": 14436,
+        "textures": 14,
+        "heapMB": 10.1,
+        "avgFps": 12
+      }
+    },
+    {
+      "themeId": "japanese-zen",
+      "category": "cultural",
+      "previewKB": 23.5,
+      "desktop": {
+        "drawCalls": 30,
+        "triangles": 8652,
+        "textures": 28,
+        "geometries": 24,
+        "heapMB": 16.3,
+        "avgFps": 12,
+        "propsPlaced": 12,
+        "propColliders": 12
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 22,
+        "triangles": 8636,
+        "textures": 14,
+        "heapMB": 10.1,
+        "avgFps": 12
+      }
+    },
+    {
+      "themeId": "moroccan-riad",
+      "category": "cultural",
+      "previewKB": 30.6,
+      "desktop": {
+        "drawCalls": 33,
+        "triangles": 16156,
+        "textures": 27,
+        "geometries": 27,
+        "heapMB": 16.3,
+        "avgFps": 12,
+        "propsPlaced": 29,
+        "propColliders": 17
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 25,
+        "triangles": 16140,
+        "textures": 15,
+        "heapMB": 10.1,
+        "avgFps": 11
+      }
+    },
+    {
+      "themeId": "cherry-blossom-garden",
+      "category": "dreamy",
+      "previewKB": 12.7,
+      "desktop": {
+        "drawCalls": 29,
+        "triangles": 19908,
+        "textures": 26,
+        "geometries": 23,
+        "heapMB": 16.3,
+        "avgFps": 12,
+        "propsPlaced": 36,
+        "propColliders": 22
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 21,
+        "triangles": 19892,
+        "textures": 13,
+        "heapMB": 10.1,
+        "avgFps": 12
+      }
+    },
+    {
+      "themeId": "starry-night",
+      "category": "dreamy",
+      "previewKB": 4.7,
+      "desktop": {
+        "drawCalls": 27,
+        "triangles": 7824,
+        "textures": 27,
+        "geometries": 22,
+        "heapMB": 16.3,
+        "avgFps": 14,
+        "propsPlaced": 18,
+        "propColliders": 6
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 19,
+        "triangles": 7808,
+        "textures": 13,
+        "heapMB": 10.1,
+        "avgFps": 14
+      }
+    },
+    {
+      "themeId": "cozy-cottage",
+      "category": "dreamy",
+      "previewKB": 17.4,
+      "desktop": {
+        "drawCalls": 32,
+        "triangles": 9678,
+        "textures": 28,
+        "geometries": 27,
+        "heapMB": 16.3,
+        "avgFps": 14,
+        "propsPlaced": 18,
+        "propColliders": 11
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 24,
+        "triangles": 9662,
+        "textures": 14,
+        "heapMB": 10.1,
+        "avgFps": 14
+      }
+    }
+  ]
+}

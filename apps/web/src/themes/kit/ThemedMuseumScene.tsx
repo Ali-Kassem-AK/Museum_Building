@@ -95,14 +95,16 @@ function InstancedTexturedBoxes({
     }
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [items]);
+  }, [items, geometry, material]);
 
   if (items.length === 0) return null;
   return (
     <instancedMesh
       key={items.length}
       ref={meshRef}
-      args={[geometry, material, items.length]}
+      args={[undefined, undefined, items.length]}
+      geometry={geometry}
+      material={material}
       frustumCulled={false}
     />
   );
@@ -153,14 +155,16 @@ function InstancedArchPieces({
     }
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [items]);
+  }, [items, geometry, material]);
 
   if (items.length === 0) return null;
   return (
     <instancedMesh
       key={items.length}
       ref={meshRef}
-      args={[geometry, material, items.length]}
+      args={[undefined, undefined, items.length]}
+      geometry={geometry}
+      material={material}
       frustumCulled={false}
     />
   );
@@ -211,14 +215,16 @@ function InstancedCylinders({
     }
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [items]);
+  }, [items, geometry, material]);
 
   if (items.length === 0) return null;
   return (
     <instancedMesh
       key={items.length}
       ref={meshRef}
-      args={[geometry, material, items.length]}
+      args={[undefined, undefined, items.length]}
+      geometry={geometry}
+      material={material}
       frustumCulled={false}
     />
   );
@@ -267,14 +273,16 @@ function InstancedSpheres({
     }
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [items]);
+  }, [items, geometry, material]);
 
   if (items.length === 0) return null;
   return (
     <instancedMesh
       key={items.length}
       ref={meshRef}
-      args={[geometry, material, items.length]}
+      args={[undefined, undefined, items.length]}
+      geometry={geometry}
+      material={material}
       frustumCulled={false}
     />
   );
@@ -325,7 +333,7 @@ function InstancedGlowBoxes({
     }
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [items]);
+  }, [items, geometry, material]);
 
   const phaseRef = useRef(0);
   useFrame((_state, delta) => {
@@ -342,7 +350,9 @@ function InstancedGlowBoxes({
     <instancedMesh
       key={items.length}
       ref={meshRef}
-      args={[geometry, material, items.length]}
+      args={[undefined, undefined, items.length]}
+      geometry={geometry}
+      material={material}
       frustumCulled={false}
     />
   );
@@ -394,14 +404,16 @@ function InstancedPlaneDecals({
       mesh.setMatrixAt(i, dummy.matrix);
     }
     mesh.instanceMatrix.needsUpdate = true;
-  }, [items]);
+  }, [items, geometry, material]);
 
   if (items.length === 0 || !map) return null;
   return (
     <instancedMesh
       key={items.length}
       ref={meshRef}
-      args={[geometry, material, items.length]}
+      args={[undefined, undefined, items.length]}
+      geometry={geometry}
+      material={material}
       frustumCulled={false}
     />
   );
@@ -458,12 +470,15 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
   const aoDarken = mat?.aoDarkenAmount ?? 0.18;
 
   const mobileBoost = qualityTier === "high" ? 1 : (pack.lighting.mobile?.ambientBoost ?? 1.08);
-  const mobileKeyMult = qualityTier === "high" ? 1 : (pack.lighting.mobile?.keyMultiplier ?? 0.95);
-  const ambientIntensity = Math.min(1.6, pack.lighting.ambient.intensity * mobileBoost);
-  const keyIntensity = Math.min(2.0, pack.lighting.key.intensity * mobileKeyMult);
+  const mobileKeyMult = qualityTier === "high" ? 1 : (pack.lighting.mobile?.keyMultiplier ?? 0.96);
+  // Calibrate PBR interior lighting under R3F ACESFilmic tone mapping so matte palettes
+  // (including deep sage, deep teal, stone ashlar, and deep indigo) retain clear readability
+  // on mobile screens without glossy highlights or bloom.
+  const ambientIntensity = Math.min(2.2, pack.lighting.ambient.intensity * 1.48 * mobileBoost);
+  const keyIntensity = Math.min(2.4, pack.lighting.key.intensity * 1.38 * mobileKeyMult);
   const hemiSky = pack.lighting.hemisphere?.sky ?? pack.lighting.ambient.color;
   const hemiGround = pack.lighting.hemisphere?.ground ?? pack.palette.floor;
-  const hemiIntensity = pack.lighting.hemisphere?.intensity ?? 0.35;
+  const hemiIntensity = Math.min(1.4, (pack.lighting.hemisphere?.intensity ?? 0.38) * 1.35);
 
   const { centerX, centerZ, span, maxRoomHeight } = archData.bounds;
   const [kdX, kdY, kdZ] = pack.lighting.key.direction;
@@ -479,7 +494,7 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
     centerZ + kdZ * lightDist * 0.7,
   ];
 
-  const poolOpacity = pack.lighting.artworkPool?.opacity ?? 0.32;
+  const poolOpacity = Math.min(0.62, (pack.lighting.artworkPool?.opacity ?? 0.32) * 1.25);
 
   return (
     <group name={`themed-museum-${pack.themeId}`}>
@@ -509,7 +524,7 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
       <directionalLight
         position={fillPos}
         color={pack.lighting.ambient.color}
-        intensity={Math.max(0.18, keyIntensity * 0.35)}
+        intensity={Math.max(0.35, keyIntensity * 0.55)}
       />
 
       {/* Floors & Walkways */}
@@ -562,6 +577,12 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
         useAoVertexColors
         aoBandFrac={aoBandFrac}
         aoDarkenAmount={aoDarken}
+      />
+      <InstancedTexturedBoxes
+        items={archData.wallLintels}
+        roughness={wallRoughness}
+        metalness={0.02}
+        useLambert={useLambert}
       />
 
       {/* Outdoor garden perimeter hedges (when outdoorWallPanels is active) */}

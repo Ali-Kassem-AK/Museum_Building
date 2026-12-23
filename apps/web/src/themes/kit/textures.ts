@@ -355,8 +355,8 @@ function paintWallTexture(
     }
     ctx.globalAlpha = 1;
   } else if (treatment === "wood-slats") {
-    // Calm plaster center framed by subtle vertical wood posts at panel edges (hanging zone stays quiet)
-    const slatHex = pack.materials?.secondaryWallColor ?? "#4A3A2C";
+    // Calm plaster center framed by dark timber vertical slats at panel edges (hanging zone stays quiet)
+    const slatHex = pack.materials?.trimColor ?? pack.materials?.secondaryWallColor ?? "#4A3A2C";
     paintSoftGrain(ctx, size, baseHex, rng, 7, 24);
     const postW = Math.round(size * 0.055);
     ctx.fillStyle = slatHex;
@@ -420,7 +420,16 @@ function paintWallTexture(
     ctx.fillRect(0, size - footH, size, footH);
   }
 
-  return finalizeRepeatTexture(canvas, 1, 1, true);
+  const repeatX =
+    treatment === "tiled-dado" ||
+    treatment === "brick-painted" ||
+    treatment === "stone-ashlar" ||
+    treatment === "sandstone-blocks" ||
+    treatment === "wood-slats" ||
+    treatment === "lacquer-panels"
+      ? 2
+      : 1;
+  return finalizeRepeatTexture(canvas, repeatX, 1, true);
 }
 
 function paintFloorTexture(
@@ -622,12 +631,12 @@ function paintFloorTexture(
     ctx.strokeRect(0, 0, size, size);
     ctx.globalAlpha = 1;
   } else if (pattern === "chevron-inlay") {
-    ctx.fillStyle = baseHex;
+    ctx.fillStyle = "#181A1C";
     ctx.fillRect(0, 0, size, size);
     const stripes = 6;
     const sw = size / stripes;
-    ctx.strokeStyle = altHex;
-    ctx.lineWidth = Math.max(4, size * 0.022);
+    ctx.strokeStyle = mixHex(altHex, "#706B60", 0.38);
+    ctx.lineWidth = Math.max(2, size * 0.011);
     for (let i = -2; i <= stripes + 2; i += 1) {
       const y = i * sw;
       ctx.beginPath();
@@ -637,34 +646,40 @@ function paintFloorTexture(
       ctx.stroke();
     }
     ctx.strokeStyle = accentHex;
-    ctx.lineWidth = Math.max(1.5, size * 0.006);
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = Math.max(1.2, size * 0.005);
     ctx.strokeRect(size * 0.04, size * 0.04, size * 0.92, size * 0.92);
+    ctx.globalAlpha = 1;
   } else if (pattern === "grass-path" || pattern === "stepping-stones") {
-    paintSoftGrain(ctx, size, baseHex, rng, 14, 52);
+    paintSoftGrain(ctx, size, baseHex, rng, 12, 46);
     // Soft blades / botanical specks
     for (let i = 0; i < 120; i += 1) {
-      ctx.fillStyle = shiftHex(baseHex, rng() > 0.5 ? 12 : -14);
-      ctx.globalAlpha = 0.32;
-      ctx.fillRect(rng() * size, rng() * size, 3, 7);
+      ctx.fillStyle = shiftHex(baseHex, rng() > 0.5 ? 10 : -14);
+      ctx.globalAlpha = 0.28;
+      ctx.fillRect(rng() * size, rng() * size, 2, 6);
     }
     ctx.globalAlpha = 1;
     if (pattern === "stepping-stones") {
-      const stoneHex = altHex;
-      const stones: Array<[number, number, number, number]> = [
-        [0.25, 0.22, 0.16, 0.12],
-        [0.72, 0.34, 0.17, 0.11],
-        [0.36, 0.62, 0.18, 0.12],
-        [0.76, 0.80, 0.15, 0.11],
+      const stoneHex = mixHex(altHex, "#B5AFA2", 0.45);
+      const stones: Array<[number, number, number, number, number]> = [
+        [0.24, 0.2, 0.125, 0.09, 0.14],
+        [0.56, 0.34, 0.12, 0.088, -0.16],
+        [0.32, 0.58, 0.13, 0.092, 0.1],
+        [0.68, 0.74, 0.12, 0.086, -0.12],
+        [0.84, 0.18, 0.11, 0.08, -0.18],
       ];
-      for (const [sx, sy, rx, ry] of stones) {
-        ctx.fillStyle = shiftHex(stoneHex, -18);
+      for (const [sx, sy, rx, ry, ang] of stones) {
+        ctx.fillStyle = shiftHex(baseHex, -22);
         ctx.beginPath();
-        ctx.ellipse(sx * size + 2, sy * size + 3, rx * size, ry * size, 0.15, 0, Math.PI * 2);
+        ctx.ellipse(sx * size + 2, sy * size + 3, rx * size, ry * size, ang, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = stoneHex;
         ctx.beginPath();
-        ctx.ellipse(sx * size, sy * size, rx * size, ry * size, 0.15, 0, Math.PI * 2);
+        ctx.ellipse(sx * size, sy * size, rx * size, ry * size, ang, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = shiftHex(stoneHex, -16);
+        ctx.lineWidth = Math.max(1, size * 0.004);
+        ctx.stroke();
       }
     }
   } else if (pattern === "glass-dark") {
@@ -690,7 +705,8 @@ function paintFloorTexture(
     ctx.globalAlpha = 1;
   }
 
-  const scale = pack.materials?.patternScale ?? 1.5;
+  const defaultFloorRepeat = pattern === "border-marble" ? 1 : 3.5;
+  const scale = pack.materials?.patternScale ?? defaultFloorRepeat;
   return finalizeRepeatTexture(canvas, scale, scale, true);
 }
 
@@ -837,7 +853,8 @@ function paintCeilingTexture(
     }
   }
 
-  return finalizeRepeatTexture(canvas, 1, 1, true);
+  const ceilRepeat = ceilingType === "flat-skylight" || ceilingType === "stepped-deco" ? 1 : 2;
+  return finalizeRepeatTexture(canvas, ceilRepeat, ceilRepeat, true);
 }
 
 function paintLightPoolTexture(poolColor: string): THREE.CanvasTexture | null {

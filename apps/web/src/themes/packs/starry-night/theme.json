@@ -38,15 +38,15 @@
     "aoDarkenAmount": 0.18
   },
   "lighting": {
-    "ambient": { "color": "#7B90C4", "intensity": 0.5 },
-    "key": { "color": "#DCE4FF", "intensity": 0.65, "direction": [-0.35, -1, -0.35], "castShadows": false },
+    "ambient": { "color": "#8FA6DA", "intensity": 0.64 },
+    "key": { "color": "#E2EAFF", "intensity": 0.78, "direction": [-0.35, -1, -0.35], "castShadows": false },
     "artworkSpot": { "color": "#FFE8B8", "intensity": 2.6, "angleDeg": 38, "penumbra": 0.6 },
     "artworkPool": { "color": "#FFE4A6", "intensity": 1.2, "radius": 1.45, "opacity": 0.44 },
-    "hemisphere": { "sky": "#3E528C", "ground": "#141A33", "intensity": 0.45 },
-    "fog": { "color": "#111830", "near": 24, "far": 85 },
+    "hemisphere": { "sky": "#4F68AD", "ground": "#1A2242", "intensity": 0.52 },
+    "fog": { "color": "#111830", "near": 28, "far": 95 },
     "timeOfDay": ["night", "dusk"],
     "shadows": false,
-    "mobile": { "ambientBoost": 1.24, "keyMultiplier": 1.05 }
+    "mobile": { "ambientBoost": 1.28, "keyMultiplier": 1.08 }
   },
   "skybox": { "type": "gradient", "colorTop": "#070B1A", "colorBottom": "#27365F" },
   "sky": {
@@ -147,11 +147,11 @@
   "particles": [
     {
       "type": "stars",
-      "count": 84,
+      "count": 140,
       "color": "#F3DBA0",
-      "size": 0.075,
+      "size": 0.055,
       "speed": 0.2,
-      "lowEndCount": 28
+      "lowEndCount": 48
     },
     {
       "type": "fireflies",

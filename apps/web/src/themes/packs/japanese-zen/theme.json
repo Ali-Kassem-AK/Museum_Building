@@ -1,0 +1,231 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "japanese-zen",
+  "version": "1.0.0",
+  "name": {
+    "en": "Japanese Zen",
+    "ar": "سكينة يابانية"
+  },
+  "description": {
+    "en": "Calm plaster between dark timber slats, woven tatami mats, shoji screens, bamboo, and diffuse paper-screen light.",
+    "ar": "جص هادئ بين ألواح خشبية داكنة وحصائر تاتامي وإطارات شوجي وخيزران بضوء ورقي ناعم."
+  },
+  "category": "cultural",
+  "tags": ["cultural", "japanese", "japan", "kyoto", "tokyo", "zen", "tatami", "shoji", "bamboo", "calm", "minimal", "tea", "quiet"],
+  "tagsAr": ["ثقافي", "ياباني", "اليابان", "كيوتو", "طوكيو", "تاتامي", "شوجي", "خيزران", "سكينة", "هادئ"],
+  "occasions": ["anniversary", "missYou", "custom"],
+  "previewAssetId": "preview",
+  "preview": "themes/japanese-zen/preview.webp",
+  "palette": {
+    "primary": "#4A3A2C",
+    "secondary": "#E9E4D8",
+    "accent": "#C4622D",
+    "wall": "#E9E4D8",
+    "floor": "#B9B183",
+    "ceiling": "#DDD5C5",
+    "text": "#2A241E",
+    "background": "#EFECE4"
+  },
+  "materials": {
+    "wallRoughness": 0.9,
+    "floorRoughness": 0.88,
+    "ceilingRoughness": 0.9,
+    "trimRoughness": 0.68,
+    "trimMetalness": 0.04,
+    "secondaryFloorColor": "#9C9468",
+    "trimColor": "#4A3A2C",
+    "aoBandHeightM": 0.22,
+    "aoDarkenAmount": 0.16
+  },
+  "lighting": {
+    "ambient": { "color": "#FFF6E5", "intensity": 0.72 },
+    "key": { "color": "#FFF2D9", "intensity": 0.76, "direction": [-0.25, -1, -0.3], "castShadows": false },
+    "artworkSpot": { "color": "#FFF7E8", "intensity": 1.9, "angleDeg": 42, "penumbra": 0.65 },
+    "artworkPool": { "color": "#FFF6E4", "intensity": 0.78, "radius": 1.2, "opacity": 0.24 },
+    "hemisphere": { "sky": "#FFF8EC", "ground": "#9A906E", "intensity": 0.4 },
+    "timeOfDay": ["day", "golden"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.06, "keyMultiplier": 0.96 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#E2DFD5", "colorBottom": "#F7F3EA" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#E2DFD5",
+    "bottomColor": "#F7F3EA",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_lantern",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "wood-slats",
+    "floorKit": "tatami",
+    "ceilingKit": "lattice-wood",
+    "openingKit": "shoji-frame",
+    "columnKit": "timber-post",
+    "baseboard": { "color": "#4A3A2C", "height": 0.1, "depth": 0.025 },
+    "columnModuleM": 3.0,
+    "walkwayColor": "#4A3A2C",
+    "ceilingRibColor": "#4A3A2C",
+    "furniture": ["stone-lantern", "bamboo", "screen"]
+  },
+  "frames": [
+    {
+      "id": "frame_hanging_scroll",
+      "name": { "en": "Hanging Scroll Mount", "ar": "تعليق لفيفة قماشية" },
+      "assetId": "frame_hanging_scroll",
+      "innerMargin": 0.032,
+      "default": true,
+      "profile": "scroll-mount",
+      "color": "#4A3A2C",
+      "accentColor": "#C4622D",
+      "matColor": "#F1ECE2",
+      "borderWidth": 0.02,
+      "depth": 0.024,
+      "roughness": 0.78,
+      "metalness": 0.02
+    },
+    {
+      "id": "frame_thin_dark_wood",
+      "name": { "en": "Thin Dark Wood", "ar": "خشب داكن رفيع" },
+      "assetId": "frame_thin_dark_wood",
+      "innerMargin": 0.034,
+      "profile": "flat",
+      "color": "#3D2F23",
+      "matColor": "#F5F1E8",
+      "borderWidth": 0.026,
+      "depth": 0.03,
+      "roughness": 0.64,
+      "metalness": 0.04
+    },
+    {
+      "id": "frame_natural_hinoki",
+      "name": { "en": "Natural Hinoki", "ar": "خشب هينوكي طبيعي" },
+      "assetId": "frame_natural_hinoki",
+      "innerMargin": 0.036,
+      "profile": "float",
+      "color": "#B69B72",
+      "matColor": "#FAF7F0",
+      "borderWidth": 0.024,
+      "depth": 0.032,
+      "roughness": 0.68,
+      "metalness": 0.02
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_lantern",
+      "kind": "stone-lantern",
+      "assetId": "prop_lantern",
+      "placement": "corner",
+      "density": 0.85,
+      "maxPerRoom": 1,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#9E9B92",
+      "accentColor": "#FFE9BE",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_bamboo",
+      "kind": "bamboo",
+      "assetId": "prop_bamboo",
+      "placement": "besideDoor",
+      "density": 0.85,
+      "maxPerRoom": 1,
+      "roomKinds": ["lobby", "hall", "gallery", "nook"],
+      "color": "#4A3A2C",
+      "accentColor": "#6F875B",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_screen",
+      "kind": "screen",
+      "assetId": "prop_screen",
+      "placement": "corner",
+      "density": 0.75,
+      "maxPerRoom": 1,
+      "roomKinds": ["hall", "gallery", "nook"],
+      "color": "#4A3A2C",
+      "accentColor": "#C4622D",
+      "hasCollider": true
+    }
+  ],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.15,
+      "footstepStyle": "tatami",
+      "noise": {
+        "color": "pink",
+        "filterType": "lowpass",
+        "filterHz": 420,
+        "gain": 0.015,
+        "modHz": 0.12,
+        "modDepth": 0.45
+      },
+      "events": {
+        "kind": "bell",
+        "minIntervalSec": 9.0,
+        "maxIntervalSec": 18.0,
+        "gain": 0.042
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["loop", "corridor"],
+    "roomHeight": 3.2,
+    "corridorWidth": 2.4,
+    "wallSpacingPerArtwork": 2.8,
+    "ceilingStyle": "flat",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["loop", "corridor"],
+    "roomHeight": 3.2,
+    "corridorWidth": 2.4,
+    "artSpacing": 1.5,
+    "ceilingStyle": "lattice-wood",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 120000,
+    "maxTextureMemoryMB": 96,
+    "maxDownloadMB": 0.35,
+    "maxDrawCalls": 120,
+    "downloadKB": 30,
+    "textureMB": 18,
+    "triangles": 24000,
+    "drawCalls": 38
+  },
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/japanese-zen/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/wood-slats", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/tatami", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/lattice-wood", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/timber-post", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/shoji-frame", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_lantern", "type": "procedural", "path": "procedural/stone-lantern", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_bamboo", "type": "procedural", "path": "procedural/bamboo", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_screen", "type": "procedural", "path": "procedural/screen", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_hanging_scroll", "type": "procedural", "path": "procedural/frame-scroll-mount", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_thin_dark_wood", "type": "procedural", "path": "procedural/frame-flat", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_natural_hinoki", "type": "procedural", "path": "procedural/frame-float", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-zen-bell", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

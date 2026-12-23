@@ -1,0 +1,210 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "gothic-cathedral",
+  "version": "1.0.0",
+  "name": {
+    "en": "Gothic Cathedral",
+    "ar": "الكاتدرائية القوطية"
+  },
+  "description": {
+    "en": "Tall ashlar stone nave, ribbed vaults, pointed arches, abstract geometric stained glass, and warm art pools.",
+    "ar": "قاعة حجرية شاهقة بأقواس مدببة وقبوات مضلعة وزجاج هندسي ملون وإضاءة دافئة على الصور."
+  },
+  "category": "classic",
+  "tags": ["classic", "gothic", "cathedral", "stone", "arches", "stained-glass", "dramatic", "medieval", "vault", "europe", "dark"],
+  "tagsAr": ["كلاسيكي", "قوطي", "كاتدرائية", "حجر", "أقواس", "زجاج ملون", "أوروبا", "تاريخي"],
+  "occasions": ["anniversary", "christmas", "custom"],
+  "previewAssetId": "preview",
+  "preview": "themes/gothic-cathedral/preview.webp",
+  "palette": {
+    "primary": "#8D877E",
+    "secondary": "#5F5A54",
+    "accent": "#2F4B7C",
+    "wall": "#8D877E",
+    "floor": "#5F5A54",
+    "ceiling": "#7A7671",
+    "text": "#23211E",
+    "background": "#56534F"
+  },
+  "materials": {
+    "wallRoughness": 0.92,
+    "floorRoughness": 0.86,
+    "ceilingRoughness": 0.94,
+    "trimRoughness": 0.84,
+    "trimMetalness": 0.08,
+    "secondaryFloorColor": "#4D4842",
+    "trimColor": "#756F67",
+    "aoBandHeightM": 0.28,
+    "aoDarkenAmount": 0.2
+  },
+  "lighting": {
+    "ambient": { "color": "#D4DEF0", "intensity": 0.58 },
+    "key": { "color": "#ECEFF7", "intensity": 0.78, "direction": [-0.35, -1, -0.4], "castShadows": false },
+    "artworkSpot": { "color": "#FFF0CE", "intensity": 2.5, "angleDeg": 36, "penumbra": 0.58 },
+    "artworkPool": { "color": "#FFEDC4", "intensity": 1.15, "radius": 1.4, "opacity": 0.42 },
+    "hemisphere": { "sky": "#BAC8E0", "ground": "#4F4A44", "intensity": 0.36 },
+    "floorDecalPattern": "stained-glass",
+    "floorDecalTints": ["#2F4B7C", "#7E2634", "#D8A54B"],
+    "timeOfDay": ["day", "dusk"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.18, "keyMultiplier": 1.0 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#3B4A66", "colorBottom": "#8C98AB" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#3B4A66",
+    "bottomColor": "#8C98AB",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_bench",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "stone-ashlar",
+    "floorKit": "flagstone",
+    "ceilingKit": "vault-ribbed",
+    "openingKit": "pointed-arch",
+    "columnKit": "compound-gothic",
+    "baseboard": { "color": "#5F5A54", "height": 0.18, "depth": 0.04 },
+    "cornice": { "color": "#6E6A66", "height": 0.24 },
+    "columnModuleM": 3.0,
+    "ceilingRibColor": "#4F4B47",
+    "stainedGlassColors": ["#2F4B7C", "#7E2634"],
+    "furniture": ["candelabrum", "bench"]
+  },
+  "frames": [
+    {
+      "id": "frame_dark_oak_pointed",
+      "name": { "en": "Dark Oak", "ar": "بلوط داكن" },
+      "assetId": "frame_dark_oak_pointed",
+      "innerMargin": 0.042,
+      "default": true,
+      "profile": "bevel",
+      "color": "#2E2219",
+      "accentColor": "#4B3829",
+      "matColor": "#ECE6DA",
+      "borderWidth": 0.06,
+      "depth": 0.046,
+      "roughness": 0.66,
+      "metalness": 0.06,
+      "topMoulding": true
+    },
+    {
+      "id": "frame_iron_flat",
+      "name": { "en": "Iron Flat", "ar": "حديد مسطح" },
+      "assetId": "frame_iron_flat",
+      "innerMargin": 0.036,
+      "profile": "flat",
+      "color": "#343538",
+      "matColor": "#EAE6DF",
+      "borderWidth": 0.042,
+      "depth": 0.036,
+      "roughness": 0.52,
+      "metalness": 0.44
+    },
+    {
+      "id": "frame_pale_stone",
+      "name": { "en": "Pale Stone", "ar": "حجر فاتح" },
+      "assetId": "frame_pale_stone",
+      "innerMargin": 0.04,
+      "profile": "stepped",
+      "color": "#CEC7BC",
+      "matColor": "#F5F2EC",
+      "borderWidth": 0.056,
+      "depth": 0.044,
+      "roughness": 0.84,
+      "metalness": 0.02
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_candelabrum",
+      "kind": "candelabrum",
+      "assetId": "prop_candelabrum",
+      "placement": "corner",
+      "density": 0.85,
+      "maxPerRoom": 2,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#343538",
+      "accentColor": "#FFE4A8",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_bench",
+      "kind": "bench",
+      "assetId": "prop_bench",
+      "placement": "centerOfRoom",
+      "density": 0.85,
+      "maxPerRoom": 1,
+      "roomKinds": ["hall", "gallery", "lobby"],
+      "color": "#4A3525",
+      "accentColor": "#2E2219",
+      "hasCollider": true
+    }
+  ],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.16,
+      "footstepStyle": "stone",
+      "drone": { "freqs": [98.0, 146.83, 196.0], "wave": "sine", "filterHz": 320, "gain": 0.042 },
+      "noise": { "color": "brown", "filterType": "lowpass", "filterHz": 260, "gain": 0.015 }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["corridor", "hubSpoke"],
+    "roomHeight": 6.0,
+    "corridorWidth": 3.0,
+    "wallSpacingPerArtwork": 2.7,
+    "ceilingStyle": "vaulted",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["corridor", "hubSpoke"],
+    "roomHeight": 6.0,
+    "corridorWidth": 3.0,
+    "artSpacing": 1.3,
+    "ceilingStyle": "vault-ribbed",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 120000,
+    "maxTextureMemoryMB": 96,
+    "maxDownloadMB": 0.35,
+    "maxDrawCalls": 120,
+    "downloadKB": 32,
+    "textureMB": 18,
+    "triangles": 28000,
+    "drawCalls": 42
+  },
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/gothic-cathedral/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/stone-ashlar", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/flagstone", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/vault-ribbed", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/compound-gothic", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/pointed-arch", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_candelabrum", "type": "procedural", "path": "procedural/candelabrum", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_bench", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_dark_oak_pointed", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_iron_flat", "type": "procedural", "path": "procedural/frame-flat", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_pale_stone", "type": "procedural", "path": "procedural/frame-stepped", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-stone-drone", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

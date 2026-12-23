@@ -105,6 +105,317 @@
     "spotlightColor": "#FFF2D8"
   },
   {
+    "themeId": "greek-roman-marble",
+    "version": "1.0.0",
+    "name": {
+      "en": "Greek and Roman Marble",
+      "ar": "الرخام الإغريقي والروماني"
+    },
+    "description": {
+      "en": "Warm veined marble, terracotta dado, Doric columns, sunlit skylights, and bronze frames.",
+      "ar": "رخام أبيض دافئ مع إزار فخاري وأعمدة دورية ومناور شمسية وإطارات برونزية."
+    },
+    "category": "classic",
+    "tags": [
+      "classic",
+      "marble",
+      "greek",
+      "roman",
+      "columns",
+      "ancient",
+      "bronze",
+      "mediterranean",
+      "terracotta",
+      "sculpture",
+      "sunlit"
+    ],
+    "tagsAr": [
+      "كلاسيكي",
+      "رخام",
+      "إغريقي",
+      "روماني",
+      "أعمدة",
+      "برونز",
+      "متوسطي",
+      "أثري"
+    ],
+    "occasions": [
+      "wedding",
+      "anniversary",
+      "graduation",
+      "custom"
+    ],
+    "palette": {
+      "primary": "#EDE8DF",
+      "secondary": "#B4674A",
+      "accent": "#8A6A3F",
+      "wall": "#EDE8DF",
+      "floor": "#D9D0BF",
+      "ceiling": "#F6F2EA",
+      "text": "#2A241E",
+      "background": "#EBF0F5"
+    },
+    "preview": "themes/greek-roman-marble/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "hubSpoke",
+        "rotunda"
+      ],
+      "roomHeight": 4.8,
+      "corridorWidth": 3.4,
+      "wallSpacingPerArtwork": 2.6,
+      "ceilingStyle": "flat",
+      "outdoorFeel": false
+    },
+    "defaultFrameId": "frame_bronze_flat",
+    "frames": [
+      {
+        "id": "frame_bronze_flat",
+        "name": {
+          "en": "Bronze Flat",
+          "ar": "برونزي مسطح"
+        },
+        "innerMargin": 0.038,
+        "default": true,
+        "profile": "flat",
+        "color": "#8A6A3F",
+        "accentColor": "#AA8858",
+        "matColor": "#F7F3EB"
+      },
+      {
+        "id": "frame_white_marble_stepped",
+        "name": {
+          "en": "White Marble Stepped",
+          "ar": "رخام أبيض متدرج"
+        },
+        "innerMargin": 0.042,
+        "profile": "stepped",
+        "color": "#DDD6C9",
+        "accentColor": "#8A6A3F",
+        "matColor": "#FAF7F2"
+      },
+      {
+        "id": "frame_none",
+        "name": {
+          "en": "Frameless",
+          "ar": "بدون إطار"
+        },
+        "innerMargin": 0,
+        "profile": "none",
+        "color": "#8A6A3F"
+      }
+    ],
+    "spotlightColor": "#FFF6E2"
+  },
+  {
+    "themeId": "renaissance-palazzo",
+    "version": "1.0.0",
+    "name": {
+      "en": "Renaissance Palazzo",
+      "ar": "قصر عصر النهضة"
+    },
+    "description": {
+      "en": "Ochre-rose limewash, checker marble floors, painted soft-blue ceilings with gilt ribs, and warm afternoon light.",
+      "ar": "جدران وردية ترابية وأرضية رخام مربعة وأسقف زرقاء ناعمة بأضلاع مذهبة في ضوء عصر دافئ."
+    },
+    "category": "classic",
+    "tags": [
+      "classic",
+      "renaissance",
+      "palazzo",
+      "italy",
+      "italian",
+      "florence",
+      "venice",
+      "ochre",
+      "gilt",
+      "palace",
+      "romantic",
+      "art"
+    ],
+    "tagsAr": [
+      "كلاسيكي",
+      "نهضة",
+      "قصر",
+      "إيطاليا",
+      "فلورنسا",
+      "مذهب",
+      "فني",
+      "رومانسي"
+    ],
+    "occasions": [
+      "anniversary",
+      "wedding",
+      "valentine",
+      "custom"
+    ],
+    "palette": {
+      "primary": "#C99572",
+      "secondary": "#E6D9C3",
+      "accent": "#C3A05A",
+      "wall": "#C99572",
+      "floor": "#E6D9C3",
+      "ceiling": "#9FB3BF",
+      "text": "#2B2018",
+      "background": "#E6D9C3"
+    },
+    "preview": "themes/renaissance-palazzo/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "corridor",
+        "grid"
+      ],
+      "roomHeight": 4.6,
+      "corridorWidth": 2.8,
+      "wallSpacingPerArtwork": 2.3,
+      "ceilingStyle": "vaulted",
+      "outdoorFeel": false
+    },
+    "defaultFrameId": "frame_carved_gilt",
+    "frames": [
+      {
+        "id": "frame_carved_gilt",
+        "name": {
+          "en": "Carved Gilt",
+          "ar": "مذهب منحوت"
+        },
+        "innerMargin": 0.044,
+        "default": true,
+        "profile": "ornate-carved",
+        "color": "#7E5C21",
+        "accentColor": "#C3A05A",
+        "matColor": "#F4EBDC"
+      },
+      {
+        "id": "frame_ebony_ogee",
+        "name": {
+          "en": "Ebony Ogee",
+          "ar": "أبنوسي منحوت"
+        },
+        "innerMargin": 0.042,
+        "profile": "ogee",
+        "color": "#231E1B",
+        "accentColor": "#C3A05A",
+        "matColor": "#EFE5D6"
+      },
+      {
+        "id": "frame_tabernacle_gold",
+        "name": {
+          "en": "Tabernacle Gold",
+          "ar": "إطار قصر مذهب"
+        },
+        "innerMargin": 0.04,
+        "profile": "stepped",
+        "color": "#876325",
+        "accentColor": "#C3A05A",
+        "matColor": "#F4EBDC"
+      }
+    ],
+    "spotlightColor": "#FFEBCA"
+  },
+  {
+    "themeId": "gothic-cathedral",
+    "version": "1.0.0",
+    "name": {
+      "en": "Gothic Cathedral",
+      "ar": "الكاتدرائية القوطية"
+    },
+    "description": {
+      "en": "Tall ashlar stone nave, ribbed vaults, pointed arches, abstract geometric stained glass, and warm art pools.",
+      "ar": "قاعة حجرية شاهقة بأقواس مدببة وقبوات مضلعة وزجاج هندسي ملون وإضاءة دافئة على الصور."
+    },
+    "category": "classic",
+    "tags": [
+      "classic",
+      "gothic",
+      "cathedral",
+      "stone",
+      "arches",
+      "stained-glass",
+      "dramatic",
+      "medieval",
+      "vault",
+      "europe",
+      "dark"
+    ],
+    "tagsAr": [
+      "كلاسيكي",
+      "قوطي",
+      "كاتدرائية",
+      "حجر",
+      "أقواس",
+      "زجاج ملون",
+      "أوروبا",
+      "تاريخي"
+    ],
+    "occasions": [
+      "anniversary",
+      "christmas",
+      "custom"
+    ],
+    "palette": {
+      "primary": "#8D877E",
+      "secondary": "#5F5A54",
+      "accent": "#2F4B7C",
+      "wall": "#8D877E",
+      "floor": "#5F5A54",
+      "ceiling": "#7A7671",
+      "text": "#23211E",
+      "background": "#56534F"
+    },
+    "preview": "themes/gothic-cathedral/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "corridor",
+        "hubSpoke"
+      ],
+      "roomHeight": 6,
+      "corridorWidth": 3,
+      "wallSpacingPerArtwork": 2.7,
+      "ceilingStyle": "vaulted",
+      "outdoorFeel": false
+    },
+    "defaultFrameId": "frame_dark_oak_pointed",
+    "frames": [
+      {
+        "id": "frame_dark_oak_pointed",
+        "name": {
+          "en": "Dark Oak",
+          "ar": "بلوط داكن"
+        },
+        "innerMargin": 0.042,
+        "default": true,
+        "profile": "bevel",
+        "color": "#2E2219",
+        "accentColor": "#4B3829",
+        "matColor": "#ECE6DA"
+      },
+      {
+        "id": "frame_iron_flat",
+        "name": {
+          "en": "Iron Flat",
+          "ar": "حديد مسطح"
+        },
+        "innerMargin": 0.036,
+        "profile": "flat",
+        "color": "#343538",
+        "matColor": "#EAE6DF"
+      },
+      {
+        "id": "frame_pale_stone",
+        "name": {
+          "en": "Pale Stone",
+          "ar": "حجر فاتح"
+        },
+        "innerMargin": 0.04,
+        "profile": "stepped",
+        "color": "#CEC7BC",
+        "matColor": "#F5F2EC"
+      }
+    ],
+    "spotlightColor": "#FFF0CE"
+  },
+  {
     "themeId": "white-cube",
     "version": "1.0.0",
     "name": {
@@ -215,6 +526,753 @@
       }
     ],
     "spotlightColor": "#FFFDF8"
+  },
+  {
+    "themeId": "industrial-loft",
+    "version": "1.0.0",
+    "name": {
+      "en": "Industrial Loft",
+      "ar": "المستودع الصناعي"
+    },
+    "description": {
+      "en": "Painted off-white brick, concrete panels, smoked wide-plank floors, steel trusses, and warm pendant lamps.",
+      "ar": "طوب مطلي أبيض دافئ وألواح خرسانية وأرضية خشب مدخن وعوارض فولاذية ومصابيح معلقة دافئة."
+    },
+    "category": "modern",
+    "tags": [
+      "modern",
+      "industrial",
+      "loft",
+      "brick",
+      "concrete",
+      "steel",
+      "urban",
+      "city",
+      "studio",
+      "friends",
+      "street",
+      "vinyl"
+    ],
+    "tagsAr": [
+      "عصري",
+      "صناعي",
+      "مستودع",
+      "طوب",
+      "خرسانة",
+      "فولاذ",
+      "مدينة",
+      "أستوديو",
+      "أصدقاء"
+    ],
+    "occasions": [
+      "birthday",
+      "graduation",
+      "newyear",
+      "custom"
+    ],
+    "palette": {
+      "primary": "#8F8B85",
+      "secondary": "#D8D0C4",
+      "accent": "#A4532F",
+      "wall": "#D8D0C4",
+      "floor": "#5B4636",
+      "ceiling": "#45484E",
+      "text": "#231F1D",
+      "background": "#C8C1B6"
+    },
+    "preview": "themes/industrial-loft/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "grid",
+        "hubSpoke"
+      ],
+      "roomHeight": 5,
+      "corridorWidth": 3.6,
+      "wallSpacingPerArtwork": 2.5,
+      "ceilingStyle": "flat",
+      "outdoorFeel": false
+    },
+    "defaultFrameId": "frame_black_steel",
+    "frames": [
+      {
+        "id": "frame_black_steel",
+        "name": {
+          "en": "Black Steel",
+          "ar": "فولاذ أسود"
+        },
+        "innerMargin": 0.034,
+        "default": true,
+        "profile": "flat",
+        "color": "#222222",
+        "accentColor": "#3A3A3A",
+        "matColor": "#F5F2EC"
+      },
+      {
+        "id": "frame_raw_plywood",
+        "name": {
+          "en": "Raw Plywood",
+          "ar": "خشب رقائقي خام"
+        },
+        "innerMargin": 0.038,
+        "profile": "bevel",
+        "color": "#B9976B",
+        "matColor": "#F7F3EA"
+      },
+      {
+        "id": "frame_clip_float",
+        "name": {
+          "en": "Clip Float",
+          "ar": "إطار عائم بمشابك"
+        },
+        "innerMargin": 0.026,
+        "profile": "float",
+        "color": "#383838",
+        "matColor": "#FFFFFF"
+      }
+    ],
+    "spotlightColor": "#FFD9A6"
+  },
+  {
+    "themeId": "art-deco",
+    "version": "1.0.0",
+    "name": {
+      "en": "Art Deco",
+      "ar": "آرت ديكو"
+    },
+    "description": {
+      "en": "Deep teal lacquer panels with brass pinstripes, black-and-ivory chevron floors, stepped ceilings, and warm sconces.",
+      "ar": "ألواح تركواز داكن بخطوط نحاسية وأرضية شيفرون سوداء وعاجية وأسقف متدرجة وإضاءة دافئة."
+    },
+    "category": "modern",
+    "tags": [
+      "modern",
+      "art-deco",
+      "deco",
+      "jazz",
+      "gatsby",
+      "1920s",
+      "teal",
+      "brass",
+      "gold",
+      "luxury",
+      "glamour",
+      "newyear",
+      "party"
+    ],
+    "tagsAr": [
+      "عصري",
+      "آرت ديكو",
+      "ديكو",
+      "جاز",
+      "نحاسي",
+      "فاخر",
+      "سهرة",
+      "سنة جديدة"
+    ],
+    "occasions": [
+      "newyear",
+      "anniversary",
+      "wedding",
+      "birthday"
+    ],
+    "palette": {
+      "primary": "#173F3F",
+      "secondary": "#E8DFC8",
+      "accent": "#C9A14A",
+      "wall": "#173F3F",
+      "floor": "#161616",
+      "ceiling": "#153333",
+      "text": "#F2ECE0",
+      "background": "#102828"
+    },
+    "preview": "themes/art-deco/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "hubSpoke",
+        "grid"
+      ],
+      "roomHeight": 4.4,
+      "corridorWidth": 3,
+      "wallSpacingPerArtwork": 2.4,
+      "ceilingStyle": "flat",
+      "outdoorFeel": false
+    },
+    "defaultFrameId": "frame_stepped_brass",
+    "frames": [
+      {
+        "id": "frame_stepped_brass",
+        "name": {
+          "en": "Stepped Brass",
+          "ar": "نحاسي متدرج"
+        },
+        "innerMargin": 0.04,
+        "default": true,
+        "profile": "stepped",
+        "color": "#C9A14A",
+        "accentColor": "#E5C474",
+        "matColor": "#F5EFE0"
+      },
+      {
+        "id": "frame_black_lacquer_brass",
+        "name": {
+          "en": "Black Lacquer and Brass",
+          "ar": "لاكر أسود مع نحاس"
+        },
+        "innerMargin": 0.04,
+        "profile": "bevel",
+        "color": "#161616",
+        "accentColor": "#C9A14A",
+        "matColor": "#EFE8D6"
+      },
+      {
+        "id": "frame_ivory_sunburst",
+        "name": {
+          "en": "Ivory Sunburst",
+          "ar": "عاجي بأشعة هندسية"
+        },
+        "innerMargin": 0.042,
+        "profile": "ornate-carved",
+        "color": "#E8DFC8",
+        "accentColor": "#C9A14A",
+        "matColor": "#FAF6EC"
+      }
+    ],
+    "spotlightColor": "#FFE9BD"
+  },
+  {
+    "themeId": "scandinavian-cozy",
+    "version": "1.0.0",
+    "name": {
+      "en": "Scandinavian Cozy",
+      "ar": "الدفء الإسكندنافي"
+    },
+    "description": {
+      "en": "Warm limewash and pale oak slats, light plank floors, exposed pale timber beams, and soft north daylight.",
+      "ar": "جدران جيرية دافئة وشرائح خشب فاتح وأرضية بلوط وعوارض خشبية تحت ضوء نهاري ناعم."
+    },
+    "category": "modern",
+    "tags": [
+      "modern",
+      "scandinavian",
+      "nordic",
+      "hygge",
+      "oak",
+      "wood",
+      "sage",
+      "cozy",
+      "bright",
+      "calm",
+      "home",
+      "minimal"
+    ],
+    "tagsAr": [
+      "عصري",
+      "إسكندنافي",
+      "خشب",
+      "بلوط",
+      "دافئ",
+      "هادئ",
+      "منزل",
+      "بسيط"
+    ],
+    "occasions": [
+      "birthday",
+      "christmas",
+      "anniversary",
+      "custom"
+    ],
+    "palette": {
+      "primary": "#D2B48C",
+      "secondary": "#EEEAE2",
+      "accent": "#8A9A86",
+      "wall": "#EEEAE2",
+      "floor": "#C9A77C",
+      "ceiling": "#F4F0E8",
+      "text": "#2A2724",
+      "background": "#EDF1F4"
+    },
+    "preview": "themes/scandinavian-cozy/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "corridor",
+        "loop"
+      ],
+      "roomHeight": 3.4,
+      "corridorWidth": 2.6,
+      "wallSpacingPerArtwork": 2.3,
+      "ceilingStyle": "flat",
+      "outdoorFeel": false
+    },
+    "defaultFrameId": "frame_pale_oak_float",
+    "frames": [
+      {
+        "id": "frame_pale_oak_float",
+        "name": {
+          "en": "Pale Oak Float",
+          "ar": "بلوط فاتح عائم"
+        },
+        "innerMargin": 0.036,
+        "default": true,
+        "profile": "float",
+        "color": "#8A6D4B",
+        "accentColor": "#B59670",
+        "matColor": "#FAF8F4"
+      },
+      {
+        "id": "frame_white_bevel",
+        "name": {
+          "en": "White Bevel",
+          "ar": "أبيض مشطوف"
+        },
+        "innerMargin": 0.04,
+        "profile": "bevel",
+        "color": "#F8F6F2",
+        "matColor": "#FFFFFF"
+      },
+      {
+        "id": "frame_thin_black",
+        "name": {
+          "en": "Thin Black",
+          "ar": "أسود رفيع"
+        },
+        "innerMargin": 0.032,
+        "profile": "flat",
+        "color": "#232220",
+        "matColor": "#FAF9F6"
+      }
+    ],
+    "spotlightColor": "#FFF5E2"
+  },
+  {
+    "themeId": "egyptian-temple",
+    "version": "1.0.0",
+    "name": {
+      "en": "Egyptian Temple",
+      "ar": "المعبد المصري"
+    },
+    "description": {
+      "en": "Warm sandstone blocks, lotus and papyrus frieze, papyrus columns, lapis starry ceiling, and sunlit shafts.",
+      "ar": "كتل حجر رملي دافئ وإفريز لوتس وبردي وأعمدة بردي وسقف لازوردي مرصع بالنجوم الذهبية."
+    },
+    "category": "cultural",
+    "tags": [
+      "cultural",
+      "egypt",
+      "egyptian",
+      "temple",
+      "cairo",
+      "luxor",
+      "sandstone",
+      "pyramids",
+      "papyrus",
+      "lotus",
+      "turquoise",
+      "nile",
+      "ancient"
+    ],
+    "tagsAr": [
+      "ثقافي",
+      "مصري",
+      "مصر",
+      "معبد",
+      "أقصر",
+      "قاهرة",
+      "نيل",
+      "فرعوني",
+      "بردي",
+      "لوتس",
+      "أهرامات"
+    ],
+    "occasions": [
+      "anniversary",
+      "graduation",
+      "custom"
+    ],
+    "palette": {
+      "primary": "#C9A56B",
+      "secondary": "#1F3A5F",
+      "accent": "#2C8C87",
+      "wall": "#C9A56B",
+      "floor": "#B08F5E",
+      "ceiling": "#1F3A5F",
+      "text": "#2A2116",
+      "background": "#B8955E"
+    },
+    "preview": "themes/egyptian-temple/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "corridor",
+        "hubSpoke"
+      ],
+      "roomHeight": 5.2,
+      "corridorWidth": 3,
+      "wallSpacingPerArtwork": 2.6,
+      "ceilingStyle": "flat",
+      "outdoorFeel": false
+    },
+    "defaultFrameId": "frame_gilded_cavetto",
+    "frames": [
+      {
+        "id": "frame_gilded_cavetto",
+        "name": {
+          "en": "Gilded Cavetto",
+          "ar": "مذهب بحافة مصرية"
+        },
+        "innerMargin": 0.042,
+        "default": true,
+        "profile": "stepped",
+        "color": "#6E4E1B",
+        "accentColor": "#D6AE4F",
+        "matColor": "#F2E7D2"
+      },
+      {
+        "id": "frame_lapis_flat",
+        "name": {
+          "en": "Lapis Flat",
+          "ar": "لازوردي مسطح"
+        },
+        "innerMargin": 0.038,
+        "profile": "flat",
+        "color": "#1F3A5F",
+        "accentColor": "#D6AE4F",
+        "matColor": "#F4ECDC"
+      },
+      {
+        "id": "frame_carved_sandstone",
+        "name": {
+          "en": "Carved Sandstone",
+          "ar": "حجر رملي منحوت"
+        },
+        "innerMargin": 0.04,
+        "profile": "bevel",
+        "color": "#8E6D3B",
+        "matColor": "#F4EBDC"
+      }
+    ],
+    "spotlightColor": "#FFE7BA"
+  },
+  {
+    "themeId": "islamic-geometric-courtyard",
+    "version": "1.0.0",
+    "name": {
+      "en": "Islamic Geometric Courtyard",
+      "ar": "فناء الزخارف الهندسية"
+    },
+    "description": {
+      "en": "Sunlit open courtyard with warm limestone, turquoise and cobalt geometric tilework, twin columns, and octagonal fountain.",
+      "ar": "فناء مشمس من الحجر الجيري الدافئ وبلاط هندسي فيروزي وكوبالت وأعمدة مزدوجة ونافورة ثمانية."
+    },
+    "category": "cultural",
+    "tags": [
+      "cultural",
+      "islamic",
+      "geometric",
+      "courtyard",
+      "andalusia",
+      "fountain",
+      "turquoise",
+      "cobalt",
+      "eid",
+      "ramadan",
+      "arabesque",
+      "mashrabiya"
+    ],
+    "tagsAr": [
+      "ثقافي",
+      "إسلامي",
+      "هندسي",
+      "زخارف",
+      "فناء",
+      "نافورة",
+      "أندلسي",
+      "رمضان",
+      "عيد",
+      "مشربية"
+    ],
+    "occasions": [
+      "eid",
+      "ramadan",
+      "wedding",
+      "anniversary"
+    ],
+    "palette": {
+      "primary": "#1F7A7A",
+      "secondary": "#E7DCC6",
+      "accent": "#B8924A",
+      "wall": "#E7DCC6",
+      "floor": "#E7DCC6",
+      "ceiling": "#DFD1B8",
+      "text": "#26201A",
+      "background": "#CFE1EF"
+    },
+    "preview": "themes/islamic-geometric-courtyard/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "hubSpoke",
+        "rotunda"
+      ],
+      "roomHeight": 4.4,
+      "corridorWidth": 2.8,
+      "wallSpacingPerArtwork": 2.4,
+      "ceilingStyle": "open-sky",
+      "outdoorFeel": true
+    },
+    "defaultFrameId": "frame_brass_geometric",
+    "frames": [
+      {
+        "id": "frame_brass_geometric",
+        "name": {
+          "en": "Brass Geometric",
+          "ar": "نحاسي هندسي رفيع"
+        },
+        "innerMargin": 0.038,
+        "default": true,
+        "profile": "stepped",
+        "color": "#7E5F24",
+        "accentColor": "#B8924A",
+        "matColor": "#F6F0E4"
+      },
+      {
+        "id": "frame_dark_cedar",
+        "name": {
+          "en": "Dark Cedar",
+          "ar": "خشب أرز داكن"
+        },
+        "innerMargin": 0.04,
+        "profile": "bevel",
+        "color": "#4A301F",
+        "matColor": "#F4ECDC"
+      },
+      {
+        "id": "frame_turquoise_tile",
+        "name": {
+          "en": "Turquoise Tile Border",
+          "ar": "إطار بلاط فيروزي"
+        },
+        "innerMargin": 0.038,
+        "profile": "tile-border",
+        "color": "#1F7A7A",
+        "accentColor": "#B8924A",
+        "matColor": "#F7F2E8"
+      }
+    ],
+    "spotlightColor": "#FFF3D8"
+  },
+  {
+    "themeId": "japanese-zen",
+    "version": "1.0.0",
+    "name": {
+      "en": "Japanese Zen",
+      "ar": "سكينة يابانية"
+    },
+    "description": {
+      "en": "Calm plaster between dark timber slats, woven tatami mats, shoji screens, bamboo, and diffuse paper-screen light.",
+      "ar": "جص هادئ بين ألواح خشبية داكنة وحصائر تاتامي وإطارات شوجي وخيزران بضوء ورقي ناعم."
+    },
+    "category": "cultural",
+    "tags": [
+      "cultural",
+      "japanese",
+      "japan",
+      "kyoto",
+      "tokyo",
+      "zen",
+      "tatami",
+      "shoji",
+      "bamboo",
+      "calm",
+      "minimal",
+      "tea",
+      "quiet"
+    ],
+    "tagsAr": [
+      "ثقافي",
+      "ياباني",
+      "اليابان",
+      "كيوتو",
+      "طوكيو",
+      "تاتامي",
+      "شوجي",
+      "خيزران",
+      "سكينة",
+      "هادئ"
+    ],
+    "occasions": [
+      "anniversary",
+      "missYou",
+      "custom"
+    ],
+    "palette": {
+      "primary": "#4A3A2C",
+      "secondary": "#E9E4D8",
+      "accent": "#C4622D",
+      "wall": "#E9E4D8",
+      "floor": "#B9B183",
+      "ceiling": "#DDD5C5",
+      "text": "#2A241E",
+      "background": "#EFECE4"
+    },
+    "preview": "themes/japanese-zen/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "loop",
+        "corridor"
+      ],
+      "roomHeight": 3.2,
+      "corridorWidth": 2.4,
+      "wallSpacingPerArtwork": 2.8,
+      "ceilingStyle": "flat",
+      "outdoorFeel": false
+    },
+    "defaultFrameId": "frame_hanging_scroll",
+    "frames": [
+      {
+        "id": "frame_hanging_scroll",
+        "name": {
+          "en": "Hanging Scroll Mount",
+          "ar": "تعليق لفيفة قماشية"
+        },
+        "innerMargin": 0.032,
+        "default": true,
+        "profile": "scroll-mount",
+        "color": "#4A3A2C",
+        "accentColor": "#C4622D",
+        "matColor": "#F1ECE2"
+      },
+      {
+        "id": "frame_thin_dark_wood",
+        "name": {
+          "en": "Thin Dark Wood",
+          "ar": "خشب داكن رفيع"
+        },
+        "innerMargin": 0.034,
+        "profile": "flat",
+        "color": "#3D2F23",
+        "matColor": "#F5F1E8"
+      },
+      {
+        "id": "frame_natural_hinoki",
+        "name": {
+          "en": "Natural Hinoki",
+          "ar": "خشب هينوكي طبيعي"
+        },
+        "innerMargin": 0.036,
+        "profile": "float",
+        "color": "#B69B72",
+        "matColor": "#FAF7F0"
+      }
+    ],
+    "spotlightColor": "#FFF7E8"
+  },
+  {
+    "themeId": "moroccan-riad",
+    "version": "1.0.0",
+    "name": {
+      "en": "Moroccan Riad",
+      "ar": "رياض مغربي"
+    },
+    "description": {
+      "en": "Terracotta-rose limewash, emerald and saffron zellige tiles, keyhole arches, carved cedar ceilings, and star lanterns.",
+      "ar": "جدران وردية طينية وزليج أخضر وزعفراني وأقواس مغربية وأسقف أرز منحوتة وفوانيس نجمية."
+    },
+    "category": "cultural",
+    "tags": [
+      "cultural",
+      "moroccan",
+      "morocco",
+      "marrakech",
+      "fez",
+      "riad",
+      "zellige",
+      "terracotta",
+      "lantern",
+      "courtyard",
+      "warm",
+      "majorelle",
+      "citrus"
+    ],
+    "tagsAr": [
+      "ثقافي",
+      "مغربي",
+      "المغرب",
+      "مراكش",
+      "فاس",
+      "رياض",
+      "زليج",
+      "فوانيس",
+      "فناء",
+      "دافئ"
+    ],
+    "occasions": [
+      "eid",
+      "ramadan",
+      "anniversary",
+      "birthday",
+      "wedding"
+    ],
+    "palette": {
+      "primary": "#C97B5A",
+      "secondary": "#2F6B55",
+      "accent": "#2F4FA8",
+      "wall": "#C97B5A",
+      "floor": "#E7DEC9",
+      "ceiling": "#6B4226",
+      "text": "#2A1F18",
+      "background": "#E6CEB8"
+    },
+    "preview": "themes/moroccan-riad/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "hubSpoke",
+        "rotunda"
+      ],
+      "roomHeight": 4,
+      "corridorWidth": 2.6,
+      "wallSpacingPerArtwork": 2.3,
+      "ceilingStyle": "flat",
+      "outdoorFeel": false
+    },
+    "defaultFrameId": "frame_carved_cedar",
+    "frames": [
+      {
+        "id": "frame_carved_cedar",
+        "name": {
+          "en": "Carved Cedar",
+          "ar": "خشب أرز منحوت"
+        },
+        "innerMargin": 0.04,
+        "default": true,
+        "profile": "bevel",
+        "color": "#4A2B17",
+        "accentColor": "#C89D4C",
+        "matColor": "#F4ECDC"
+      },
+      {
+        "id": "frame_hammered_brass",
+        "name": {
+          "en": "Hammered Brass",
+          "ar": "نحاس مطروق"
+        },
+        "innerMargin": 0.042,
+        "profile": "ornate-carved",
+        "color": "#9C7830",
+        "accentColor": "#D9B058",
+        "matColor": "#F6EFE0"
+      },
+      {
+        "id": "frame_zellige_tile",
+        "name": {
+          "en": "Tile Border",
+          "ar": "إطار زليج"
+        },
+        "innerMargin": 0.038,
+        "profile": "tile-border",
+        "color": "#2F6B55",
+        "accentColor": "#D9992B",
+        "matColor": "#F6F0E4"
+      }
+    ],
+    "spotlightColor": "#FFE6B8"
   },
   {
     "themeId": "cherry-blossom-garden",
