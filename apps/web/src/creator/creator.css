@@ -643,13 +643,17 @@ html[data-low-end="true"] .om-step-stage[data-dir="back"] {
     align-items: center;
     justify-content: space-between;
   }
+
+  .om-look-search-wrap {
+    flex: 1 1 280px;
+  }
 }
 
 .om-look-search-wrap {
   position: relative;
   display: flex;
   align-items: center;
-  flex: 1 1 280px;
+  width: 100%;
   max-width: 420px;
 }
 
@@ -891,7 +895,7 @@ html[data-low-end="true"] .om-step-stage[data-dir="back"] {
 .om-theme-preview-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 200;
   display: flex;
   align-items: center;
   justify-content: center;

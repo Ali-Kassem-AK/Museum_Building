@@ -254,10 +254,10 @@ function addHairParts(
     case "m-buzz": {
       parts.push({
         geo: applyTransform(
-          new THREE.SphereGeometry(0.126, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
-          [0, headRadiusY + 0.008, -0.008],
-          [0, 0, 0],
-          [0.98, 1.04, 1.03],
+          new THREE.SphereGeometry(0.126, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+          [0, headRadiusY + 0.012, -0.014],
+          [0.18, 0, 0],
+          [0.99, 1.04, 1.03],
         ),
         color: hc,
       });
@@ -267,56 +267,56 @@ function addHairParts(
     case "m-short-crop": {
       parts.push({
         geo: applyTransform(
-          new THREE.SphereGeometry(0.132, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
-          [0, headRadiusY + 0.014, -0.008],
-          [-0.08, 0, 0],
+          new THREE.SphereGeometry(0.132, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+          [0, headRadiusY + 0.02, -0.018],
+          [0.2, 0, 0],
           [1.01, 1.07, 1.05],
         ),
         color: hc,
       });
-      // Slight sculpted fringe along brow
+      // Slight sculpted fringe neatly above brows
       parts.push({
-        geo: applyTransform(new THREE.CapsuleGeometry(0.034, 0.12, 4, 8), [0, headRadiusY + 0.078, 0.088], [0, 0, Math.PI / 2]),
+        geo: applyTransform(new THREE.CapsuleGeometry(0.03, 0.115, 3, 7), [0, headRadiusY + 0.105, 0.08], [0, 0, Math.PI / 2]),
         color: hc,
       });
       // Sideburns
       parts.push({
-        geo: applyTransform(makeRoundedBox(0.025, 0.075, 0.055), [-0.118, headRadiusY + 0.005, 0.01]),
+        geo: applyTransform(makeRoundedBox(0.022, 0.068, 0.048), [-0.118, headRadiusY + 0.012, -0.008]),
         color: darkHair,
       });
       parts.push({
-        geo: applyTransform(makeRoundedBox(0.025, 0.075, 0.055), [0.118, headRadiusY + 0.005, 0.01]),
+        geo: applyTransform(makeRoundedBox(0.022, 0.068, 0.048), [0.118, headRadiusY + 0.012, -0.008]),
         color: darkHair,
       });
       return;
     }
 
     case "m-side-part": {
-      // Base cap
+      // Base cap tilted back to show forehead & eyes clearly
       parts.push({
         geo: applyTransform(
-          new THREE.SphereGeometry(0.132, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
-          [0, headRadiusY + 0.012, -0.01],
-          [-0.06, 0, 0],
+          new THREE.SphereGeometry(0.132, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+          [0, headRadiusY + 0.018, -0.018],
+          [0.2, 0, 0],
           [1.01, 1.06, 1.05],
         ),
         color: hc,
       });
-      // Asymmetric swept crown wave
+      // Asymmetric swept crown wave above forehead
       parts.push({
         geo: applyTransform(
-          new THREE.CapsuleGeometry(0.048, 0.12, 4, 8),
-          [0.034, headRadiusY + 0.115, 0.048],
-          [0.14, -0.18, 1.24],
+          new THREE.CapsuleGeometry(0.044, 0.115, 3, 7),
+          [0.032, headRadiusY + 0.128, 0.045],
+          [0.12, -0.18, 1.24],
         ),
         color: hc,
       });
       // Subtle part accent on left temple
       parts.push({
         geo: applyTransform(
-          new THREE.CapsuleGeometry(0.03, 0.08, 3, 6),
-          [-0.088, headRadiusY + 0.068, 0.032],
-          [0.2, 0.25, 0.3],
+          new THREE.CapsuleGeometry(0.028, 0.075, 3, 6),
+          [-0.088, headRadiusY + 0.086, 0.025],
+          [0.15, 0.25, 0.3],
         ),
         color: darkHair,
       });
@@ -326,22 +326,23 @@ function addHairParts(
     case "m-curly": {
       parts.push({
         geo: applyTransform(
-          new THREE.SphereGeometry(0.13, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
-          [0, headRadiusY + 0.014, -0.01],
+          new THREE.SphereGeometry(0.13, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.54),
+          [0, headRadiusY + 0.02, -0.018],
+          [0.2, 0, 0],
         ),
         color: darkHair,
       });
       const curls: Array<[number, number, number, number]> = [
-        [0, 0.148, 0.04, 0.058],
-        [-0.075, 0.132, 0.055, 0.054],
-        [0.075, 0.132, 0.055, 0.054],
-        [-0.105, 0.075, 0.01, 0.05],
-        [0.105, 0.075, 0.01, 0.05],
-        [-0.06, 0.138, -0.055, 0.056],
-        [0.06, 0.138, -0.055, 0.056],
-        [0, 0.095, -0.11, 0.054],
-        [-0.085, 0.045, -0.08, 0.048],
-        [0.085, 0.045, -0.08, 0.048],
+        [0, 0.155, 0.036, 0.056],
+        [-0.075, 0.142, 0.048, 0.052],
+        [0.075, 0.142, 0.048, 0.052],
+        [-0.105, 0.085, 0.0, 0.048],
+        [0.105, 0.085, 0.0, 0.048],
+        [-0.06, 0.144, -0.058, 0.054],
+        [0.06, 0.144, -0.058, 0.054],
+        [0, 0.095, -0.112, 0.054],
+        [-0.085, 0.048, -0.082, 0.048],
+        [0.085, 0.048, -0.082, 0.048],
       ];
       for (const [cx, cy, cz, r] of curls) {
         parts.push({
@@ -355,26 +356,26 @@ function addHairParts(
     case "m-waves-medium": {
       parts.push({
         geo: applyTransform(
-          new THREE.SphereGeometry(0.138, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
-          [0, headRadiusY + 0.016, -0.014],
-          [-0.08, 0, 0],
-          [1.04, 1.08, 1.07],
+          new THREE.SphereGeometry(0.136, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+          [0, headRadiusY + 0.02, -0.02],
+          [0.2, 0, 0],
+          [1.04, 1.07, 1.06],
         ),
         color: hc,
       });
       // Longer wavy sides & nape volume
       parts.push({
         geo: applyTransform(
-          new THREE.CapsuleGeometry(0.046, 0.12, 4, 8),
-          [-0.118, headRadiusY - 0.01, -0.018],
+          new THREE.CapsuleGeometry(0.042, 0.12, 3, 7),
+          [-0.118, headRadiusY - 0.01, -0.024],
           [0.08, 0, 0.14],
         ),
         color: hc,
       });
       parts.push({
         geo: applyTransform(
-          new THREE.CapsuleGeometry(0.046, 0.12, 4, 8),
-          [0.118, headRadiusY - 0.01, -0.018],
+          new THREE.CapsuleGeometry(0.042, 0.12, 3, 7),
+          [0.118, headRadiusY - 0.01, -0.024],
           [0.08, 0, -0.14],
         ),
         color: hc,
@@ -382,15 +383,15 @@ function addHairParts(
       parts.push({
         geo: applyTransform(
           makeRoundedBox(0.21, 0.14, 0.085),
-          [0, headRadiusY - 0.032, -0.102],
+          [0, headRadiusY - 0.032, -0.105],
         ),
         color: darkHair,
       });
-      // Swept brow wave
+      // Swept brow wave neatly above eyes
       parts.push({
         geo: applyTransform(
-          new THREE.CapsuleGeometry(0.036, 0.13, 4, 8),
-          [0.01, headRadiusY + 0.092, 0.086],
+          new THREE.CapsuleGeometry(0.032, 0.12, 3, 7),
+          [0.01, headRadiusY + 0.112, 0.078],
           [0.08, -0.1, Math.PI / 2 - 0.12],
         ),
         color: hc,
@@ -401,9 +402,9 @@ function addHairParts(
     case "f-long-straight": {
       parts.push({
         geo: applyTransform(
-          new THREE.SphereGeometry(0.133, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
-          [0, headRadiusY + 0.012, -0.01],
-          [-0.05, 0, 0],
+          new THREE.SphereGeometry(0.133, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+          [0, headRadiusY + 0.02, -0.018],
+          [0.2, 0, 0],
           [1.02, 1.07, 1.05],
         ),
         color: hc,
@@ -412,24 +413,24 @@ function addHairParts(
       parts.push({
         geo: applyTransform(
           makeRoundedBox(0.23, 0.37, 0.082),
-          [0, headRadiusY - 0.145, -0.095],
+          [0, headRadiusY - 0.145, -0.098],
           [0.07, 0, 0],
         ),
         color: hc,
       });
-      // Two front-side framing locks
+      // Two front-side framing locks cleanly behind face plane
       parts.push({
         geo: applyTransform(
-          new THREE.CapsuleGeometry(0.034, 0.25, 4, 8),
-          [-0.112, headRadiusY - 0.075, 0.008],
+          new THREE.CapsuleGeometry(0.032, 0.25, 3, 7),
+          [-0.114, headRadiusY - 0.075, -0.008],
           [0, 0, 0.08],
         ),
         color: hc,
       });
       parts.push({
         geo: applyTransform(
-          new THREE.CapsuleGeometry(0.034, 0.25, 4, 8),
-          [0.112, headRadiusY - 0.075, 0.008],
+          new THREE.CapsuleGeometry(0.032, 0.25, 3, 7),
+          [0.114, headRadiusY - 0.075, -0.008],
           [0, 0, -0.08],
         ),
         color: hc,
@@ -440,9 +441,9 @@ function addHairParts(
     case "f-bob": {
       parts.push({
         geo: applyTransform(
-          new THREE.SphereGeometry(0.134, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
-          [0, headRadiusY + 0.012, -0.008],
-          [-0.04, 0, 0],
+          new THREE.SphereGeometry(0.134, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+          [0, headRadiusY + 0.02, -0.018],
+          [0.18, 0, 0],
           [1.03, 1.06, 1.04],
         ),
         color: hc,
@@ -450,16 +451,16 @@ function addHairParts(
       // Chin-length sculpted bob bell curving inward at jaw
       parts.push({
         geo: applyTransform(
-          new THREE.CapsuleGeometry(0.044, 0.13, 4, 8),
-          [-0.114, headRadiusY - 0.028, -0.006],
+          new THREE.CapsuleGeometry(0.042, 0.13, 3, 7),
+          [-0.116, headRadiusY - 0.028, -0.014],
           [0, 0, -0.1],
         ),
         color: hc,
       });
       parts.push({
         geo: applyTransform(
-          new THREE.CapsuleGeometry(0.044, 0.13, 4, 8),
-          [0.114, headRadiusY - 0.028, -0.006],
+          new THREE.CapsuleGeometry(0.042, 0.13, 3, 7),
+          [0.116, headRadiusY - 0.028, -0.014],
           [0, 0, 0.1],
         ),
         color: hc,
@@ -467,16 +468,16 @@ function addHairParts(
       parts.push({
         geo: applyTransform(
           makeRoundedBox(0.24, 0.175, 0.092),
-          [0, headRadiusY - 0.04, -0.092],
+          [0, headRadiusY - 0.04, -0.096],
           [0.04, 0, 0],
         ),
         color: darkHair,
       });
-      // Soft straight bangs
+      // Soft straight bangs above brows
       parts.push({
         geo: applyTransform(
-          new THREE.CapsuleGeometry(0.028, 0.125, 4, 8),
-          [0, headRadiusY + 0.072, 0.095],
+          new THREE.CapsuleGeometry(0.026, 0.115, 3, 7),
+          [0, headRadiusY + 0.098, 0.084],
           [0, 0, Math.PI / 2],
         ),
         color: hc,
@@ -488,9 +489,9 @@ function addHairParts(
       // Sleek pulled-back crown
       parts.push({
         geo: applyTransform(
-          new THREE.SphereGeometry(0.13, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
-          [0, headRadiusY + 0.01, -0.008],
-          [-0.1, 0, 0],
+          new THREE.SphereGeometry(0.13, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+          [0, headRadiusY + 0.018, -0.018],
+          [0.22, 0, 0],
           [1.01, 1.05, 1.04],
         ),
         color: hc,
@@ -529,25 +530,26 @@ function addHairParts(
     case "f-curly-full": {
       parts.push({
         geo: applyTransform(
-          new THREE.SphereGeometry(0.136, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.6),
-          [0, headRadiusY + 0.012, -0.012],
+          new THREE.SphereGeometry(0.136, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
+          [0, headRadiusY + 0.018, -0.02],
+          [0.2, 0, 0],
         ),
         color: darkHair,
       });
       const puffs: Array<[number, number, number, number]> = [
-        [0, 0.145, 0.02, 0.068],
-        [-0.09, 0.12, 0.02, 0.066],
-        [0.09, 0.12, 0.02, 0.066],
-        [-0.138, 0.035, -0.01, 0.068],
-        [0.138, 0.035, -0.01, 0.068],
-        [-0.145, -0.065, -0.025, 0.07],
-        [0.145, -0.065, -0.025, 0.07],
-        [-0.085, -0.105, -0.095, 0.072],
-        [0.085, -0.105, -0.095, 0.072],
-        [0, 0.05, -0.135, 0.075],
-        [0, -0.06, -0.132, 0.074],
-        [-0.09, 0.065, -0.1, 0.066],
-        [0.09, 0.065, -0.1, 0.066],
+        [0, 0.155, 0.012, 0.064],
+        [-0.09, 0.13, 0.01, 0.064],
+        [0.09, 0.13, 0.01, 0.064],
+        [-0.138, 0.035, -0.022, 0.066],
+        [0.138, 0.035, -0.022, 0.066],
+        [-0.145, -0.065, -0.032, 0.068],
+        [0.145, -0.065, -0.032, 0.068],
+        [-0.085, -0.105, -0.098, 0.07],
+        [0.085, -0.105, -0.098, 0.07],
+        [0, 0.05, -0.135, 0.072],
+        [0, -0.06, -0.132, 0.072],
+        [-0.09, 0.065, -0.102, 0.064],
+        [0.09, 0.065, -0.102, 0.064],
       ];
       for (const [cx, cy, cz, r] of puffs) {
         parts.push({
@@ -562,9 +564,9 @@ function addHairParts(
       // Sleek crown
       parts.push({
         geo: applyTransform(
-          new THREE.SphereGeometry(0.13, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
-          [0, headRadiusY + 0.01, -0.008],
-          [-0.1, 0, 0],
+          new THREE.SphereGeometry(0.13, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+          [0, headRadiusY + 0.018, -0.018],
+          [0.22, 0, 0],
           [1.01, 1.05, 1.04],
         ),
         color: hc,
@@ -572,7 +574,7 @@ function addHairParts(
       // Prominent high chignon bun on top-back
       parts.push({
         geo: applyTransform(
-          new THREE.SphereGeometry(0.076, 12, 10),
+          new THREE.SphereGeometry(0.076, 10, 8),
           [0, headRadiusY + 0.162, -0.058],
           [0, 0, 0],
           [1.08, 0.88, 1.05],
@@ -582,7 +584,7 @@ function addHairParts(
       // Subtle ribbon band around bun base
       parts.push({
         geo: applyTransform(
-          new THREE.TorusGeometry(0.056, 0.01, 6, 12),
+          new THREE.TorusGeometry(0.056, 0.01, 6, 10),
           [0, headRadiusY + 0.128, -0.044],
           [Math.PI / 2 - 0.35, 0, 0],
         ),
@@ -592,56 +594,56 @@ function addHairParts(
     }
 
     case "f-hijab": {
-      // Gracefully draped matte head covering using the outfit color picker (`hijabColor`)
-      const foldShade = shadeColorHex(hijabColor, 0.9);
-      // Outer dome wrapping crown & back of head cleanly (leaves oval face clear on +Z)
+      // Gracefully draped matte head covering wrapping crown, sides & neck while keeping full oval face clear (+Z)
+      const foldShade = shadeColorHex(hijabColor, 0.88);
+      // Outer dome tilted BACK (+X) so oval face (+Z) is 100% open & cleanly framed
       parts.push({
         geo: applyTransform(
-          new THREE.SphereGeometry(0.145, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.72),
-          [0, headRadiusY + 0.014, -0.016],
-          [-0.22, 0, 0],
-          [1.03, 1.06, 1.08],
+          new THREE.SphereGeometry(0.146, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
+          [0, headRadiusY + 0.024, -0.032],
+          [0.54, 0, 0],
+          [1.04, 1.07, 1.08],
         ),
         color: hijabColor,
       });
-      // Inner soft under-cap edge framing forehead
+      // Clean symmetrical arched forehead trim framing the oval face above brows
       parts.push({
         geo: applyTransform(
-          new THREE.TorusGeometry(0.118, 0.022, 7, 14, Math.PI * 1.15),
-          [0, headRadiusY + 0.015, 0.056],
-          [0.12, 0, -Math.PI * 0.075],
+          new THREE.TorusGeometry(0.106, 0.016, 6, 14, Math.PI),
+          [0, headRadiusY + 0.032, 0.046],
+          [-0.45, 0, 0],
         ),
         color: foldShade,
       });
-      // Side cloth cheeks framing jaw softly
+      // Side cloth panels framing jaw softly behind eye plane
       parts.push({
         geo: applyTransform(
-          new THREE.CapsuleGeometry(0.044, 0.16, 4, 8),
-          [-0.114, headRadiusY - 0.04, 0.004],
-          [0.05, 0, -0.18],
+          new THREE.CapsuleGeometry(0.038, 0.15, 3, 7),
+          [-0.116, headRadiusY - 0.036, -0.012],
+          [0.05, 0, -0.14],
         ),
         color: hijabColor,
       });
       parts.push({
         geo: applyTransform(
-          new THREE.CapsuleGeometry(0.044, 0.16, 4, 8),
-          [0.114, headRadiusY - 0.04, 0.004],
-          [0.05, 0, 0.18],
+          new THREE.CapsuleGeometry(0.038, 0.15, 3, 7),
+          [0.116, headRadiusY - 0.036, -0.012],
+          [0.05, 0, 0.14],
         ),
         color: hijabColor,
       });
-      // Draped neck wrap & soft back shawl falling neatly toward shoulders
+      // Draped neck wrap & soft shawl falling neatly over shoulders
       parts.push({
         geo: applyTransform(
           makeLatheProfile(
             [
-              [0.105, 0.02],
-              [0.118, -0.04],
-              [0.158, -0.14],
+              [0.095, -0.01],
+              [0.118, -0.06],
+              [0.158, -0.15],
               [0.175, -0.22],
               [0.145, -0.24],
             ],
-            14,
+            12,
           ),
           [0, headRadiusY - 0.055, -0.022],
           [0.08, 0, 0],

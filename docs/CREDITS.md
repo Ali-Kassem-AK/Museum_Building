@@ -24,7 +24,7 @@ Loaded lazily strictly for 3D gallery wall lettering (`apps/web/src/wallText/fon
 - **Lucide Icons** (`lucide-react`, tree-shaken per-icon imports, stroke width `1.5`) — Lucide Contributors (ISC License)
 
 ## Pre-Rendered Still Imagery & CC0 Gallery Plates (Tools / Blender 5.3 Cycles)
-- **Gallery Hero, 5 Theme Previews & 2 Character Studio Portraits:** Original procedural 3D scenes authored in Python (`tools/blender/build_gallery.py`, `tools/blender/build_characters.py`, `tools/blender/render.py`, `tools/blender/export_images.mjs`) and rendered via Blender 5.3 Cycles.
+- **Gallery Hero & Static Fallback Character Studio Portraits:** Original procedural 3D scenes authored in Python (`tools/blender/build_gallery.py`, `tools/blender/build_characters.py`, `tools/blender/render.py`, `tools/blender/export_images.mjs`) and rendered via Blender 5.3 Cycles. *(Note: As of Phase 9, all 15 Look-step theme card previews `apps/web/public/themes/<id>/preview.webp` are captured directly from the live Three.js/R3F engine via `scripts/capture-theme-previews.mjs`, replacing the earlier 5 Blender theme stills.)*
 - **CC0 Framed Plates** (`tools/blender/assets/cc0_plates/`, Public Domain / CC0 1.0 via Wikimedia Commons):
   - `plate_01_coast.jpg` — *Leigh-on-Sea beach sunset* by Joshua Fuller (CC0)
   - `plate_02_mountain.jpg` — *Amazing sunset* by Alexandre Godreau (CC0)
@@ -32,5 +32,6 @@ Loaded lazily strictly for 3D gallery wall lettering (`apps/web/src/wallText/fon
   - `plate_04_floral_grey.jpg` — *Flowers in a vase with water and grey background* (CC0 / Public Domain)
   - `plate_05_floral_vase.jpg` — *Flowers in a Blue Vase* by Adolphe Monticelli, Metropolitan Museum of Art Open Access (CC0)
 
-## 3D Geometry, Wall-Text Decorations & Audio
-- All museum rooms, frames, placeholder avatars, 11 Canvas2D wall-text visual styles, 3D accents (string lights, balloons, floral badges, confetti, carved slabs), and procedural Web Audio footsteps/ambient pads are 100% original code created for Our Museum.
+## 3D Geometry, Procedural Theme Packs, Avatars, Wall-Text Decorations & Audio
+- All 15 declarative Phase 9 theme packs (`apps/web/src/themes/packs/*/theme.json`), procedural canvas surface textures (12 wall treatments, 14 floor patterns, 12 ceiling types), 10 frame profiles, 22 instanced architectural props, 4 skies, 6 particle styles, and declarative WebAudio soundscapes are 100% original code (`license: "original"`) authored for Our Museum.
+- All stylized gallery-maquette male & female avatar geometries (11 hair styles including `f-hijab`, 10 outfits, 6 presets per base), synchronized body emote animations, 3D instanced rising heart meshes, Hold hands arm-reach IK, 11 Canvas2D wall-text visual styles, and custom Lucide-style reaction/style SVG icons are 100% original code created for Our Museum.

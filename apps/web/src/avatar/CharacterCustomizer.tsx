@@ -80,8 +80,8 @@ interface TurntableSceneProps {
 }
 
 const CAMERA_TARGETS: Record<"full" | "head", { pos: [number, number, number]; look: [number, number, number] }> = {
-  full: { pos: [0, 1.05, 2.55], look: [0, 0.88, 0] },
-  head: { pos: [0, 1.48, 1.18], look: [0, 1.44, 0] },
+  full: { pos: [0, 0.98, 3.05], look: [0, 0.86, 0] },
+  head: { pos: [0, 1.5, 1.24], look: [0, 1.46, 0] },
 };
 
 function TurntableScene({ appearance, tab, yawRef, reducedMotion }: TurntableSceneProps) {
@@ -90,11 +90,11 @@ function TurntableScene({ appearance, tab, yawRef, reducedMotion }: TurntableSce
   const animRef = useRef({
     active: false,
     elapsed: 0,
-    fromPos: new THREE.Vector3(0, 1.05, 2.55),
-    fromLook: new THREE.Vector3(0, 0.88, 0),
-    curLook: new THREE.Vector3(0, 0.88, 0),
-    toPos: new THREE.Vector3(0, 1.05, 2.55),
-    toLook: new THREE.Vector3(0, 0.88, 0),
+    fromPos: new THREE.Vector3(0, 0.98, 3.05),
+    fromLook: new THREE.Vector3(0, 0.86, 0),
+    curLook: new THREE.Vector3(0, 0.86, 0),
+    toPos: new THREE.Vector3(0, 0.98, 3.05),
+    toLook: new THREE.Vector3(0, 0.86, 0),
   });
 
   const focusKey = tab === "skin" || tab === "hair" ? "head" : "full";
@@ -142,9 +142,9 @@ function TurntableScene({ appearance, tab, yawRef, reducedMotion }: TurntableSce
   return (
     <>
       <color attach="background" args={["#F7F4EE"]} />
-      <ambientLight intensity={0.85} color="#FFFBF4" />
-      <directionalLight position={[2.4, 3.6, 2.8]} intensity={0.85} color="#FFF6E8" />
-      <directionalLight position={[-2.2, 1.8, -1.6]} intensity={0.35} color="#E6EEF7" />
+      <ambientLight intensity={1.1} color="#FFFBF4" />
+      <directionalLight position={[2.4, 3.6, 2.8]} intensity={0.95} color="#FFF6E8" />
+      <directionalLight position={[-2.2, 2.0, 1.6]} intensity={0.45} color="#E6EEF7" />
       <group ref={pivotRef}>
         <AvatarFigure appearance={appearance} showBlobShadow />
       </group>
@@ -291,7 +291,7 @@ export function CharacterCustomizer({
           {webglOk ? (
             <Canvas
               dpr={[1, 1.5]}
-              camera={{ position: [0, 1.05, 2.55], fov: 36, near: 0.1, far: 30 }}
+              camera={{ position: [0, 0.98, 3.05], fov: 36, near: 0.1, far: 30 }}
               gl={{ antialias: true, powerPreference: "low-power" }}
               onCreated={({ gl }) => {
                 const handleContextLost = (ev: Event) => {

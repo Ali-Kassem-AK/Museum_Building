@@ -849,35 +849,38 @@ export function CreatorWizard() {
         </Suspense>
       )}
 
-      {/* Creator Character Customizer Modal (Section 7.4 — single lazy WebGL context) */}
-      {characterModalOpen && (
-        <div
-          className="om-avatar-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t(locale, "avatar.yourCharacter")}
-        >
-          <div className="om-avatar-modal-frame">
-            <Suspense fallback={<StepLoadingFallback label={t(locale, "avatar.yourCharacter")} />}>
-              <CharacterCustomizer
-                locale={locale}
-                mode="creator"
-                initialValue={resolveAvatarAppearance(draft.hostCharacter ?? { base: "male" }, "male")}
-                subtitle={t(locale, "avatar.customizeHint")}
-                onClose={() => setCharacterModalOpen(false)}
-                onConfirm={(next) => {
-                  creator.commitUndoableDraft("update-character", (prev) => ({
-                    ...prev,
-                    hostCharacter: next,
-                    updatedAt: new Date().toISOString(),
-                  }));
-                  setCharacterModalOpen(false);
-                }}
-              />
-            </Suspense>
-          </div>
-        </div>
-      )}
+      {/* Creator Character Customizer Modal (Section 7.4 — single lazy WebGL context, portaled above app header) */}
+      {characterModalOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="om-avatar-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t(locale, "avatar.yourCharacter")}
+          >
+            <div className="om-avatar-modal-frame">
+              <Suspense fallback={<StepLoadingFallback label={t(locale, "avatar.yourCharacter")} />}>
+                <CharacterCustomizer
+                  locale={locale}
+                  mode="creator"
+                  initialValue={resolveAvatarAppearance(draft.hostCharacter ?? { base: "male" }, "male")}
+                  subtitle={t(locale, "avatar.customizeHint")}
+                  onClose={() => setCharacterModalOpen(false)}
+                  onConfirm={(next) => {
+                    creator.commitUndoableDraft("update-character", (prev) => ({
+                      ...prev,
+                      hostCharacter: next,
+                      updatedAt: new Date().toISOString(),
+                    }));
+                    setCharacterModalOpen(false);
+                  }}
+                />
+              </Suspense>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {/* Confirmation Dialog before discarding local recovery credentials for a published cloud museum */}
       <Dialog

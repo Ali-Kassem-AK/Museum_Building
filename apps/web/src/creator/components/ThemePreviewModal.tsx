@@ -267,6 +267,7 @@ export function ThemePreviewModal({
         <div
           className="om-theme-preview-stage"
           onPointerDown={(e) => {
+            if (e.target instanceof Element && e.target.closest("button")) return;
             dragRef.current = { active: true, startX: e.clientX, baseYaw: yawOffset };
             try {
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -339,6 +340,7 @@ export function ThemePreviewModal({
             className="om-theme-preview-close"
             data-testid="theme-preview-close"
             aria-label={t(locale, "artwork.close")}
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={onClose}
           >
             <X size={20} strokeWidth={1.5} aria-hidden="true" />
@@ -357,6 +359,7 @@ export function ThemePreviewModal({
             className="om-theme-preview-arrow om-theme-preview-arrow--prev"
             data-testid="theme-preview-prev"
             aria-label={t(locale, "creator.themePrev")}
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={() => switchByDelta(-1)}
           >
             <ChevronLeft size={22} strokeWidth={1.5} className="om-icon-mirror" aria-hidden="true" />
@@ -366,6 +369,7 @@ export function ThemePreviewModal({
             className="om-theme-preview-arrow om-theme-preview-arrow--next"
             data-testid="theme-preview-next"
             aria-label={t(locale, "creator.themeNext")}
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={() => switchByDelta(1)}
           >
             <ChevronRight size={22} strokeWidth={1.5} className="om-icon-mirror" aria-hidden="true" />
