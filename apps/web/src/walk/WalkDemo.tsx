@@ -19,9 +19,15 @@ import type {
   MuseumEmoteId,
   MuseumWallText,
 } from "@our-museum/shared";
-import { Button, ProgressBar, t, useLowEndMode } from "@our-museum/ui";
-import { useAppStore } from "../store.js";
+import { Button, InlineAlert, ProgressBar, t, useLowEndMode } from "@our-museum/ui";
+import { generateLayout } from "@our-museum/layout";
+import { useAppStore, type GeneratedWalkSession } from "../store.js";
 import "./hud.css";
+import { generateDemoArtworksForLayout } from "../artwork/demoArtworks.js";
+import { resolveHostSpawn } from "./generatedLayoutMeshData.js";
+import { buildThemePropsAndColliders } from "../themes/kit/props.js";
+import { ThemeAudioEngine } from "../themes/runtime/audioEngine.js";
+import { useThemePack } from "../themes/runtime/loader.js";
 import type {
   ArtworkDiagnosticsSnapshot,
   ArtworkSystemBridge,
@@ -125,7 +131,6 @@ import {
   type QualityTier,
 } from "./qualityTier.js";
 import { TouchJoystick } from "./TouchControls.js";
-import { WalkAudioEngine } from "./walkAudio.js";
 import {
   MOUSE_LOOK_SENSITIVITY,
   TOUCH_LOOK_SENSITIVITY,
@@ -219,6 +224,16 @@ declare global {
         seed: number | string;
       } | null;
       artwork: ArtworkDiagnosticsSnapshot | null;
+      theme?: {
+        requestedId: string;
+        activeId: string;
+        status: string;
+        isFallback: boolean;
+        propCount: number;
+        skippedPropCount: number;
+        propColliderCount: number;
+      } | null;
+      setCaptureTheme?: (themeId: string) => void;
       quality?: {
         preference: GraphicsPreference;
         detectedTier: QualityTier;
@@ -419,7 +434,7 @@ function WalkRigLoop({
   controllerRef: MutableRefObject<WalkController>;
   inputRef: MutableRefObject<WalkInputController>;
   animatorRef: MutableRefObject<CharacterAnimator>;
-  audioRef: MutableRefObject<WalkAudioEngine>;
+  audioRef: MutableRefObject<ThemeAudioEngine>;
   walkStateRef: MutableRefObject<WalkStepSnapshot>;
   animPoseRef: MutableRefObject<CharacterPose>;
   perfRef: MutableRefObject<WalkPerfSnapshot>;
@@ -574,12 +589,71 @@ const INITIAL_PERF: WalkPerfSnapshot = {
 
 const WALK_HINT_STORAGE_KEY = "om_walk_hint_seen_v2";
 
+function parseCaptureParams(): {
+  themeId: string;
+  seed: number;
+  photoCount: number;
+  hideHud: boolean;
+} | null {
+  if (typeof window === "undefined") return null;
+  const search = window.location.search || "";
+  const hashQ = window.location.hash.includes("?")
+    ? window.location.hash.slice(window.location.hash.indexOf("?"))
+    : "";
+  const params = new URLSearchParams(search || hashQ);
+  const themeId = params.get("captureTheme");
+  if (!themeId) return null;
+  const seed = Number.parseInt(params.get("seed") || "202640", 10);
+  const photoCount = Number.parseInt(params.get("photos") || "40", 10);
+  return {
+    themeId,
+    seed: Number.isFinite(seed) ? seed : 202640,
+    photoCount: Number.isFinite(photoCount) ? Math.max(1, Math.min(200, photoCount)) : 40,
+    hideHud: params.get("hideHud") === "1",
+  };
+}
+
 export function WalkDemo() {
   const locale = useAppStore((s) => s.locale);
   const setLocale = useAppStore((s) => s.setLocale);
   const exitWalk = useAppStore((s) => s.exitWalk);
-  const walkSession = useAppStore((s) => s.walkSession);
-  const activeColliders = walkSession ? walkSession.layout.colliders : PHASE1_TEST_ROOM.colliders;
+  const storeWalkSession = useAppStore((s) => s.walkSession);
+  const [captureOverrideTheme, setCaptureOverrideTheme] = useState<string | null>(null);
+  const captureParams = useMemo(() => parseCaptureParams(), []);
+  const captureSession = useMemo<GeneratedWalkSession | null>(() => {
+    if (storeWalkSession || !captureParams) return null;
+    const layout = generateLayout(
+      { photoCount: captureParams.photoCount, videosEnabled: false, videoCount: 0 },
+      undefined,
+      captureParams.seed,
+    );
+    const spawn = resolveHostSpawn(layout);
+    const artworks = generateDemoArtworksForLayout(layout, { useThemeDefaultFrames: true });
+    return {
+      layout,
+      spawn,
+      artworks,
+      themeId: captureOverrideTheme ?? captureParams.themeId,
+      museumTitle: "Our Museum",
+    };
+  }, [storeWalkSession, captureParams, captureOverrideTheme]);
+  const walkSession = storeWalkSession ?? captureSession;
+  const hideHudForCapture = Boolean(captureParams?.hideHud);
+
+  const requestedThemeId = walkSession?.themeId ?? "white-cube";
+  const themeState = useThemePack(walkSession ? requestedThemeId : undefined);
+  const activeThemePack = walkSession ? themeState.pack : null;
+  const themePropsData = useMemo(
+    () => (walkSession && activeThemePack ? buildThemePropsAndColliders(walkSession.layout, activeThemePack) : null),
+    [walkSession, activeThemePack],
+  );
+  const activeColliders = useMemo<readonly MuseumCollider[]>(() => {
+    if (!walkSession) return PHASE1_TEST_ROOM.colliders;
+    if (!themePropsData || themePropsData.colliders.length === 0) {
+      return walkSession.layout.colliders;
+    }
+    return [...walkSession.layout.colliders, ...themePropsData.colliders];
+  }, [walkSession, themePropsData]);
   const activeSpawn = walkSession ? walkSession.spawn : PHASE1_TEST_ROOM.spawn;
   const viewport = useMobileViewport();
   const { isLowEnd } = useLowEndMode();
@@ -592,7 +666,9 @@ export function WalkDemo() {
   const [debugOpen, setDebugOpen] = useState<boolean>(false);
   const [cameraMode, setCameraMode] = useState<CameraMode>("first");
   const [characterBase, setCharacterBase] = useState<CharacterBase>("female");
-  const [muted, setMuted] = useState(false);
+  const audioRef = useRef<ThemeAudioEngine>(new ThemeAudioEngine());
+  const [muted, setMuted] = useState<boolean>(() => audioRef.current.isMuted());
+  const [audioVolume, setAudioVolume] = useState<number>(() => audioRef.current.getVolume());
   const [detectedTier] = useState<QualityTier>(() => detectDeviceQualityTier());
   const [graphicsPreference, setGraphicsPreference] = useState<GraphicsPreference>(() =>
     loadGraphicsPreference(),
@@ -766,7 +842,6 @@ export function WalkDemo() {
     }),
   );
   const animatorRef = useRef<CharacterAnimator>(new CharacterAnimator());
-  const audioRef = useRef<WalkAudioEngine>(new WalkAudioEngine({ initialMuted: false }));
   const walkStateRef = useRef<WalkStepSnapshot>(controllerRef.current.getSnapshot());
   const animPoseRef = useRef<CharacterPose>({
     state: "idle",
@@ -790,6 +865,8 @@ export function WalkDemo() {
   const gateActiveRef = useRef(false);
   const walkSessionRef = useRef(walkSession);
   const activeCollidersRef = useRef(activeColliders);
+  const themeStateRef = useRef(themeState);
+  const themePropsRef = useRef(themePropsData);
   const interactedMoveRef = useRef(false);
   const interactedLookRef = useRef(false);
 
@@ -800,6 +877,8 @@ export function WalkDemo() {
   gateActiveRef.current = false;
   walkSessionRef.current = walkSession;
   activeCollidersRef.current = activeColliders;
+  themeStateRef.current = themeState;
+  themePropsRef.current = themePropsData;
   hudIdleRef.current = hudIdle;
 
   // Cleanly reset controller, animation, camera mode, Look Closer, and input when switching
@@ -917,12 +996,29 @@ export function WalkDemo() {
     return () => window.clearTimeout(hudTimer);
   }, [loadingPhase, isLowEnd]);
 
-  // Pause 3D render loop when tab is hidden (Section 2A.4, R-048)
+  // Pause 3D render loop & suspend WebAudio when tab is hidden (Section 2A.4, Section 4)
   useEffect(() => {
-    const onVis = () => setTabHidden(document.hidden);
+    const onVis = () => {
+      const hidden = document.hidden;
+      setTabHidden(hidden);
+      audioRef.current.setTabHidden(hidden);
+    };
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
   }, []);
+
+  // Crossfade (1.5s) theme declarative audio soundscape whenever active theme changes
+  useEffect(() => {
+    if (!activeThemePack) return;
+    audioRef.current.setThemeRecipe(activeThemePack.themeId, activeThemePack.audio?.recipe);
+  }, [activeThemePack]);
+
+  // Duck theme audio to 30% while voice chat is active (Section 4)
+  useEffect(() => {
+    const voiceActive =
+      voiceState.status === "connected" && (!voiceState.muted || voiceState.remoteSpeaking);
+    audioRef.current.setVoiceDucking(voiceActive);
+  }, [voiceState.status, voiceState.muted, voiceState.remoteSpeaking]);
 
   // Auto-dismiss first-use hint after 6 seconds (Section 8.2, R-165)
   useEffect(() => {
@@ -1274,6 +1370,16 @@ export function WalkDemo() {
     [ensureAudioUnlocked],
   );
 
+  const handleChangeAudioVolume = useCallback(
+    (nextVolume: number) => {
+      ensureAudioUnlocked();
+      audioRef.current.setVolume(nextVolume);
+      setAudioVolume(audioRef.current.getVolume());
+      setMuted(audioRef.current.isMuted());
+    },
+    [ensureAudioUnlocked],
+  );
+
   const handleOpenGuestbookModal = useCallback(() => {
     inputRef.current.clearAll();
     if (document.pointerLockElement) {
@@ -1593,6 +1699,18 @@ export function WalkDemo() {
             }
           : null,
         artwork: artworkBridgeRef.current?.getDiagnostics() ?? null,
+        theme: walkSessionRef.current
+          ? {
+              requestedId: walkSessionRef.current.themeId ?? "white-cube",
+              activeId: themeStateRef.current.pack.themeId,
+              status: themeStateRef.current.status,
+              isFallback: themeStateRef.current.isFallback,
+              propCount: themePropsRef.current?.placedCount ?? 0,
+              skippedPropCount: themePropsRef.current?.skippedCount ?? 0,
+              propColliderCount: themePropsRef.current?.colliders.length ?? 0,
+            }
+          : null,
+        setCaptureTheme: (nextThemeId: string) => setCaptureOverrideTheme(nextThemeId),
         quality: qualityDiagRef.current,
         lookCloserOpen: lookCloserRef.current !== null,
         wallTexts: wallTextDiagRef.current,
@@ -1788,13 +1906,16 @@ export function WalkDemo() {
                 layout={walkSession.layout}
                 occupiedSlotIds={occupiedSlotIds}
                 qualityTier={effectiveQualityTier}
+                themePack={activeThemePack}
+                precomputedProps={themePropsData ?? undefined}
               />
               <ArtworkLayer
                 layout={walkSession.layout}
                 artworks={walkSession.artworks ?? EMPTY_ARTWORKS}
-                themeFrames={walkSession.themeFrames}
-                spotlightColor={walkSession.spotlightColor}
+                themeFrames={activeThemePack?.frames ?? walkSession.themeFrames}
+                spotlightColor={activeThemePack?.lighting.artworkSpot.color ?? walkSession.spotlightColor}
                 qualityTier={effectiveQualityTier}
+                hideOverheadSpotlights={Boolean(activeThemePack)}
                 mediaResolver={walkSession.mediaResolver}
                 walkStateRef={walkStateRef}
                 bridgeRef={artworkBridgeRef}
@@ -1882,6 +2003,7 @@ export function WalkDemo() {
       <div className="om-hud-top-scrim" aria-hidden="true" />
 
       {/* Quiet-gallery HUD Layer (fades in 240ms after 600ms delay; auto-hides after 4s idle) */}
+      {!hideHudForCapture && (
       <div
         className={[
           "om-hud-layer",
@@ -1891,6 +2013,15 @@ export function WalkDemo() {
           .filter(Boolean)
           .join(" ")}
       >
+        {walkSession && themeState.isFallback && (
+          <div className="om-hud-alerts">
+            <div className="om-hud-alert-card">
+              <InlineAlert tone="warning" testId="theme-fallback-alert">
+                {t(locale, "walk.themeFallbackAlert")}
+              </InlineAlert>
+            </div>
+          </div>
+        )}
         {/* Persistent Top HUD Row (max 4 phone controls: Exit, Mic, Menu, Chat; R-075, R-160) */}
         <div data-walk-hud="topbar" className="om-hud-top">
           <div className="om-hud-cluster">
@@ -2157,6 +2288,7 @@ export function WalkDemo() {
           </Suspense>
         )}
       </div>
+      )}
 
       {/* Unified Menu Sheet (Section 8.2, R-161, R-162) */}
       <HudMenuSheet
@@ -2171,6 +2303,8 @@ export function WalkDemo() {
         onRequestPointerLock={handleRequestPointerLock}
         muted={muted}
         onChangeMuted={handleSetMuted}
+        audioVolume={audioVolume}
+        onChangeAudioVolume={handleChangeAudioVolume}
         graphicsPreference={graphicsPreference}
         onChangeGraphicsPreference={handleChangeGraphicsPreference}
         characterBase={characterBase}

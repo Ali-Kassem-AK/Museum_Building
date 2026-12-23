@@ -87,6 +87,8 @@
   "walk.menuSectionTogether": "معًا",
   "walk.menuSectionReactions": "التفاعلات",
   "walk.soundSwitchLabel": "صوت الخطوات وأجواء القاعة",
+  "walk.soundVolumeLabel": "مستوى صوت القاعة",
+  "walk.themeFallbackAlert": "تعذر تحميل هذا الطابع. يُعرض المكعب الأبيض الآن مع بقاء صورك وكلماتك كما هي.",
   "walk.reconnectBtn": "إعادة الاتصال",
   "walk.rotateTitle": "أدِر هاتفك بالعرض",
   "walk.rotateDesc": "يعمل متحفنا في الوضعين الطولي والعرضي.",

@@ -87,6 +87,8 @@
   "walk.menuSectionTogether": "Together",
   "walk.menuSectionReactions": "Reactions",
   "walk.soundSwitchLabel": "Footsteps and gallery sound",
+  "walk.soundVolumeLabel": "Gallery volume",
+  "walk.themeFallbackAlert": "This theme could not load. Showing White Cube while your photos and words remain unchanged.",
   "walk.reconnectBtn": "Reconnect",
   "walk.rotateTitle": "Turn your phone sideways",
   "walk.rotateDesc": "Our Museum works in both portrait and landscape.",

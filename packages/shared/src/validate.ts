@@ -20,6 +20,37 @@ function collectUniqueIds<T extends { id: string }>(
   return seen;
 }
 
+function hexToRelativeLuminance(hex: string): number {
+  const clean = hex.replace(/^#/, "").slice(0, 6);
+  const r8 = Number.parseInt(clean.slice(0, 2), 16) / 255;
+  const g8 = Number.parseInt(clean.slice(2, 4), 16) / 255;
+  const b8 = Number.parseInt(clean.slice(4, 6), 16) / 255;
+  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  return 0.2126 * lin(r8) + 0.7152 * lin(g8) + 0.0722 * lin(b8);
+}
+
+export function computeHexContrastRatio(hexA: string, hexB: string): number {
+  const lA = hexToRelativeLuminance(hexA);
+  const lB = hexToRelativeLuminance(hexB);
+  const lighter = Math.max(lA, lB);
+  const darker = Math.min(lA, lB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+const EXTERNAL_URL_RE = /^(https?:)?\/\/|^(data|javascript|file):/i;
+
+export function hasUnsafeAssetPath(assetPath: string): boolean {
+  if (!assetPath || typeof assetPath !== "string") return true;
+  if (assetPath.startsWith("procedural://")) {
+    return !/^procedural:\/\/[A-Za-z0-9_/-]{1,96}$/.test(assetPath);
+  }
+  if (EXTERNAL_URL_RE.test(assetPath.trim())) return true;
+  if (assetPath.includes("..") || assetPath.startsWith("/") || assetPath.startsWith("\\") || /^[A-Za-z]:/.test(assetPath)) {
+    return true;
+  }
+  return false;
+}
+
 export function validateThemePack(rawTheme: unknown): {
   ok: true;
   theme: ThemePack;
@@ -77,6 +108,35 @@ export function validateThemePack(rawTheme: unknown): {
   }
   if (theme.audio?.footsteps && !assetIds.has(theme.audio.footsteps)) {
     errors.push(`audio.footsteps -> missing asset ${theme.audio.footsteps}`);
+  }
+  for (const asset of theme.assets) {
+    if (hasUnsafeAssetPath(asset.path)) {
+      errors.push(`assets.${asset.id}.path -> unsafe or external path "${asset.path}"`);
+    }
+  }
+  if (theme.preview && hasUnsafeAssetPath(theme.preview)) {
+    errors.push(`preview -> unsafe or external path "${theme.preview}"`);
+  }
+  if (theme.audio?.recipe?.sequence) {
+    const seq = theme.audio.recipe.sequence;
+    if (seq.maxIntervalSec < seq.minIntervalSec) {
+      errors.push(`audio.recipe.sequence.maxIntervalSec must be >= minIntervalSec`);
+    }
+  }
+  if (theme.audio?.recipe?.events) {
+    const ev = theme.audio.recipe.events;
+    if (ev.maxIntervalSec < ev.minIntervalSec) {
+      errors.push(`audio.recipe.events.maxIntervalSec must be >= minIntervalSec`);
+    }
+  }
+  const defaultFrame = theme.frames.find((f) => f.default === true);
+  if (defaultFrame?.color) {
+    const ratio = computeHexContrastRatio(defaultFrame.color, theme.palette.wall);
+    if (ratio < 1.6) {
+      errors.push(
+        `frames.${defaultFrame.id}.color -> contrast vs palette.wall is ${ratio.toFixed(2)}:1 (min 1.6:1)`,
+      );
+    }
   }
 
   if (errors.length > 0) {

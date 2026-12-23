@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ourmuseum.app/schemas/theme.schema.json",
   "title": "ThemePack",
-  "description": "A museum style as pure data. Adding a theme = adding one JSON file plus its assets, with NO code changes. Every asset must be listed in 'assets' with its license so docs/CREDITS.md can be generated and budgets checked in CI.",
+  "description": "A museum style as pure data. Adding a theme = adding one folder with theme.json and its assets, with NO code changes. Every asset must be listed in 'assets' with its license so docs/CREDITS.md can be generated and budgets checked in CI.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "themeId", "version", "name", "category", "palette", "lighting", "skybox", "kit", "frames", "fonts", "layoutPreferences", "budgets", "assets"],
@@ -14,9 +14,11 @@
     "name": { "$ref": "#/$defs/localizedText" },
     "description": { "$ref": "#/$defs/localizedText" },
     "category": { "enum": ["classic", "modern", "cultural", "dreamy", "occasion"] },
-    "tags": { "type": "array", "items": { "type": "string" }, "description": "Used by the AI recommender and the rule-based fallback, e.g. romantic, spring, cozy." },
+    "tags": { "type": "array", "items": { "type": "string" }, "description": "English tags used by the AI recommender, search, and rule-based fallback." },
+    "tagsAr": { "type": "array", "items": { "type": "string" }, "description": "Arabic tags used by search and the rule-based fallback." },
     "occasions": { "type": "array", "items": { "$ref": "#/$defs/occasion" }, "description": "Occasions this theme suits, same values as meta.occasion." },
     "previewAssetId": { "$ref": "#/$defs/id" },
+    "preview": { "type": "string", "description": "Relative public preview path, e.g. themes/<theme-id>/preview.webp" },
 
     "palette": {
       "type": "object",
@@ -31,6 +33,28 @@
         "ceiling": { "$ref": "#/$defs/color" },
         "text": { "$ref": "#/$defs/color" },
         "background": { "$ref": "#/$defs/color" }
+      }
+    },
+
+    "materials": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "wallRoughness": { "type": "number", "minimum": 0.3, "maximum": 1 },
+        "floorRoughness": { "type": "number", "minimum": 0.25, "maximum": 1 },
+        "ceilingRoughness": { "type": "number", "minimum": 0.4, "maximum": 1 },
+        "trimRoughness": { "type": "number", "minimum": 0.2, "maximum": 1 },
+        "trimMetalness": { "type": "number", "minimum": 0, "maximum": 0.95 },
+        "secondaryWallColor": { "$ref": "#/$defs/color" },
+        "secondaryFloorColor": { "$ref": "#/$defs/color" },
+        "wainscotColor": { "$ref": "#/$defs/color" },
+        "dadoColors": { "type": "array", "items": { "$ref": "#/$defs/color" }, "maxItems": 6 },
+        "corniceColor": { "$ref": "#/$defs/color" },
+        "trimColor": { "$ref": "#/$defs/color" },
+        "friezeColors": { "type": "array", "items": { "$ref": "#/$defs/color" }, "maxItems": 6 },
+        "patternScale": { "type": "number", "minimum": 0.25, "maximum": 8 },
+        "aoBandHeightM": { "type": "number", "minimum": 0.05, "maximum": 0.6 },
+        "aoDarkenAmount": { "type": "number", "minimum": 0, "maximum": 0.4 }
       }
     },
 
@@ -62,6 +86,27 @@
             "penumbra": { "type": "number", "minimum": 0, "maximum": 1 }
           }
         },
+        "artworkPool": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["color", "intensity", "radius", "opacity"],
+          "properties": {
+            "color": { "$ref": "#/$defs/color" },
+            "intensity": { "type": "number", "minimum": 0, "maximum": 2 },
+            "radius": { "type": "number", "minimum": 0.3, "maximum": 2.5 },
+            "opacity": { "type": "number", "minimum": 0, "maximum": 0.85 }
+          }
+        },
+        "hemisphere": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sky", "ground", "intensity"],
+          "properties": {
+            "sky": { "$ref": "#/$defs/color" },
+            "ground": { "$ref": "#/$defs/color" },
+            "intensity": { "type": "number", "minimum": 0, "maximum": 3 }
+          }
+        },
         "fog": {
           "type": "object",
           "additionalProperties": false,
@@ -73,6 +118,26 @@
           }
         },
         "lightmapAssetId": { "$ref": "#/$defs/id" },
+        "timeOfDay": {
+          "type": "array",
+          "items": { "enum": ["day", "golden", "dusk", "night"] },
+          "maxItems": 4
+        },
+        "shadows": { "type": "boolean" },
+        "mobile": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ambientBoost": { "type": "number", "minimum": 0.5, "maximum": 2 },
+            "keyMultiplier": { "type": "number", "minimum": 0.5, "maximum": 2 }
+          }
+        },
+        "floorDecalTints": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/color" },
+          "maxItems": 4
+        },
+        "floorDecalPattern": { "enum": ["none", "stained-glass", "mashrabiya", "lantern-pool"] },
         "timeOfDayPresets": {
           "type": "object",
           "additionalProperties": false,
@@ -120,6 +185,20 @@
       ]
     },
 
+    "sky": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "topColor", "bottomColor"],
+      "properties": {
+        "type": { "enum": ["gradient", "gradient-stars", "garden-horizon", "interior-clerestory"] },
+        "topColor": { "$ref": "#/$defs/color" },
+        "bottomColor": { "$ref": "#/$defs/color" },
+        "horizonColor": { "$ref": "#/$defs/color" },
+        "starDensity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "outdoor": { "type": "boolean" }
+      }
+    },
+
     "kit": {
       "description": "Modular building pieces. Each value is an asset id from 'assets'. Pieces must tile on a 0.5 m grid.",
       "type": "object",
@@ -137,6 +216,49 @@
         "stairs": { "$ref": "#/$defs/id" },
         "bench": { "$ref": "#/$defs/id" },
         "cinemaScreen": { "$ref": "#/$defs/id" }
+      }
+    },
+
+    "architecture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wallKit", "floorKit", "ceilingKit", "openingKit", "baseboard"],
+      "properties": {
+        "wallKit": { "enum": ["plaster", "limewash", "panelled-wainscot", "marble-veined", "stone-ashlar", "sandstone-blocks", "brick-painted", "concrete-panels", "wood-slats", "tiled-dado", "lacquer-panels", "open-garden-hedge"] },
+        "floorKit": { "enum": ["herringbone", "wide-plank", "checker-marble", "border-marble", "flagstone", "sandstone-slab", "star-tile", "zellige", "tatami", "polished-concrete", "chevron-inlay", "grass-path", "stepping-stones", "glass-dark"] },
+        "ceilingKit": { "enum": ["coffered", "flat-skylight", "vault-ribbed", "barrel-painted", "beams-timber", "steel-truss", "stepped-deco", "open-sky", "lattice-wood", "muqarnas-lite", "pitched-cottage", "painted-night"] },
+        "openingKit": { "enum": ["rect-moulded", "roman-arch", "pointed-arch", "horseshoe-arch", "keyhole-arch", "post-and-lintel", "pylon", "shoji-frame", "steel-frame", "stepped-deco", "timber-cottage", "flower-arbor"] },
+        "columnKit": { "enum": ["doric", "ionic-pilaster", "compound-gothic", "papyrus", "slender-twin", "steel-i", "timber-post", "fluted-deco", "none"] },
+        "baseboard": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["color", "height"],
+          "properties": {
+            "color": { "$ref": "#/$defs/color" },
+            "height": { "type": "number", "minimum": 0, "maximum": 0.45 },
+            "depth": { "type": "number", "minimum": 0.01, "maximum": 0.12 }
+          }
+        },
+        "cornice": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["color", "height"],
+          "properties": {
+            "color": { "$ref": "#/$defs/color" },
+            "height": { "type": "number", "minimum": 0, "maximum": 0.5 }
+          }
+        },
+        "wainscotHeight": { "type": "number", "minimum": 0, "maximum": 1.3 },
+        "columnModuleM": { "type": "number", "minimum": 2, "maximum": 6 },
+        "furniture": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/propKind" },
+          "maxItems": 12
+        },
+        "outdoorWallPanels": { "type": "boolean" },
+        "stainedGlassColors": { "type": "array", "items": { "$ref": "#/$defs/color" }, "maxItems": 4 },
+        "walkwayColor": { "$ref": "#/$defs/color" },
+        "ceilingRibColor": { "$ref": "#/$defs/color" }
       }
     },
 
@@ -159,7 +281,16 @@
           "name": { "$ref": "#/$defs/localizedText" },
           "assetId": { "$ref": "#/$defs/id" },
           "innerMargin": { "type": "number", "minimum": 0, "maximum": 0.5, "description": "Frame thickness in meters, so the picture is scaled to fit inside." },
-          "default": { "type": "boolean" }
+          "default": { "type": "boolean" },
+          "profile": { "enum": ["flat", "bevel", "stepped", "ogee", "ornate-carved", "float", "shadowbox", "scroll-mount", "tile-border", "none"] },
+          "color": { "$ref": "#/$defs/color" },
+          "accentColor": { "$ref": "#/$defs/color" },
+          "matColor": { "$ref": "#/$defs/color" },
+          "borderWidth": { "type": "number", "minimum": 0, "maximum": 0.16 },
+          "depth": { "type": "number", "minimum": 0.01, "maximum": 0.12 },
+          "roughness": { "type": "number", "minimum": 0.15, "maximum": 1 },
+          "metalness": { "type": "number", "minimum": 0, "maximum": 0.95 },
+          "topMoulding": { "type": "boolean" }
         }
       }
     },
@@ -175,7 +306,14 @@
           "assetId": { "$ref": "#/$defs/id" },
           "placement": { "enum": ["corner", "centerOfRoom", "besideDoor", "wallFloor", "ceiling", "floorScatter"] },
           "density": { "type": "number", "minimum": 0, "maximum": 1 },
-          "roomKinds": { "type": "array", "items": { "$ref": "#/$defs/roomKind" } }
+          "roomKinds": { "type": "array", "items": { "$ref": "#/$defs/roomKind" } },
+          "kind": { "$ref": "#/$defs/propKind" },
+          "color": { "$ref": "#/$defs/color" },
+          "accentColor": { "$ref": "#/$defs/color" },
+          "scale": { "type": "number", "minimum": 0.3, "maximum": 3 },
+          "maxPerRoom": { "type": "integer", "minimum": 1, "maximum": 8 },
+          "hasCollider": { "type": "boolean" },
+          "clearanceRadiusM": { "type": "number", "minimum": 0.15, "maximum": 2.5 }
         }
       }
     },
@@ -187,9 +325,12 @@
         "additionalProperties": false,
         "required": ["type", "count"],
         "properties": {
-          "type": { "enum": ["petals", "snow", "bubbles", "fireflies", "stars", "confetti", "hearts", "dust"] },
-          "count": { "type": "integer", "minimum": 1, "maximum": 400 },
+          "type": { "enum": ["petals", "fireflies", "stars", "dust-motes", "embers", "none", "snow", "bubbles", "confetti", "hearts", "dust"] },
+          "count": { "type": "integer", "minimum": 0, "maximum": 400 },
           "color": { "$ref": "#/$defs/color" },
+          "secondaryColor": { "$ref": "#/$defs/color" },
+          "size": { "type": "number", "minimum": 0.01, "maximum": 0.5 },
+          "speed": { "type": "number", "minimum": 0.05, "maximum": 4 },
           "lowEndCount": { "type": "integer", "minimum": 0, "maximum": 100 }
         }
       }
@@ -201,7 +342,65 @@
       "properties": {
         "music": { "type": "array", "items": { "$ref": "#/$defs/id" } },
         "ambient": { "$ref": "#/$defs/id" },
-        "footsteps": { "$ref": "#/$defs/id" }
+        "footsteps": { "$ref": "#/$defs/id" },
+        "recipe": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "masterGain": { "type": "number", "minimum": 0.02, "maximum": 0.5 },
+            "footstepStyle": { "enum": ["wood", "stone", "marble", "tatami", "grass", "concrete", "carpet"] },
+            "drone": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["freqs"],
+              "properties": {
+                "freqs": { "type": "array", "items": { "type": "number", "minimum": 35, "maximum": 1200 }, "minItems": 1, "maxItems": 5 },
+                "wave": { "enum": ["sine", "triangle", "sawtooth"] },
+                "filterHz": { "type": "number", "minimum": 80, "maximum": 2400 },
+                "gain": { "type": "number", "minimum": 0, "maximum": 0.25 }
+              }
+            },
+            "noise": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "color": { "enum": ["pink", "brown", "white"] },
+                "filterType": { "enum": ["lowpass", "bandpass", "highpass"] },
+                "filterHz": { "type": "number", "minimum": 80, "maximum": 6000 },
+                "q": { "type": "number", "minimum": 0.2, "maximum": 12 },
+                "gain": { "type": "number", "minimum": 0, "maximum": 0.2 },
+                "modHz": { "type": "number", "minimum": 0.02, "maximum": 2 },
+                "modDepth": { "type": "number", "minimum": 0, "maximum": 1 }
+              }
+            },
+            "sequence": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["scaleHz", "minIntervalSec", "maxIntervalSec", "decaySec", "gain"],
+              "properties": {
+                "scaleHz": { "type": "array", "items": { "type": "number", "minimum": 100, "maximum": 2400 }, "minItems": 2, "maxItems": 12 },
+                "wave": { "enum": ["sine", "triangle"] },
+                "minIntervalSec": { "type": "number", "minimum": 0.5, "maximum": 20 },
+                "maxIntervalSec": { "type": "number", "minimum": 0.8, "maximum": 30 },
+                "decaySec": { "type": "number", "minimum": 0.15, "maximum": 6 },
+                "gain": { "type": "number", "minimum": 0, "maximum": 0.25 },
+                "arpeggio": { "type": "boolean" },
+                "reverbTailSec": { "type": "number", "minimum": 0, "maximum": 4 }
+              }
+            },
+            "events": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "minIntervalSec", "maxIntervalSec", "gain"],
+              "properties": {
+                "kind": { "enum": ["water-drop", "bell", "bird", "crackle", "drum", "vinyl", "oud-pluck", "glass"] },
+                "minIntervalSec": { "type": "number", "minimum": 0.3, "maximum": 25 },
+                "maxIntervalSec": { "type": "number", "minimum": 0.5, "maximum": 35 },
+                "gain": { "type": "number", "minimum": 0, "maximum": 0.2 }
+              }
+            }
+          }
+        }
       }
     },
 
@@ -237,6 +436,20 @@
       }
     },
 
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["shapes", "roomHeight", "corridorWidth", "artSpacing", "ceilingStyle", "indoor"],
+      "properties": {
+        "shapes": { "type": "array", "minItems": 1, "items": { "enum": ["single", "corridor", "loop", "hubSpoke", "grid", "spiral", "rotunda"] } },
+        "roomHeight": { "type": "number", "minimum": 2.5, "maximum": 12 },
+        "corridorWidth": { "type": "number", "minimum": 1.5, "maximum": 8 },
+        "artSpacing": { "type": "number", "minimum": 0.5, "maximum": 3.5 },
+        "ceilingStyle": { "enum": ["coffered", "flat-skylight", "vault-ribbed", "barrel-painted", "beams-timber", "steel-truss", "stepped-deco", "open-sky", "lattice-wood", "muqarnas-lite", "pitched-cottage", "painted-night"] },
+        "indoor": { "type": "boolean" }
+      }
+    },
+
     "budgets": {
       "type": "object",
       "additionalProperties": false,
@@ -245,7 +458,11 @@
         "maxTriangles": { "type": "integer" },
         "maxTextureMemoryMB": { "type": "integer" },
         "maxDownloadMB": { "type": "number" },
-        "maxDrawCalls": { "type": "integer" }
+        "maxDrawCalls": { "type": "integer" },
+        "downloadKB": { "type": "integer", "minimum": 1, "maximum": 350 },
+        "textureMB": { "type": "integer", "minimum": 1, "maximum": 96 },
+        "triangles": { "type": "integer", "minimum": 100, "maximum": 120000 },
+        "drawCalls": { "type": "integer", "minimum": 1, "maximum": 120 }
       }
     },
 
@@ -270,8 +487,10 @@
         "required": ["id", "type", "path", "license", "status"],
         "properties": {
           "id": { "$ref": "#/$defs/id" },
-          "type": { "enum": ["glb", "ktx2", "png", "jpg", "hdr", "ogg", "mp3", "json", "font"] },
-          "path": { "type": "string", "description": "Relative to the theme folder." },
+          "type": { "enum": ["glb", "ktx2", "png", "jpg", "webp", "hdr", "ogg", "mp3", "json", "font", "procedural"] },
+          "path": { "type": "string", "description": "Relative to the theme folder or procedural://<id>." },
+          "source": { "enum": ["file", "procedural"] },
+          "optional": { "type": "boolean" },
           "sizeBytes": { "type": "integer", "minimum": 0 },
           "license": { "enum": ["original", "CC0", "CC-BY", "CC-BY-SA", "licensed"] },
           "author": { "type": "string" },
@@ -287,6 +506,7 @@
     "color": { "type": "string", "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$" },
     "occasion": { "enum": ["none", "birthday", "valentine", "anniversary", "wedding", "christmas", "newyear", "eid", "ramadan", "graduation", "missYou", "custom"] },
     "roomKind": { "enum": ["lobby", "hall", "gallery", "cinema", "nook", "loveLetter", "secret", "corridor", "outdoor"] },
+    "propKind": { "enum": ["bench", "plinth-vase", "plinth-bust-abstract", "potted-plant", "olive-tree", "sakura-tree", "lantern-hanging", "lamp-floor", "lamp-wall", "candelabrum", "fountain", "stone-lantern", "bamboo", "screen", "rug", "bookshelf", "armchair", "fireplace", "telescope", "pendant-industrial", "urn", "reflecting-pool"] },
     "localizedText": {
       "type": "object",
       "minProperties": 1,

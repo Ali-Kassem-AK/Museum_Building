@@ -1,0 +1,226 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "starry-night",
+  "version": "1.0.0",
+  "name": {
+    "en": "Starry Night",
+    "ar": "ليلة مرصعة بالنجوم"
+  },
+  "description": {
+    "en": "Deep indigo open-sky galleries, dark starry floors, silver arches, and warm light pools on every photograph.",
+    "ar": "قاعات نيلية تحت سماء مرصعة بالنجوم مع أقواس فضية وإضاءة دافئة تبرز كل صورة."
+  },
+  "category": "dreamy",
+  "tags": ["night", "stars", "dreamy", "indigo", "celestial", "lantern", "ramadan", "eid", "newyear", "christmas", "romantic", "observatory"],
+  "tagsAr": ["ليل", "نجوم", "حالم", "رمضان", "عيد", "سماء", "فوانيس", "تلسكوب"],
+  "occasions": ["ramadan", "eid", "newyear", "christmas", "missYou", "valentine"],
+  "previewAssetId": "preview",
+  "preview": "themes/starry-night/preview.webp",
+  "palette": {
+    "primary": "#1B2340",
+    "secondary": "#27365F",
+    "accent": "#E3B75E",
+    "wall": "#1B2340",
+    "floor": "#0F1428",
+    "ceiling": "#070B1A",
+    "text": "#EEF1FA",
+    "background": "#0B1024"
+  },
+  "materials": {
+    "wallRoughness": 0.88,
+    "floorRoughness": 0.42,
+    "ceilingRoughness": 0.94,
+    "trimRoughness": 0.42,
+    "trimMetalness": 0.48,
+    "secondaryFloorColor": "#1E2B52",
+    "trimColor": "#A9B4C9",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.18
+  },
+  "lighting": {
+    "ambient": { "color": "#7B90C4", "intensity": 0.5 },
+    "key": { "color": "#DCE4FF", "intensity": 0.65, "direction": [-0.35, -1, -0.35], "castShadows": false },
+    "artworkSpot": { "color": "#FFE8B8", "intensity": 2.6, "angleDeg": 38, "penumbra": 0.6 },
+    "artworkPool": { "color": "#FFE4A6", "intensity": 1.2, "radius": 1.45, "opacity": 0.44 },
+    "hemisphere": { "sky": "#3E528C", "ground": "#141A33", "intensity": 0.45 },
+    "fog": { "color": "#111830", "near": 24, "far": 85 },
+    "timeOfDay": ["night", "dusk"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.24, "keyMultiplier": 1.05 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#070B1A", "colorBottom": "#27365F" },
+  "sky": {
+    "type": "gradient-stars",
+    "topColor": "#070B1A",
+    "horizonColor": "#172245",
+    "bottomColor": "#27365F",
+    "starDensity": 0.85,
+    "outdoor": true
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_lantern",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "plaster",
+    "floorKit": "glass-dark",
+    "ceilingKit": "open-sky",
+    "openingKit": "roman-arch",
+    "columnKit": "none",
+    "baseboard": { "color": "#2A365D", "height": 0.12, "depth": 0.03 },
+    "furniture": ["telescope", "lantern-hanging"]
+  },
+  "frames": [
+    {
+      "id": "frame_silver_float",
+      "name": { "en": "Silver Float", "ar": "فضي عائم" },
+      "assetId": "frame_silver_float",
+      "innerMargin": 0.032,
+      "default": true,
+      "profile": "float",
+      "color": "#BFC7D6",
+      "accentColor": "#DDE3EF",
+      "matColor": "#F2F4F8",
+      "borderWidth": 0.026,
+      "depth": 0.036,
+      "roughness": 0.34,
+      "metalness": 0.58
+    },
+    {
+      "id": "frame_gold_thin",
+      "name": { "en": "Gold Thin", "ar": "ذهبي رفيع" },
+      "assetId": "frame_gold_thin",
+      "innerMargin": 0.034,
+      "profile": "flat",
+      "color": "#E3B75E",
+      "matColor": "#F7F2E4",
+      "borderWidth": 0.028,
+      "depth": 0.034,
+      "roughness": 0.36,
+      "metalness": 0.62
+    },
+    {
+      "id": "frame_midnight_shadowbox",
+      "name": { "en": "Midnight Shadowbox", "ar": "صندوق ظل ليلي" },
+      "assetId": "frame_midnight_shadowbox",
+      "innerMargin": 0.048,
+      "profile": "shadowbox",
+      "color": "#435382",
+      "matColor": "#ECEFF7",
+      "borderWidth": 0.036,
+      "depth": 0.058,
+      "roughness": 0.52,
+      "metalness": 0.16
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_telescope",
+      "kind": "telescope",
+      "assetId": "prop_telescope",
+      "placement": "corner",
+      "density": 0.85,
+      "maxPerRoom": 1,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#9DA8BE",
+      "accentColor": "#E3B75E",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_lantern",
+      "kind": "lantern-hanging",
+      "assetId": "prop_lantern",
+      "placement": "ceiling",
+      "density": 0.9,
+      "maxPerRoom": 2,
+      "roomKinds": ["lobby", "hall", "gallery", "nook"],
+      "color": "#2D395F",
+      "accentColor": "#F2C974",
+      "hasCollider": false
+    }
+  ],
+  "particles": [
+    {
+      "type": "stars",
+      "count": 84,
+      "color": "#F3DBA0",
+      "size": 0.075,
+      "speed": 0.2,
+      "lowEndCount": 28
+    },
+    {
+      "type": "fireflies",
+      "count": 32,
+      "color": "#E3B75E",
+      "size": 0.042,
+      "speed": 0.32,
+      "lowEndCount": 12
+    }
+  ],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.16,
+      "footstepStyle": "marble",
+      "drone": { "freqs": [130.81, 196.0, 246.94], "wave": "sine", "filterHz": 460, "gain": 0.032 },
+      "events": {
+        "kind": "glass",
+        "minIntervalSec": 5.5,
+        "maxIntervalSec": 12.0,
+        "gain": 0.045
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["loop", "hubSpoke"],
+    "roomHeight": 4.5,
+    "corridorWidth": 3.0,
+    "wallSpacingPerArtwork": 2.8,
+    "ceilingStyle": "open-sky",
+    "outdoorFeel": true
+  },
+  "layout": {
+    "shapes": ["loop", "hubSpoke"],
+    "roomHeight": 4.5,
+    "corridorWidth": 3.0,
+    "artSpacing": 1.6,
+    "ceilingStyle": "open-sky",
+    "indoor": false
+  },
+  "budgets": {
+    "maxTriangles": 120000,
+    "maxTextureMemoryMB": 96,
+    "maxDownloadMB": 0.35,
+    "maxDrawCalls": 120,
+    "downloadKB": 28,
+    "textureMB": 18,
+    "triangles": 22000,
+    "drawCalls": 34
+  },
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/starry-night/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/plaster", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/glass-dark", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/open-sky", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/roman-arch", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_telescope", "type": "procedural", "path": "procedural/telescope", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_lantern", "type": "procedural", "path": "procedural/lantern-hanging", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_silver_float", "type": "procedural", "path": "procedural/frame-float", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_gold_thin", "type": "procedural", "path": "procedural/frame-flat", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_midnight_shadowbox", "type": "procedural", "path": "procedural/frame-shadowbox", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-night-pad", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

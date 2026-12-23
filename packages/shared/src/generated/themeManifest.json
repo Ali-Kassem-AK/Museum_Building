@@ -1,0 +1,540 @@
+[
+  {
+    "themeId": "grand-gallery",
+    "version": "1.0.0",
+    "name": {
+      "en": "Grand Classic Gallery",
+      "ar": "المعرض الكلاسيكي الكبير"
+    },
+    "description": {
+      "en": "Deep sage plaster, cream wainscot, oak herringbone floors, and antique brass detailing.",
+      "ar": "جدران مريمية هادئة مع إزار كريمي وأرضية بلوط متعرجة ولمسات نحاسية كلاسيكية."
+    },
+    "category": "classic",
+    "tags": [
+      "classic",
+      "gallery",
+      "museum",
+      "elegant",
+      "sage",
+      "gold",
+      "brass",
+      "formal",
+      "timeless",
+      "wedding",
+      "anniversary"
+    ],
+    "tagsAr": [
+      "كلاسيكي",
+      "معرض",
+      "فخم",
+      "ذهبي",
+      "نحاسي",
+      "زفاف",
+      "ذكرى",
+      "أنيق"
+    ],
+    "occasions": [
+      "wedding",
+      "anniversary",
+      "graduation",
+      "eid"
+    ],
+    "palette": {
+      "primary": "#5E6B5C",
+      "secondary": "#E9E0CC",
+      "accent": "#B08D4F",
+      "wall": "#5E6B5C",
+      "floor": "#9A6B42",
+      "ceiling": "#EFE8D8",
+      "text": "#23211E",
+      "background": "#EFE8D8"
+    },
+    "preview": "themes/grand-gallery/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "hubSpoke",
+        "grid"
+      ],
+      "roomHeight": 4.6,
+      "corridorWidth": 3.2,
+      "wallSpacingPerArtwork": 2.4,
+      "ceilingStyle": "flat",
+      "outdoorFeel": false
+    },
+    "defaultFrameId": "frame_ornate_gold",
+    "frames": [
+      {
+        "id": "frame_ornate_gold",
+        "name": {
+          "en": "Ornate Gold",
+          "ar": "ذهبي مزخرف"
+        },
+        "innerMargin": 0.045,
+        "default": true,
+        "profile": "ornate-carved",
+        "color": "#B08D4F",
+        "accentColor": "#D8B979",
+        "matColor": "#F6F0E4"
+      },
+      {
+        "id": "frame_walnut_bevel",
+        "name": {
+          "en": "Dark Walnut Bevel",
+          "ar": "جوزي داكن مشطوف"
+        },
+        "innerMargin": 0.04,
+        "profile": "bevel",
+        "color": "#3F291D",
+        "accentColor": "#5C3D2B",
+        "matColor": "#EFE8D8"
+      },
+      {
+        "id": "frame_thin_brass",
+        "name": {
+          "en": "Thin Brass",
+          "ar": "نحاسي رفيع"
+        },
+        "innerMargin": 0.035,
+        "profile": "float",
+        "color": "#B08D4F",
+        "accentColor": "#C9A86A",
+        "matColor": "#F7F2E6"
+      }
+    ],
+    "spotlightColor": "#FFF2D8"
+  },
+  {
+    "themeId": "white-cube",
+    "version": "1.0.0",
+    "name": {
+      "en": "White Cube",
+      "ar": "المكعب الأبيض"
+    },
+    "description": {
+      "en": "Clean plaster walls, polished concrete floors, and thin black steel frames with even daylight.",
+      "ar": "جدران جصية بيضاء وأرضية خرسانية مصقولة وإطارات فولاذية سوداء رفيعة بضوء نهاري متوازن."
+    },
+    "category": "modern",
+    "tags": [
+      "modern",
+      "minimal",
+      "clean",
+      "white",
+      "gallery",
+      "photography",
+      "bright",
+      "travel",
+      "graduation",
+      "contemporary"
+    ],
+    "tagsAr": [
+      "عصري",
+      "بسيط",
+      "أبيض",
+      "معرض",
+      "تصوير",
+      "حديث",
+      "سفر",
+      "تخرج"
+    ],
+    "occasions": [
+      "graduation",
+      "birthday",
+      "custom",
+      "none"
+    ],
+    "palette": {
+      "primary": "#1B1B1B",
+      "secondary": "#E5E2DC",
+      "accent": "#1B1B1B",
+      "wall": "#F4F3F0",
+      "floor": "#BDB9B2",
+      "ceiling": "#FFFFFF",
+      "text": "#1D1B19",
+      "background": "#F4F3F0"
+    },
+    "preview": "themes/white-cube/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "grid",
+        "corridor"
+      ],
+      "roomHeight": 4,
+      "corridorWidth": 3,
+      "wallSpacingPerArtwork": 2.6,
+      "ceilingStyle": "flat",
+      "outdoorFeel": false
+    },
+    "defaultFrameId": "frame_thin_black_float",
+    "frames": [
+      {
+        "id": "frame_thin_black_float",
+        "name": {
+          "en": "Thin Black Float",
+          "ar": "أسود رفيع عائم"
+        },
+        "innerMargin": 0.03,
+        "default": true,
+        "profile": "float",
+        "color": "#1B1B1B",
+        "accentColor": "#333333",
+        "matColor": "#FFFFFF"
+      },
+      {
+        "id": "frame_white_shadowbox",
+        "name": {
+          "en": "White Shadowbox",
+          "ar": "صندوق ظل أبيض"
+        },
+        "innerMargin": 0.048,
+        "profile": "shadowbox",
+        "color": "#E8E6E1",
+        "matColor": "#FFFFFF"
+      },
+      {
+        "id": "frame_natural_ash",
+        "name": {
+          "en": "Natural Ash",
+          "ar": "خشب دردار طبيعي"
+        },
+        "innerMargin": 0.036,
+        "profile": "flat",
+        "color": "#C4AF92",
+        "matColor": "#FAF9F6"
+      },
+      {
+        "id": "frame_none",
+        "name": {
+          "en": "Frameless",
+          "ar": "بدون إطار"
+        },
+        "innerMargin": 0,
+        "profile": "none",
+        "color": "#1B1B1B"
+      }
+    ],
+    "spotlightColor": "#FFFDF8"
+  },
+  {
+    "themeId": "cherry-blossom-garden",
+    "version": "1.0.0",
+    "name": {
+      "en": "Cherry Blossom Garden",
+      "ar": "حديقة أزهار الكرز"
+    },
+    "description": {
+      "en": "Outdoor stepping-stone path with freestanding pale plaster panels, sakura trees, and drifting petals.",
+      "ar": "حديقة مفتوحة بممرات حجرية وألواح عرض بيضاء وأشجار كرز مزهرة وبتلات هادئة."
+    },
+    "category": "dreamy",
+    "tags": [
+      "romantic",
+      "spring",
+      "sakura",
+      "cherry",
+      "garden",
+      "outdoor",
+      "flowers",
+      "blossom",
+      "love",
+      "calm",
+      "gentle",
+      "pink"
+    ],
+    "tagsAr": [
+      "رومانسي",
+      "ربيع",
+      "كرز",
+      "أزهار",
+      "حديقة",
+      "حب",
+      "هادئ",
+      "بتلات",
+      "طبيعة"
+    ],
+    "occasions": [
+      "valentine",
+      "anniversary",
+      "wedding",
+      "birthday",
+      "missYou"
+    ],
+    "palette": {
+      "primary": "#8FA37A",
+      "secondary": "#F6F1EA",
+      "accent": "#E6A4B4",
+      "wall": "#F6F1EA",
+      "floor": "#8FA37A",
+      "ceiling": "#BFD6E8",
+      "text": "#2A2522",
+      "background": "#DDE7EE"
+    },
+    "preview": "themes/cherry-blossom-garden/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "loop",
+        "hubSpoke",
+        "rotunda"
+      ],
+      "roomHeight": 3.8,
+      "corridorWidth": 3.2,
+      "wallSpacingPerArtwork": 2.8,
+      "ceilingStyle": "open-sky",
+      "outdoorFeel": true
+    },
+    "defaultFrameId": "frame_natural_wood",
+    "frames": [
+      {
+        "id": "frame_natural_wood",
+        "name": {
+          "en": "Natural Wood",
+          "ar": "خشب طبيعي"
+        },
+        "innerMargin": 0.04,
+        "default": true,
+        "profile": "bevel",
+        "color": "#7C5638",
+        "accentColor": "#9C714D",
+        "matColor": "#FAF6F0"
+      },
+      {
+        "id": "frame_white_float",
+        "name": {
+          "en": "White Float",
+          "ar": "أبيض عائم"
+        },
+        "innerMargin": 0.032,
+        "profile": "float",
+        "color": "#E3DCD1",
+        "matColor": "#FFFFFF"
+      },
+      {
+        "id": "frame_thin_vermilion",
+        "name": {
+          "en": "Thin Vermilion",
+          "ar": "قرمزي رفيع"
+        },
+        "innerMargin": 0.034,
+        "profile": "flat",
+        "color": "#B4473A",
+        "matColor": "#FAF6F0"
+      }
+    ],
+    "spotlightColor": "#FFF7EA"
+  },
+  {
+    "themeId": "starry-night",
+    "version": "1.0.0",
+    "name": {
+      "en": "Starry Night",
+      "ar": "ليلة مرصعة بالنجوم"
+    },
+    "description": {
+      "en": "Deep indigo open-sky galleries, dark starry floors, silver arches, and warm light pools on every photograph.",
+      "ar": "قاعات نيلية تحت سماء مرصعة بالنجوم مع أقواس فضية وإضاءة دافئة تبرز كل صورة."
+    },
+    "category": "dreamy",
+    "tags": [
+      "night",
+      "stars",
+      "dreamy",
+      "indigo",
+      "celestial",
+      "lantern",
+      "ramadan",
+      "eid",
+      "newyear",
+      "christmas",
+      "romantic",
+      "observatory"
+    ],
+    "tagsAr": [
+      "ليل",
+      "نجوم",
+      "حالم",
+      "رمضان",
+      "عيد",
+      "سماء",
+      "فوانيس",
+      "تلسكوب"
+    ],
+    "occasions": [
+      "ramadan",
+      "eid",
+      "newyear",
+      "christmas",
+      "missYou",
+      "valentine"
+    ],
+    "palette": {
+      "primary": "#1B2340",
+      "secondary": "#27365F",
+      "accent": "#E3B75E",
+      "wall": "#1B2340",
+      "floor": "#0F1428",
+      "ceiling": "#070B1A",
+      "text": "#EEF1FA",
+      "background": "#0B1024"
+    },
+    "preview": "themes/starry-night/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "loop",
+        "hubSpoke"
+      ],
+      "roomHeight": 4.5,
+      "corridorWidth": 3,
+      "wallSpacingPerArtwork": 2.8,
+      "ceilingStyle": "open-sky",
+      "outdoorFeel": true
+    },
+    "defaultFrameId": "frame_silver_float",
+    "frames": [
+      {
+        "id": "frame_silver_float",
+        "name": {
+          "en": "Silver Float",
+          "ar": "فضي عائم"
+        },
+        "innerMargin": 0.032,
+        "default": true,
+        "profile": "float",
+        "color": "#BFC7D6",
+        "accentColor": "#DDE3EF",
+        "matColor": "#F2F4F8"
+      },
+      {
+        "id": "frame_gold_thin",
+        "name": {
+          "en": "Gold Thin",
+          "ar": "ذهبي رفيع"
+        },
+        "innerMargin": 0.034,
+        "profile": "flat",
+        "color": "#E3B75E",
+        "matColor": "#F7F2E4"
+      },
+      {
+        "id": "frame_midnight_shadowbox",
+        "name": {
+          "en": "Midnight Shadowbox",
+          "ar": "صندوق ظل ليلي"
+        },
+        "innerMargin": 0.048,
+        "profile": "shadowbox",
+        "color": "#435382",
+        "matColor": "#ECEFF7"
+      }
+    ],
+    "spotlightColor": "#FFE8B8"
+  },
+  {
+    "themeId": "cozy-cottage",
+    "version": "1.0.0",
+    "name": {
+      "en": "Cozy Cottage",
+      "ar": "كوخ دافئ"
+    },
+    "description": {
+      "en": "Butter cream limewash, muted green wainscot, honey wood planks, timber beams, and a warm hearth.",
+      "ar": "جدران كريمية دافئة وإزار أخضر هادئ وأرضية خشبية عسلية وعوارض خشبية مع مدفأة مريحة."
+    },
+    "category": "dreamy",
+    "tags": [
+      "cozy",
+      "cottage",
+      "warm",
+      "home",
+      "family",
+      "hearth",
+      "fireplace",
+      "birthday",
+      "christmas",
+      "winter",
+      "rain",
+      "intimate"
+    ],
+    "tagsAr": [
+      "دافئ",
+      "كوخ",
+      "عائلة",
+      "منزل",
+      "مدفأة",
+      "مطر",
+      "شتاء",
+      "عيد ميلاد",
+      "كريسماس"
+    ],
+    "occasions": [
+      "birthday",
+      "christmas",
+      "anniversary",
+      "missYou",
+      "custom"
+    ],
+    "palette": {
+      "primary": "#6F7F63",
+      "secondary": "#EFE3C8",
+      "accent": "#8C3B45",
+      "wall": "#EFE3C8",
+      "floor": "#A9713F",
+      "ceiling": "#E5D7BC",
+      "text": "#2E241C",
+      "background": "#EFE3C8"
+    },
+    "preview": "themes/cozy-cottage/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "single",
+        "corridor",
+        "loop"
+      ],
+      "roomHeight": 3,
+      "corridorWidth": 2.2,
+      "wallSpacingPerArtwork": 2,
+      "ceilingStyle": "flat",
+      "outdoorFeel": false
+    },
+    "defaultFrameId": "frame_distressed_wood",
+    "frames": [
+      {
+        "id": "frame_distressed_wood",
+        "name": {
+          "en": "Distressed Wood",
+          "ar": "خشب عتيق"
+        },
+        "innerMargin": 0.04,
+        "default": true,
+        "profile": "bevel",
+        "color": "#6A472C",
+        "accentColor": "#8A6140",
+        "matColor": "#FBF5E8"
+      },
+      {
+        "id": "frame_white_ogee",
+        "name": {
+          "en": "Painted White Ogee",
+          "ar": "أبيض منحوت"
+        },
+        "innerMargin": 0.044,
+        "profile": "ogee",
+        "color": "#FAF6EE",
+        "matColor": "#F4EBD9"
+      },
+      {
+        "id": "frame_small_brass",
+        "name": {
+          "en": "Small Brass",
+          "ar": "نحاسي صغير"
+        },
+        "innerMargin": 0.036,
+        "profile": "stepped",
+        "color": "#9A7738",
+        "accentColor": "#C8A45D",
+        "matColor": "#F8F1E3"
+      }
+    ],
+    "spotlightColor": "#FFEAD0"
+  }
+]

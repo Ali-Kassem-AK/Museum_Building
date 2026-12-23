@@ -1,0 +1,669 @@
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import * as THREE from "three";
+import type { MuseumLayout, ThemePack } from "@our-museum/shared";
+import type { BoxInstanceSpec } from "../../walk/generatedLayoutMeshData.js";
+import { getQualityTierConfig, type QualityTier } from "../../walk/qualityTier.js";
+import {
+  buildThemeArchitectureData,
+  createAoWallBoxGeometry,
+  type ArchPieceSpec,
+  type CylinderInstanceSpec,
+  type PlaneDecalSpec,
+} from "./architecture.js";
+import {
+  buildThemePropsAndColliders,
+  type SphereInstanceSpec,
+  type ThemePropsSceneData,
+} from "./props.js";
+import { ThemeParticlesLayer, ThemeSkyDome } from "./skyAndParticles.js";
+import { buildThemeTextureBundle } from "./textures.js";
+
+/**
+ * Phase 9 Unified Declarative 3D Theme Scene Renderer (Sections 2, 3.3, 3.6).
+ *
+ * Renders any `(MuseumLayout, ThemePack)` purely from pack data:
+ * - Zero per-theme `if (themeId === ...)` branches.
+ * - Hard budget discipline: InstancedMesh per kit layer, 1 material per kit,
+ *   no real-time shadows on low/medium (and off globally per P-03), Lambert on low.
+ * - Vertex-color AO darkening (0.25 m band, 18% darker) along wall joins.
+ * - Warm gradient artwork light-pool decals, radial prop blob shadows, floor light decals.
+ * - Explicit GPU disposal of every geometry, material, and canvas texture on unmount/change.
+ */
+
+function InstancedTexturedBoxes({
+  items,
+  map,
+  color = "#ffffff",
+  roughness = 0.88,
+  metalness = 0.04,
+  useLambert = false,
+  useAoVertexColors = false,
+  aoBandFrac = 0.075,
+  aoDarkenAmount = 0.18,
+}: {
+  items: readonly BoxInstanceSpec[];
+  map?: THREE.Texture | null;
+  color?: string;
+  roughness?: number;
+  metalness?: number;
+  useLambert?: boolean;
+  useAoVertexColors?: boolean;
+  aoBandFrac?: number;
+  aoDarkenAmount?: number;
+}) {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const geometry = useMemo(
+    () =>
+      useAoVertexColors
+        ? createAoWallBoxGeometry(aoBandFrac, aoDarkenAmount)
+        : new THREE.BoxGeometry(1, 1, 1),
+    [useAoVertexColors, aoBandFrac, aoDarkenAmount],
+  );
+  const material = useMemo(() => {
+    const base = {
+      color,
+      map: map ?? undefined,
+      vertexColors: useAoVertexColors,
+    };
+    return useLambert
+      ? new THREE.MeshLambertMaterial(base)
+      : new THREE.MeshStandardMaterial({ ...base, roughness, metalness });
+  }, [color, map, roughness, metalness, useLambert, useAoVertexColors]);
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+      material.dispose();
+    };
+  }, [geometry, material]);
+
+  useLayoutEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh || items.length === 0) return;
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    for (let i = 0; i < items.length; i += 1) {
+      const it = items[i]!;
+      dummy.position.set(it.position[0], it.position[1], it.position[2]);
+      dummy.rotation.set(0, it.rotationYRad, 0);
+      dummy.scale.set(it.scale[0], it.scale[1], it.scale[2]);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      col.set(it.color);
+      mesh.setColorAt(i, col);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [items]);
+
+  if (items.length === 0) return null;
+  return (
+    <instancedMesh
+      key={items.length}
+      ref={meshRef}
+      args={[geometry, material, items.length]}
+      frustumCulled={false}
+    />
+  );
+}
+
+function InstancedArchPieces({
+  items,
+  roughness = 0.65,
+  metalness = 0.12,
+  useLambert = false,
+}: {
+  items: readonly ArchPieceSpec[];
+  roughness?: number;
+  metalness?: number;
+  useLambert?: boolean;
+}) {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const geometry = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
+  const material = useMemo(
+    () =>
+      useLambert
+        ? new THREE.MeshLambertMaterial({ color: "#ffffff" })
+        : new THREE.MeshStandardMaterial({ color: "#ffffff", roughness, metalness }),
+    [roughness, metalness, useLambert],
+  );
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+      material.dispose();
+    };
+  }, [geometry, material]);
+
+  useLayoutEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh || items.length === 0) return;
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    for (let i = 0; i < items.length; i += 1) {
+      const it = items[i]!;
+      dummy.position.set(it.position[0], it.position[1], it.position[2]);
+      dummy.rotation.set(it.rotation[0], it.rotation[1], it.rotation[2]);
+      dummy.scale.set(it.scale[0], it.scale[1], it.scale[2]);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      col.set(it.color);
+      mesh.setColorAt(i, col);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [items]);
+
+  if (items.length === 0) return null;
+  return (
+    <instancedMesh
+      key={items.length}
+      ref={meshRef}
+      args={[geometry, material, items.length]}
+      frustumCulled={false}
+    />
+  );
+}
+
+function InstancedCylinders({
+  items,
+  roughness = 0.72,
+  metalness = 0.08,
+  useLambert = false,
+}: {
+  items: readonly CylinderInstanceSpec[];
+  roughness?: number;
+  metalness?: number;
+  useLambert?: boolean;
+}) {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const geometry = useMemo(() => new THREE.CylinderGeometry(1, 1, 1, 10), []);
+  const material = useMemo(
+    () =>
+      useLambert
+        ? new THREE.MeshLambertMaterial({ color: "#ffffff" })
+        : new THREE.MeshStandardMaterial({ color: "#ffffff", roughness, metalness }),
+    [roughness, metalness, useLambert],
+  );
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+      material.dispose();
+    };
+  }, [geometry, material]);
+
+  useLayoutEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh || items.length === 0) return;
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    for (let i = 0; i < items.length; i += 1) {
+      const it = items[i]!;
+      dummy.position.set(it.position[0], it.position[1], it.position[2]);
+      dummy.rotation.set(it.rotation[0], it.rotation[1], it.rotation[2]);
+      dummy.scale.set(it.scale[0], it.scale[1], it.scale[2]);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      col.set(it.color);
+      mesh.setColorAt(i, col);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [items]);
+
+  if (items.length === 0) return null;
+  return (
+    <instancedMesh
+      key={items.length}
+      ref={meshRef}
+      args={[geometry, material, items.length]}
+      frustumCulled={false}
+    />
+  );
+}
+
+function InstancedSpheres({
+  items,
+  roughness = 0.85,
+  useLambert = false,
+}: {
+  items: readonly SphereInstanceSpec[];
+  roughness?: number;
+  useLambert?: boolean;
+}) {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const geometry = useMemo(() => new THREE.IcosahedronGeometry(1, 1), []);
+  const material = useMemo(
+    () =>
+      useLambert
+        ? new THREE.MeshLambertMaterial({ color: "#ffffff" })
+        : new THREE.MeshStandardMaterial({ color: "#ffffff", roughness, metalness: 0.02 }),
+    [roughness, useLambert],
+  );
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+      material.dispose();
+    };
+  }, [geometry, material]);
+
+  useLayoutEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh || items.length === 0) return;
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    for (let i = 0; i < items.length; i += 1) {
+      const it = items[i]!;
+      dummy.position.set(it.position[0], it.position[1], it.position[2]);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(it.scale[0], it.scale[1], it.scale[2]);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      col.set(it.color);
+      mesh.setColorAt(i, col);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [items]);
+
+  if (items.length === 0) return null;
+  return (
+    <instancedMesh
+      key={items.length}
+      ref={meshRef}
+      args={[geometry, material, items.length]}
+      frustumCulled={false}
+    />
+  );
+}
+
+function InstancedGlowBoxes({
+  items,
+  flicker = false,
+  opacity = 0.92,
+}: {
+  items: readonly BoxInstanceSpec[];
+  flicker?: boolean;
+  opacity?: number;
+}) {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const geometry = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
+  const material = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: "#ffffff",
+        transparent: flicker || opacity < 0.99,
+        opacity,
+      }),
+    [flicker, opacity],
+  );
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+      material.dispose();
+    };
+  }, [geometry, material]);
+
+  useLayoutEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh || items.length === 0) return;
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    for (let i = 0; i < items.length; i += 1) {
+      const it = items[i]!;
+      dummy.position.set(it.position[0], it.position[1], it.position[2]);
+      dummy.rotation.set(0, it.rotationYRad, 0);
+      dummy.scale.set(it.scale[0], it.scale[1], it.scale[2]);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      col.set(it.color);
+      mesh.setColorAt(i, col);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [items]);
+
+  const phaseRef = useRef(0);
+  useFrame((_state, delta) => {
+    if (!flicker || items.length === 0) return;
+    if (typeof document !== "undefined" && document.hidden) return;
+    phaseRef.current += Math.min(0.08, delta);
+    const t = phaseRef.current;
+    // Gentle Cozy Cottage hearth flicker via emissive opacity (Section 4, zero extra lights)
+    material.opacity = 0.78 + Math.sin(t * 7.2) * 0.1 + Math.sin(t * 13.4) * 0.06;
+  });
+
+  if (items.length === 0) return null;
+  return (
+    <instancedMesh
+      key={items.length}
+      ref={meshRef}
+      args={[geometry, material, items.length]}
+      frustumCulled={false}
+    />
+  );
+}
+
+function InstancedPlaneDecals({
+  items,
+  map,
+  opacity = 1,
+  blending = THREE.NormalBlending,
+}: {
+  items: readonly PlaneDecalSpec[];
+  map: THREE.Texture | null;
+  opacity?: number;
+  blending?: THREE.Blending;
+}) {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const geometry = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
+  const material = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        map: map ?? undefined,
+        color: "#ffffff",
+        transparent: true,
+        opacity,
+        depthWrite: false,
+        blending,
+      }),
+    [map, opacity, blending],
+  );
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+      material.dispose();
+    };
+  }, [geometry, material]);
+
+  useLayoutEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh || items.length === 0) return;
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < items.length; i += 1) {
+      const it = items[i]!;
+      dummy.position.set(it.position[0], it.position[1], it.position[2]);
+      dummy.rotation.set(it.rotation[0], it.rotation[1], it.rotation[2]);
+      dummy.scale.set(it.scale[0], it.scale[1], 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }, [items]);
+
+  if (items.length === 0 || !map) return null;
+  return (
+    <instancedMesh
+      key={items.length}
+      ref={meshRef}
+      args={[geometry, material, items.length]}
+      frustumCulled={false}
+    />
+  );
+}
+
+export interface ThemedMuseumSceneProps {
+  layout: MuseumLayout;
+  pack: ThemePack;
+  occupiedSlotIds?: ReadonlySet<string>;
+  qualityTier?: QualityTier;
+  /** Optional precomputed props data (shared with WalkDemo so colliders compute once). */
+  precomputedProps?: ThemePropsSceneData;
+}
+
+export const ThemedMuseumScene = memo(function ThemedMuseumScene({
+  layout,
+  pack,
+  occupiedSlotIds,
+  qualityTier = "high",
+  precomputedProps,
+}: ThemedMuseumSceneProps) {
+  const qCfg = getQualityTierConfig(qualityTier);
+  const useLambert = qCfg.useLambertMaterials;
+  const texSizePx: 256 | 512 = qualityTier === "low" ? 256 : 512;
+
+  const archData = useMemo(
+    () => buildThemeArchitectureData(layout, pack, occupiedSlotIds),
+    [layout, pack, occupiedSlotIds],
+  );
+
+  const propsData = useMemo(
+    () => precomputedProps ?? buildThemePropsAndColliders(layout, pack),
+    [precomputedProps, layout, pack],
+  );
+
+  const textures = useMemo(
+    () => buildThemeTextureBundle(pack, texSizePx),
+    [pack, texSizePx],
+  );
+
+  useEffect(() => {
+    return () => {
+      textures.dispose();
+    };
+  }, [textures]);
+
+  const mat = pack.materials;
+  const wallRoughness = mat?.wallRoughness ?? 0.88;
+  const floorRoughness = mat?.floorRoughness ?? 0.82;
+  const ceilingRoughness = mat?.ceilingRoughness ?? 0.94;
+  const trimRoughness = mat?.trimRoughness ?? 0.65;
+  const trimMetalness = mat?.trimMetalness ?? 0.08;
+  const aoBandFrac = Math.min(0.22, (mat?.aoBandHeightM ?? 0.25) / Math.max(2.6, archData.bounds.maxRoomHeight));
+  const aoDarken = mat?.aoDarkenAmount ?? 0.18;
+
+  const mobileBoost = qualityTier === "high" ? 1 : (pack.lighting.mobile?.ambientBoost ?? 1.08);
+  const mobileKeyMult = qualityTier === "high" ? 1 : (pack.lighting.mobile?.keyMultiplier ?? 0.95);
+  const ambientIntensity = Math.min(1.6, pack.lighting.ambient.intensity * mobileBoost);
+  const keyIntensity = Math.min(2.0, pack.lighting.key.intensity * mobileKeyMult);
+  const hemiSky = pack.lighting.hemisphere?.sky ?? pack.lighting.ambient.color;
+  const hemiGround = pack.lighting.hemisphere?.ground ?? pack.palette.floor;
+  const hemiIntensity = pack.lighting.hemisphere?.intensity ?? 0.35;
+
+  const { centerX, centerZ, span, maxRoomHeight } = archData.bounds;
+  const [kdX, kdY, kdZ] = pack.lighting.key.direction;
+  const lightDist = Math.max(14, span * 0.55);
+  const keyPos: [number, number, number] = [
+    centerX - kdX * lightDist,
+    Math.max(maxRoomHeight + 6, -kdY * lightDist),
+    centerZ - kdZ * lightDist,
+  ];
+  const fillPos: [number, number, number] = [
+    centerX + kdX * lightDist * 0.7,
+    Math.max(maxRoomHeight + 4, -kdY * lightDist * 0.75),
+    centerZ + kdZ * lightDist * 0.7,
+  ];
+
+  const poolOpacity = pack.lighting.artworkPool?.opacity ?? 0.32;
+
+  return (
+    <group name={`themed-museum-${pack.themeId}`}>
+      <color attach="background" args={[pack.palette.background]} />
+      {pack.lighting.fog && (
+        <fog
+          attach="fog"
+          args={[pack.lighting.fog.color, pack.lighting.fog.near, pack.lighting.fog.far]}
+        />
+      )}
+
+      {/* Sky dome (all 4 declarative sky types) */}
+      <ThemeSkyDome
+        pack={pack}
+        center={[centerX, 0, centerZ]}
+        radius={Math.max(60, span * 1.4)}
+      />
+
+      {/* Lighting rig: ambient + hemisphere + key + gentle opposite fill (0 dynamic shadows) */}
+      <ambientLight color={pack.lighting.ambient.color} intensity={ambientIntensity} />
+      <hemisphereLight args={[hemiSky, hemiGround, hemiIntensity]} />
+      <directionalLight
+        position={keyPos}
+        color={pack.lighting.key.color}
+        intensity={keyIntensity}
+      />
+      <directionalLight
+        position={fillPos}
+        color={pack.lighting.ambient.color}
+        intensity={Math.max(0.18, keyIntensity * 0.35)}
+      />
+
+      {/* Floors & Walkways */}
+      <InstancedTexturedBoxes
+        items={archData.floors}
+        map={textures.floor}
+        roughness={floorRoughness}
+        metalness={0.04}
+        useLambert={useLambert}
+      />
+      <InstancedTexturedBoxes
+        items={archData.walkways}
+        roughness={0.78}
+        metalness={0.02}
+        useLambert={useLambert}
+      />
+
+      {/* Ceilings & Architectural Ceiling Details (coffers, vaults, beams, trusses, muqarnas) */}
+      <InstancedTexturedBoxes
+        items={archData.ceilings}
+        map={textures.ceiling}
+        roughness={ceilingRoughness}
+        metalness={0.0}
+        useLambert={useLambert}
+      />
+      <InstancedTexturedBoxes
+        items={archData.ceilingDetails}
+        roughness={trimRoughness}
+        metalness={trimMetalness}
+        useLambert={useLambert}
+      />
+
+      {/* Walls with baked 0.25m / 18% vertex-color AO darkening at floor & ceiling joins */}
+      <InstancedTexturedBoxes
+        items={archData.wallsPrimary}
+        map={textures.wall}
+        roughness={wallRoughness}
+        metalness={0.02}
+        useLambert={useLambert}
+        useAoVertexColors
+        aoBandFrac={aoBandFrac}
+        aoDarkenAmount={aoDarken}
+      />
+      <InstancedTexturedBoxes
+        items={archData.wallsSecondary}
+        map={textures.secondaryWall ?? textures.wall}
+        roughness={wallRoughness}
+        metalness={0.02}
+        useLambert={useLambert}
+        useAoVertexColors
+        aoBandFrac={aoBandFrac}
+        aoDarkenAmount={aoDarken}
+      />
+
+      {/* Outdoor garden perimeter hedges (when outdoorWallPanels is active) */}
+      <InstancedTexturedBoxes
+        items={archData.hedges}
+        roughness={0.94}
+        metalness={0.0}
+        useLambert={useLambert}
+      />
+
+      {/* Baseboards & Cornices */}
+      <InstancedTexturedBoxes
+        items={archData.baseboards}
+        roughness={trimRoughness}
+        metalness={trimMetalness}
+        useLambert={useLambert}
+      />
+      <InstancedTexturedBoxes
+        items={archData.cornices}
+        roughness={trimRoughness}
+        metalness={trimMetalness}
+        useLambert={useLambert}
+      />
+
+      {/* Declarative Openings (arches, pylons, shoji, stepped deco, steel, cottage, arbor) */}
+      <InstancedArchPieces
+        items={archData.openingTrims}
+        roughness={trimRoughness}
+        metalness={trimMetalness}
+        useLambert={useLambert}
+      />
+      <InstancedArchPieces
+        items={archData.openingAccents}
+        roughness={Math.max(0.25, trimRoughness - 0.15)}
+        metalness={Math.min(0.75, trimMetalness + 0.2)}
+        useLambert={useLambert}
+      />
+
+      {/* Declarative Rhythmic 3 m Columns */}
+      <InstancedTexturedBoxes
+        items={archData.columnBoxes}
+        roughness={trimRoughness}
+        metalness={trimMetalness}
+        useLambert={useLambert}
+      />
+      <InstancedCylinders
+        items={archData.columnCylinders}
+        roughness={trimRoughness}
+        metalness={trimMetalness}
+        useLambert={useLambert}
+      />
+
+      {/* High abstract geometric stained-glass clerestory panes */}
+      <InstancedGlowBoxes items={archData.stainedGlassPanes} opacity={0.85} />
+
+      {/* Warm Gradient Artwork Light-Pool Decals */}
+      <InstancedPlaneDecals
+        items={archData.lightPools}
+        map={textures.lightPool}
+        opacity={poolOpacity}
+        blending={THREE.AdditiveBlending}
+      />
+
+      {/* Floor Light Pattern Decals (stained glass / mashrabiya / lantern glow) */}
+      <InstancedPlaneDecals
+        items={archData.floorDecals}
+        map={textures.floorDecal}
+        opacity={0.78}
+      />
+
+      {/* Declarative Clearance-Safe Props (batched across 5 pools + radial blob shadows) */}
+      <InstancedTexturedBoxes
+        items={propsData.boxes}
+        roughness={0.76}
+        metalness={0.06}
+        useLambert={useLambert}
+      />
+      <InstancedCylinders
+        items={propsData.cylinders}
+        roughness={0.7}
+        metalness={0.1}
+        useLambert={useLambert}
+      />
+      <InstancedSpheres
+        items={propsData.spheres}
+        roughness={0.86}
+        useLambert={useLambert}
+      />
+      <InstancedGlowBoxes items={propsData.glows} opacity={0.92} />
+      <InstancedGlowBoxes items={propsData.flickerGlows} flicker opacity={0.86} />
+      <InstancedPlaneDecals
+        items={propsData.blobShadows}
+        map={textures.blobShadow}
+        opacity={0.85}
+      />
+
+      {/* Atmospheric Particles (petals, fireflies, stars, dust-motes, embers) */}
+      <ThemeParticlesLayer
+        pack={pack}
+        bounds={archData.bounds}
+        qualityTier={qualityTier}
+      />
+    </group>
+  );
+});

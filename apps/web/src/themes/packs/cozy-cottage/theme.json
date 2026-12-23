@@ -1,0 +1,269 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "cozy-cottage",
+  "version": "1.0.0",
+  "name": {
+    "en": "Cozy Cottage",
+    "ar": "كوخ دافئ"
+  },
+  "description": {
+    "en": "Butter cream limewash, muted green wainscot, honey wood planks, timber beams, and a warm hearth.",
+    "ar": "جدران كريمية دافئة وإزار أخضر هادئ وأرضية خشبية عسلية وعوارض خشبية مع مدفأة مريحة."
+  },
+  "category": "dreamy",
+  "tags": ["cozy", "cottage", "warm", "home", "family", "hearth", "fireplace", "birthday", "christmas", "winter", "rain", "intimate"],
+  "tagsAr": ["دافئ", "كوخ", "عائلة", "منزل", "مدفأة", "مطر", "شتاء", "عيد ميلاد", "كريسماس"],
+  "occasions": ["birthday", "christmas", "anniversary", "missYou", "custom"],
+  "previewAssetId": "preview",
+  "preview": "themes/cozy-cottage/preview.webp",
+  "palette": {
+    "primary": "#6F7F63",
+    "secondary": "#EFE3C8",
+    "accent": "#8C3B45",
+    "wall": "#EFE3C8",
+    "floor": "#A9713F",
+    "ceiling": "#E5D7BC",
+    "text": "#2E241C",
+    "background": "#EFE3C8"
+  },
+  "materials": {
+    "wallRoughness": 0.92,
+    "floorRoughness": 0.78,
+    "ceilingRoughness": 0.92,
+    "trimRoughness": 0.72,
+    "trimMetalness": 0.04,
+    "secondaryFloorColor": "#8E5B30",
+    "wainscotColor": "#6F7F63",
+    "trimColor": "#704B2E",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.18
+  },
+  "lighting": {
+    "ambient": { "color": "#FFF0DB", "intensity": 0.66 },
+    "key": { "color": "#FFB36B", "intensity": 0.84, "direction": [-0.35, -1, -0.3], "castShadows": false },
+    "artworkSpot": { "color": "#FFEAD0", "intensity": 2.1, "angleDeg": 40, "penumbra": 0.6 },
+    "artworkPool": { "color": "#FFDFB2", "intensity": 0.9, "radius": 1.2, "opacity": 0.3 },
+    "hemisphere": { "sky": "#FFF5E6", "ground": "#7B502C", "intensity": 0.38 },
+    "timeOfDay": ["day", "golden", "dusk"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.1, "keyMultiplier": 0.95 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#DECAB0", "colorBottom": "#F7EBD8" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#DECAB0",
+    "bottomColor": "#F7EBD8",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_armchair",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "limewash",
+    "floorKit": "wide-plank",
+    "ceilingKit": "pitched-cottage",
+    "openingKit": "timber-cottage",
+    "columnKit": "timber-post",
+    "baseboard": { "color": "#6F7F63", "height": 0.14, "depth": 0.03 },
+    "wainscotHeight": 0.9,
+    "columnModuleM": 3.0,
+    "ceilingRibColor": "#6F4C30",
+    "furniture": ["fireplace", "armchair", "bookshelf", "potted-plant", "rug"]
+  },
+  "frames": [
+    {
+      "id": "frame_distressed_wood",
+      "name": { "en": "Distressed Wood", "ar": "خشب عتيق" },
+      "assetId": "frame_distressed_wood",
+      "innerMargin": 0.04,
+      "default": true,
+      "profile": "bevel",
+      "color": "#6A472C",
+      "accentColor": "#8A6140",
+      "matColor": "#FBF5E8",
+      "borderWidth": 0.056,
+      "depth": 0.042,
+      "roughness": 0.72,
+      "metalness": 0.03
+    },
+    {
+      "id": "frame_white_ogee",
+      "name": { "en": "Painted White Ogee", "ar": "أبيض منحوت" },
+      "assetId": "frame_white_ogee",
+      "innerMargin": 0.044,
+      "profile": "ogee",
+      "color": "#FAF6EE",
+      "matColor": "#F4EBD9",
+      "borderWidth": 0.06,
+      "depth": 0.046,
+      "roughness": 0.6,
+      "metalness": 0.02
+    },
+    {
+      "id": "frame_small_brass",
+      "name": { "en": "Small Brass", "ar": "نحاسي صغير" },
+      "assetId": "frame_small_brass",
+      "innerMargin": 0.036,
+      "profile": "stepped",
+      "color": "#9A7738",
+      "accentColor": "#C8A45D",
+      "matColor": "#F8F1E3",
+      "borderWidth": 0.044,
+      "depth": 0.04,
+      "roughness": 0.38,
+      "metalness": 0.52
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_fireplace",
+      "kind": "fireplace",
+      "assetId": "prop_fireplace",
+      "placement": "wallFloor",
+      "density": 0.9,
+      "maxPerRoom": 1,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#9E9386",
+      "accentColor": "#6F4C30",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_armchair",
+      "kind": "armchair",
+      "assetId": "prop_armchair",
+      "placement": "corner",
+      "density": 0.85,
+      "maxPerRoom": 1,
+      "roomKinds": ["hall", "gallery", "nook"],
+      "color": "#8C3B45",
+      "accentColor": "#6F4C30",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_bookshelf",
+      "kind": "bookshelf",
+      "assetId": "prop_bookshelf",
+      "placement": "corner",
+      "density": 0.75,
+      "maxPerRoom": 1,
+      "roomKinds": ["hall", "gallery", "nook"],
+      "color": "#6F4C30",
+      "accentColor": "#8C3B45",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_plant",
+      "kind": "potted-plant",
+      "assetId": "prop_plant",
+      "placement": "besideDoor",
+      "density": 0.75,
+      "maxPerRoom": 1,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#A66B46",
+      "accentColor": "#5D7554",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_rug",
+      "kind": "rug",
+      "assetId": "prop_rug",
+      "placement": "centerOfRoom",
+      "density": 0.9,
+      "maxPerRoom": 1,
+      "roomKinds": ["lobby", "hall", "gallery", "nook"],
+      "color": "#8C3B45",
+      "accentColor": "#D6BE96",
+      "hasCollider": false
+    }
+  ],
+  "particles": [
+    {
+      "type": "dust-motes",
+      "count": 44,
+      "color": "#FFE7BF",
+      "size": 0.036,
+      "speed": 0.22,
+      "lowEndCount": 16
+    }
+  ],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.17,
+      "footstepStyle": "wood",
+      "noise": {
+        "color": "pink",
+        "filterType": "bandpass",
+        "filterHz": 1150,
+        "q": 0.7,
+        "gain": 0.022,
+        "modHz": 0.12,
+        "modDepth": 0.25
+      },
+      "events": {
+        "kind": "crackle",
+        "minIntervalSec": 0.7,
+        "maxIntervalSec": 2.4,
+        "gain": 0.04
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["single", "corridor", "loop"],
+    "roomHeight": 3.0,
+    "corridorWidth": 2.2,
+    "wallSpacingPerArtwork": 2.0,
+    "ceilingStyle": "flat",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["single", "corridor", "loop"],
+    "roomHeight": 3.0,
+    "corridorWidth": 2.2,
+    "artSpacing": 0.7,
+    "ceilingStyle": "pitched-cottage",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 120000,
+    "maxTextureMemoryMB": 96,
+    "maxDownloadMB": 0.35,
+    "maxDrawCalls": 120,
+    "downloadKB": 32,
+    "textureMB": 18,
+    "triangles": 26000,
+    "drawCalls": 40
+  },
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/cozy-cottage/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/limewash", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/wide-plank", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/pitched-cottage", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/timber-post", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/timber-cottage", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_fireplace", "type": "procedural", "path": "procedural/fireplace", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_armchair", "type": "procedural", "path": "procedural/armchair", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_bookshelf", "type": "procedural", "path": "procedural/bookshelf", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_plant", "type": "procedural", "path": "procedural/potted-plant", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_rug", "type": "procedural", "path": "procedural/rug", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_distressed_wood", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_white_ogee", "type": "procedural", "path": "procedural/frame-ogee", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_small_brass", "type": "procedural", "path": "procedural/frame-stepped", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-hearth-rain", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

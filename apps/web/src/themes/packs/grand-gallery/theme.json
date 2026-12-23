@@ -1,0 +1,219 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "grand-gallery",
+  "version": "1.0.0",
+  "name": {
+    "en": "Grand Classic Gallery",
+    "ar": "المعرض الكلاسيكي الكبير"
+  },
+  "description": {
+    "en": "Deep sage plaster, cream wainscot, oak herringbone floors, and antique brass detailing.",
+    "ar": "جدران مريمية هادئة مع إزار كريمي وأرضية بلوط متعرجة ولمسات نحاسية كلاسيكية."
+  },
+  "category": "classic",
+  "tags": ["classic", "gallery", "museum", "elegant", "sage", "gold", "brass", "formal", "timeless", "wedding", "anniversary"],
+  "tagsAr": ["كلاسيكي", "معرض", "فخم", "ذهبي", "نحاسي", "زفاف", "ذكرى", "أنيق"],
+  "occasions": ["wedding", "anniversary", "graduation", "eid"],
+  "previewAssetId": "preview",
+  "preview": "themes/grand-gallery/preview.webp",
+  "palette": {
+    "primary": "#5E6B5C",
+    "secondary": "#E9E0CC",
+    "accent": "#B08D4F",
+    "wall": "#5E6B5C",
+    "floor": "#9A6B42",
+    "ceiling": "#EFE8D8",
+    "text": "#23211E",
+    "background": "#EFE8D8"
+  },
+  "materials": {
+    "wallRoughness": 0.9,
+    "floorRoughness": 0.78,
+    "ceilingRoughness": 0.94,
+    "trimRoughness": 0.56,
+    "trimMetalness": 0.22,
+    "secondaryFloorColor": "#7E5330",
+    "wainscotColor": "#E9E0CC",
+    "corniceColor": "#EFE8D8",
+    "trimColor": "#E9E0CC",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.18
+  },
+  "lighting": {
+    "ambient": { "color": "#FFF1DC", "intensity": 0.55 },
+    "key": { "color": "#FFE3B3", "intensity": 0.8, "direction": [-0.45, -1, -0.35], "castShadows": false },
+    "artworkSpot": { "color": "#FFF2D8", "intensity": 2.2, "angleDeg": 38, "penumbra": 0.6 },
+    "artworkPool": { "color": "#FFF0D0", "intensity": 0.95, "radius": 1.3, "opacity": 0.34 },
+    "hemisphere": { "sky": "#FFF5E4", "ground": "#7A5536", "intensity": 0.38 },
+    "timeOfDay": ["day", "golden"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.12, "keyMultiplier": 0.96 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#E5DBC6", "colorBottom": "#F4EFE4" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#E5DBC6",
+    "bottomColor": "#F4EFE4",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_bench",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "plaster",
+    "floorKit": "herringbone",
+    "ceilingKit": "coffered",
+    "openingKit": "rect-moulded",
+    "columnKit": "ionic-pilaster",
+    "baseboard": { "color": "#E9E0CC", "height": 0.16, "depth": 0.03 },
+    "cornice": { "color": "#EFE8D8", "height": 0.22 },
+    "wainscotHeight": 0.92,
+    "columnModuleM": 3.0,
+    "ceilingRibColor": "#DDD3BE",
+    "furniture": ["bench", "plinth-vase"]
+  },
+  "frames": [
+    {
+      "id": "frame_ornate_gold",
+      "name": { "en": "Ornate Gold", "ar": "ذهبي مزخرف" },
+      "assetId": "frame_ornate_gold",
+      "innerMargin": 0.045,
+      "default": true,
+      "profile": "ornate-carved",
+      "color": "#B08D4F",
+      "accentColor": "#D8B979",
+      "matColor": "#F6F0E4",
+      "borderWidth": 0.068,
+      "depth": 0.048,
+      "roughness": 0.38,
+      "metalness": 0.56
+    },
+    {
+      "id": "frame_walnut_bevel",
+      "name": { "en": "Dark Walnut Bevel", "ar": "جوزي داكن مشطوف" },
+      "assetId": "frame_walnut_bevel",
+      "innerMargin": 0.04,
+      "profile": "bevel",
+      "color": "#3F291D",
+      "accentColor": "#5C3D2B",
+      "matColor": "#EFE8D8",
+      "borderWidth": 0.056,
+      "depth": 0.042,
+      "roughness": 0.54,
+      "metalness": 0.06
+    },
+    {
+      "id": "frame_thin_brass",
+      "name": { "en": "Thin Brass", "ar": "نحاسي رفيع" },
+      "assetId": "frame_thin_brass",
+      "innerMargin": 0.035,
+      "profile": "float",
+      "color": "#B08D4F",
+      "accentColor": "#C9A86A",
+      "matColor": "#F7F2E6",
+      "borderWidth": 0.024,
+      "depth": 0.034,
+      "roughness": 0.36,
+      "metalness": 0.62
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_bench",
+      "kind": "bench",
+      "assetId": "prop_bench",
+      "placement": "centerOfRoom",
+      "density": 0.9,
+      "maxPerRoom": 1,
+      "roomKinds": ["hall", "gallery", "lobby"],
+      "color": "#6E2B2B",
+      "accentColor": "#B08D4F",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_plinth_vase",
+      "kind": "plinth-vase",
+      "assetId": "prop_plinth_vase",
+      "placement": "corner",
+      "density": 0.85,
+      "maxPerRoom": 2,
+      "roomKinds": ["hall", "gallery"],
+      "color": "#EFE8D8",
+      "accentColor": "#B08D4F",
+      "hasCollider": true
+    }
+  ],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.16,
+      "footstepStyle": "wood",
+      "noise": { "color": "pink", "filterType": "lowpass", "filterHz": 340, "gain": 0.014 },
+      "sequence": {
+        "scaleHz": [261.63, 293.66, 329.63, 392.0, 440.0, 523.25],
+        "wave": "triangle",
+        "minIntervalSec": 4.0,
+        "maxIntervalSec": 9.0,
+        "decaySec": 2.4,
+        "gain": 0.055,
+        "reverbTailSec": 1.2
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["hubSpoke", "grid"],
+    "roomHeight": 4.6,
+    "corridorWidth": 3.2,
+    "wallSpacingPerArtwork": 2.4,
+    "ceilingStyle": "flat",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["hubSpoke", "grid"],
+    "roomHeight": 4.6,
+    "corridorWidth": 3.2,
+    "artSpacing": 1.0,
+    "ceilingStyle": "coffered",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 120000,
+    "maxTextureMemoryMB": 96,
+    "maxDownloadMB": 0.35,
+    "maxDrawCalls": 120,
+    "downloadKB": 32,
+    "textureMB": 18,
+    "triangles": 24000,
+    "drawCalls": 38
+  },
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/grand-gallery/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/plaster", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/herringbone", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/coffered", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/ionic-pilaster", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/rect-moulded", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_bench", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_plinth_vase", "type": "procedural", "path": "procedural/plinth-vase", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_ornate_gold", "type": "procedural", "path": "procedural/frame-ornate-carved", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_walnut_bevel", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_thin_brass", "type": "procedural", "path": "procedural/frame-float", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-piano-room", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

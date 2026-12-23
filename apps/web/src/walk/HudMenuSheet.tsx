@@ -45,6 +45,8 @@ export interface HudMenuSheetProps {
   onRequestPointerLock: () => void;
   muted: boolean;
   onChangeMuted: (nextMuted: boolean) => void;
+  audioVolume?: number;
+  onChangeAudioVolume?: (nextVolume: number) => void;
   graphicsPreference?: GraphicsPreference;
   onChangeGraphicsPreference?: (next: GraphicsPreference) => void;
   characterBase: CharacterBase;
@@ -93,6 +95,8 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
     onRequestPointerLock,
     muted,
     onChangeMuted,
+    audioVolume = 0.35,
+    onChangeAudioVolume,
     graphicsPreference = "auto",
     onChangeGraphicsPreference,
     characterBase,
@@ -179,6 +183,25 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
             label={t(locale, "walk.soundSwitchLabel")}
             testId="hud-sound-switch"
           />
+          {onChangeAudioVolume && (
+            <label className="om-hud-volume-row">
+              <span className="om-small">{t(locale, "walk.soundVolumeLabel")}</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={muted ? 0 : Math.round(audioVolume * 100)}
+                aria-label={t(locale, "walk.soundVolumeLabel")}
+                data-testid="hud-sound-volume"
+                className="om-hud-volume-slider"
+                onChange={(e) => {
+                  const pct = Number(e.target.value);
+                  onChangeAudioVolume(Math.max(0, Math.min(1, pct / 100)));
+                }}
+              />
+            </label>
+          )}
         </section>
 
         {/* Graphics Quality (Section 1.2: Auto / Smooth / Detailed) */}

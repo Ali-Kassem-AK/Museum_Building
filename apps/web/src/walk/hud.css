@@ -228,6 +228,20 @@
   max-width: 480px;
 }
 
+.om-hud-volume-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-1);
+  padding-block-start: var(--om-sp-2);
+}
+
+.om-hud-volume-slider {
+  width: 100%;
+  min-height: 44px;
+  accent-color: var(--om-accent);
+  cursor: pointer;
+}
+
 .om-hud-banner {
   pointer-events: auto;
   max-width: 480px;

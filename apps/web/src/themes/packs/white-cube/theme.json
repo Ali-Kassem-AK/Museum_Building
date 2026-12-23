@@ -1,0 +1,197 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "white-cube",
+  "version": "1.0.0",
+  "name": {
+    "en": "White Cube",
+    "ar": "المكعب الأبيض"
+  },
+  "description": {
+    "en": "Clean plaster walls, polished concrete floors, and thin black steel frames with even daylight.",
+    "ar": "جدران جصية بيضاء وأرضية خرسانية مصقولة وإطارات فولاذية سوداء رفيعة بضوء نهاري متوازن."
+  },
+  "category": "modern",
+  "tags": ["modern", "minimal", "clean", "white", "gallery", "photography", "bright", "travel", "graduation", "contemporary"],
+  "tagsAr": ["عصري", "بسيط", "أبيض", "معرض", "تصوير", "حديث", "سفر", "تخرج"],
+  "occasions": ["graduation", "birthday", "custom", "none"],
+  "previewAssetId": "preview",
+  "preview": "themes/white-cube/preview.webp",
+  "palette": {
+    "primary": "#1B1B1B",
+    "secondary": "#E5E2DC",
+    "accent": "#1B1B1B",
+    "wall": "#F4F3F0",
+    "floor": "#BDB9B2",
+    "ceiling": "#FFFFFF",
+    "text": "#1D1B19",
+    "background": "#F4F3F0"
+  },
+  "materials": {
+    "wallRoughness": 0.9,
+    "floorRoughness": 0.72,
+    "ceilingRoughness": 0.94,
+    "trimRoughness": 0.48,
+    "trimMetalness": 0.28,
+    "secondaryFloorColor": "#AEAAA2",
+    "trimColor": "#1B1B1B",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.18
+  },
+  "lighting": {
+    "ambient": { "color": "#FFFFFF", "intensity": 0.85 },
+    "key": { "color": "#FFFFFF", "intensity": 0.75, "direction": [-0.25, -1, -0.25], "castShadows": false },
+    "artworkSpot": { "color": "#FFFDF8", "intensity": 2.0, "angleDeg": 40, "penumbra": 0.6 },
+    "artworkPool": { "color": "#FFFDF8", "intensity": 0.85, "radius": 1.25, "opacity": 0.24 },
+    "hemisphere": { "sky": "#FFFFFF", "ground": "#D8D4CD", "intensity": 0.42 },
+    "timeOfDay": ["day"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.05, "keyMultiplier": 0.96 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#EDF1F5", "colorBottom": "#FFFFFF" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#EDF1F5",
+    "bottomColor": "#FFFFFF",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_bench",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "plaster",
+    "floorKit": "polished-concrete",
+    "ceilingKit": "flat-skylight",
+    "openingKit": "steel-frame",
+    "columnKit": "none",
+    "baseboard": { "color": "#E4E1DB", "height": 0.08, "depth": 0.02 },
+    "ceilingRibColor": "#DDDAD3",
+    "furniture": ["bench"]
+  },
+  "frames": [
+    {
+      "id": "frame_thin_black_float",
+      "name": { "en": "Thin Black Float", "ar": "أسود رفيع عائم" },
+      "assetId": "frame_thin_black_float",
+      "innerMargin": 0.03,
+      "default": true,
+      "profile": "float",
+      "color": "#1B1B1B",
+      "accentColor": "#333333",
+      "matColor": "#FFFFFF",
+      "borderWidth": 0.022,
+      "depth": 0.034,
+      "roughness": 0.44,
+      "metalness": 0.2
+    },
+    {
+      "id": "frame_white_shadowbox",
+      "name": { "en": "White Shadowbox", "ar": "صندوق ظل أبيض" },
+      "assetId": "frame_white_shadowbox",
+      "innerMargin": 0.048,
+      "profile": "shadowbox",
+      "color": "#E8E6E1",
+      "matColor": "#FFFFFF",
+      "borderWidth": 0.032,
+      "depth": 0.058,
+      "roughness": 0.62,
+      "metalness": 0.04
+    },
+    {
+      "id": "frame_natural_ash",
+      "name": { "en": "Natural Ash", "ar": "خشب دردار طبيعي" },
+      "assetId": "frame_natural_ash",
+      "innerMargin": 0.036,
+      "profile": "flat",
+      "color": "#C4AF92",
+      "matColor": "#FAF9F6",
+      "borderWidth": 0.038,
+      "depth": 0.034,
+      "roughness": 0.66,
+      "metalness": 0.02
+    },
+    {
+      "id": "frame_none",
+      "name": { "en": "Frameless", "ar": "بدون إطار" },
+      "assetId": "frame_none",
+      "innerMargin": 0,
+      "profile": "none",
+      "color": "#1B1B1B"
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_bench",
+      "kind": "bench",
+      "assetId": "prop_bench",
+      "placement": "centerOfRoom",
+      "density": 0.85,
+      "maxPerRoom": 1,
+      "roomKinds": ["gallery", "hall", "lobby"],
+      "color": "#E6E3DC",
+      "accentColor": "#1B1B1B",
+      "hasCollider": true
+    }
+  ],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.1,
+      "footstepStyle": "concrete",
+      "noise": { "color": "pink", "filterType": "lowpass", "filterHz": 300, "gain": 0.012 }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["grid", "corridor"],
+    "roomHeight": 4.0,
+    "corridorWidth": 3.0,
+    "wallSpacingPerArtwork": 2.6,
+    "ceilingStyle": "flat",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["grid", "corridor"],
+    "roomHeight": 4.0,
+    "corridorWidth": 3.0,
+    "artSpacing": 1.4,
+    "ceilingStyle": "flat-skylight",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 120000,
+    "maxTextureMemoryMB": 96,
+    "maxDownloadMB": 0.35,
+    "maxDrawCalls": 120,
+    "downloadKB": 24,
+    "textureMB": 16,
+    "triangles": 15000,
+    "drawCalls": 28
+  },
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/white-cube/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/plaster", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/polished-concrete", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/flat-skylight", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/steel-frame", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_bench", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_thin_black_float", "type": "procedural", "path": "procedural/frame-float", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_white_shadowbox", "type": "procedural", "path": "procedural/frame-shadowbox", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_natural_ash", "type": "procedural", "path": "procedural/frame-flat", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_none", "type": "procedural", "path": "procedural/frame-none", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-air", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

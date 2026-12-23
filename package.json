@@ -7,7 +7,9 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "validate": "pnpm --filter @our-museum/shared validate && node scripts/check-contrast.mjs && node scripts/check-inline-styles.mjs",
+    "generate:themes": "node scripts/generate-theme-manifest.mjs",
+    "validate:themes": "node scripts/validate-themes.mjs",
+    "validate": "pnpm --filter @our-museum/shared validate && node scripts/validate-themes.mjs && node scripts/check-contrast.mjs && node scripts/check-inline-styles.mjs",
     "check:budgets": "node scripts/check-budgets.mjs",
     "check:budgets:warn": "node scripts/check-budgets.mjs --warn",
     "check:contrast": "node scripts/check-contrast.mjs",

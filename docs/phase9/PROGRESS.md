@@ -3,12 +3,12 @@
 Updated after every completed slice so execution can resume cleanly across context boundaries.
 
 - **Branch:** `phase9/themes-avatars` (from `main` @ `e57d3bb`)
-- **Current Stage:** Slice B — Theme Pack Schema, Loader, Validator & Declarative 3D Kit Vocabulary (Section 3)
+- **Current Stage:** Slice C — Author, Capture, Critique, Fix & Measure All 15 Themes (Section 4)
 
 ## Slice Checklist
 - [x] **Slice A:** Audit (`AUDIT.md`, `REQUIREMENTS.md`, `DECISIONS_LOG.md`, `PROGRESS.md`) + Step 1.2 performance tiers (P-01/P-02/P-03, adaptive step-down, Menu Graphics control, before/after seeded museum benchmark in `STEP12_BENCHMARK.md`) + portrait/landscape walk verified
-- [~] **Slice B:** Extended `ThemePackSchema` & `theme.schema.json`, theme pack loader/cache/disposal (`apps/web/src/themes/runtime/`), `scripts/validate-themes.mjs` in `validate`/CI, declarative 3D kit vocabulary (`apps/web/src/themes/kit/`), procedural canvas texture & WebAudio engines, migrate 5 existing themes
-- [ ] **Slice C1:** Classic themes (`grand-gallery`, `greek-roman-marble`, `renaissance-palazzo`, `gothic-cathedral`) — build, capture phone+desktop, 3-line art critique, fix, measure
+- [x] **Slice B:** Extended `ThemePackSchema` & `theme.schema.json`, theme pack loader/cache/disposal (`apps/web/src/themes/runtime/`), `scripts/validate-themes.mjs` in `validate`/CI, declarative 3D kit vocabulary (`apps/web/src/themes/kit/`), procedural canvas texture & WebAudio engines, migrated 5 existing themes, fixed `useCreatorDraft` theme-change layout preservation (`apps/web/test/themeSystem.test.ts` 9/9 PASS)
+- [~] **Slice C1:** Classic themes (`grand-gallery`, `greek-roman-marble`, `renaissance-palazzo`, `gothic-cathedral`) — build, capture phone+desktop, 3-line art critique, fix, measure
 - [ ] **Slice C2:** Modern themes (`white-cube`, `industrial-loft`, `art-deco`, `scandinavian-cozy`) — build, capture, critique, fix, measure
 - [ ] **Slice C3:** Cultural themes (`egyptian-temple`, `islamic-geometric-courtyard`, `japanese-zen`, `moroccan-riad`) — build, capture, critique, fix, measure
 - [ ] **Slice C4:** Dreamy themes (`cherry-blossom-garden`, `starry-night`, `cozy-cottage`) — build, capture, critique, fix, measure + phone contact sheet + pixel diff check

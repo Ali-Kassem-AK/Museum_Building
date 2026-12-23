@@ -1,6 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import type { MuseumLayout } from "@our-museum/shared";
+import type { MuseumLayout, ThemePack } from "@our-museum/shared";
+import { ThemedMuseumScene } from "../themes/kit/ThemedMuseumScene.js";
+import type { ThemePropsSceneData } from "../themes/kit/props.js";
 import {
   buildGeneratedSceneData,
   type BoxInstanceSpec,
@@ -84,16 +86,33 @@ export const GeneratedLayoutGeometry = memo(function GeneratedLayoutGeometry({
   layout,
   occupiedSlotIds,
   qualityTier = "high",
+  themePack,
+  precomputedProps,
 }: {
   layout: MuseumLayout;
   occupiedSlotIds?: ReadonlySet<string>;
   qualityTier?: QualityTier;
+  themePack?: ThemePack | null;
+  precomputedProps?: ThemePropsSceneData;
 }) {
   const useLambert = getQualityTierConfig(qualityTier).useLambertMaterials;
   const data = useMemo(
-    () => buildGeneratedSceneData(layout, occupiedSlotIds),
-    [layout, occupiedSlotIds],
+    () => (themePack ? null : buildGeneratedSceneData(layout, occupiedSlotIds)),
+    [layout, occupiedSlotIds, themePack],
   );
+
+  if (themePack) {
+    return (
+      <ThemedMuseumScene
+        layout={layout}
+        pack={themePack}
+        occupiedSlotIds={occupiedSlotIds}
+        qualityTier={qualityTier}
+        precomputedProps={precomputedProps}
+      />
+    );
+  }
+  if (!data) return null;
   const { centerX, centerZ, span, maxRoomHeight } = data.bounds;
   const lightY = Math.max(12, maxRoomHeight + 8);
   const lightSpread = Math.max(12, span * 0.45);

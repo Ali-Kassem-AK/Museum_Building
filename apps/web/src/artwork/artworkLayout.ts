@@ -2,11 +2,11 @@ import type { MuseumArtwork, MuseumLayout, MuseumRoom, MuseumSlot } from "@our-m
 import type { BoxInstanceSpec } from "../walk/generatedLayoutMeshData.js";
 import { blurHashAverageHex } from "./blurhash.js";
 import {
-  resolveArtworkFrameStyle,
   type FrameStyleKey,
   type ResolvedFrameStyle,
   type ThemeFrameEntry,
 } from "./frameStyles.js";
+import { resolvePackFrameStyle } from "../themes/kit/frames.js";
 
 const DEG_TO_RAD = Math.PI / 180;
 
@@ -394,7 +394,7 @@ export function buildArtworkSceneData(options: {
     const room = roomById.get(slot.roomId);
     const roomHeight = room?.height ?? 3.6;
 
-    const frameStyle = resolveArtworkFrameStyle({
+    const frameStyle = resolvePackFrameStyle({
       artworkFrameStyleId: artwork.frameStyleId,
       artworkMatColor: artwork.matColor,
       themeFrames,

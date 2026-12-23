@@ -1,0 +1,239 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "cherry-blossom-garden",
+  "version": "1.0.0",
+  "name": {
+    "en": "Cherry Blossom Garden",
+    "ar": "حديقة أزهار الكرز"
+  },
+  "description": {
+    "en": "Outdoor stepping-stone path with freestanding pale plaster panels, sakura trees, and drifting petals.",
+    "ar": "حديقة مفتوحة بممرات حجرية وألواح عرض بيضاء وأشجار كرز مزهرة وبتلات هادئة."
+  },
+  "category": "dreamy",
+  "tags": ["romantic", "spring", "sakura", "cherry", "garden", "outdoor", "flowers", "blossom", "love", "calm", "gentle", "pink"],
+  "tagsAr": ["رومانسي", "ربيع", "كرز", "أزهار", "حديقة", "حب", "هادئ", "بتلات", "طبيعة"],
+  "occasions": ["valentine", "anniversary", "wedding", "birthday", "missYou"],
+  "previewAssetId": "preview",
+  "preview": "themes/cherry-blossom-garden/preview.webp",
+  "palette": {
+    "primary": "#8FA37A",
+    "secondary": "#F6F1EA",
+    "accent": "#E6A4B4",
+    "wall": "#F6F1EA",
+    "floor": "#8FA37A",
+    "ceiling": "#BFD6E8",
+    "text": "#2A2522",
+    "background": "#DDE7EE"
+  },
+  "materials": {
+    "wallRoughness": 0.9,
+    "floorRoughness": 0.92,
+    "ceilingRoughness": 0.95,
+    "trimRoughness": 0.72,
+    "trimMetalness": 0.04,
+    "secondaryFloorColor": "#D6D1C6",
+    "trimColor": "#8A6343",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.16
+  },
+  "lighting": {
+    "ambient": { "color": "#F7EEF0", "intensity": 0.72 },
+    "key": { "color": "#FFF6E8", "intensity": 0.85, "direction": [-0.35, -1, -0.3], "castShadows": false },
+    "artworkSpot": { "color": "#FFF7EA", "intensity": 1.9, "angleDeg": 40, "penumbra": 0.6 },
+    "artworkPool": { "color": "#FFF5E8", "intensity": 0.75, "radius": 1.2, "opacity": 0.22 },
+    "hemisphere": { "sky": "#BFD6E8", "ground": "#768B62", "intensity": 0.48 },
+    "fog": { "color": "#ECE6E6", "near": 22, "far": 85 },
+    "timeOfDay": ["day", "golden"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.06, "keyMultiplier": 0.95 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#BFD6E8", "colorBottom": "#F7E4E4" },
+  "sky": {
+    "type": "garden-horizon",
+    "topColor": "#BFD6E8",
+    "horizonColor": "#E9E3E8",
+    "bottomColor": "#F7E4E4",
+    "outdoor": true
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_bench",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "open-garden-hedge",
+    "floorKit": "stepping-stones",
+    "ceilingKit": "open-sky",
+    "openingKit": "flower-arbor",
+    "columnKit": "none",
+    "baseboard": { "color": "#8D633F", "height": 0.12, "depth": 0.04 },
+    "outdoorWallPanels": true,
+    "furniture": ["sakura-tree", "stone-lantern", "bench"]
+  },
+  "frames": [
+    {
+      "id": "frame_natural_wood",
+      "name": { "en": "Natural Wood", "ar": "خشب طبيعي" },
+      "assetId": "frame_natural_wood",
+      "innerMargin": 0.04,
+      "default": true,
+      "profile": "bevel",
+      "color": "#7C5638",
+      "accentColor": "#9C714D",
+      "matColor": "#FAF6F0",
+      "borderWidth": 0.052,
+      "depth": 0.038,
+      "roughness": 0.64,
+      "metalness": 0.04
+    },
+    {
+      "id": "frame_white_float",
+      "name": { "en": "White Float", "ar": "أبيض عائم" },
+      "assetId": "frame_white_float",
+      "innerMargin": 0.032,
+      "profile": "float",
+      "color": "#E3DCD1",
+      "matColor": "#FFFFFF",
+      "borderWidth": 0.024,
+      "depth": 0.034,
+      "roughness": 0.58,
+      "metalness": 0.02
+    },
+    {
+      "id": "frame_thin_vermilion",
+      "name": { "en": "Thin Vermilion", "ar": "قرمزي رفيع" },
+      "assetId": "frame_thin_vermilion",
+      "innerMargin": 0.034,
+      "profile": "flat",
+      "color": "#B4473A",
+      "matColor": "#FAF6F0",
+      "borderWidth": 0.028,
+      "depth": 0.032,
+      "roughness": 0.5,
+      "metalness": 0.06
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_sakura",
+      "kind": "sakura-tree",
+      "assetId": "prop_sakura",
+      "placement": "corner",
+      "density": 0.9,
+      "maxPerRoom": 2,
+      "roomKinds": ["lobby", "hall", "gallery", "nook"],
+      "color": "#F2C4CF",
+      "accentColor": "#E6A4B4",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_lantern",
+      "kind": "stone-lantern",
+      "assetId": "prop_lantern",
+      "placement": "besideDoor",
+      "density": 0.8,
+      "maxPerRoom": 2,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#9E9A90",
+      "accentColor": "#FFE6B3",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_bench",
+      "kind": "bench",
+      "assetId": "prop_bench",
+      "placement": "centerOfRoom",
+      "density": 0.8,
+      "maxPerRoom": 1,
+      "roomKinds": ["gallery", "nook"],
+      "color": "#8C6444",
+      "accentColor": "#5E422C",
+      "hasCollider": true
+    }
+  ],
+  "particles": [
+    {
+      "type": "petals",
+      "count": 64,
+      "color": "#E6A4B4",
+      "size": 0.065,
+      "speed": 0.36,
+      "lowEndCount": 22
+    }
+  ],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.16,
+      "footstepStyle": "grass",
+      "noise": {
+        "color": "pink",
+        "filterType": "bandpass",
+        "filterHz": 680,
+        "q": 0.9,
+        "gain": 0.02,
+        "modHz": 0.16,
+        "modDepth": 0.55
+      },
+      "events": {
+        "kind": "bird",
+        "minIntervalSec": 5.0,
+        "maxIntervalSec": 12.0,
+        "gain": 0.036
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["loop", "hubSpoke", "rotunda"],
+    "roomHeight": 3.8,
+    "corridorWidth": 3.2,
+    "wallSpacingPerArtwork": 2.8,
+    "ceilingStyle": "open-sky",
+    "outdoorFeel": true
+  },
+  "layout": {
+    "shapes": ["loop", "hubSpoke", "rotunda"],
+    "roomHeight": 3.8,
+    "corridorWidth": 3.2,
+    "artSpacing": 1.6,
+    "ceilingStyle": "open-sky",
+    "indoor": false
+  },
+  "budgets": {
+    "maxTriangles": 120000,
+    "maxTextureMemoryMB": 96,
+    "maxDownloadMB": 0.35,
+    "maxDrawCalls": 120,
+    "downloadKB": 30,
+    "textureMB": 18,
+    "triangles": 26000,
+    "drawCalls": 40
+  },
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/cherry-blossom-garden/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/open-garden-hedge", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/stepping-stones", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/open-sky", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/flower-arbor", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/timber-feet", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_sakura", "type": "procedural", "path": "procedural/sakura-tree", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_lantern", "type": "procedural", "path": "procedural/stone-lantern", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_bench", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_natural_wood", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_white_float", "type": "procedural", "path": "procedural/frame-float", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_thin_vermilion", "type": "procedural", "path": "procedural/frame-flat", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-garden-breeze", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

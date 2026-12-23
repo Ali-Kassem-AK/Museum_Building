@@ -320,6 +320,8 @@ export interface ArtworkLayerProps {
   spotlightColor?: string;
   /** Phase 9 Step 1.2 quality tier (controls 768px cap, Lambert materials & spotlight pooling). */
   qualityTier?: QualityTier;
+  /** When true, suppresses legacy overhead spotlight canister fixtures (theme renders light-pool decals). */
+  hideOverheadSpotlights?: boolean;
   /** Optional Phase 4/5 media resolver (loads real local/remote media Blobs instead of procedural demo art). */
   mediaResolver?: ArtworkMediaResolver;
   walkStateRef: MutableRefObject<WalkStepSnapshot>;
@@ -335,6 +337,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   themeDefaultFrameId,
   spotlightColor = "#FFF6E8",
   qualityTier = "high",
+  hideOverheadSpotlights = false,
   mediaResolver,
   walkStateRef,
   bridgeRef,
@@ -1156,8 +1159,12 @@ export const ArtworkLayer = memo(function ArtworkLayer({
       <ArtworkInstancedBoxes items={sceneData.frameBarsMetallic} roughness={0.32} metalness={0.68} useLambert={useLambert} />
       <ArtworkInstancedBoxes items={sceneData.matBoards} roughness={0.82} metalness={0.02} useLambert={useLambert} />
       <ArtworkInstancedBoxes items={sceneData.cornerAccents} roughness={0.44} metalness={0.32} useLambert={useLambert} />
-      <ArtworkInstancedBoxes items={sceneData.spotlightFixtures} roughness={0.45} metalness={0.35} useLambert={useLambert} />
-      <InstancedSpotlightCones placed={sceneData.placedArtworks} />
+      {!hideOverheadSpotlights && (
+        <>
+          <ArtworkInstancedBoxes items={sceneData.spotlightFixtures} roughness={0.45} metalness={0.35} useLambert={useLambert} />
+          <InstancedSpotlightCones placed={sceneData.placedArtworks} />
+        </>
+      )}
 
       {/* Pooled real shadow-less gallery SpotLights dynamically aimed at nearest 3 artworks (high tier only per P-03) */}
       {enableDynamicSpotlights && Array.from({ length: POOLED_SPOTLIGHT_COUNT }).map((_, i) => (
