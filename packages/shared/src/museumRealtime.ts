@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AvatarAppearanceSchema, type AvatarAppearance } from "./avatar.js";
 
 /**
  * Phase 6 — Authenticated Private Museum Multiplayer Protocol (`@our-museum/shared`).
@@ -38,6 +39,8 @@ export const MUSEUM_RT_CHAT_MAX_PER_WINDOW = 6;
 export const MUSEUM_RT_EMOTE_COOLDOWN_MS = 1_200;
 export const MUSEUM_RT_HEART_COOLDOWN_MS = 400;
 export const MUSEUM_RT_POINTER_COOLDOWN_MS = 350;
+export const MUSEUM_RT_PROFILE_MAX_BYTES = 1_024;
+export const MUSEUM_RT_PROFILE_COOLDOWN_MS = 2_000;
 export const MUSEUM_RT_DISPLAY_NAME_MAX = 32;
 
 /**
@@ -196,6 +199,7 @@ export const MuseumRtProfileMessageSchema = z
     characterBase: MuseumCharacterBaseSchema.optional(),
     displayName: MuseumDisplayNameSchema.optional(),
     cameraMode: MuseumCameraModeSchema.optional(),
+    avatar: AvatarAppearanceSchema.optional(),
   })
   .strict();
 
@@ -290,6 +294,7 @@ export interface MuseumRtPlayerSnapshot {
   role: MuseumRealtimeRole;
   displayName: string;
   characterBase: MuseumCharacterBase;
+  avatar?: AvatarAppearance;
   cameraMode: MuseumCameraMode;
   animState: MuseumAnimState;
   x: number;

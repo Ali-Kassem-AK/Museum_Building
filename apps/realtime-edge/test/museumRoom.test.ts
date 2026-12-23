@@ -699,4 +699,141 @@ describe("Phase 6 — Authenticated Private Museum Durable Object Room", () => {
     });
     expect(guestA.sent[0]).toEqual(hostA.sent[0]);
   });
+
+  it("Phase 9: validates, rate-limits (1/2s), size-caps (1KB), stores, and replays avatar profiles on join & reconnect", async () => {
+    const h = createHarness();
+    const ctrl = h.makeController();
+    const museumId = "museum_phase9_avatar";
+
+    const host = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await h.mintTicket(museumId, "host"), protocolVersion: 2 }),
+    );
+
+    const hostAvatar = {
+      base: "male" as const,
+      presetId: "m-gallery-evening" as const,
+      skinTone: "#DDA87E" as const,
+      hairStyleId: "m-side-part" as const,
+      hairColor: "#141110" as const,
+      outfitId: "m-blazer" as const,
+      outfitColor: "#8E2F2F" as const,
+      displayName: "  Ali\u0007  ",
+      spoofedRole: "admin",
+    };
+
+    host.sent.length = 0;
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "profile", avatar: hostAvatar }),
+    );
+    const stateMsg = host.sent.find((m) => m.type === "state");
+    expect(stateMsg?.type).toBe("state");
+    if (stateMsg?.type === "state") {
+      expect(stateMsg.players[0]?.displayName).toBe("Ali");
+      expect(stateMsg.players[0]?.role).toBe("host");
+      expect(stateMsg.players[0]?.avatar).toMatchObject({
+        base: "male",
+        outfitId: "m-blazer",
+        outfitColor: "#8E2F2F",
+        displayName: "Ali",
+      });
+      expect("spoofedRole" in (stateMsg.players[0]?.avatar ?? {})).toBe(false);
+    }
+
+    // 1 per 2 s rate limit blocks rapid second profile update
+    host.sent.length = 0;
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "profile", characterBase: "female" }),
+    );
+    expect(host.sent[0]).toMatchObject({ type: "error", code: "rate_limited" });
+
+    // Over 1 KB profile frame rejected cleanly
+    h.advanceMs(2_500);
+    host.sent.length = 0;
+    const hugeProfile = JSON.stringify({
+      type: "profile",
+      characterBase: "male",
+      // Valid schema keys won't hit 1 KB unless padded with whitespace
+    }) + " ".repeat(1100);
+    await ctrl.handleMessage(host as unknown as WebSocket, hugeProfile);
+    expect(host.sent[0]).toMatchObject({ type: "error", code: "message_too_large" });
+
+    // Guest joins and immediately receives host's stored avatar in `welcome`
+    const guest = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await h.mintTicket(museumId, "guest"), protocolVersion: 2 }),
+    );
+    const guestWelcome = guest.sent.find((m) => m.type === "welcome");
+    expect(guestWelcome?.type).toBe("welcome");
+    if (guestWelcome?.type === "welcome") {
+      const hostSnap = guestWelcome.players.find((p) => p.role === "host");
+      expect(hostSnap?.avatar?.outfitId).toBe("m-blazer");
+      expect(hostSnap?.avatar?.outfitColor).toBe("#8E2F2F");
+    }
+
+    // Guest sends hijab avatar, disconnects, and reconnects -> avatar replays cleanly
+    const guestAvatar = {
+      base: "female" as const,
+      presetId: "f-winter" as const,
+      skinTone: "#DDA87E" as const,
+      hairStyleId: "f-hijab" as const,
+      hairColor: "#2E1F16" as const,
+      outfitId: "f-abaya-modern" as const,
+      outfitColor: "#2F4B6E" as const,
+      hijabColor: "#F2EEE6" as const,
+      displayName: "Nour",
+    };
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "profile", avatar: guestAvatar }),
+    );
+
+    // Simulate network drop -> SQLite stores avatar_json
+    ctrl.handleClose(guest as unknown as WebSocket, 4000, "network_drop");
+    h.advanceMs(5_000);
+    host.sent.length = 0;
+
+    // Guest reconnects -> restored welcome AND host's player_joined both replay avatar
+    const guest2 = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      guest2 as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await h.mintTicket(museumId, "guest"), protocolVersion: 2 }),
+    );
+    const guest2Welcome = guest2.sent.find((m) => m.type === "welcome");
+    expect(guest2Welcome?.type).toBe("welcome");
+    if (guest2Welcome?.type === "welcome") {
+      expect(guest2Welcome.restored).toBe(true);
+      const selfSnap = guest2Welcome.players.find((p) => p.role === "guest");
+      expect(selfSnap?.avatar).toMatchObject({
+        hairStyleId: "f-hijab",
+        hijabColor: "#F2EEE6",
+        outfitId: "f-abaya-modern",
+      });
+    }
+    const hostJoined = host.sent.find((m) => m.type === "player_joined");
+    expect(hostJoined?.type).toBe("player_joined");
+    if (hostJoined?.type === "player_joined") {
+      expect(hostJoined.player.avatar?.hairStyleId).toBe("f-hijab");
+      expect(hostJoined.player.avatar?.hijabColor).toBe("#F2EEE6");
+    }
+
+    // Legacy client sending characterBase-only profile after cooldown still works cleanly
+    h.advanceMs(2_500);
+    host.sent.length = 0;
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "profile", characterBase: "female" }),
+    );
+    const legacyState = host.sent.find((m) => m.type === "state");
+    expect(legacyState?.type).toBe("state");
+    if (legacyState?.type === "state") {
+      const hostAfter = legacyState.players.find((p) => p.role === "host");
+      expect(hostAfter?.characterBase).toBe("female");
+      expect(hostAfter?.avatar?.base).toBe("female");
+    }
+  });
 });

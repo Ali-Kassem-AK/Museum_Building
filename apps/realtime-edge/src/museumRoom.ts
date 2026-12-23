@@ -1,4 +1,5 @@
 import {
+  AvatarAppearanceSchema,
   MUSEUM_RT_AUTH_TIMEOUT_MS,
   MUSEUM_RT_BATCH_INTERVAL_MS,
   MUSEUM_RT_BATCH_THRESHOLD_PLAYERS,
@@ -12,11 +13,16 @@ import {
   MUSEUM_RT_MOVE_BURST,
   MUSEUM_RT_MOVE_HZ_LIMIT,
   MUSEUM_RT_POINTER_COOLDOWN_MS,
+  MUSEUM_RT_PROFILE_COOLDOWN_MS,
+  MUSEUM_RT_PROFILE_MAX_BYTES,
   MUSEUM_RT_RECONNECT_GRACE_MS,
   MUSEUM_RT_STALE_SOCKET_TIMEOUT_MS,
   MuseumRtClientMessageSchema,
   normalizeAngleDeg,
+  resolveAvatarAppearance,
+  switchAvatarBase,
   verifyMuseumRealtimeTicket,
+  type AvatarAppearance,
   type MuseumAnimState,
   type MuseumCameraMode,
   type MuseumCharacterBase,
@@ -76,6 +82,7 @@ export interface AuthenticatedPlayerAttachment {
   protocolVersion: 1 | 2;
   displayName: string;
   characterBase: MuseumCharacterBase;
+  avatar: AvatarAppearance | null;
   cameraMode: MuseumCameraMode;
   animState: MuseumAnimState;
   x: number;
@@ -90,6 +97,7 @@ export interface AuthenticatedPlayerAttachment {
   lastSeenAt: number;
   moveTokens: number;
   chatTimestamps: number[];
+  lastProfileAt: number;
   lastEmoteAt: number;
   lastHeartAt: number;
   lastPointerAt: number;
@@ -122,6 +130,7 @@ interface DisconnectedParticipantRow {
   role: string;
   display_name: string;
   character_base: string;
+  avatar_json?: string | null;
   camera_mode: string;
   x: number;
   y: number;
@@ -184,6 +193,8 @@ function readSocketAttachment(ws: WebSocket): MuseumSocketAttachment | null {
             ? base.participantId
             : base.role,
         protocolVersion: base.protocolVersion === 2 ? 2 : 1,
+        avatar: base.avatar ?? null,
+        lastProfileAt: typeof base.lastProfileAt === "number" ? base.lastProfileAt : 0,
         vx: typeof base.vx === "number" && Number.isFinite(base.vx) ? base.vx : 0,
         vz: typeof base.vz === "number" && Number.isFinite(base.vz) ? base.vz : 0,
         lastTokenRefillAt:
@@ -229,6 +240,7 @@ function toPublicSnapshot(att: AuthenticatedPlayerAttachment, now: number): Muse
     role: att.role,
     displayName: att.displayName,
     characterBase: att.characterBase,
+    ...(att.avatar ? { avatar: att.avatar } : {}),
     cameraMode: att.cameraMode,
     animState: att.animState,
     x: att.x,
@@ -390,6 +402,7 @@ export class MuseumMultiplayerController {
         role TEXT NOT NULL,
         display_name TEXT NOT NULL,
         character_base TEXT NOT NULL,
+        avatar_json TEXT,
         camera_mode TEXT NOT NULL,
         x REAL NOT NULL,
         y REAL NOT NULL,
@@ -398,6 +411,12 @@ export class MuseumMultiplayerController {
         disconnected_at INTEGER NOT NULL
       )
     `);
+    // Upgrade existing SQLite Durable Object instances cleanly
+    try {
+      this.sql.exec(`ALTER TABLE rt_disconnected_participants ADD COLUMN avatar_json TEXT`);
+    } catch {
+      // Column already exists
+    }
     this.tablesReady = true;
   }
 
@@ -927,9 +946,71 @@ export class MuseumMultiplayerController {
     }
 
     if (msg.type === "profile") {
-      if (msg.characterBase) att.characterBase = msg.characterBase;
-      if (msg.displayName) att.displayName = msg.displayName;
+      if (byteLen > MUSEUM_RT_PROFILE_MAX_BYTES) {
+        sendError(ws, "message_too_large", "Profile update exceeds 1 KB limit.");
+        return true;
+      }
+      const isIdentityChange =
+        msg.avatar !== undefined || msg.characterBase !== undefined || msg.displayName !== undefined;
+      if (isIdentityChange && att.lastProfileAt > 0 && now - att.lastProfileAt < MUSEUM_RT_PROFILE_COOLDOWN_MS) {
+        sendError(ws, "rate_limited", "Please wait a moment before updating your character again.");
+        return true;
+      }
+
+      if (msg.avatar) {
+        const parsedAvatar = AvatarAppearanceSchema.safeParse(msg.avatar);
+        if (!parsedAvatar.success) {
+          sendError(ws, "invalid_message", "Invalid avatar profile.");
+          return true;
+        }
+        const resolved = resolveAvatarAppearance(parsedAvatar.data, parsedAvatar.data.base);
+        const cleanAvatar: AvatarAppearance = {
+          base: resolved.base,
+          presetId: resolved.presetId,
+          skinTone: resolved.skinTone,
+          hairStyleId: resolved.hairStyleId,
+          hairColor: resolved.hairColor,
+          outfitId: resolved.outfitId,
+          outfitColor: resolved.outfitColor,
+          ...(resolved.hairStyleId === "f-hijab" ? { hijabColor: resolved.hijabColor } : {}),
+          ...(resolved.displayName ? { displayName: resolved.displayName } : {}),
+        };
+        att.avatar = cleanAvatar;
+        att.characterBase = cleanAvatar.base;
+        if (cleanAvatar.displayName) {
+          att.displayName = cleanAvatar.displayName;
+        }
+      } else if (msg.characterBase) {
+        att.characterBase = msg.characterBase;
+        if (att.avatar) {
+          const switched = switchAvatarBase(
+            resolveAvatarAppearance(att.avatar, att.avatar.base),
+            msg.characterBase,
+          );
+          att.avatar = {
+            base: switched.base,
+            presetId: switched.presetId,
+            skinTone: switched.skinTone,
+            hairStyleId: switched.hairStyleId,
+            hairColor: switched.hairColor,
+            outfitId: switched.outfitId,
+            outfitColor: switched.outfitColor,
+            ...(switched.hairStyleId === "f-hijab" ? { hijabColor: switched.hijabColor } : {}),
+            ...(switched.displayName ? { displayName: switched.displayName } : {}),
+          };
+        }
+      }
+      if (msg.displayName) {
+        att.displayName = msg.displayName;
+        if (att.avatar) {
+          const parsedName = AvatarAppearanceSchema.shape.displayName.safeParse(msg.displayName);
+          if (parsedName.success && parsedName.data) {
+            att.avatar = { ...att.avatar, displayName: parsedName.data };
+          }
+        }
+      }
       if (msg.cameraMode) att.cameraMode = msg.cameraMode;
+      if (isIdentityChange) att.lastProfileAt = now;
       writeSocketAttachment(ws, att);
       this.broadcastState(att.museumId, now);
       return true;
@@ -1283,6 +1364,7 @@ export class MuseumMultiplayerController {
     let cameraMode: MuseumCameraMode = "first";
     let characterBase: MuseumCharacterBase = msg.characterBase ?? payload.characterBase;
     let displayName = msg.displayName ?? payload.displayName;
+    let restoredAvatar: AvatarAppearance | null = null;
     let restored = false;
 
     if (existingSameParticipant) {
@@ -1293,6 +1375,7 @@ export class MuseumMultiplayerController {
       cameraMode = existingSameParticipant.att.cameraMode;
       characterBase = msg.characterBase ?? existingSameParticipant.att.characterBase;
       displayName = msg.displayName ?? existingSameParticipant.att.displayName;
+      restoredAvatar = existingSameParticipant.att.avatar ?? null;
       restored = true;
       activeMap.delete(existingSameParticipant.ws);
       try {
@@ -1317,7 +1400,7 @@ export class MuseumMultiplayerController {
 
       const savedRows = this.sql
         .exec<DisconnectedParticipantRow>(
-          `SELECT participant_id, role, display_name, character_base, camera_mode, x, y, z, rot_y, disconnected_at
+          `SELECT participant_id, role, display_name, character_base, avatar_json, camera_mode, x, y, z, rot_y, disconnected_at
            FROM rt_disconnected_participants WHERE participant_id = ?`,
           participantId,
         )
@@ -1332,6 +1415,16 @@ export class MuseumMultiplayerController {
         characterBase =
           msg.characterBase ?? (snap.character_base === "male" ? "male" : "female");
         displayName = msg.displayName ?? snap.display_name;
+        if (snap.avatar_json) {
+          try {
+            const parsed = AvatarAppearanceSchema.safeParse(JSON.parse(snap.avatar_json));
+            if (parsed.success) {
+              restoredAvatar = parsed.data;
+            }
+          } catch {
+            // Ignore malformed persisted avatar_json
+          }
+        }
         restored = true;
         this.sql.exec(
           "DELETE FROM rt_disconnected_participants WHERE participant_id = ?",
@@ -1371,6 +1464,7 @@ export class MuseumMultiplayerController {
       protocolVersion: msg.protocolVersion === 2 ? 2 : 1,
       displayName,
       characterBase,
+      avatar: restoredAvatar,
       cameraMode,
       animState: "idle",
       x,
@@ -1385,6 +1479,7 @@ export class MuseumMultiplayerController {
       lastSeenAt: now,
       moveTokens: MUSEUM_RT_MOVE_BURST,
       chatTimestamps: [],
+      lastProfileAt: 0,
       lastEmoteAt: 0,
       lastHeartAt: 0,
       lastPointerAt: 0,
@@ -1497,12 +1592,13 @@ export class MuseumMultiplayerController {
       this.ensureTables();
       this.sql.exec(
         `INSERT OR REPLACE INTO rt_disconnected_participants
-         (participant_id, role, display_name, character_base, camera_mode, x, y, z, rot_y, disconnected_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (participant_id, role, display_name, character_base, avatar_json, camera_mode, x, y, z, rot_y, disconnected_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         att.participantId,
         att.role,
         att.displayName,
         att.characterBase,
+        att.avatar ? JSON.stringify(att.avatar) : null,
         att.cameraMode,
         att.x,
         att.y,

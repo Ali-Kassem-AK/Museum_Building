@@ -280,6 +280,7 @@ export function GuestVisitView() {
             selfRole: "guest" as const,
             displayName: guestDisplayName,
             characterBase: chosenAvatar.base,
+            avatar: chosenAvatar,
             fetchTicket: (prefs?: { characterBase?: "female" | "male"; displayName?: string }) =>
               requestGuestRealtimeTicket(apiBase, visitToken, passcodeUsed, prefs),
             fetchVoiceTicket: (displayName?: string) =>

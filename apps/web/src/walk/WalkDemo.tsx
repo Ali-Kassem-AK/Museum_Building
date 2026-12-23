@@ -1264,7 +1264,11 @@ export function WalkDemo() {
     const updated = switchAvatarBase(localAvatarRef.current, nextBase);
     setLocalAvatar(updated);
     walkSessionRef.current?.onSaveLocalAvatar?.(updated);
-    mpClientRef.current?.sendProfile({ characterBase: nextBase });
+    mpClientRef.current?.sendProfile({
+      characterBase: nextBase,
+      ...(updated.displayName ? { displayName: updated.displayName } : {}),
+      avatar: updated,
+    });
   }, [ensureAudioUnlocked]);
 
   const handleLookTowardWorldPoint = useCallback((tx: number, tz: number) => {
@@ -1407,7 +1411,11 @@ export function WalkDemo() {
       const updated = switchAvatarBase(localAvatarRef.current, next);
       setLocalAvatar(updated);
       walkSessionRef.current?.onSaveLocalAvatar?.(updated);
-      mpClientRef.current?.sendProfile({ characterBase: next });
+      mpClientRef.current?.sendProfile({
+        characterBase: next,
+        ...(updated.displayName ? { displayName: updated.displayName } : {}),
+        avatar: updated,
+      });
     },
     [characterBase, ensureAudioUnlocked],
   );
@@ -1421,6 +1429,7 @@ export function WalkDemo() {
       mpClientRef.current?.sendProfile({
         characterBase: next.base,
         ...(next.displayName ? { displayName: next.displayName } : {}),
+        avatar: next,
       });
     },
     [ensureAudioUnlocked],
@@ -2032,6 +2041,7 @@ export function WalkDemo() {
                         key={pid}
                         interpolator={remoteRegistryRef.current.getOrCreate(pid)}
                         characterBase={remote.characterBase}
+                        avatar={remote.avatar ?? null}
                         useLambert={qualityConfig.useLambertMaterials}
                         badgeLabel={`${remote.displayName} · ${remote.cameraMode === "first" ? "1P" : "3P"}`}
                         voiceSpeaking={Boolean(remote.voiceSpeaking)}

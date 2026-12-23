@@ -297,6 +297,7 @@ export function CreatorWizard() {
               selfRole: "host" as const,
               displayName: hostDisplayName,
               characterBase: hostAvatar.base,
+              avatar: hostAvatar,
               fetchTicket: (prefs?: { characterBase?: "female" | "male"; displayName?: string }) =>
                 requestOwnerRealtimeTicket(apiBaseUrl, remotePub.museumId, remotePub.ownerToken, prefs),
               fetchVoiceTicket: (displayName?: string) =>
