@@ -36,6 +36,7 @@ import {
 import { saveDraftBeforePreview } from "../creatorPersistence.js";
 import { createLocalDraftMediaResolver } from "../localMediaResolver.js";
 import { getThemePackById } from "../themeCatalog.js";
+import { defaultThemeRegistry } from "../../themes/runtime/registry.js";
 import { useAiSuggestions } from "../hooks/useAiSuggestions.js";
 import { useCreatorDraft } from "../hooks/useCreatorDraft.js";
 import { useOwnerGuestbook } from "../hooks/useOwnerGuestbook.js";
@@ -60,6 +61,9 @@ const StepPhotos = lazy(() => import("./StepPhotos.js").then((m) => ({ default: 
 const StepArrange = lazy(() => import("./StepArrange.js").then((m) => ({ default: m.StepArrange })));
 const StepWords = lazy(() => import("./StepWords.js").then((m) => ({ default: m.StepWords })));
 const StepShare = lazy(() => import("./StepShare.js").then((m) => ({ default: m.StepShare })));
+const ThemePreviewModal = lazy(() =>
+  import("./ThemePreviewModal.js").then((m) => ({ default: m.ThemePreviewModal })),
+);
 
 const STEP_HEADING_KEYS: Record<CreatorStepId, MessageKey> = {
   purpose: "creator.purposeHeading",
@@ -93,6 +97,7 @@ export function CreatorWizard() {
   const apiBaseUrl = useMemo(() => getApiBaseUrl(), []);
 
   const [confirmStartFreshRemote, setConfirmStartFreshRemote] = useState(false);
+  const [themePreviewOpen, setThemePreviewOpen] = useState(false);
   const [transitionDir, setTransitionDir] = useState<"fwd" | "back">("fwd");
   const [stepAnnouncement, setStepAnnouncement] = useState("");
   const [topbarTarget, setTopbarTarget] = useState<HTMLElement | null>(null);
@@ -694,7 +699,7 @@ export function CreatorWizard() {
         </div>
       </div>
 
-      {/* Sticky Bottom Action Bar (Back hidden on Step 1; Continue 65% / Back 35% on phones) */}
+      {/* Sticky Bottom Action Bar (Back hidden on Step 1; Look step shows Theme · Preview in 3D · Continue) */}
       <div className="om-wizard-actionbar">
         <div
           className={
@@ -710,44 +715,115 @@ export function CreatorWizard() {
               </p>
             )}
             <div className="om-wizard-actionbar-row">
-              {prevStepId ? (
-                <Button
-                  variant="ghost"
-                  size="md"
-                  className="om-wizard-back-btn"
-                  data-testid="creator-back-btn"
-                  onClick={() => navigateStep(prevStepId)}
-                >
-                  {t(locale, "creator.back")}
-                </Button>
-              ) : null}
+              {draft.currentStep === "theme" ? (
+                <>
+                  <div className="om-look-sticky-summary">
+                    <button
+                      type="button"
+                      className="om-ai-text-btn om-look-sticky-back"
+                      data-testid="creator-back-btn"
+                      onClick={() => navigateStep("size")}
+                    >
+                      {t(locale, "creator.back")}
+                    </button>
+                    <span className="om-small om-look-sticky-name" data-testid="look-selected-name">
+                      {(() => {
+                        const th = getThemePackById(draft.themeId);
+                        return locale === "ar" ? th.name.ar ?? th.name.en : th.name.en;
+                      })()}
+                    </span>
+                  </div>
+                  <div className="om-look-sticky-actions">
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      data-testid="theme-preview-3d-btn"
+                      disabled={!activeLayout}
+                      onClick={() => setThemePreviewOpen(true)}
+                    >
+                      {t(locale, "creator.themePreviewBtn")}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      data-testid="creator-next-btn"
+                      onPointerEnter={preloadNextStep}
+                      onTouchStart={preloadNextStep}
+                      onClick={() => navigateStep("upload")}
+                    >
+                      {t(locale, "creator.next")}
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {prevStepId ? (
+                    <Button
+                      variant="ghost"
+                      size="md"
+                      className="om-wizard-back-btn"
+                      data-testid="creator-back-btn"
+                      onClick={() => navigateStep(prevStepId)}
+                    >
+                      {t(locale, "creator.back")}
+                    </Button>
+                  ) : null}
 
-              {nextStepId ? (
-                <Button
-                  variant={
-                    draft.currentStep === "upload" && draft.artworks.length === 0
-                      ? "secondary"
-                      : "primary"
-                  }
-                  size="lg"
-                  disabled={!canGoNext}
-                  className={
-                    prevStepId
-                      ? "om-wizard-next-btn"
-                      : "om-wizard-next-btn om-wizard-next-btn--solo"
-                  }
-                  data-testid="creator-next-btn"
-                  onPointerEnter={preloadNextStep}
-                  onTouchStart={preloadNextStep}
-                  onClick={() => navigateStep(nextStepId)}
-                >
-                  {t(locale, "creator.next")}
-                </Button>
-              ) : null}
+                  {nextStepId ? (
+                    <Button
+                      variant={
+                        draft.currentStep === "upload" && draft.artworks.length === 0
+                          ? "secondary"
+                          : "primary"
+                      }
+                      size="lg"
+                      disabled={!canGoNext}
+                      className={
+                        prevStepId
+                          ? "om-wizard-next-btn"
+                          : "om-wizard-next-btn om-wizard-next-btn--solo"
+                      }
+                      data-testid="creator-next-btn"
+                      onPointerEnter={preloadNextStep}
+                      onTouchStart={preloadNextStep}
+                      onClick={() => navigateStep(nextStepId)}
+                    >
+                      {t(locale, "creator.next")}
+                    </Button>
+                  ) : null}
+                </>
+              )}
             </div>
           </div>
         </div>
       </div>
+
+      {/* Live 3D Theme Preview Modal (Section 5.2 — single lazy WebGL context) */}
+      {themePreviewOpen && activeLayout && (
+        <Suspense fallback={null}>
+          <ThemePreviewModal
+            open={themePreviewOpen}
+            locale={locale}
+            themes={defaultThemeRegistry.getManifestEntries()}
+            initialThemeId={draft.themeId}
+            layout={activeLayout}
+            artworks={buildMuseumArtworksFromDraft({
+              ...draft,
+              layout: activeLayout,
+              artworks: reconcileArtworksWithLayout(draft.artworks, activeLayout),
+            })}
+            mediaResolver={createLocalDraftMediaResolver(creator.storage, {})}
+            onUseTheme={(nextId) => {
+              creator.commitUndoableDraft("select-theme", (prev) =>
+                prev.themeId === nextId
+                  ? prev
+                  : { ...prev, themeId: nextId, updatedAt: new Date().toISOString() },
+              );
+            }}
+            onClose={() => setThemePreviewOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Confirmation Dialog before discarding local recovery credentials for a published cloud museum */}
       <Dialog

@@ -249,4 +249,54 @@ describe("Phase 8 — Shared AI Recommendations Contract & Multi-Signal Fallback
     emojiOnly.summary.en = "✨❤️🎉";
     expect(validateModelRecommendationPayload(emojiOnly).ok).toBe(false);
   });
+
+  it("derives all 15 theme IDs from the generated manifest, routes Egyptian/Japanese/Moroccan/Gothic/Art Deco requests, and drops nonexistent IDs (Phase 9 Section 6)", () => {
+    expect(AVAILABLE_THEME_IDS.length).toBe(15);
+    const cases: Array<{ text: string; locale: "en" | "ar"; expected: string }> = [
+      { text: "Memories from our trip along the Nile and Luxor Egyptian temple", locale: "en", expected: "egyptian-temple" },
+      { text: "متحف عن رحلتنا إلى مصر والأقصر والنيل", locale: "ar", expected: "egyptian-temple" },
+      { text: "Quiet Kyoto tea house and Japanese zen garden memories", locale: "en", expected: "japanese-zen" },
+      { text: "ذكريات رحلتنا الهادئة في اليابان وكيوتو", locale: "ar", expected: "japanese-zen" },
+      { text: "Warm terracotta courtyard in Marrakech Moroccan riad with lanterns", locale: "en", expected: "moroccan-riad" },
+      { text: "متحف عن رحلتنا إلى المغرب ومراكش والزليج", locale: "ar", expected: "moroccan-riad" },
+      { text: "Dramatic stone arches and stained-glass gothic cathedral atmosphere", locale: "en", expected: "gothic-cathedral" },
+      { text: "Roaring 1920s jazz party with brass and teal art deco glamour", locale: "en", expected: "art-deco" },
+    ];
+
+    for (const c of cases) {
+      const req = AiRecommendRequestSchema.parse({ text: c.text, locale: c.locale });
+      const res = generateRuleBasedRecommendations(req, "not_configured", 2);
+      const themeCard = res.cards.find((card) => card.category === "theme");
+      expect(themeCard?.category).toBe("theme");
+      if (themeCard?.category === "theme") {
+        expect(themeCard.payload.themeId).toBe(c.expected);
+      }
+    }
+
+    // If model returns 2 theme cards where 1 is nonexistent and 1 is valid, the invalid card is dropped cleanly
+    const baseReq = AiRecommendRequestSchema.parse({
+      text: "Quiet Kyoto Japanese zen gallery",
+      locale: "en",
+    });
+    const base = generateRuleBasedRecommendations(baseReq, "not_configured", 2);
+    const firstTheme = base.cards.find((c) => c.category === "theme")!;
+    const bogusTheme = structuredClone(firstTheme);
+    bogusTheme.id = "theme_hallucinated";
+    if (bogusTheme.category === "theme") {
+      bogusTheme.payload.themeId = "atlantis-nonexistent-theme";
+    }
+    const mixedRaw = {
+      summary: base.summary,
+      detectedOccasion: base.detectedOccasion,
+      cards: [bogusTheme, ...base.cards],
+    };
+    const checked = validateModelRecommendationPayload(mixedRaw);
+    expect(checked.ok).toBe(true);
+    if (checked.ok) {
+      const themeIds = checked.data.cards
+        .filter((c) => c.category === "theme")
+        .map((c) => c.payload.themeId);
+      expect(themeIds).toEqual(["japanese-zen"]);
+    }
+  });
 });

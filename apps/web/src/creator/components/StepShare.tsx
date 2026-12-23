@@ -93,7 +93,7 @@ export function StepShare({
 
   const firstPlaced = draft.artworks.find((a) => a.slotId !== null) ?? draft.artworks[0] ?? null;
   const coverThumb = firstPlaced && thumbUrls ? thumbUrls[firstPlaced.mediaId] : undefined;
-  const coverSrc = coverThumb ?? `./themes/${draft.themeId}.webp`;
+  const coverSrc = coverThumb ?? `./themes/${draft.themeId}/preview.webp`;
 
   const [requirePasscode, setRequirePasscode] = useState(Boolean(remotePublish?.passcodeRequired));
   const [passcodeInput, setPasscodeInput] = useState("");

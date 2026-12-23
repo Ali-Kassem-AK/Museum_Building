@@ -24,6 +24,7 @@ const TARGET_FILES = [
   path.join(ROOT, "apps", "web", "src", "creator", "components", "StepStory.tsx"),
   path.join(ROOT, "apps", "web", "src", "creator", "components", "StepSize.tsx"),
   path.join(ROOT, "apps", "web", "src", "creator", "components", "StepLook.tsx"),
+  path.join(ROOT, "apps", "web", "src", "creator", "components", "ThemePreviewModal.tsx"),
   path.join(ROOT, "apps", "web", "src", "creator", "components", "StepPhotos.tsx"),
   path.join(ROOT, "apps", "web", "src", "creator", "components", "StepArrange.tsx"),
   path.join(ROOT, "apps", "web", "src", "creator", "components", "ArtworkInspector.tsx"),
