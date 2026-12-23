@@ -5,27 +5,32 @@ import {
   buildGeneratedSceneData,
   type BoxInstanceSpec,
 } from "./generatedLayoutMeshData.js";
+import { getQualityTierConfig, type QualityTier } from "./qualityTier.js";
 
 function InstancedBoxLayer({
   items,
   roughness = 0.85,
   metalness = 0.05,
+  useLambert = false,
 }: {
   items: readonly BoxInstanceSpec[];
   roughness?: number;
   metalness?: number;
+  useLambert?: boolean;
 }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
 
   const geometry = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
   const material = useMemo(
     () =>
-      new THREE.MeshStandardMaterial({
-        color: "#ffffff",
-        roughness,
-        metalness,
-      }),
-    [roughness, metalness],
+      useLambert
+        ? new THREE.MeshLambertMaterial({ color: "#ffffff" })
+        : new THREE.MeshStandardMaterial({
+            color: "#ffffff",
+            roughness,
+            metalness,
+          }),
+    [roughness, metalness, useLambert],
   );
 
   useEffect(() => {
@@ -78,10 +83,13 @@ function InstancedBoxLayer({
 export const GeneratedLayoutGeometry = memo(function GeneratedLayoutGeometry({
   layout,
   occupiedSlotIds,
+  qualityTier = "high",
 }: {
   layout: MuseumLayout;
   occupiedSlotIds?: ReadonlySet<string>;
+  qualityTier?: QualityTier;
 }) {
+  const useLambert = getQualityTierConfig(qualityTier).useLambertMaterials;
   const data = useMemo(
     () => buildGeneratedSceneData(layout, occupiedSlotIds),
     [layout, occupiedSlotIds],
@@ -106,13 +114,13 @@ export const GeneratedLayoutGeometry = memo(function GeneratedLayoutGeometry({
         color="#FFDCE5"
       />
 
-      <InstancedBoxLayer items={data.floors} roughness={0.86} metalness={0.02} />
-      <InstancedBoxLayer items={data.ceilings} roughness={0.95} metalness={0.0} />
-      <InstancedBoxLayer items={data.walls} roughness={0.9} metalness={0.02} />
-      <InstancedBoxLayer items={data.doorTrims} roughness={0.7} metalness={0.05} />
-      <InstancedBoxLayer items={data.slotFrames} roughness={0.65} metalness={0.08} />
-      <InstancedBoxLayer items={data.slotPanels} roughness={0.72} metalness={0.02} />
-      <InstancedBoxLayer items={data.benches} roughness={0.72} metalness={0.04} />
+      <InstancedBoxLayer items={data.floors} roughness={0.86} metalness={0.02} useLambert={useLambert} />
+      <InstancedBoxLayer items={data.ceilings} roughness={0.95} metalness={0.0} useLambert={useLambert} />
+      <InstancedBoxLayer items={data.walls} roughness={0.9} metalness={0.02} useLambert={useLambert} />
+      <InstancedBoxLayer items={data.doorTrims} roughness={0.7} metalness={0.05} useLambert={useLambert} />
+      <InstancedBoxLayer items={data.slotFrames} roughness={0.65} metalness={0.08} useLambert={useLambert} />
+      <InstancedBoxLayer items={data.slotPanels} roughness={0.72} metalness={0.02} useLambert={useLambert} />
+      <InstancedBoxLayer items={data.benches} roughness={0.72} metalness={0.04} useLambert={useLambert} />
     </group>
   );
 });

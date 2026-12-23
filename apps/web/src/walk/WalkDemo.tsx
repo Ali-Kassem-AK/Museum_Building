@@ -114,6 +114,16 @@ import {
 import { CharacterRig } from "./CharacterRig.js";
 import { HudMenuSheet } from "./HudMenuSheet.js";
 import { PHASE1_TEST_ROOM } from "./testRoomFixture.js";
+import {
+  AdaptiveQualityMonitor,
+  detectDeviceQualityTier,
+  getQualityTierConfig,
+  loadGraphicsPreference,
+  resolveEffectiveQualityTier,
+  saveGraphicsPreference,
+  type GraphicsPreference,
+  type QualityTier,
+} from "./qualityTier.js";
 import { TouchJoystick } from "./TouchControls.js";
 import { WalkAudioEngine } from "./walkAudio.js";
 import {
@@ -209,6 +219,15 @@ declare global {
         seed: number | string;
       } | null;
       artwork: ArtworkDiagnosticsSnapshot | null;
+      quality?: {
+        preference: GraphicsPreference;
+        detectedTier: QualityTier;
+        effectiveTier: QualityTier;
+        dpr: [number, number];
+        maxArtworkTexturePx: number;
+        useLambertMaterials: boolean;
+        adaptiveDrops: number;
+      };
       lookCloserOpen: boolean;
       wallTexts?: WallTextDiagnosticsSnapshot | null;
       guestbook?: {
@@ -390,6 +409,8 @@ function WalkRigLoop({
   forceLocalVisibleRef,
   sceneBridgeRef,
   onFirstFrame,
+  adaptiveMonitorRef,
+  onAdaptiveStepDown,
 }: {
   characterBase: CharacterBase;
   targetFov: number;
@@ -408,6 +429,8 @@ function WalkRigLoop({
   forceLocalVisibleRef: MutableRefObject<boolean>;
   sceneBridgeRef: MutableRefObject<{ gl: THREE.WebGLRenderer; scene: THREE.Scene } | null>;
   onFirstFrame?: () => void;
+  adaptiveMonitorRef?: MutableRefObject<AdaptiveQualityMonitor>;
+  onAdaptiveStepDown?: (nextTier: QualityTier) => void;
 }) {
   const { camera, gl, scene } = useThree();
   const samplesRef = useRef<number[]>([]);
@@ -443,6 +466,11 @@ function WalkRigLoop({
       onFirstFrame?.();
     }
     if (typeof document !== "undefined" && document.hidden) return;
+    // 0. Adaptive quality step-down monitor (4 s rolling window > 36 ms drops 1 tier, never up)
+    const steppedTier = adaptiveMonitorRef?.current.recordFrame(delta) ?? null;
+    if (steppedTier && onAdaptiveStepDown) {
+      onAdaptiveStepDown(steppedTier);
+    }
     // 1. Step movement, collision & dual camera controller (zero React state updates)
     const snap = controllerRef.current.step(
       delta,
@@ -565,6 +593,55 @@ export function WalkDemo() {
   const [cameraMode, setCameraMode] = useState<CameraMode>("first");
   const [characterBase, setCharacterBase] = useState<CharacterBase>("female");
   const [muted, setMuted] = useState(false);
+  const [detectedTier] = useState<QualityTier>(() => detectDeviceQualityTier());
+  const [graphicsPreference, setGraphicsPreference] = useState<GraphicsPreference>(() =>
+    loadGraphicsPreference(),
+  );
+  const [adaptiveDrops, setAdaptiveDrops] = useState(0);
+  const effectiveQualityTier = useMemo(
+    () => resolveEffectiveQualityTier(graphicsPreference, detectedTier, adaptiveDrops),
+    [graphicsPreference, detectedTier, adaptiveDrops],
+  );
+  const qualityConfig = useMemo(
+    () => getQualityTierConfig(effectiveQualityTier),
+    [effectiveQualityTier],
+  );
+  const adaptiveMonitorRef = useRef<AdaptiveQualityMonitor>(
+    new AdaptiveQualityMonitor(detectedTier),
+  );
+  const qualityDiagRef = useRef({
+    preference: graphicsPreference,
+    detectedTier,
+    effectiveTier: effectiveQualityTier,
+    dpr: qualityConfig.dpr,
+    maxArtworkTexturePx: qualityConfig.maxArtworkTexturePx,
+    useLambertMaterials: qualityConfig.useLambertMaterials,
+    adaptiveDrops,
+  });
+  qualityDiagRef.current = {
+    preference: graphicsPreference,
+    detectedTier,
+    effectiveTier: effectiveQualityTier,
+    dpr: qualityConfig.dpr,
+    maxArtworkTexturePx: qualityConfig.maxArtworkTexturePx,
+    useLambertMaterials: qualityConfig.useLambertMaterials,
+    adaptiveDrops,
+  };
+  const handleChangeGraphicsPreference = useCallback(
+    (nextPref: GraphicsPreference) => {
+      setGraphicsPreference(nextPref);
+      saveGraphicsPreference(nextPref);
+      setAdaptiveDrops(0);
+      adaptiveMonitorRef.current.resetToTier(
+        resolveEffectiveQualityTier(nextPref, detectedTier, 0),
+      );
+    },
+    [detectedTier],
+  );
+  const handleAdaptiveStepDown = useCallback(() => {
+    if (graphicsPreference !== "auto") return;
+    setAdaptiveDrops((prev) => Math.min(2, prev + 1));
+  }, [graphicsPreference]);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [copied, setCopied] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -1516,6 +1593,7 @@ export function WalkDemo() {
             }
           : null,
         artwork: artworkBridgeRef.current?.getDiagnostics() ?? null,
+        quality: qualityDiagRef.current,
         lookCloserOpen: lookCloserRef.current !== null,
         wallTexts: wallTextDiagRef.current,
         guestbook: {
@@ -1700,7 +1778,8 @@ export function WalkDemo() {
       >
         <Canvas
           frameloop={tabHidden ? "never" : "always"}
-          dpr={[1, 2]}
+          shadows={false}
+          dpr={qualityConfig.dpr}
           camera={{ fov: framing.fov, near: 0.1, far: walkSession ? 220 : 60 }}
         >
           {walkSession ? (
@@ -1708,12 +1787,14 @@ export function WalkDemo() {
               <GeneratedLayoutGeometry
                 layout={walkSession.layout}
                 occupiedSlotIds={occupiedSlotIds}
+                qualityTier={effectiveQualityTier}
               />
               <ArtworkLayer
                 layout={walkSession.layout}
                 artworks={walkSession.artworks ?? EMPTY_ARTWORKS}
                 themeFrames={walkSession.themeFrames}
                 spotlightColor={walkSession.spotlightColor}
+                qualityTier={effectiveQualityTier}
                 mediaResolver={walkSession.mediaResolver}
                 walkStateRef={walkStateRef}
                 bridgeRef={artworkBridgeRef}
@@ -1777,6 +1858,8 @@ export function WalkDemo() {
             forceLocalVisibleRef={forceLocalVisibleRef}
             sceneBridgeRef={sceneBridgeRef}
             onFirstFrame={handleFirstFrame}
+            adaptiveMonitorRef={graphicsPreference === "auto" ? adaptiveMonitorRef : undefined}
+            onAdaptiveStepDown={handleAdaptiveStepDown}
           />
         </Canvas>
       </div>
@@ -2088,6 +2171,8 @@ export function WalkDemo() {
         onRequestPointerLock={handleRequestPointerLock}
         muted={muted}
         onChangeMuted={handleSetMuted}
+        graphicsPreference={graphicsPreference}
+        onChangeGraphicsPreference={handleChangeGraphicsPreference}
         characterBase={characterBase}
         onSelectCharacter={handleSelectCharacter}
         hasGuestbook={Boolean(walkSession)}

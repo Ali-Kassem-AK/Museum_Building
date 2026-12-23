@@ -28,6 +28,7 @@ import {
   t,
 } from "@our-museum/ui";
 import type { CameraMode, CharacterBase } from "./walkController.js";
+import type { GraphicsPreference } from "./qualityTier.js";
 import type { MultiplayerClientState } from "../multiplayer/realtimeClient.js";
 import type { VoiceClientSnapshot } from "../multiplayer/voiceClient.js";
 import type { SavedSelfieKeepsake } from "../multiplayer/selfieCapture.js";
@@ -44,6 +45,8 @@ export interface HudMenuSheetProps {
   onRequestPointerLock: () => void;
   muted: boolean;
   onChangeMuted: (nextMuted: boolean) => void;
+  graphicsPreference?: GraphicsPreference;
+  onChangeGraphicsPreference?: (next: GraphicsPreference) => void;
   characterBase: CharacterBase;
   onSelectCharacter: (next: CharacterBase) => void;
   hasGuestbook: boolean;
@@ -90,6 +93,8 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
     onRequestPointerLock,
     muted,
     onChangeMuted,
+    graphicsPreference = "auto",
+    onChangeGraphicsPreference,
     characterBase,
     onSelectCharacter,
     hasGuestbook,
@@ -175,6 +180,23 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
             testId="hud-sound-switch"
           />
         </section>
+
+        {/* Graphics Quality (Section 1.2: Auto / Smooth / Detailed) */}
+        {onChangeGraphicsPreference && (
+          <section className="om-hud-menu-section">
+            <p className="om-caption om-hud-menu-label">{t(locale, "walk.menuSectionGraphics")}</p>
+            <SegmentedControl<GraphicsPreference>
+              ariaLabel={t(locale, "walk.menuSectionGraphics")}
+              value={graphicsPreference}
+              onChange={onChangeGraphicsPreference}
+              options={[
+                { value: "auto", label: t(locale, "walk.graphicsAuto"), testId: "hud-graphics-auto" },
+                { value: "smooth", label: t(locale, "walk.graphicsSmooth"), testId: "hud-graphics-smooth" },
+                { value: "detailed", label: t(locale, "walk.graphicsDetailed"), testId: "hud-graphics-detailed" },
+              ]}
+            />
+          </section>
+        )}
 
         {/* Character */}
         <section className="om-hud-menu-section">

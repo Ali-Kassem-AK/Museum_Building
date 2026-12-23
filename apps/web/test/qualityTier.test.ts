@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import {
+  AdaptiveQualityMonitor,
+  detectDeviceQualityTier,
+  getQualityTierConfig,
+  resolveEffectiveQualityTier,
+} from "../src/walk/qualityTier.js";
+
+describe("Phase 9 Step 1.2 — Unified Quality Tiers & Adaptive Step-Down", () => {
+  it("detects low tier on deviceMemory <= 4, hardwareConcurrency <= 4, or Save-Data", () => {
+    expect(detectDeviceQualityTier({ deviceMemory: 4, hardwareConcurrency: 8, isTouch: false })).toBe("low");
+    expect(detectDeviceQualityTier({ deviceMemory: 2, hardwareConcurrency: 8, isTouch: true })).toBe("low");
+    expect(detectDeviceQualityTier({ deviceMemory: 8, hardwareConcurrency: 4, isTouch: false })).toBe("low");
+    expect(detectDeviceQualityTier({ deviceMemory: 8, hardwareConcurrency: 8, saveData: true, isTouch: false })).toBe("low");
+  });
+
+  it("detects medium on touch devices and high on desktop devices", () => {
+    expect(detectDeviceQualityTier({ deviceMemory: 8, hardwareConcurrency: 8, isTouch: true })).toBe("medium");
+    expect(detectDeviceQualityTier({ deviceMemory: 8, hardwareConcurrency: 8, isTouch: false })).toBe("high");
+    expect(detectDeviceQualityTier({ isTouch: true })).toBe("medium");
+    expect(detectDeviceQualityTier({ isTouch: false })).toBe("high");
+  });
+
+  it("enforces P-01 DPR caps, P-02 768px low texture cap, and P-03 Lambert/no-shadow low tier", () => {
+    const low = getQualityTierConfig("low");
+    const med = getQualityTierConfig("medium");
+    const high = getQualityTierConfig("high");
+
+    expect(low.dpr).toEqual([1, 1.25]);
+    expect(med.dpr).toEqual([1, 1.5]);
+    expect(high.dpr).toEqual([1, 1.5]);
+
+    expect(low.maxArtworkTexturePx).toBe(768);
+    expect(med.maxArtworkTexturePx).toBe(1024);
+    expect(high.maxArtworkTexturePx).toBe(1024);
+
+    expect(low.proceduralTexturePx).toBe(256);
+    expect(med.proceduralTexturePx).toBe(512);
+    expect(high.proceduralTexturePx).toBe(512);
+
+    expect(low.useLambertMaterials).toBe(true);
+    expect(med.useLambertMaterials).toBe(false);
+    expect(low.enableDynamicShadows).toBe(false);
+    expect(med.enableDynamicShadows).toBe(false);
+    expect(low.enableDynamicSpotlights).toBe(false);
+  });
+
+  it("resolves manual Auto / Smooth / Detailed preferences cleanly", () => {
+    expect(resolveEffectiveQualityTier("smooth", "high", 0)).toBe("low");
+    expect(resolveEffectiveQualityTier("detailed", "low", 2)).toBe("high");
+    expect(resolveEffectiveQualityTier("auto", "high", 0)).toBe("high");
+    expect(resolveEffectiveQualityTier("auto", "high", 1)).toBe("medium");
+    expect(resolveEffectiveQualityTier("auto", "high", 2)).toBe("low");
+    expect(resolveEffectiveQualityTier("auto", "high", 5)).toBe("low");
+  });
+
+  it("drops one tier when 4s average frame time > 36ms and never oscillates upward", () => {
+    const mon = new AdaptiveQualityMonitor("high", 4000, 36, 1000);
+    // Warmup 1s at slow frames should NOT trigger step-down
+    for (let i = 0; i < 20; i += 1) {
+      expect(mon.recordFrame(0.05)).toBeNull();
+    }
+    expect(mon.getTier()).toBe("high");
+
+    // 4s window of 50ms frames (> 36ms) drops high -> medium
+    let dropped: string | null = null;
+    for (let i = 0; i < 85; i += 1) {
+      const res = mon.recordFrame(0.05);
+      if (res) {
+        dropped = res;
+        break;
+      }
+    }
+    expect(dropped).toBe("medium");
+    expect(mon.getTier()).toBe("medium");
+
+    // Fast 16ms frames for 10 seconds MUST NEVER oscillate upward
+    for (let i = 0; i < 650; i += 1) {
+      expect(mon.recordFrame(0.016)).toBeNull();
+    }
+    expect(mon.getTier()).toBe("medium");
+
+    // Another full 4s+ window of 45ms frames drops medium -> low
+    let dropped2: string | null = null;
+    for (let i = 0; i < 150; i += 1) {
+      const res = mon.recordFrame(0.045);
+      if (res) {
+        dropped2 = res;
+        break;
+      }
+    }
+    expect(dropped2).toBe("low");
+    expect(mon.getTier()).toBe("low");
+    expect(mon.getDropsCount()).toBe(2);
+  });
+});

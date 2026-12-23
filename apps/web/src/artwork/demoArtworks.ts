@@ -329,8 +329,9 @@ export function generateDemoArtworksForLayout(layout: MuseumLayout): MuseumArtwo
 export function renderProceduralArtworkCanvas(
   artwork: MuseumArtwork,
   tier: "thumb" | "full1k" | "poster",
+  maxFullDim = 1024,
 ): HTMLCanvasElement {
-  const maxDim = tier === "thumb" ? 256 : tier === "poster" ? 512 : 1024;
+  const maxDim = tier === "thumb" ? 256 : tier === "poster" ? 512 : Math.max(256, maxFullDim);
   const aspect = artwork.media.width / Math.max(1, artwork.media.height);
   const width = aspect >= 1 ? maxDim : Math.max(64, Math.round(maxDim * aspect));
   const height = aspect >= 1 ? Math.max(64, Math.round(maxDim / aspect)) : maxDim;
