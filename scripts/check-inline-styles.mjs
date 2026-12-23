@@ -37,6 +37,7 @@ const TARGET_FILES = [
   path.join(ROOT, "apps", "web", "src", "creator", "components", "AiSuggestionsSheet.tsx"),
   path.join(ROOT, "apps", "web", "src", "walk", "WalkDemo.tsx"),
   path.join(ROOT, "apps", "web", "src", "walk", "HudMenuSheet.tsx"),
+  path.join(ROOT, "apps", "web", "src", "walk", "ReactionsSheet.tsx"),
   path.join(ROOT, "apps", "web", "src", "walk", "TouchControls.tsx"),
   path.join(ROOT, "apps", "web", "src", "walk", "LandscapeGate.tsx"),
   path.join(ROOT, "apps", "web", "src", "multiplayer", "MultiplayerHud.tsx"),

@@ -8,6 +8,37 @@ import {
   getSharedAvatarMaterial,
 } from "./avatarGeometry.js";
 
+// Single shared low-poly 3D heart geometry + matte oxblood material (#8E2F2F, NOT emoji)
+let sharedHeartGeo: THREE.ExtrudeGeometry | null = null;
+let sharedHeartMat: THREE.MeshBasicMaterial | null = null;
+
+function getSharedHeartMeshAssets(): {
+  geo: THREE.ExtrudeGeometry;
+  mat: THREE.MeshBasicMaterial;
+} {
+  if (!sharedHeartGeo) {
+    const shape = new THREE.Shape();
+    shape.moveTo(0, -0.75);
+    shape.bezierCurveTo(-1.1, -0.05, -1.15, 0.85, -0.5, 1.0);
+    shape.bezierCurveTo(-0.15, 1.08, 0, 0.72, 0, 0.55);
+    shape.bezierCurveTo(0, 0.72, 0.15, 1.08, 0.5, 1.0);
+    shape.bezierCurveTo(1.15, 0.85, 1.1, -0.05, 0, -0.75);
+    sharedHeartGeo = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.35,
+      bevelEnabled: true,
+      bevelThickness: 0.08,
+      bevelSize: 0.08,
+      bevelSegments: 2,
+      curveSegments: 8,
+    });
+    sharedHeartGeo.center();
+  }
+  if (!sharedHeartMat) {
+    sharedHeartMat = new THREE.MeshBasicMaterial({ color: "#8E2F2F" });
+  }
+  return { geo: sharedHeartGeo, mat: sharedHeartMat };
+}
+
 /**
  * Full 17-node bone ref handle for zero-allocation per-frame animation in `useFrame`.
  * Hierarchy matches Section 7.3 verbatim:
@@ -58,6 +89,7 @@ export function createEmptyAvatarBoneRefs(): AvatarBoneRefs {
 export interface AvatarFigureProps {
   appearance: ResolvedAvatarAppearance;
   boneRefs?: MutableRefObject<AvatarBoneRefs>;
+  heartParticlesRef?: MutableRefObject<THREE.InstancedMesh | null>;
   useLambert?: boolean;
   showBlobShadow?: boolean;
 }
@@ -75,6 +107,7 @@ export interface AvatarFigureProps {
 export const AvatarFigure = memo(function AvatarFigure({
   appearance,
   boneRefs,
+  heartParticlesRef,
   useLambert = false,
   showBlobShadow = true,
 }: AvatarFigureProps) {
@@ -83,6 +116,10 @@ export const AvatarFigure = memo(function AvatarFigure({
   const geometries = useMemo(() => getOrBuildAvatarGeometries(appearance), [appearance]);
   const material = useMemo(() => getSharedAvatarMaterial(useLambert), [useLambert]);
   const shadowMat = useMemo(() => getSharedAvatarBlobShadowMaterial(), []);
+  const heartAssets = useMemo(
+    () => (heartParticlesRef ? getSharedHeartMeshAssets() : null),
+    [heartParticlesRef],
+  );
 
   useEffect(() => {
     const refs = boneRefs?.current;
@@ -116,6 +153,20 @@ export const AvatarFigure = memo(function AvatarFigure({
         >
           <circleGeometry args={[0.34, 18]} />
         </mesh>
+      )}
+
+      {/* 3 instanced rising 3D #8E2F2F heart meshes for the Heart emote (hidden when idle) */}
+      {heartParticlesRef && heartAssets && (
+        <instancedMesh
+          ref={(node) => {
+            heartParticlesRef.current = node;
+          }}
+          args={[undefined, undefined, 3]}
+          geometry={heartAssets.geo}
+          material={heartAssets.mat}
+          visible={false}
+          frustumCulled={false}
+        />
       )}
 
       {/* Hips */}

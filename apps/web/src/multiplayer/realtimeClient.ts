@@ -15,6 +15,7 @@ import {
   type MuseumRtErrorCode,
   type MuseumRtFollowState,
   type MuseumRtGuestbookEntry,
+  type MuseumRtHoldState,
   type MuseumRtPlayerSnapshot,
   type MuseumRtPointedArtwork,
   type MuseumRtPoseDelta,
@@ -92,6 +93,8 @@ export interface MultiplayerClientState {
   /** All currently connected remote visitors (supports 2..32 players seamlessly). */
   remotePlayers: MuseumRtPlayerSnapshot[];
   followState: MuseumRtFollowState;
+  holdState: MuseumRtHoldState;
+  holdEventNonce: number;
   pointedArtwork: MuseumRtPointedArtwork | null;
   chatMessages: MuseumRtChatItem[];
   lastHeart: {
@@ -106,6 +109,7 @@ export interface MultiplayerClientState {
     senderParticipantId?: string;
     senderName: string;
     emoteId: MuseumEmoteId;
+    startedAt: number;
     ts: number;
     nonce: number;
   } | null;
@@ -140,6 +144,14 @@ const DEFAULT_FOLLOW: MuseumRtFollowState = {
   leaderParticipantId: null,
   followerParticipantId: null,
   updatedAt: 0,
+};
+
+const DEFAULT_HOLD: MuseumRtHoldState = {
+  status: "idle",
+  requestId: null,
+  requesterParticipantId: null,
+  targetParticipantId: null,
+  expiresAt: null,
 };
 
 function toWebSocketBase(raw: string): string {
@@ -249,6 +261,8 @@ export class MuseumMultiplayerClient {
       partner: null,
       remotePlayers: [],
       followState: { ...DEFAULT_FOLLOW },
+      holdState: { ...DEFAULT_HOLD },
+      holdEventNonce: 0,
       pointedArtwork: null,
       chatMessages: [],
       lastHeart: null,
@@ -537,6 +551,7 @@ export class MuseumMultiplayerClient {
         restored: msg.restored,
         ...roster,
         followState: msg.followState,
+        holdState: msg.holdState ?? { ...DEFAULT_HOLD },
         pointedArtwork: msg.pointedArtwork,
         lastError: null,
         reconnectCount: wasReconnecting ? this.state.reconnectCount + 1 : this.state.reconnectCount,
@@ -629,15 +644,33 @@ export class MuseumMultiplayerClient {
 
     if (msg.type === "emote") {
       this.eventNonce += 1;
+      const startedAt = msg.startedAt ?? msg.ts;
       this.emitState({
         lastEmote: {
           senderRole: msg.senderRole,
           ...(msg.senderParticipantId ? { senderParticipantId: msg.senderParticipantId } : {}),
           senderName: msg.senderName,
           emoteId: msg.emoteId,
+          startedAt,
           ts: msg.ts,
           nonce: this.eventNonce,
         },
+      });
+      return;
+    }
+
+    if (msg.type === "hold_state") {
+      this.eventNonce += 1;
+      this.emitState({
+        holdState: {
+          status: msg.status,
+          requestId: msg.requestId,
+          requesterParticipantId: msg.requesterParticipantId ?? null,
+          targetParticipantId: msg.targetParticipantId ?? null,
+          expiresAt: msg.expiresAt ?? null,
+          ...(msg.reason ? { reason: msg.reason } : {}),
+        },
+        holdEventNonce: this.eventNonce,
       });
       return;
     }
@@ -905,6 +938,31 @@ export class MuseumMultiplayerClient {
   public sendEmote(emoteId: MuseumEmoteId): boolean {
     if (this.state.status !== "connected") return false;
     return this.rawSend({ type: "emote", emoteId });
+  }
+
+  public cancelEmote(): boolean {
+    if (this.state.status !== "connected") return false;
+    return this.rawSend({ type: "emote_cancel" });
+  }
+
+  public requestHoldHands(losClear = true): boolean {
+    if (this.state.status !== "connected") return false;
+    return this.rawSend({ type: "hold_request", losClear });
+  }
+
+  public respondHoldHands(requestId: string, accept: boolean, losClear = true): boolean {
+    if (this.state.status !== "connected") return false;
+    return this.rawSend({ type: "hold_respond", requestId, accept, losClear });
+  }
+
+  public cancelHoldHands(): boolean {
+    if (this.state.status !== "connected") return false;
+    return this.rawSend({ type: "hold_cancel" });
+  }
+
+  public endHoldHands(reason: "user" | "wall_blocked" = "user"): boolean {
+    if (this.state.status !== "connected") return false;
+    return this.rawSend({ type: "hold_end", reason });
   }
 
   public sendHeart(): boolean {

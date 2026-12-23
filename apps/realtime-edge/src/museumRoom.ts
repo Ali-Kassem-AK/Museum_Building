@@ -1,5 +1,12 @@
 import {
   AvatarAppearanceSchema,
+  HOLD_HANDS_BREAK_DIST_M,
+  HOLD_HANDS_BREAK_GRACE_MS,
+  HOLD_HANDS_EXPIRE_MS,
+  HOLD_HANDS_MAX_REQUESTS_PER_WINDOW,
+  HOLD_HANDS_RATE_WINDOW_MS,
+  HOLD_HANDS_REQUEST_MAX_DIST_M,
+  MUSEUM_EMOTE_DURATIONS_MS,
   MUSEUM_RT_AUTH_TIMEOUT_MS,
   MUSEUM_RT_BATCH_INTERVAL_MS,
   MUSEUM_RT_BATCH_THRESHOLD_PLAYERS,
@@ -23,6 +30,7 @@ import {
   switchAvatarBase,
   verifyMuseumRealtimeTicket,
   type AvatarAppearance,
+  type HoldHandsReason,
   type MuseumAnimState,
   type MuseumCameraMode,
   type MuseumCharacterBase,
@@ -31,6 +39,7 @@ import {
   type MuseumRealtimeRole,
   type MuseumRtErrorCode,
   type MuseumRtFollowState,
+  type MuseumRtHoldState,
   type MuseumRtPlayerSnapshot,
   type MuseumRtPointedArtwork,
   type MuseumRtPoseDelta,
@@ -64,7 +73,16 @@ import type { HibernatableWebSocket, RoomContextLike, RoomSqlStorageLike } from 
 
 const BASE_MAX_PENDING_AUTH_SOCKETS = 8;
 const MAX_AUTH_FRAME_BYTES = 18_432;
-const EMOTE_DISPLAY_MS = 4_000;
+const SIT_EMOTE_UNTIL_OFFSET_MS = 3_600_000;
+
+interface InternalHoldState {
+  phase: "idle" | "pending" | "holding";
+  requestId: string | null;
+  requesterParticipantId: string | null;
+  targetParticipantId: string | null;
+  expiresAt: number | null;
+  farSinceMs: number | null;
+}
 
 export interface PendingAuthAttachment {
   kind: "museum_v2";
@@ -97,11 +115,13 @@ export interface AuthenticatedPlayerAttachment {
   lastSeenAt: number;
   moveTokens: number;
   chatTimestamps: number[];
+  holdRequestTimestamps: number[];
   lastProfileAt: number;
   lastEmoteAt: number;
   lastHeartAt: number;
   lastPointerAt: number;
   emoteId: MuseumEmoteId | null;
+  emoteStartedAtMs: number;
   emoteUntilMs: number;
   voiceConnected: boolean;
   voiceMuted: boolean;
@@ -195,6 +215,11 @@ function readSocketAttachment(ws: WebSocket): MuseumSocketAttachment | null {
         protocolVersion: base.protocolVersion === 2 ? 2 : 1,
         avatar: base.avatar ?? null,
         lastProfileAt: typeof base.lastProfileAt === "number" ? base.lastProfileAt : 0,
+        holdRequestTimestamps: Array.isArray(base.holdRequestTimestamps)
+          ? base.holdRequestTimestamps
+          : [],
+        emoteStartedAtMs:
+          typeof base.emoteStartedAtMs === "number" ? base.emoteStartedAtMs : 0,
         vx: typeof base.vx === "number" && Number.isFinite(base.vx) ? base.vx : 0,
         vz: typeof base.vz === "number" && Number.isFinite(base.vz) ? base.vz : 0,
         lastTokenRefillAt:
@@ -251,6 +276,7 @@ function toPublicSnapshot(att: AuthenticatedPlayerAttachment, now: number): Muse
     vz: att.vz,
     lastAckSeq: att.lastSeq,
     emoteId: emoteActive ? att.emoteId : null,
+    ...(emoteActive && att.emoteStartedAtMs > 0 ? { emoteStartedAtMs: att.emoteStartedAtMs } : {}),
     emoteUntilMs: emoteActive ? att.emoteUntilMs : 0,
     voiceConnected: att.voiceConnected,
     voiceMuted: att.voiceMuted,
@@ -346,6 +372,17 @@ export class MuseumMultiplayerController {
   private batchTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly batchThresholdPlayers: number;
   private readonly batchIntervalMs: number;
+  /** Server-authoritative Hold Hands state (in-memory per room; max 1 pending request). */
+  private holdState: InternalHoldState = {
+    phase: "idle",
+    requestId: null,
+    requesterParticipantId: null,
+    targetParticipantId: null,
+    expiresAt: null,
+    farSinceMs: null,
+  };
+  private holdExpireTimer: ReturnType<typeof setTimeout> | null = null;
+  private holdFarTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly ctx: RoomContextLike,
@@ -593,6 +630,138 @@ export class MuseumMultiplayerController {
     if (this.batchTimer !== null) {
       clearTimeout(this.batchTimer);
       this.batchTimer = null;
+    }
+  }
+
+  private clearHoldTimers(): void {
+    if (this.holdExpireTimer !== null) {
+      clearTimeout(this.holdExpireTimer);
+      this.holdExpireTimer = null;
+    }
+    if (this.holdFarTimer !== null) {
+      clearTimeout(this.holdFarTimer);
+      this.holdFarTimer = null;
+    }
+  }
+
+  private buildHoldStateFor(participantId: string, reason?: HoldHandsReason): MuseumRtHoldState {
+    if (this.holdState.phase === "holding") {
+      if (
+        participantId === this.holdState.requesterParticipantId ||
+        participantId === this.holdState.targetParticipantId
+      ) {
+        return {
+          status: "holding",
+          requestId: this.holdState.requestId,
+          requesterParticipantId: this.holdState.requesterParticipantId,
+          targetParticipantId: this.holdState.targetParticipantId,
+          expiresAt: null,
+          ...(reason ? { reason } : {}),
+        };
+      }
+      return { status: "idle", requestId: null };
+    }
+    if (this.holdState.phase === "pending") {
+      if (participantId === this.holdState.requesterParticipantId) {
+        return {
+          status: "requesting",
+          requestId: this.holdState.requestId,
+          requesterParticipantId: this.holdState.requesterParticipantId,
+          targetParticipantId: this.holdState.targetParticipantId,
+          expiresAt: this.holdState.expiresAt,
+          ...(reason ? { reason } : {}),
+        };
+      }
+      if (participantId === this.holdState.targetParticipantId) {
+        return {
+          status: "incoming",
+          requestId: this.holdState.requestId,
+          requesterParticipantId: this.holdState.requesterParticipantId,
+          targetParticipantId: this.holdState.targetParticipantId,
+          expiresAt: this.holdState.expiresAt,
+          ...(reason ? { reason } : {}),
+        };
+      }
+    }
+    return {
+      status: "idle",
+      requestId: null,
+      ...(reason ? { reason } : {}),
+    };
+  }
+
+  private broadcastHoldState(museumId: string, reason?: HoldHandsReason): void {
+    const active = this.getActiveMap();
+    for (const [peerWs, peerAtt] of active.entries()) {
+      const hs = this.buildHoldStateFor(peerAtt.participantId, reason);
+      if (
+        !sendMsg(peerWs, {
+          type: "hold_state",
+          museumId,
+          ...hs,
+        })
+      ) {
+        active.delete(peerWs);
+      }
+    }
+  }
+
+  private resetHoldState(museumId: string, reason: HoldHandsReason, broadcast = true): void {
+    this.clearHoldTimers();
+    const hadActive = this.holdState.phase !== "idle";
+    this.holdState = {
+      phase: "idle",
+      requestId: null,
+      requesterParticipantId: null,
+      targetParticipantId: null,
+      expiresAt: null,
+      farSinceMs: null,
+    };
+    if (broadcast && hadActive) {
+      this.broadcastHoldState(museumId, reason);
+    }
+  }
+
+  private checkHoldExpirationAndDistance(museumId: string, now: number): void {
+    if (
+      this.holdState.phase === "pending" &&
+      this.holdState.expiresAt !== null &&
+      now >= this.holdState.expiresAt
+    ) {
+      this.resetHoldState(museumId, "timeout", true);
+      return;
+    }
+
+    if (this.holdState.phase !== "holding") return;
+    const active = this.getActiveMap();
+    let a: AuthenticatedPlayerAttachment | null = null;
+    let b: AuthenticatedPlayerAttachment | null = null;
+    for (const peerAtt of active.values()) {
+      if (peerAtt.participantId === this.holdState.requesterParticipantId) a = peerAtt;
+      else if (peerAtt.participantId === this.holdState.targetParticipantId) b = peerAtt;
+    }
+    if (!a || !b) {
+      this.resetHoldState(museumId, "disconnected", true);
+      return;
+    }
+    const dist = Math.hypot(a.x - b.x, a.z - b.z);
+    if (dist > HOLD_HANDS_BREAK_DIST_M) {
+      if (this.holdState.farSinceMs === null) {
+        this.holdState.farSinceMs = now;
+        if (this.holdFarTimer !== null) clearTimeout(this.holdFarTimer);
+        this.holdFarTimer = setTimeout(() => {
+          this.holdFarTimer = null;
+          this.checkHoldExpirationAndDistance(museumId, this.nowFn());
+        }, HOLD_HANDS_BREAK_GRACE_MS);
+      } else if (now - this.holdState.farSinceMs >= HOLD_HANDS_BREAK_GRACE_MS) {
+        this.resetHoldState(museumId, "too_far", true);
+      }
+    } else if (this.holdState.farSinceMs !== null) {
+      this.holdState.farSinceMs = null;
+      if (this.holdFarTimer !== null) {
+        clearTimeout(this.holdFarTimer);
+        this.holdFarTimer = null;
+      }
     }
   }
 
@@ -940,8 +1109,20 @@ export class MuseumMultiplayerController {
       att.lastSeq = msg.seq;
       att.lastMoveAt = now;
       att.moveTokens = Math.max(0, replenished - 1);
+      // Walking or running cancels active one-shot/loop/sit emotes on authoritative state
+      let emoteCleared = false;
+      if (msg.animState !== "idle" && att.emoteId !== null) {
+        att.emoteId = null;
+        att.emoteStartedAtMs = 0;
+        att.emoteUntilMs = 0;
+        emoteCleared = true;
+      }
       writeSocketAttachment(ws, att);
       this.broadcastPoseDelta(ws, att, now);
+      if (emoteCleared) {
+        this.broadcastState(att.museumId, now);
+      }
+      this.checkHoldExpirationAndDistance(att.museumId, now);
       return true;
     }
 
@@ -1051,8 +1232,19 @@ export class MuseumMultiplayerController {
       }
       att.lastEmoteAt = now;
       att.emoteId = msg.emoteId;
-      att.emoteUntilMs = now + EMOTE_DISPLAY_MS;
+      att.emoteStartedAtMs = now;
+      const dur = MUSEUM_EMOTE_DURATIONS_MS[msg.emoteId];
+      att.emoteUntilMs = dur > 0 ? now + dur : now + SIT_EMOTE_UNTIL_OFFSET_MS;
       writeSocketAttachment(ws, att);
+      // Starting sit or dance automatically ends active Hold hands (Section 8.2)
+      if (
+        (msg.emoteId === "sit" || msg.emoteId === "dance") &&
+        this.holdState.phase === "holding" &&
+        (this.holdState.requesterParticipantId === att.participantId ||
+          this.holdState.targetParticipantId === att.participantId)
+      ) {
+        this.resetHoldState(att.museumId, "emote_cancelled", true);
+      }
       this.broadcastToAuthenticated({
         type: "emote",
         museumId: att.museumId,
@@ -1060,9 +1252,221 @@ export class MuseumMultiplayerController {
         senderParticipantId: att.participantId,
         senderName: att.displayName,
         emoteId: msg.emoteId,
+        startedAt: now,
         ts: now,
       });
       this.broadcastState(att.museumId, now);
+      return true;
+    }
+
+    if (msg.type === "emote_cancel") {
+      if (att.emoteId !== null) {
+        att.emoteId = null;
+        att.emoteStartedAtMs = 0;
+        att.emoteUntilMs = 0;
+        writeSocketAttachment(ws, att);
+        this.broadcastState(att.museumId, now);
+      }
+      return true;
+    }
+
+    if (msg.type === "hold_request") {
+      this.checkHoldExpirationAndDistance(att.museumId, now);
+
+      // Find partner
+      const active = this.getActiveMap();
+      let partner: AuthenticatedPlayerAttachment | null = null;
+      for (const peerAtt of active.values()) {
+        if (peerAtt.participantId !== att.participantId) {
+          partner = peerAtt;
+          break;
+        }
+      }
+      if (!partner) {
+        sendMsg(ws, {
+          type: "hold_state",
+          museumId: att.museumId,
+          status: "idle",
+          requestId: null,
+          reason: "no_partner",
+        });
+        return true;
+      }
+
+      if (this.holdState.phase === "holding") {
+        // Already holding hands
+        sendMsg(ws, {
+          type: "hold_state",
+          museumId: att.museumId,
+          ...this.buildHoldStateFor(att.participantId),
+        });
+        return true;
+      }
+
+      // Crossing request: partner already has a pending request targeting this player ->
+      // keep the single pending request and re-deliver it as incoming (Section 8.2)
+      if (this.holdState.phase === "pending") {
+        if (
+          this.holdState.targetParticipantId === att.participantId &&
+          this.holdState.requesterParticipantId === partner.participantId
+        ) {
+          sendMsg(ws, {
+            type: "hold_state",
+            museumId: att.museumId,
+            ...this.buildHoldStateFor(att.participantId, "requested"),
+          });
+          return true;
+        }
+        if (this.holdState.requesterParticipantId === att.participantId) {
+          // Duplicate from same requester while pending
+          sendMsg(ws, {
+            type: "hold_state",
+            museumId: att.museumId,
+            ...this.buildHoldStateFor(att.participantId),
+          });
+          return true;
+        }
+        return true;
+      }
+
+      // Rate limit: max 3 requests per 30 s
+      const recentReqs = att.holdRequestTimestamps.filter(
+        (ts) => now - ts < HOLD_HANDS_RATE_WINDOW_MS,
+      );
+      if (recentReqs.length >= HOLD_HANDS_MAX_REQUESTS_PER_WINDOW) {
+        att.holdRequestTimestamps = recentReqs;
+        writeSocketAttachment(ws, att);
+        sendError(ws, "rate_limited", "Please wait a moment before asking again.");
+        sendMsg(ws, {
+          type: "hold_state",
+          museumId: att.museumId,
+          status: "idle",
+          requestId: null,
+          reason: "rate_limited",
+        });
+        return true;
+      }
+
+      // Authoritative distance <= 1.6 m and clear line of sight check
+      const dist = Math.hypot(att.x - partner.x, att.z - partner.z);
+      if (dist > HOLD_HANDS_REQUEST_MAX_DIST_M) {
+        sendMsg(ws, {
+          type: "hold_state",
+          museumId: att.museumId,
+          status: "idle",
+          requestId: null,
+          reason: "too_far",
+        });
+        return true;
+      }
+      if (msg.losClear === false) {
+        sendMsg(ws, {
+          type: "hold_state",
+          museumId: att.museumId,
+          status: "idle",
+          requestId: null,
+          reason: "wall_blocked",
+        });
+        return true;
+      }
+
+      recentReqs.push(now);
+      att.holdRequestTimestamps = recentReqs;
+      writeSocketAttachment(ws, att);
+
+      const requestId = `hold_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+      this.clearHoldTimers();
+      this.holdState = {
+        phase: "pending",
+        requestId,
+        requesterParticipantId: att.participantId,
+        targetParticipantId: partner.participantId,
+        expiresAt: now + HOLD_HANDS_EXPIRE_MS,
+        farSinceMs: null,
+      };
+      this.holdExpireTimer = setTimeout(() => {
+        this.holdExpireTimer = null;
+        this.checkHoldExpirationAndDistance(att.museumId, this.nowFn());
+      }, HOLD_HANDS_EXPIRE_MS);
+
+      this.broadcastHoldState(att.museumId, "requested");
+      return true;
+    }
+
+    if (msg.type === "hold_respond") {
+      this.checkHoldExpirationAndDistance(att.museumId, now);
+
+      // Strict server authority: ONLY the target participant can accept or decline
+      if (
+        this.holdState.phase !== "pending" ||
+        this.holdState.requestId !== msg.requestId ||
+        this.holdState.targetParticipantId !== att.participantId
+      ) {
+        sendError(ws, "invalid_message", "Invalid or unauthorized hold hands response.");
+        return true;
+      }
+
+      if (!msg.accept) {
+        this.resetHoldState(att.museumId, "declined", true);
+        return true;
+      }
+
+      // Accept requires requester still connected, within 1.6 m, and clear LOS
+      const active = this.getActiveMap();
+      let requester: AuthenticatedPlayerAttachment | null = null;
+      for (const peerAtt of active.values()) {
+        if (peerAtt.participantId === this.holdState.requesterParticipantId) {
+          requester = peerAtt;
+          break;
+        }
+      }
+      if (!requester) {
+        this.resetHoldState(att.museumId, "disconnected", true);
+        return true;
+      }
+      const dist = Math.hypot(att.x - requester.x, att.z - requester.z);
+      if (dist > HOLD_HANDS_REQUEST_MAX_DIST_M) {
+        this.resetHoldState(att.museumId, "too_far", true);
+        return true;
+      }
+      if (msg.losClear === false) {
+        this.resetHoldState(att.museumId, "wall_blocked", true);
+        return true;
+      }
+
+      this.clearHoldTimers();
+      this.holdState = {
+        phase: "holding",
+        requestId: this.holdState.requestId,
+        requesterParticipantId: this.holdState.requesterParticipantId,
+        targetParticipantId: this.holdState.targetParticipantId,
+        expiresAt: null,
+        farSinceMs: null,
+      };
+      this.broadcastHoldState(att.museumId, "accepted");
+      return true;
+    }
+
+    if (msg.type === "hold_cancel") {
+      if (
+        this.holdState.phase === "pending" &&
+        this.holdState.requesterParticipantId === att.participantId
+      ) {
+        this.resetHoldState(att.museumId, "cancelled", true);
+      }
+      return true;
+    }
+
+    if (msg.type === "hold_end") {
+      if (
+        this.holdState.phase === "holding" &&
+        (this.holdState.requesterParticipantId === att.participantId ||
+          this.holdState.targetParticipantId === att.participantId)
+      ) {
+        const endReason: HoldHandsReason =
+          msg.reason === "wall_blocked" ? "wall_blocked" : "cancelled";
+        this.resetHoldState(att.museumId, endReason, true);
+      }
       return true;
     }
 
@@ -1479,11 +1883,13 @@ export class MuseumMultiplayerController {
       lastSeenAt: now,
       moveTokens: MUSEUM_RT_MOVE_BURST,
       chatTimestamps: [],
+      holdRequestTimestamps: [],
       lastProfileAt: 0,
       lastEmoteAt: 0,
       lastHeartAt: 0,
       lastPointerAt: 0,
       emoteId: null,
+      emoteStartedAtMs: 0,
       emoteUntilMs: 0,
       voiceConnected: false,
       voiceMuted: true,
@@ -1498,6 +1904,7 @@ export class MuseumMultiplayerController {
       toPublicSnapshot(authenticated, now),
     ];
 
+    this.checkHoldExpirationAndDistance(pending.museumId, now);
     sendMsg(ws, {
       type: "welcome",
       museumId: pending.museumId,
@@ -1508,6 +1915,7 @@ export class MuseumMultiplayerController {
       serverTime: now,
       players: allPlayers,
       followState: freshMeta.followState,
+      holdState: this.buildHoldStateFor(authenticated.participantId),
       pointedArtwork: freshMeta.pointedArtwork,
     });
 
@@ -1656,6 +2064,15 @@ export class MuseumMultiplayerController {
       );
     }
 
+    // Cleanly end Hold Hands on disconnect (Section 8.2)
+    if (
+      this.holdState.phase !== "idle" &&
+      (this.holdState.requesterParticipantId === att.participantId ||
+        this.holdState.targetParticipantId === att.participantId)
+    ) {
+      this.resetHoldState(att.museumId, "disconnected", true);
+    }
+
     const leftReason =
       code === 4003 || reason === "share_revoked"
         ? "revoked"
@@ -1747,6 +2164,7 @@ export class MuseumMultiplayerController {
   public closeRoom(museumId: string): { disconnectedCount: number } {
     this.clearBatchTimer();
     this.dirtyPoses.clear();
+    this.resetHoldState(museumId, "room_closed", true);
 
     const meta = this.getHydratedMeta(museumId);
     meta.closed = true;

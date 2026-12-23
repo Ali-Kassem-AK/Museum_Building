@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { MessageSquare, Send, X } from "lucide-react";
 import {
+  HOLD_HANDS_EXPIRE_MS,
   MUSEUM_RT_CHAT_MAX_LENGTH,
   type Locale,
   type MuseumEmoteId,
@@ -36,6 +37,9 @@ export interface MultiplayerHudProps {
   onSendChat: (text: string) => void;
   onRespondFollow: (accept: boolean) => void;
   onStopFollow: () => void;
+  onRespondHoldHands?: (requestId: string, accept: boolean) => void;
+  onCancelHoldHands?: () => void;
+  onEndHoldHands?: () => void;
   onFaceLeader: () => void;
   onLookAtPointedArtwork: (artworkId: string) => void;
   onOpenPointedArtwork: (artworkId: string) => void;
@@ -98,6 +102,8 @@ export const MultiplayerHud = memo(function MultiplayerHud(props: MultiplayerHud
   const [lastReadChatCount, setLastReadChatCount] = useState(0);
   const [heartFlash, setHeartFlash] = useState<{ text: string; nonce: number } | null>(null);
   const [emoteFlash, setEmoteFlash] = useState<{ text: string; nonce: number } | null>(null);
+  const [holdToast, setHoldToast] = useState<string | null>(null);
+  const [holdCountdownPct, setHoldCountdownPct] = useState<number>(100);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
   const setChatVisible = (next: boolean) => {
@@ -136,6 +142,46 @@ export const MultiplayerHud = memo(function MultiplayerHud(props: MultiplayerHud
     const timer = window.setTimeout(() => setEmoteFlash(null), 2600);
     return () => window.clearTimeout(timer);
   }, [mpState.lastEmote, locale]);
+
+  // Phase 9 — Hold hands gentle status toasts (declines, timeouts, distance/wall auto-end, rate-limit)
+  useEffect(() => {
+    if (mpState.holdEventNonce === 0) return;
+    const reason = mpState.holdState.reason;
+    if (!reason || mpState.holdState.status !== "idle") return;
+    const pName = mpState.partner?.displayName ?? t(locale, "app.name");
+    let msg: string | null = null;
+    if (reason === "declined") {
+      msg = t(locale, "emote.holdDeclinedToast", { name: pName });
+    } else if (reason === "timeout") {
+      msg = t(locale, "emote.holdTimeoutToast");
+    } else if (reason === "too_far") {
+      msg = t(locale, "emote.holdEndedDistanceToast");
+    } else if (reason === "wall_blocked") {
+      msg = t(locale, "emote.holdEndedWallToast");
+    } else if (reason === "rate_limited") {
+      msg = t(locale, "emote.holdRateLimitedToast");
+    }
+    if (!msg) return;
+    setHoldToast(msg);
+    const timer = window.setTimeout(() => setHoldToast(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [mpState.holdEventNonce, mpState.holdState.reason, mpState.holdState.status, mpState.partner?.displayName, locale]);
+
+  // 15 s hairline countdown progress for incoming Hold hands card
+  useEffect(() => {
+    if (mpState.holdState.status !== "incoming" || !mpState.holdState.expiresAt) {
+      setHoldCountdownPct(100);
+      return;
+    }
+    const expiresAt = mpState.holdState.expiresAt;
+    const tick = () => {
+      const remaining = Math.max(0, expiresAt - Date.now());
+      setHoldCountdownPct(Math.max(0, Math.min(100, (remaining / HOLD_HANDS_EXPIRE_MS) * 100)));
+    };
+    tick();
+    const id = window.setInterval(tick, 100);
+    return () => window.clearInterval(id);
+  }, [mpState.holdState.status, mpState.holdState.expiresAt]);
 
   // Safety: release Push-to-Talk immediately on window blur or visibility change
   useEffect(() => {
@@ -223,7 +269,7 @@ export const MultiplayerHud = memo(function MultiplayerHud(props: MultiplayerHud
     Boolean(mpState.pointedArtwork) ||
     (voiceState.status === "connected" && !voiceState.canPlaybackAudio) ||
     Boolean(voiceNoticeKey) ||
-    Boolean(heartFlash || emoteFlash);
+    Boolean(heartFlash || emoteFlash || holdToast);
 
   const chatBodyContent = (
     <>
@@ -404,11 +450,99 @@ export const MultiplayerHud = memo(function MultiplayerHud(props: MultiplayerHud
             </div>
           )}
 
-          {(heartFlash || emoteFlash) && (
+          {(heartFlash || emoteFlash || holdToast) && (
             <div data-testid="mp-reaction-toast" className="om-hud-banner om-hud-surface">
-              {heartFlash?.text ?? emoteFlash?.text}
+              {holdToast ?? heartFlash?.text ?? emoteFlash?.text}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Phase 9 — Hold Hands non-blocking bottom chips & incoming card (Section 8.2) */}
+      {mpState.holdState.status === "requesting" && (
+        <div
+          data-testid="hold-waiting-chip"
+          className="om-hold-bottom-slot"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="om-hud-banner om-hud-surface">
+            <span>
+              {t(locale, "emote.waitingFor", { name: partner?.displayName ?? t(locale, "app.name") })}
+            </span>
+            {props.onCancelHoldHands && (
+              <button
+                type="button"
+                data-testid="hold-cancel-btn"
+                onClick={props.onCancelHoldHands}
+                className="om-hud-banner-btn"
+              >
+                {t(locale, "emote.holdCancel")}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {mpState.holdState.status === "holding" && (
+        <div
+          data-testid="hold-active-chip"
+          className="om-hold-bottom-slot"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="om-hud-banner om-hud-surface">
+            <span>{t(locale, "emote.holdingHands")}</span>
+            {props.onEndHoldHands && (
+              <button
+                type="button"
+                data-testid="hold-let-go-btn"
+                onClick={props.onEndHoldHands}
+                className="om-hud-banner-btn om-hud-banner-btn--primary"
+              >
+                {t(locale, "emote.letGo")}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {mpState.holdState.status === "incoming" && mpState.holdState.requestId && (
+        <div
+          data-testid="hold-incoming-card"
+          role="status"
+          aria-live="polite"
+          className="om-hold-bottom-slot"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="om-hold-incoming-card">
+            <div className="om-hold-countdown-track" aria-hidden="true">
+              <div
+                data-testid="hold-countdown-bar"
+                className="om-hold-countdown-fill"
+                style={{ width: `${holdCountdownPct}%` }}
+              />
+            </div>
+            <p className="om-small om-hold-incoming-text">
+              {t(locale, "emote.incomingHold", { name: partner?.displayName ?? t(locale, "app.name") })}
+            </p>
+            <div className="om-hold-incoming-actions">
+              <Button
+                variant="primary"
+                size="md"
+                data-testid="hold-accept-btn"
+                onClick={() => props.onRespondHoldHands?.(mpState.holdState.requestId!, true)}
+              >
+                {t(locale, "emote.accept")}
+              </Button>
+              <Button
+                variant="secondary"
+                size="md"
+                data-testid="hold-decline-btn"
+                onClick={() => props.onRespondHoldHands?.(mpState.holdState.requestId!, false)}
+              >
+                {t(locale, "emote.notNow")}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
 

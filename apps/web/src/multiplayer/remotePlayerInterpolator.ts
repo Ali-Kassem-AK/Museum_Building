@@ -40,6 +40,7 @@ export interface InterpolatedPartnerState {
   z: number;
   rotYDeg: number;
   emoteId: MuseumEmoteId | null;
+  emoteStartedAtMs: number;
   emoteUntilMs: number;
   voiceConnected: boolean;
   voiceMuted: boolean;
@@ -95,6 +96,7 @@ export class RemotePartnerInterpolator {
     z: 0,
     rotYDeg: 0,
     emoteId: null,
+    emoteStartedAtMs: 0,
     emoteUntilMs: 0,
     voiceConnected: false,
     voiceMuted: true,
@@ -185,6 +187,8 @@ export class RemotePartnerInterpolator {
     this.current.cameraMode = snapshot.cameraMode;
     this.current.animState = snapshot.animState;
     this.current.emoteId = snapshot.emoteId;
+    this.current.emoteStartedAtMs =
+      snapshot.emoteStartedAtMs ?? (snapshot.emoteId ? Date.now() : 0);
     this.current.emoteUntilMs = snapshot.emoteUntilMs;
     this.current.voiceConnected = snapshot.voiceConnected;
     this.current.voiceMuted = snapshot.voiceMuted;

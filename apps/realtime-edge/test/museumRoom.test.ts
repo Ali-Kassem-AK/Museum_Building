@@ -836,4 +836,239 @@ describe("Phase 6 — Authenticated Private Museum Durable Object Room", () => {
       expect(hostAfter?.avatar?.base).toBe("female");
     }
   });
+
+  it("Phase 9: enforces server-authoritative Hold hands (distance, LOS, crossing, timeout, rate limit, spoofed accept, auto-end, disconnect, legacy happy)", async () => {
+    const h = createHarness();
+    const ctrl = h.makeController();
+    const museumId = "museum_phase9_hold";
+
+    const host = h.connectClient(ctrl, museumId);
+    const guest = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await h.mintTicket(museumId, "host"), protocolVersion: 2 }),
+    );
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await h.mintTicket(museumId, "guest"), protocolVersion: 2 }),
+    );
+    // Spawns are host=(1,1) and guest=(2,1) => 1.0 m apart (<= 1.6 m)
+
+    // 1. Legacy happy emote works with synchronized startedAt
+    host.sent.length = 0;
+    guest.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "emote", emoteId: "happy" }));
+    const happyMsg = guest.sent.find((m) => m.type === "emote");
+    expect(happyMsg).toMatchObject({ type: "emote", emoteId: "happy", startedAt: h.getNow() });
+
+    // 2. Malformed hold message rejected cleanly
+    host.sent.length = 0;
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "hold_respond", requestId: "", accept: "yes" }),
+    );
+    expect(host.sent[0]).toMatchObject({ type: "error", code: "invalid_message" });
+
+    // 3. Wall-blocked request rejected cleanly
+    host.sent.length = 0;
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "hold_request", losClear: false }),
+    );
+    expect(host.sent[0]).toMatchObject({ type: "hold_state", status: "idle", reason: "wall_blocked" });
+
+    // 4. Valid request within 1.6 m -> host sees requesting, guest sees incoming
+    host.sent.length = 0;
+    guest.sent.length = 0;
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "hold_request", losClear: true }),
+    );
+    const hostReq = host.sent.find((m) => m.type === "hold_state");
+    const guestInc = guest.sent.find((m) => m.type === "hold_state");
+    expect(hostReq).toMatchObject({ type: "hold_state", status: "requesting" });
+    expect(guestInc).toMatchObject({ type: "hold_state", status: "incoming" });
+    const reqId = guestInc?.type === "hold_state" ? guestInc.requestId : null;
+    expect(reqId).toBeTruthy();
+
+    // 5. Spoofed acceptance by requester is REJECTED (client can never declare partner accepted!)
+    host.sent.length = 0;
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "hold_respond", requestId: reqId, accept: true }),
+    );
+    expect(host.sent[0]).toMatchObject({ type: "error", code: "invalid_message" });
+
+    // 6. Crossing request from guest coalesces into single incoming request (never duplicates)
+    guest.sent.length = 0;
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "hold_request", losClear: true }),
+    );
+    expect(guest.sent[0]).toMatchObject({ type: "hold_state", status: "incoming", requestId: reqId });
+
+    // 7. Decline transitions both to idle with reason declined
+    host.sent.length = 0;
+    guest.sent.length = 0;
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "hold_respond", requestId: reqId, accept: false }),
+    );
+    expect(host.sent[0]).toMatchObject({ type: "hold_state", status: "idle", reason: "declined" });
+    expect(guest.sent[0]).toMatchObject({ type: "hold_state", status: "idle", reason: "declined" });
+
+    // 8. Request #2 + Cancel
+    host.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_request" }));
+    host.sent.length = 0;
+    guest.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_cancel" }));
+    expect(host.sent[0]).toMatchObject({ type: "hold_state", status: "idle", reason: "cancelled" });
+    expect(guest.sent[0]).toMatchObject({ type: "hold_state", status: "idle", reason: "cancelled" });
+
+    // 9. Request #3 + 15 s timeout expiry
+    host.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_request" }));
+    h.advanceMs(15_500);
+    host.sent.length = 0;
+    guest.sent.length = 0;
+    // Trigger lazy expiry check via move
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({
+        type: "move",
+        x: 1.05,
+        y: 0,
+        z: 1,
+        rotY: 0,
+        animState: "idle",
+        cameraMode: "first",
+        seq: 1,
+      }),
+    );
+    expect(host.sent.some((m) => m.type === "hold_state" && m.status === "idle" && m.reason === "timeout")).toBe(true);
+
+    // 10. Request #4 within 30 s hits rate limit (max 3 per 30 s)
+    host.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_request" }));
+    expect(host.sent.some((m) => m.type === "error" && m.code === "rate_limited")).toBe(true);
+    expect(host.sent.some((m) => m.type === "hold_state" && m.reason === "rate_limited")).toBe(true);
+
+    // 11. Advance past 30 s window -> move > 1.6 m -> request fails with too_far
+    h.advanceMs(31_000);
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({
+        type: "move",
+        x: 4.5,
+        y: 0,
+        z: 1,
+        rotY: 180,
+        animState: "idle",
+        cameraMode: "first",
+        seq: 1,
+      }),
+    );
+    host.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_request" }));
+    expect(host.sent[0]).toMatchObject({ type: "hold_state", status: "idle", reason: "too_far" });
+
+    // 12. Move back within 1.6 m -> request -> accept -> holding -> distance > 2.2 m for 0.8 s auto-ends
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({
+        type: "move",
+        x: 2.0,
+        y: 0,
+        z: 1,
+        rotY: 180,
+        animState: "idle",
+        cameraMode: "first",
+        seq: 2,
+      }),
+    );
+    guest.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_request" }));
+    const inc2 = guest.sent.find((m) => m.type === "hold_state");
+    const reqId2 = inc2?.type === "hold_state" ? inc2.requestId! : "";
+
+    host.sent.length = 0;
+    guest.sent.length = 0;
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "hold_respond", requestId: reqId2, accept: true, losClear: true }),
+    );
+    expect(host.sent[0]).toMatchObject({ type: "hold_state", status: "holding", reason: "accepted" });
+    expect(guest.sent[0]).toMatchObject({ type: "hold_state", status: "holding", reason: "accepted" });
+
+    // Move > 2.2 m away: at 0.3 s still holding, at 0.85 s auto-ended!
+    host.sent.length = 0;
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({
+        type: "move",
+        x: 4.0,
+        y: 0,
+        z: 1,
+        rotY: 180,
+        animState: "walk",
+        cameraMode: "first",
+        seq: 3,
+      }),
+    );
+    expect(host.sent.some((m) => m.type === "hold_state" && m.status === "idle")).toBe(false);
+    h.advanceMs(850);
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({
+        type: "move",
+        x: 4.1,
+        y: 0,
+        z: 1,
+        rotY: 180,
+        animState: "idle",
+        cameraMode: "first",
+        seq: 4,
+      }),
+    );
+    expect(host.sent.some((m) => m.type === "hold_state" && m.status === "idle" && m.reason === "too_far")).toBe(true);
+
+    // 13. Re-enter holding -> sit emote cancels holding; then re-enter -> wall_blocked & disconnect cancel holding
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({
+        type: "move",
+        x: 2.0,
+        y: 0,
+        z: 1,
+        rotY: 180,
+        animState: "idle",
+        cameraMode: "first",
+        seq: 5,
+      }),
+    );
+    h.advanceMs(31_000);
+    guest.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_request" }));
+    const reqId3 = (guest.sent.find((m) => m.type === "hold_state") as { requestId?: string })?.requestId ?? "";
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "hold_respond", requestId: reqId3, accept: true }),
+    );
+    host.sent.length = 0;
+    await ctrl.handleMessage(guest as unknown as WebSocket, JSON.stringify({ type: "emote", emoteId: "sit" }));
+    expect(host.sent.some((m) => m.type === "hold_state" && m.status === "idle" && m.reason === "emote_cancelled")).toBe(true);
+
+    // Re-enter holding -> disconnect ends holding cleanly
+    guest.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_request" }));
+    const reqId4 = (guest.sent.find((m) => m.type === "hold_state") as { requestId?: string })?.requestId ?? "";
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "hold_respond", requestId: reqId4, accept: true }),
+    );
+    host.sent.length = 0;
+    ctrl.handleClose(guest as unknown as WebSocket, 1000, "client_leave");
+    expect(host.sent.some((m) => m.type === "hold_state" && m.status === "idle" && m.reason === "disconnected")).toBe(true);
+  });
 });

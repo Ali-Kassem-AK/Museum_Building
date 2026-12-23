@@ -36,12 +36,28 @@ export const MUSEUM_RT_MAX_FRAME_BYTES = 2_048;
 export const MUSEUM_RT_CHAT_MAX_LENGTH = 280;
 export const MUSEUM_RT_CHAT_WINDOW_MS = 10_000;
 export const MUSEUM_RT_CHAT_MAX_PER_WINDOW = 6;
-export const MUSEUM_RT_EMOTE_COOLDOWN_MS = 1_200;
+export const MUSEUM_RT_EMOTE_COOLDOWN_MS = 1_000;
 export const MUSEUM_RT_HEART_COOLDOWN_MS = 400;
 export const MUSEUM_RT_POINTER_COOLDOWN_MS = 350;
 export const MUSEUM_RT_PROFILE_MAX_BYTES = 1_024;
 export const MUSEUM_RT_PROFILE_COOLDOWN_MS = 2_000;
 export const MUSEUM_RT_DISPLAY_NAME_MAX = 32;
+
+// Phase 9 — Synchronized emote durations & Hold hands server-authoritative constants (Section 8)
+export const MUSEUM_EMOTE_DURATIONS_MS = {
+  wave: 2_200,
+  heart: 2_400,
+  happy: 1_600,
+  dance: 12_000,
+  sit: 0, // 0 = continuous until cancelled
+} as const;
+
+export const HOLD_HANDS_REQUEST_MAX_DIST_M = 1.6;
+export const HOLD_HANDS_BREAK_DIST_M = 2.2;
+export const HOLD_HANDS_BREAK_GRACE_MS = 800;
+export const HOLD_HANDS_EXPIRE_MS = 15_000;
+export const HOLD_HANDS_RATE_WINDOW_MS = 30_000;
+export const HOLD_HANDS_MAX_REQUESTS_PER_WINDOW = 3;
 
 /**
  * Canonicalizes any finite angle in degrees into `[-180, 180)`.
@@ -222,6 +238,41 @@ export const MuseumRtEmoteMessageSchema = z
   })
   .strict();
 
+export const MuseumRtEmoteCancelMessageSchema = z
+  .object({
+    type: z.literal("emote_cancel"),
+  })
+  .strict();
+
+export const MuseumRtHoldRequestSchema = z
+  .object({
+    type: z.literal("hold_request"),
+    losClear: z.boolean().optional(),
+  })
+  .strict();
+
+export const MuseumRtHoldRespondSchema = z
+  .object({
+    type: z.literal("hold_respond"),
+    requestId: z.string().trim().min(1).max(64),
+    accept: z.boolean(),
+    losClear: z.boolean().optional(),
+  })
+  .strict();
+
+export const MuseumRtHoldCancelSchema = z
+  .object({
+    type: z.literal("hold_cancel"),
+  })
+  .strict();
+
+export const MuseumRtHoldEndSchema = z
+  .object({
+    type: z.literal("hold_end"),
+    reason: z.enum(["user", "wall_blocked"]).optional(),
+  })
+  .strict();
+
 export const MuseumRtHeartMessageSchema = z
   .object({
     type: z.literal("heart"),
@@ -277,7 +328,12 @@ export const MuseumRtClientMessageSchema = z.discriminatedUnion("type", [
   MuseumRtProfileMessageSchema,
   MuseumRtChatMessageSchema,
   MuseumRtEmoteMessageSchema,
+  MuseumRtEmoteCancelMessageSchema,
   MuseumRtHeartMessageSchema,
+  MuseumRtHoldRequestSchema,
+  MuseumRtHoldRespondSchema,
+  MuseumRtHoldCancelSchema,
+  MuseumRtHoldEndSchema,
   MuseumRtFollowRequestSchema,
   MuseumRtFollowRespondSchema,
   MuseumRtFollowStopSchema,
@@ -305,6 +361,7 @@ export interface MuseumRtPlayerSnapshot {
   vz?: number;
   lastAckSeq: number;
   emoteId: MuseumEmoteId | null;
+  emoteStartedAtMs?: number;
   emoteUntilMs: number;
   voiceConnected: boolean;
   voiceMuted: boolean;
@@ -336,6 +393,32 @@ export interface MuseumRtFollowState {
   leaderParticipantId?: string | null;
   followerParticipantId?: string | null;
   updatedAt: number;
+}
+
+export type HoldHandsStatus = "idle" | "requesting" | "incoming" | "holding";
+
+export type HoldHandsReason =
+  | "requested"
+  | "accepted"
+  | "declined"
+  | "cancelled"
+  | "timeout"
+  | "too_far"
+  | "wall_blocked"
+  | "emote_cancelled"
+  | "disconnected"
+  | "room_closed"
+  | "rate_limited"
+  | "no_partner"
+  | "invalid";
+
+export interface MuseumRtHoldState {
+  status: HoldHandsStatus;
+  requestId: string | null;
+  requesterParticipantId?: string | null;
+  targetParticipantId?: string | null;
+  expiresAt?: number | null;
+  reason?: HoldHandsReason;
 }
 
 export interface MuseumRtPointedArtwork {
@@ -389,6 +472,7 @@ export type MuseumRtServerMessage =
       serverTime: number;
       players: MuseumRtPlayerSnapshot[];
       followState: MuseumRtFollowState;
+      holdState?: MuseumRtHoldState;
       pointedArtwork: MuseumRtPointedArtwork | null;
     }
   | {
@@ -435,7 +519,18 @@ export type MuseumRtServerMessage =
       senderParticipantId?: string;
       senderName: string;
       emoteId: MuseumEmoteId;
+      startedAt?: number;
       ts: number;
+    }
+  | {
+      type: "hold_state";
+      museumId: string;
+      status: HoldHandsStatus;
+      requestId: string | null;
+      requesterParticipantId?: string | null;
+      targetParticipantId?: string | null;
+      expiresAt?: number | null;
+      reason?: HoldHandsReason;
     }
   | {
       type: "heart";

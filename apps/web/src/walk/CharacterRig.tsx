@@ -1,7 +1,9 @@
 import { type MutableRefObject, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
+import type * as THREE from "three";
 import {
   resolveAvatarAppearance,
+  type MuseumEmoteId,
   type ResolvedAvatarAppearance,
 } from "@our-museum/shared";
 import {
@@ -10,8 +12,30 @@ import {
   type AvatarBoneRefs,
 } from "../avatar/AvatarFigure.js";
 import { getAvatarProportions } from "../avatar/avatarGeometry.js";
+import {
+  applyAvatarPoseToBones,
+  applyHoldHandsArmReach,
+  createEmoteBoneOverlay,
+  evaluateEmotePose,
+  findNearbyBench,
+  updateInstancedHeartParticles,
+} from "../avatar/emoteAnimations.js";
+import type { BenchSeatSpec } from "../themes/kit/props.js";
 import type { CharacterPose } from "./characterAnimation.js";
 import type { CharacterBase, WalkStepSnapshot } from "./walkController.js";
+
+export interface LocalEmotePlaybackState {
+  emoteId: MuseumEmoteId | null;
+  startedAtMs: number;
+  standUpProgress: number;
+}
+
+export interface HoldHandsPoseContext {
+  holding: boolean;
+  partnerX: number;
+  partnerY: number;
+  partnerZ: number;
+}
 
 /**
  * Local player 3D character rig backed by the single shared `AvatarFigure` builder.
@@ -23,6 +47,9 @@ export function CharacterRig({
   useLambert = false,
   walkStateRef,
   animPoseRef,
+  localEmoteRef,
+  holdPoseRef,
+  benchesRef,
   forceVisibleRef,
 }: {
   base: CharacterBase;
@@ -30,12 +57,20 @@ export function CharacterRig({
   useLambert?: boolean;
   walkStateRef: MutableRefObject<WalkStepSnapshot>;
   animPoseRef: MutableRefObject<CharacterPose>;
+  localEmoteRef?: MutableRefObject<LocalEmotePlaybackState>;
+  holdPoseRef?: MutableRefObject<HoldHandsPoseContext>;
+  benchesRef?: MutableRefObject<readonly BenchSeatSpec[]>;
   forceVisibleRef?: MutableRefObject<boolean>;
 }) {
   const boneRefs = useRef<AvatarBoneRefs>(createEmptyAvatarBoneRefs());
+  const heartParticlesRef = useRef<THREE.InstancedMesh | null>(null);
+  const emoteOverlayRef = useRef(createEmoteBoneOverlay());
 
   const resolvedAppearance = useMemo(
-    () => (appearance ? resolveAvatarAppearance(appearance, base) : resolveAvatarAppearance({ base }, base)),
+    () =>
+      appearance
+        ? resolveAvatarAppearance(appearance, base)
+        : resolveAvatarAppearance({ base }, base),
     [appearance, base],
   );
 
@@ -58,48 +93,52 @@ export function CharacterRig({
 
     if (!shouldShow) return;
 
-    if (bones.hips) {
-      bones.hips.position.y = proportions.hipY + pose.torsoBobY;
+    const emoteState = localEmoteRef?.current;
+    const overlay = emoteOverlayRef.current;
+    const isOnBench =
+      emoteState?.emoteId === "sit" &&
+      findNearbyBench(snap.playerPos.x, snap.playerPos.z, benchesRef?.current) !== null;
+    const elapsedSec =
+      emoteState && emoteState.emoteId ? Math.max(0, (Date.now() - emoteState.startedAtMs) / 1000) : -1;
+
+    evaluateEmotePose(
+      emoteState?.emoteId ?? null,
+      elapsedSec,
+      emoteState?.standUpProgress ?? 0,
+      isOnBench,
+      overlay,
+    );
+
+    applyAvatarPoseToBones(bones, proportions, pose, overlay);
+
+    // Hold hands two-bone arm-reach pose toward shared midpoint (Section 8.2)
+    const hold = holdPoseRef?.current;
+    if (hold?.holding && overlay.weight < 0.5) {
+      applyHoldHandsArmReach(
+        bones,
+        proportions,
+        snap.playerPos.x,
+        snap.playerPos.y,
+        snap.playerPos.z,
+        snap.characterRotYRad,
+        hold.partnerX,
+        hold.partnerY,
+        hold.partnerZ,
+      );
     }
-    if (bones.spine) {
-      bones.spine.rotation.x = pose.torsoLeanX * 0.6;
-    }
-    if (bones.chest) {
-      bones.chest.rotation.x = pose.torsoLeanX * 0.4;
-    }
-    if (bones.head) {
-      bones.head.rotation.z = pose.headTiltZ;
-    }
-    if (bones.upperArmL) {
-      bones.upperArmL.rotation.x = pose.leftArmRotX;
-    }
-    if (bones.forearmL) {
-      bones.forearmL.rotation.x = Math.min(0, pose.leftArmRotX * 0.35 - 0.08);
-    }
-    if (bones.upperArmR) {
-      bones.upperArmR.rotation.x = pose.rightArmRotX;
-    }
-    if (bones.forearmR) {
-      bones.forearmR.rotation.x = Math.min(0, pose.rightArmRotX * 0.35 - 0.08);
-    }
-    if (bones.thighL) {
-      bones.thighL.rotation.x = pose.leftLegRotX;
-    }
-    if (bones.shinL) {
-      bones.shinL.rotation.x = Math.max(0, -pose.leftLegRotX * 0.52);
-    }
-    if (bones.thighR) {
-      bones.thighR.rotation.x = pose.rightLegRotX;
-    }
-    if (bones.shinR) {
-      bones.shinR.rotation.x = Math.max(0, -pose.rightLegRotX * 0.52);
-    }
+
+    updateInstancedHeartParticles(
+      heartParticlesRef.current,
+      overlay.heartEffectProgress,
+      proportions.hipY + proportions.spineOffsetY + proportions.chestOffsetY,
+    );
   });
 
   return (
     <AvatarFigure
       appearance={resolvedAppearance}
       boneRefs={boneRefs}
+      heartParticlesRef={heartParticlesRef}
       useLambert={useLambert}
       showBlobShadow
     />

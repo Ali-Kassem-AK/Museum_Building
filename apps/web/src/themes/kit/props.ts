@@ -30,6 +30,12 @@ export interface SphereInstanceSpec {
   color: string;
 }
 
+export interface BenchSeatSpec {
+  x: number;
+  z: number;
+  rotY: number;
+}
+
 export interface ThemePropsSceneData {
   boxes: BoxInstanceSpec[];
   cylinders: CylinderInstanceSpec[];
@@ -38,6 +44,7 @@ export interface ThemePropsSceneData {
   flickerGlows: BoxInstanceSpec[];
   blobShadows: PlaneDecalSpec[];
   colliders: MuseumCollider[];
+  benches: BenchSeatSpec[];
   placedCount: number;
   skippedCount: number;
 }
@@ -447,9 +454,21 @@ export function buildThemePropsAndColliders(
     flickerGlows: [],
     blobShadows: [],
     colliders: [],
+    benches: [],
     placedCount: 0,
     skippedCount: 0,
   };
+
+  // Seed benches list with layout-emitted benches too so sit detection finds every bench
+  for (const lp of layout.props ?? []) {
+    if (lp.propId.toLowerCase().includes("bench")) {
+      out.benches.push({
+        x: lp.position[0],
+        z: lp.position[2],
+        rotY: (lp.rotationY * Math.PI) / 180,
+      });
+    }
+  }
 
   const propsDef = pack.props ?? [];
   if (propsDef.length === 0) return out;
@@ -591,6 +610,9 @@ export function buildThemePropsAndColliders(
         );
         placedInRoom += 1;
         out.placedCount += 1;
+        if (kind === "bench" || kind === "armchair") {
+          out.benches.push({ x: cand.x, z: cand.z, rotY: cand.rotY });
+        }
 
         if (!nonBlocking) {
           placedTrackers.push({ x: cand.x, z: cand.z, radius });

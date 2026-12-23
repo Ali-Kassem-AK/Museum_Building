@@ -63,6 +63,7 @@ export interface HudMenuSheetProps {
   onCaptureSelfie?: () => void;
   onRequestFollow?: () => void;
   onStopFollow?: () => void;
+  onOpenReactions?: () => void;
   onSendEmote?: (emoteId: MuseumEmoteId) => void;
   onSendHeart?: () => void;
   onSetPtt?: (active: boolean) => void;
@@ -114,6 +115,7 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
     onCaptureSelfie,
     onRequestFollow,
     onStopFollow,
+    onOpenReactions,
     onSendEmote,
     onSendHeart,
     onSetPtt,
@@ -410,43 +412,61 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
           </section>
         )}
 
-        {/* Multiplayer: Reactions (Section 8.2, R-162) */}
-        {mpState && onSendEmote && (
+        {/* Reactions (Section 8.3: compact Reactions sheet trigger + existing multiplayer quick actions) */}
+        {(onOpenReactions || (mpState && onSendEmote)) && (
           <section className="om-hud-menu-section">
-            <p className="om-caption om-hud-menu-label">{t(locale, "walk.menuSectionReactions")}</p>
-            <div data-testid="mp-emote-wheel" className="om-reactions-grid">
-              {REACTION_ITEMS.filter((item) => MUSEUM_EMOTE_IDS.includes(item.id)).map(
-                ({ id, labelKey, Icon }) => (
+            <p className="om-caption om-hud-menu-label">{t(locale, "emote.reactionsBtn")}</p>
+            {onOpenReactions && (
+              <div className="om-hud-menu-row">
+                <Button
+                  variant="secondary"
+                  size="md"
+                  data-testid="hud-open-reactions-btn"
+                  leadingIcon={<Hand size={16} strokeWidth={1.5} />}
+                  onClick={() => {
+                    onClose();
+                    onOpenReactions();
+                  }}
+                >
+                  {t(locale, "emote.reactionsBtn")}
+                </Button>
+              </div>
+            )}
+            {mpState && onSendEmote && (
+              <div data-testid="mp-emote-wheel" className="om-reactions-grid">
+                {REACTION_ITEMS.filter((item) => MUSEUM_EMOTE_IDS.includes(item.id)).map(
+                  ({ id, labelKey, Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      data-testid={`mp-emote-${id}`}
+                      className="om-reaction-tile"
+                      onClick={() => {
+                        onSendEmote(id);
+                        onClose();
+                      }}
+                    >
+                      <Icon size={20} strokeWidth={1.5} aria-hidden="true" />
+                      <span>{t(locale, labelKey)}</span>
+                    </button>
+                  ),
+                )}
+                {onSendHeart && (
                   <button
-                    key={id}
                     type="button"
-                    data-testid={`mp-emote-${id}`}
+                    data-testid="mp-quick-heart-btn"
                     className="om-reaction-tile"
                     onClick={() => {
-                      onSendEmote(id);
+                      onSendHeart();
                       onClose();
                     }}
                   >
-                    <Icon size={20} strokeWidth={1.5} aria-hidden="true" />
-                    <span>{t(locale, labelKey)}</span>
+                    <HeartHandshake size={20} strokeWidth={1.5} aria-hidden="true" />
+                    <span>{t(locale, "mp.quickHeart")}</span>
                   </button>
-                ),
-              )}
-              {onSendHeart && (
-                <button
-                  type="button"
-                  data-testid="mp-quick-heart-btn"
-                  className="om-reaction-tile"
-                  onClick={() => {
-                    onSendHeart();
-                    onClose();
-                  }}
-                >
-                  <HeartHandshake size={20} strokeWidth={1.5} aria-hidden="true" />
-                  <span>{t(locale, "mp.quickHeart")}</span>
-                </button>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </section>
         )}
       </div>

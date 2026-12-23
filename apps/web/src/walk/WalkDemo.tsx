@@ -13,12 +13,16 @@ import { ArrowLeft, Eye, Menu, Mic, MicOff, X } from "lucide-react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type * as THREE from "three";
 import {
+  HOLD_HANDS_REQUEST_MAX_DIST_M,
+  MUSEUM_EMOTE_DURATIONS_MS,
+  MUSEUM_RT_EMOTE_COOLDOWN_MS,
   resolveAvatarAppearance,
   switchAvatarBase,
   type GuestbookEntry,
   type MuseumArtwork,
   type MuseumCollider,
   type MuseumEmoteId,
+  type MuseumRtHoldState,
   type MuseumWallText,
   type ResolvedAvatarAppearance,
 } from "@our-museum/shared";
@@ -28,7 +32,8 @@ import { useAppStore, type GeneratedWalkSession } from "../store.js";
 import "./hud.css";
 import { generateDemoArtworksForLayout } from "../artwork/demoArtworks.js";
 import { resolveHostSpawn } from "./generatedLayoutMeshData.js";
-import { buildThemePropsAndColliders } from "../themes/kit/props.js";
+import { buildThemePropsAndColliders, type BenchSeatSpec } from "../themes/kit/props.js";
+import { hasClearLineOfSight, SIT_STANDUP_SEC } from "../avatar/emoteAnimations.js";
 import { ThemeAudioEngine } from "../themes/runtime/audioEngine.js";
 import { useThemePack } from "../themes/runtime/loader.js";
 import type {
@@ -126,8 +131,13 @@ import {
   type CharacterAnimState,
   type CharacterPose,
 } from "./characterAnimation.js";
-import { CharacterRig } from "./CharacterRig.js";
+import {
+  CharacterRig,
+  type HoldHandsPoseContext,
+  type LocalEmotePlaybackState,
+} from "./CharacterRig.js";
 import { HudMenuSheet } from "./HudMenuSheet.js";
+import { ReactionsSheet, type HoldHandsDisableReason } from "./ReactionsSheet.js";
 import { PHASE1_TEST_ROOM } from "./testRoomFixture.js";
 import {
   AdaptiveQualityMonitor,
@@ -216,6 +226,13 @@ declare global {
       animState: CharacterAnimState;
       characterBase: CharacterBase;
       localAvatar?: ResolvedAvatarAppearance;
+      localEmote?: MuseumEmoteId | null;
+      holdState?: MuseumRtHoldState | null;
+      triggerEmote?: (emoteId: MuseumEmoteId) => void;
+      requestHoldHands?: () => void;
+      respondHoldHands?: (requestId: string, accept: boolean) => void;
+      cancelHoldHands?: () => void;
+      endHoldHands?: () => void;
       audio: { muted: boolean; unlocked: boolean; footstepsPlayed: number };
       perf: WalkPerfSnapshot;
       pointerLocked: boolean;
@@ -444,6 +461,15 @@ function WalkRigLoop({
   audioRef,
   walkStateRef,
   animPoseRef,
+  localEmoteRef,
+  holdPoseRef,
+  benchesRef,
+  onEmoteAutoEnded,
+  onHoldWallBlocked,
+  holdStatusRef,
+  remoteRegistryRef,
+  layoutWallsRef,
+  layoutDoorsRef,
   perfRef,
   debugOpen,
   onPerfSample,
@@ -466,6 +492,15 @@ function WalkRigLoop({
   audioRef: MutableRefObject<ThemeAudioEngine>;
   walkStateRef: MutableRefObject<WalkStepSnapshot>;
   animPoseRef: MutableRefObject<CharacterPose>;
+  localEmoteRef: MutableRefObject<LocalEmotePlaybackState>;
+  holdPoseRef: MutableRefObject<HoldHandsPoseContext>;
+  benchesRef: MutableRefObject<readonly BenchSeatSpec[]>;
+  onEmoteAutoEnded: () => void;
+  onHoldWallBlocked: () => void;
+  holdStatusRef: MutableRefObject<MuseumRtHoldState["status"]>;
+  remoteRegistryRef: MutableRefObject<RemotePlayersRegistry>;
+  layoutWallsRef: MutableRefObject<readonly import("@our-museum/shared").MuseumLayout["walls"][number][]>;
+  layoutDoorsRef: MutableRefObject<readonly import("@our-museum/shared").MuseumLayout["doors"][number][]>;
   perfRef: MutableRefObject<WalkPerfSnapshot>;
   debugOpen: boolean;
   onPerfSample: (sample: WalkPerfSnapshot) => void;
@@ -481,8 +516,13 @@ function WalkRigLoop({
   const frameCountRef = useRef(0);
   const startedAtRef = useRef(performance.now());
   const lastReportRef = useRef(performance.now());
+  const lastHoldWallCheckRef = useRef(0);
   const allTimeMinRef = useRef(Number.POSITIVE_INFINITY);
   const firstFrameFiredRef = useRef(false);
+  const standUpInputGateRef = useRef({
+    getMovementIntent: () => ({ right: 0, forward: 0, run: false }),
+    consumeLookDelta: () => inputRef.current.consumeLookDelta(),
+  });
 
   useEffect(() => {
     sceneBridgeRef.current = { gl, scene };
@@ -515,13 +555,73 @@ function WalkRigLoop({
     if (steppedTier && onAdaptiveStepDown) {
       onAdaptiveStepDown(steppedTier);
     }
+    // 0b. Emote lifecycle: walking cancels one-shots/loops; from sit, stand up cleanly over 350 ms first
+    const intent = inputRef.current.getMovementIntent();
+    const wantsMove = Math.abs(intent.right) > 0.05 || Math.abs(intent.forward) > 0.05;
+    const em = localEmoteRef.current;
+    let gateLocomotionForStandUp = false;
+    if (em.emoteId !== null) {
+      const durMs = MUSEUM_EMOTE_DURATIONS_MS[em.emoteId];
+      if (durMs > 0 && Date.now() - em.startedAtMs >= durMs) {
+        em.emoteId = null;
+        em.standUpProgress = 0;
+        onEmoteAutoEnded();
+      } else if (em.emoteId === "sit") {
+        if (wantsMove || em.standUpProgress > 0) {
+          em.standUpProgress += Math.min(0.05, delta) / SIT_STANDUP_SEC;
+          if (em.standUpProgress >= 1) {
+            em.emoteId = null;
+            em.standUpProgress = 0;
+            mpClientRef.current?.cancelEmote();
+            onEmoteAutoEnded();
+          } else {
+            gateLocomotionForStandUp = true;
+          }
+        }
+      } else if (wantsMove) {
+        em.emoteId = null;
+        em.standUpProgress = 0;
+        mpClientRef.current?.cancelEmote();
+        onEmoteAutoEnded();
+      }
+    }
+
     // 1. Step movement, collision & dual camera controller (zero React state updates)
     const snap = controllerRef.current.step(
       delta,
-      inputRef.current,
+      gateLocomotionForStandUp
+        ? (standUpInputGateRef.current as unknown as WalkInputController)
+        : inputRef.current,
       colliders,
     );
     walkStateRef.current = snap;
+
+    // 1b. Update Hold hands pose context & wall separation check (zero React state updates)
+    const isHolding = holdStatusRef.current === "holding";
+    const partnerState = remoteRegistryRef.current.getPrimaryState();
+    if (isHolding && partnerState && partnerState.visible) {
+      holdPoseRef.current.holding = true;
+      holdPoseRef.current.partnerX = partnerState.x;
+      holdPoseRef.current.partnerY = partnerState.y;
+      holdPoseRef.current.partnerZ = partnerState.z;
+      const nowWallCheck = performance.now();
+      if (nowWallCheck - lastHoldWallCheckRef.current >= 220) {
+        lastHoldWallCheckRef.current = nowWallCheck;
+        const losClear = hasClearLineOfSight(
+          snap.playerPos.x,
+          snap.playerPos.z,
+          partnerState.x,
+          partnerState.z,
+          layoutWallsRef.current,
+          layoutDoorsRef.current,
+        );
+        if (!losClear) {
+          onHoldWallBlocked();
+        }
+      }
+    } else {
+      holdPoseRef.current.holding = false;
+    }
 
     // 2. Step character animation state machine & trigger procedural footsteps
     const pose = animatorRef.current.update(delta, snap.actualSpeed, characterBase);
@@ -598,6 +698,9 @@ function WalkRigLoop({
       useLambert={useLambertMaterials}
       walkStateRef={walkStateRef}
       animPoseRef={animPoseRef}
+      localEmoteRef={localEmoteRef}
+      holdPoseRef={holdPoseRef}
+      benchesRef={benchesRef}
       forceVisibleRef={forceLocalVisibleRef}
     />
   );
@@ -759,6 +862,9 @@ export function WalkDemo() {
   const [pointerLocked, setPointerLocked] = useState(false);
   const [copied, setCopied] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [reactionsOpen, setReactionsOpen] = useState(false);
+  const [activeLocalEmote, setActiveLocalEmote] = useState<MuseumEmoteId | null>(null);
+  const [holdDisabledReason, setHoldDisabledReason] = useState<HoldHandsDisableReason>("no_partner");
   const [chatOpen, setChatOpen] = useState(false);
   const [keepsakesOpen, setKeepsakesOpen] = useState(false);
   const [tabHidden, setTabHidden] = useState<boolean>(() =>
@@ -907,6 +1013,29 @@ export function WalkDemo() {
   const themePropsRef = useRef(themePropsData);
   const interactedMoveRef = useRef(false);
   const interactedLookRef = useRef(false);
+
+  const localEmoteRef = useRef<LocalEmotePlaybackState>({
+    emoteId: null,
+    startedAtMs: 0,
+    standUpProgress: 0,
+  });
+  const lastLocalEmoteAtRef = useRef<number>(0);
+  const holdPoseRef = useRef<HoldHandsPoseContext>({
+    holding: false,
+    partnerX: 0,
+    partnerY: 0,
+    partnerZ: 0,
+  });
+  const benchesRef = useRef<readonly BenchSeatSpec[]>([]);
+  benchesRef.current = themePropsData?.benches ?? [];
+  const holdStatusRef = useRef<MuseumRtHoldState["status"]>("idle");
+  holdStatusRef.current = mpState?.holdState?.status ?? "idle";
+  const layoutWallsRef = useRef(walkSession?.layout.walls ?? []);
+  layoutWallsRef.current = walkSession?.layout.walls ?? [];
+  const layoutDoorsRef = useRef(walkSession?.layout.doors ?? []);
+  layoutDoorsRef.current = walkSession?.layout.doors ?? [];
+  const menuLongPressTimerRef = useRef<number | null>(null);
+  const menuLongPressTriggeredRef = useRef<boolean>(false);
 
   const localAvatarRef = useRef<ResolvedAvatarAppearance>(localAvatar);
   localAvatarRef.current = localAvatar;
@@ -1073,6 +1202,7 @@ export function WalkDemo() {
   // HUD Auto-Hide after 4s idle while walking; paused when any overlay/sheet/modal is open (R-164, R-242)
   const overlayBlocksAutoHide =
     menuOpen ||
+    reactionsOpen ||
     chatOpen ||
     guestbookOpen ||
     characterModalOpen ||
@@ -1158,7 +1288,7 @@ export function WalkDemo() {
 
     const client = new MuseumMultiplayerClient(mpConfig, {
       onStateChange: (next) => {
-        const urgentKey = `${next.status}|${next.chatMessages.length}|${next.followState.status}|${next.pointedArtwork?.artworkId ?? ""}|${next.lastEmote?.nonce ?? 0}|${next.lastHeart?.nonce ?? 0}`;
+        const urgentKey = `${next.status}|${next.chatMessages.length}|${next.followState.status}|${next.holdState.status}|${next.holdEventNonce}|${next.pointedArtwork?.artworkId ?? ""}|${next.lastEmote?.nonce ?? 0}|${next.lastHeart?.nonce ?? 0}`;
         const now = performance.now();
         if (urgentKey !== prevUrgentKey || now - lastMpCommit >= 250) {
           prevUrgentKey = urgentKey;
@@ -1257,6 +1387,118 @@ export function WalkDemo() {
     setCameraMode(next);
     mpClientRef.current?.sendProfile({ cameraMode: next });
   }, [ensureAudioUnlocked]);
+
+  const computeHoldHandsContext = useCallback((): {
+    disabledReason: HoldHandsDisableReason;
+    losClear: boolean;
+  } => {
+    const liveMp = mpClientRef.current?.getLiveState() ?? mpStateRef.current;
+    const partnerSnap = remoteRegistryRef.current.getPrimaryState();
+    const partner = partnerSnap && partnerSnap.visible ? partnerSnap : liveMp?.partner;
+    if (!liveMp || liveMp.status !== "connected" || !partner) {
+      return { disabledReason: "no_partner", losClear: false };
+    }
+    const localPos = walkStateRef.current.playerPos;
+    const dist = Math.hypot(localPos.x - partner.x, localPos.z - partner.z);
+    if (dist > HOLD_HANDS_REQUEST_MAX_DIST_M) {
+      return { disabledReason: "move_closer", losClear: true };
+    }
+    const losClear = hasClearLineOfSight(
+      localPos.x,
+      localPos.z,
+      partner.x,
+      partner.z,
+      layoutWallsRef.current,
+      layoutDoorsRef.current,
+    );
+    if (!losClear) {
+      return { disabledReason: "wall_blocked", losClear: false };
+    }
+    return { disabledReason: null, losClear: true };
+  }, []);
+
+  const handleOpenReactions = useCallback(() => {
+    inputRef.current.clearAll();
+    if (document.pointerLockElement) document.exitPointerLock?.();
+    setHoldDisabledReason(computeHoldHandsContext().disabledReason);
+    setReactionsOpen(true);
+  }, [computeHoldHandsContext]);
+
+  // Refresh Hold hands eligibility every 250 ms while ReactionsSheet is open
+  useEffect(() => {
+    if (!reactionsOpen) return;
+    const sync = () => setHoldDisabledReason(computeHoldHandsContext().disabledReason);
+    sync();
+    const id = window.setInterval(sync, 250);
+    return () => window.clearInterval(id);
+  }, [reactionsOpen, computeHoldHandsContext]);
+
+  const handleTriggerLocalEmote = useCallback(
+    (emoteId: MuseumEmoteId) => {
+      ensureAudioUnlocked();
+      const now = Date.now();
+      // Toggle sit off gracefully via 350 ms stand-up if already sitting
+      if (emoteId === "sit" && localEmoteRef.current.emoteId === "sit") {
+        if (localEmoteRef.current.standUpProgress === 0) {
+          localEmoteRef.current.standUpProgress = 0.01;
+        }
+        return;
+      }
+      if (now - lastLocalEmoteAtRef.current < MUSEUM_RT_EMOTE_COOLDOWN_MS) {
+        return;
+      }
+      lastLocalEmoteAtRef.current = now;
+      localEmoteRef.current = {
+        emoteId,
+        startedAtMs: now,
+        standUpProgress: 0,
+      };
+      setActiveLocalEmote(emoteId);
+      mpClientRef.current?.sendEmote(emoteId);
+    },
+    [ensureAudioUnlocked],
+  );
+
+  const handleTriggerHoldHands = useCallback(() => {
+    ensureAudioUnlocked();
+    const client = mpClientRef.current;
+    if (!client) return;
+    const hs = client.getLiveState().holdState;
+    if (hs.status === "holding") {
+      client.endHoldHands("user");
+      return;
+    }
+    if (hs.status === "requesting") {
+      client.cancelHoldHands();
+      return;
+    }
+    if (hs.status === "incoming" && hs.requestId) {
+      const ctx = computeHoldHandsContext();
+      client.respondHoldHands(hs.requestId, true, ctx.losClear);
+      return;
+    }
+    const ctx = computeHoldHandsContext();
+    if (ctx.disabledReason === null) {
+      client.requestHoldHands(ctx.losClear);
+    }
+  }, [computeHoldHandsContext, ensureAudioUnlocked]);
+
+  const handleRespondHoldHands = useCallback(
+    (requestId: string, accept: boolean) => {
+      ensureAudioUnlocked();
+      const ctx = computeHoldHandsContext();
+      mpClientRef.current?.respondHoldHands(requestId, accept, ctx.losClear);
+    },
+    [computeHoldHandsContext, ensureAudioUnlocked],
+  );
+
+  const handleEmoteAutoEnded = useCallback(() => {
+    setActiveLocalEmote(null);
+  }, []);
+
+  const handleHoldWallBlocked = useCallback(() => {
+    mpClientRef.current?.endHoldHands("wall_blocked");
+  }, []);
 
   const handleToggleCharacter = useCallback(() => {
     ensureAudioUnlocked();
@@ -1627,6 +1869,33 @@ export function WalkDemo() {
         handleToggleCharacter();
         return;
       }
+      // Phase 9 desktop reaction keys 1 to 6 (Section 8.3)
+      if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (k === "1") {
+          handleTriggerLocalEmote("wave");
+          return;
+        }
+        if (k === "2") {
+          handleTriggerLocalEmote("heart");
+          return;
+        }
+        if (k === "3") {
+          handleTriggerLocalEmote("happy");
+          return;
+        }
+        if (k === "4") {
+          handleTriggerLocalEmote("dance");
+          return;
+        }
+        if (k === "5") {
+          handleTriggerLocalEmote("sit");
+          return;
+        }
+        if (k === "6") {
+          handleTriggerHoldHands();
+          return;
+        }
+      }
       if (
         k === "w" ||
         k === "a" ||
@@ -1703,7 +1972,15 @@ export function WalkDemo() {
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [ensureAudioUnlocked, handleToggleCamera, handleToggleCharacter, handleToggleMute, markInteracted]);
+  }, [
+    ensureAudioUnlocked,
+    handleToggleCamera,
+    handleToggleCharacter,
+    handleToggleMute,
+    handleTriggerHoldHands,
+    handleTriggerLocalEmote,
+    markInteracted,
+  ]);
 
   // Dispose Web Audio cleanly on unmount
   useEffect(() => {
@@ -1748,6 +2025,20 @@ export function WalkDemo() {
         animState: animPoseRef.current.state,
         characterBase: characterBaseRef.current,
         localAvatar: localAvatarRef.current,
+        localEmote: localEmoteRef.current.emoteId,
+        holdState: mpClientRef.current?.getLiveState().holdState ?? mpStateRef.current?.holdState ?? null,
+        triggerEmote: handleTriggerLocalEmote,
+        requestHoldHands: () => {
+          const ctx = computeHoldHandsContext();
+          mpClientRef.current?.requestHoldHands(ctx.losClear);
+        },
+        respondHoldHands: handleRespondHoldHands,
+        cancelHoldHands: () => {
+          mpClientRef.current?.cancelHoldHands();
+        },
+        endHoldHands: () => {
+          mpClientRef.current?.endHoldHands("user");
+        },
         audio: {
           muted: audioRef.current.isMuted(),
           unlocked: audioRef.current.isUnlocked(),
@@ -1887,7 +2178,7 @@ export function WalkDemo() {
     return () => {
       delete window.__WALK_DIAGNOSTICS__;
     };
-  }, [buildReport]);
+  }, [buildReport, computeHoldHandsContext, handleRespondHoldHands, handleTriggerLocalEmote]);
 
   const handleCopy = async () => {
     const ok = await copyText(buildReport());
@@ -2047,6 +2338,9 @@ export function WalkDemo() {
                         voiceSpeaking={Boolean(remote.voiceSpeaking)}
                         activeEmote={remote.emoteId ?? null}
                         heartBurstNonce={heartNoncesById[pid] ?? 0}
+                        holdingHandsWithLocal={mpState.holdState.status === "holding"}
+                        localWalkStateRef={walkStateRef}
+                        benchesRef={benchesRef}
                       />
                     );
                   })}
@@ -2074,6 +2368,15 @@ export function WalkDemo() {
             audioRef={audioRef}
             walkStateRef={walkStateRef}
             animPoseRef={animPoseRef}
+            localEmoteRef={localEmoteRef}
+            holdPoseRef={holdPoseRef}
+            benchesRef={benchesRef}
+            onEmoteAutoEnded={handleEmoteAutoEnded}
+            onHoldWallBlocked={handleHoldWallBlocked}
+            holdStatusRef={holdStatusRef}
+            remoteRegistryRef={remoteRegistryRef}
+            layoutWallsRef={layoutWallsRef}
+            layoutDoorsRef={layoutDoorsRef}
             perfRef={perfRef}
             debugOpen={debugMode && debugOpen}
             onPerfSample={setPerfDisplay}
@@ -2198,13 +2501,40 @@ export function WalkDemo() {
               <Eye size={20} strokeWidth={1.5} aria-hidden="true" />
             </button>
 
-            {/* Menu Sheet button */}
+            {/* Menu Sheet button (long-press 450 ms shortcut opens Reactions sheet; max 4 persistent phone buttons) */}
             <button
               type="button"
               data-testid="hud-menu-btn"
               aria-label={t(locale, "walk.menuOpen")}
               aria-expanded={menuOpen}
+              onPointerDown={() => {
+                menuLongPressTriggeredRef.current = false;
+                if (menuLongPressTimerRef.current !== null) {
+                  window.clearTimeout(menuLongPressTimerRef.current);
+                }
+                menuLongPressTimerRef.current = window.setTimeout(() => {
+                  menuLongPressTimerRef.current = null;
+                  menuLongPressTriggeredRef.current = true;
+                  handleOpenReactions();
+                }, 450);
+              }}
+              onPointerUp={() => {
+                if (menuLongPressTimerRef.current !== null) {
+                  window.clearTimeout(menuLongPressTimerRef.current);
+                  menuLongPressTimerRef.current = null;
+                }
+              }}
+              onPointerCancel={() => {
+                if (menuLongPressTimerRef.current !== null) {
+                  window.clearTimeout(menuLongPressTimerRef.current);
+                  menuLongPressTimerRef.current = null;
+                }
+              }}
               onClick={() => {
+                if (menuLongPressTriggeredRef.current) {
+                  menuLongPressTriggeredRef.current = false;
+                  return;
+                }
                 inputRef.current.clearAll();
                 if (document.pointerLockElement) document.exitPointerLock?.();
                 setMenuOpen(true);
@@ -2360,6 +2690,13 @@ export function WalkDemo() {
               onStopFollow={() => {
                 mpClientRef.current?.stopFollow();
               }}
+              onRespondHoldHands={handleRespondHoldHands}
+              onCancelHoldHands={() => {
+                mpClientRef.current?.cancelHoldHands();
+              }}
+              onEndHoldHands={() => {
+                mpClientRef.current?.endHoldHands("user");
+              }}
               onFaceLeader={handleFaceLeader}
               onLookAtPointedArtwork={handleLookAtPointedArtwork}
               onOpenPointedArtwork={(artworkId) => {
@@ -2433,10 +2770,12 @@ export function WalkDemo() {
         onStopFollow={() => {
           mpClientRef.current?.stopFollow();
         }}
+        onOpenReactions={handleOpenReactions}
         onSendEmote={(emoteId: MuseumEmoteId) => {
-          mpClientRef.current?.sendEmote(emoteId);
+          handleTriggerLocalEmote(emoteId);
         }}
         onSendHeart={() => {
+          handleTriggerLocalEmote("heart");
           mpClientRef.current?.sendHeart();
         }}
         onSetPtt={(active) => {
@@ -2450,6 +2789,18 @@ export function WalkDemo() {
           ensureAudioUnlocked();
           void voiceClientRef.current?.toggleMute();
         }}
+      />
+
+      {/* Phase 9 Compact Reactions Bottom Sheet (Section 8.3) */}
+      <ReactionsSheet
+        open={reactionsOpen}
+        onClose={() => setReactionsOpen(false)}
+        locale={locale}
+        activeEmote={activeLocalEmote}
+        holdStatus={mpState?.holdState.status ?? "idle"}
+        holdDisabledReason={holdDisabledReason}
+        onTriggerEmote={handleTriggerLocalEmote}
+        onTriggerHoldHands={handleTriggerHoldHands}
       />
 
       {/* Phase 9 Walk Character Customizer Modal (Section 7.4) */}

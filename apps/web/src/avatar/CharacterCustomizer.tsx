@@ -335,12 +335,12 @@ export function CharacterCustomizer({
                   {
                     value: "male",
                     label: t(locale, "avatar.baseMale"),
-                    testId: "avatar-base-male",
+                    testId: mode === "guest" ? "guest-char-male" : "avatar-base-male",
                   },
                   {
                     value: "female",
                     label: t(locale, "avatar.baseFemale"),
-                    testId: "avatar-base-female",
+                    testId: mode === "guest" ? "guest-char-female" : "avatar-base-female",
                   },
                 ]}
               />
