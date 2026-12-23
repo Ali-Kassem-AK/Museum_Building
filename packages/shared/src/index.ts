@@ -1,4 +1,5 @@
 export * from "./primitives.js";
+export * from "./avatar.js";
 export * from "./museum.js";
 export * from "./theme.js";
 export * from "./generated/themeManifest.js";

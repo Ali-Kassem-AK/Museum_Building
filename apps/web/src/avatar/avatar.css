@@ -1,0 +1,381 @@
+/* Phase 9 — Character Customizer Screen (Section 7.4)
+ * Quiet private gallery design system: paper neutrals, oxblood accent, 6/10px radius,
+ * logical CSS properties only, phone-first responsive layout (45% preview on phone,
+ * start/end split on desktop).
+ */
+
+.om-avatar-screen {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  min-block-size: 100dvh;
+  max-block-size: 100dvh;
+  background-color: var(--om-paper);
+  color: var(--om-ink);
+  overflow: hidden;
+}
+
+.om-avatar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-3);
+  padding-block: var(--om-sp-3);
+  padding-inline: var(--om-sp-4);
+  border-block-end: 1px solid var(--om-line);
+  background-color: var(--om-surface);
+  flex-shrink: 0;
+}
+
+.om-avatar-header-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.om-avatar-muted {
+  color: var(--om-ink-2);
+}
+
+.om-avatar-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-control);
+  background-color: var(--om-surface);
+  color: var(--om-ink);
+  cursor: pointer;
+}
+
+.om-avatar-close-btn:hover {
+  background-color: var(--om-surface-2);
+}
+
+.om-avatar-close-btn:focus-visible {
+  outline: var(--om-focus);
+  outline-offset: var(--om-focus-offset);
+}
+
+.om-avatar-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+/* Phone: 3D turntable preview occupies 45% of viewport height */
+.om-avatar-stage {
+  position: relative;
+  flex: 0 0 45dvh;
+  min-block-size: 210px;
+  max-block-size: 45dvh;
+  inline-size: 100%;
+  background-color: var(--om-paper);
+  border-block-end: 1px solid var(--om-line);
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  overflow: hidden;
+}
+
+.om-avatar-stage:active {
+  cursor: grabbing;
+}
+
+.om-avatar-stage:focus-visible {
+  outline: var(--om-focus);
+  outline-offset: -2px;
+}
+
+.om-avatar-drag-hint {
+  position: absolute;
+  inset-block-end: var(--om-sp-2);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  padding-block: 4px;
+  padding-inline: 10px;
+  border-radius: var(--om-r-control);
+  background-color: var(--om-surface);
+  border: 1px solid var(--om-line);
+  color: var(--om-ink-2);
+  pointer-events: none;
+}
+
+[dir="rtl"] .om-avatar-drag-hint {
+  transform: translateX(50%);
+}
+
+.om-avatar-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--om-sp-2);
+  inline-size: 100%;
+  block-size: 100%;
+  padding: var(--om-sp-3);
+}
+
+.om-avatar-fallback-img {
+  max-block-size: calc(100% - 28px);
+  max-inline-size: 100%;
+  object-fit: contain;
+}
+
+.om-avatar-controls {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  background-color: var(--om-surface);
+}
+
+.om-avatar-controls-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-4);
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding-block: var(--om-sp-4);
+  padding-inline: var(--om-sp-4);
+}
+
+.om-avatar-base-row {
+  display: flex;
+  align-items: center;
+}
+
+.om-avatar-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-4);
+}
+
+.om-avatar-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+}
+
+.om-avatar-group-label {
+  color: var(--om-ink-2);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: 0;
+}
+
+/* 44px circular swatches with ring + check when selected */
+.om-avatar-swatch-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--om-sp-2);
+}
+
+.om-avatar-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: var(--om-r-full);
+  border: 1px solid var(--om-line);
+  background-color: var(--om-swatch, #1d1b19);
+  color: #ffffff;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 140ms ease, outline-color 140ms ease;
+}
+
+.om-avatar-swatch.is-light {
+  color: #1d1b19;
+}
+
+.om-avatar-swatch.is-selected {
+  outline: 2px solid var(--om-accent);
+  outline-offset: 2px;
+}
+
+.om-avatar-swatch:focus-visible {
+  outline: 2px solid var(--om-accent);
+  outline-offset: 3px;
+}
+
+/* Style & preset tiles: 2 columns phone, 3 columns wider */
+.om-avatar-preset-grid,
+.om-avatar-style-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--om-sp-2);
+}
+
+.om-avatar-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--om-sp-1);
+  min-block-size: 68px;
+  padding-block: var(--om-sp-2);
+  padding-inline: var(--om-sp-2);
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-control);
+  background-color: var(--om-surface);
+  color: var(--om-ink);
+  cursor: pointer;
+  text-align: center;
+}
+
+.om-avatar-tile:hover {
+  background-color: var(--om-surface-2);
+}
+
+.om-avatar-tile.is-selected {
+  background-color: var(--om-accent-soft);
+  border-color: var(--om-accent);
+}
+
+.om-avatar-tile:focus-visible {
+  outline: var(--om-focus);
+  outline-offset: var(--om-focus-offset);
+}
+
+.om-avatar-tile-label {
+  font-size: 0.875rem;
+  line-height: 1.25;
+  color: var(--om-ink);
+}
+
+.om-avatar-tile-check {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+  color: var(--om-accent);
+}
+
+.om-avatar-preset-tile {
+  min-block-size: 60px;
+}
+
+.om-avatar-preset-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.om-avatar-mini-dot {
+  display: inline-block;
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: var(--om-r-full);
+  border: 1px solid var(--om-line);
+  background-color: var(--om-swatch, #1d1b19);
+}
+
+.om-avatar-name-row {
+  padding-block-start: var(--om-sp-1);
+}
+
+.om-avatar-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--om-sp-3);
+  padding-block: var(--om-sp-3);
+  padding-inline: var(--om-sp-4);
+  padding-block-end: calc(var(--om-sp-3) + env(safe-area-inset-bottom, 0px));
+  border-block-start: 1px solid var(--om-line);
+  background-color: var(--om-surface);
+  flex-shrink: 0;
+}
+
+.om-avatar-confirm-btn {
+  flex: 1 1 auto;
+}
+
+/* Modal overlay host when opened from Creator Step 7 or Walk Menu */
+.om-avatar-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(29, 27, 25, 0.56);
+}
+
+.om-avatar-modal-frame {
+  inline-size: 100%;
+  block-size: 100dvh;
+  background-color: var(--om-paper);
+  overflow: hidden;
+}
+
+@media (min-width: 480px) {
+  .om-avatar-preset-grid,
+  .om-avatar-style-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Desktop: preview on start half, controls on end half */
+@media (min-width: 900px) {
+  .om-avatar-modal-frame {
+    max-inline-size: 980px;
+    block-size: min(760px, 90dvh);
+    border: 1px solid var(--om-line);
+    border-radius: var(--om-r-card);
+  }
+
+  .om-avatar-modal-frame .om-avatar-screen {
+    min-block-size: 100%;
+    max-block-size: 100%;
+  }
+
+  .om-avatar-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .om-avatar-stage {
+    flex: none;
+    block-size: 100%;
+    max-block-size: none;
+    min-block-size: 460px;
+    border-block-end: none;
+    border-inline-end: 1px solid var(--om-line);
+  }
+}
+
+/* Landscape phone compactness */
+@media (max-height: 460px) and (orientation: landscape) {
+  .om-avatar-layout {
+    display: grid;
+    grid-template-columns: 42% 58%;
+  }
+
+  .om-avatar-stage {
+    flex: none;
+    block-size: 100%;
+    max-block-size: none;
+    min-block-size: 0;
+    border-block-end: none;
+    border-inline-end: 1px solid var(--om-line);
+  }
+
+  .om-avatar-header {
+    padding-block: var(--om-sp-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .om-avatar-swatch {
+    transition: none;
+  }
+}

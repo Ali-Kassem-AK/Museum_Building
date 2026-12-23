@@ -2,6 +2,10 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from "react-dom";
 import { Redo2, Undo2 } from "lucide-react";
 import {
+  resolveAvatarAppearance,
+  type ResolvedAvatarAppearance,
+} from "@our-museum/shared";
+import {
   Button,
   Card,
   Dialog,
@@ -64,6 +68,9 @@ const StepShare = lazy(() => import("./StepShare.js").then((m) => ({ default: m.
 const ThemePreviewModal = lazy(() =>
   import("./ThemePreviewModal.js").then((m) => ({ default: m.ThemePreviewModal })),
 );
+const CharacterCustomizer = lazy(() =>
+  import("../../avatar/CharacterCustomizer.js").then((m) => ({ default: m.CharacterCustomizer })),
+);
 
 const STEP_HEADING_KEYS: Record<CreatorStepId, MessageKey> = {
   purpose: "creator.purposeHeading",
@@ -98,6 +105,7 @@ export function CreatorWizard() {
 
   const [confirmStartFreshRemote, setConfirmStartFreshRemote] = useState(false);
   const [themePreviewOpen, setThemePreviewOpen] = useState(false);
+  const [characterModalOpen, setCharacterModalOpen] = useState(false);
   const [transitionDir, setTransitionDir] = useState<"fwd" | "back">("fwd");
   const [stepAnnouncement, setStepAnnouncement] = useState("");
   const [topbarTarget, setTopbarTarget] = useState<HTMLElement | null>(null);
@@ -272,8 +280,14 @@ export function CreatorWizard() {
       }
       const mediaResolver = createLocalDraftMediaResolver(creator.storage, voiceMediaByNoteId);
       const rtEndpoints = getRealtimeEndpoints();
+      const hostAvatar = resolveAvatarAppearance(
+        latestDraft.hostCharacter ?? { base: "male" },
+        "male",
+      );
       const hostDisplayName =
-        latestDraft.title.trim().slice(0, 24) || t(locale, "guest.characterHim");
+        hostAvatar.displayName ||
+        latestDraft.title.trim().slice(0, 24) ||
+        t(locale, "guest.characterHim");
       const remotePub = publish.remotePublish;
       const multiplayer =
         apiBaseUrl && rtEndpoints && remotePub && remotePub.active
@@ -282,7 +296,7 @@ export function CreatorWizard() {
               realtimeWsBaseUrl: rtEndpoints.wsUrl.replace(/\/ws$/, ""),
               selfRole: "host" as const,
               displayName: hostDisplayName,
-              characterBase: "male" as const,
+              characterBase: hostAvatar.base,
               fetchTicket: (prefs?: { characterBase?: "female" | "male"; displayName?: string }) =>
                 requestOwnerRealtimeTicket(apiBaseUrl, remotePub.museumId, remotePub.ownerToken, prefs),
               fetchVoiceTicket: (displayName?: string) =>
@@ -306,7 +320,15 @@ export function CreatorWizard() {
           themeFrames: theme.frames,
           spotlightColor: theme.lighting.artworkSpot.color,
           mediaResolver,
-          initialCharacter: "male",
+          initialCharacter: hostAvatar.base,
+          initialAvatar: hostAvatar,
+          onSaveLocalAvatar: (next: ResolvedAvatarAppearance) => {
+            creator.commitUndoableDraft("update-character", (prev) => ({
+              ...prev,
+              hostCharacter: next,
+              updatedAt: new Date().toISOString(),
+            }));
+          },
           museumTitle: latestDraft.title.trim() || t(locale, "app.name"),
           ...(multiplayer ? { multiplayer } : {}),
           ...(saveFailed ? { draftFallback: reconciledDraft } : {}),
@@ -678,6 +700,7 @@ export function CreatorWizard() {
                   thumbUrls={creator.thumbUrls}
                   usingMemoryFallback={creator.usingMemoryFallback}
                   onWalkIn3D={() => void handleWalkIn3D()}
+                  onOpenCharacterCustomizer={() => setCharacterModalOpen(true)}
                   apiAvailable={Boolean(apiBaseUrl)}
                   remotePublish={publish.remotePublish}
                   publishState={publish.publishState}
@@ -823,6 +846,36 @@ export function CreatorWizard() {
             onClose={() => setThemePreviewOpen(false)}
           />
         </Suspense>
+      )}
+
+      {/* Creator Character Customizer Modal (Section 7.4 — single lazy WebGL context) */}
+      {characterModalOpen && (
+        <div
+          className="om-avatar-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(locale, "avatar.yourCharacter")}
+        >
+          <div className="om-avatar-modal-frame">
+            <Suspense fallback={<StepLoadingFallback label={t(locale, "avatar.yourCharacter")} />}>
+              <CharacterCustomizer
+                locale={locale}
+                mode="creator"
+                initialValue={resolveAvatarAppearance(draft.hostCharacter ?? { base: "male" }, "male")}
+                subtitle={t(locale, "avatar.customizeHint")}
+                onClose={() => setCharacterModalOpen(false)}
+                onConfirm={(next) => {
+                  creator.commitUndoableDraft("update-character", (prev) => ({
+                    ...prev,
+                    hostCharacter: next,
+                    updatedAt: new Date().toISOString(),
+                  }));
+                  setCharacterModalOpen(false);
+                }}
+              />
+            </Suspense>
+          </div>
+        </div>
       )}
 
       {/* Confirmation Dialog before discarding local recovery credentials for a published cloud museum */}

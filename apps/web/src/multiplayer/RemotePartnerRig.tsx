@@ -1,13 +1,23 @@
 import { memo, type MutableRefObject, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import type { MuseumCharacterBase, MuseumEmoteId } from "@our-museum/shared";
+import {
+  resolveAvatarAppearance,
+  type AvatarAppearance,
+  type MuseumCharacterBase,
+  type MuseumEmoteId,
+} from "@our-museum/shared";
+import {
+  AvatarFigure,
+  createEmptyAvatarBoneRefs,
+  type AvatarBoneRefs,
+} from "../avatar/AvatarFigure.js";
+import { getAvatarProportions } from "../avatar/avatarGeometry.js";
 import type { RemotePartnerInterpolator } from "./remotePlayerInterpolator.js";
 
 /**
- * Lightweight articulated 3D partner character driven strictly via refs in `useFrame`
- * (zero React re-renders per frame). Includes a canvas-textured name + view-mode badge
- * and floating emote / heart visual reaction sprites.
+ * Articulated 3D remote partner rig backed by the single shared `AvatarFigure` builder.
+ * Driven strictly via refs in `useFrame` (zero allocations, zero React re-renders per frame).
  */
 
 type ReactionGlyphKind = MuseumEmoteId | "quick_heart";
@@ -31,7 +41,6 @@ function drawReactionGlyph(ctx: CanvasRenderingContext2D, kind: ReactionGlyphKin
     ctx.closePath();
     ctx.fill();
   } else if (kind === "wave") {
-    // Open welcoming hand + two motion arcs
     ctx.beginPath();
     ctx.moveTo(-10, 22);
     ctx.lineTo(-10, -14);
@@ -46,7 +55,6 @@ function drawReactionGlyph(ctx: CanvasRenderingContext2D, kind: ReactionGlyphKin
     ctx.arc(-22, -16, 12, Math.PI * 0.8, Math.PI * 1.35);
     ctx.stroke();
   } else if (kind === "happy") {
-    // Minimal calm smile face
     ctx.beginPath();
     ctx.arc(0, 0, 26, 0, Math.PI * 2);
     ctx.stroke();
@@ -58,7 +66,6 @@ function drawReactionGlyph(ctx: CanvasRenderingContext2D, kind: ReactionGlyphKin
     ctx.arc(0, 2, 12, 0.2 * Math.PI, 0.8 * Math.PI);
     ctx.stroke();
   } else if (kind === "dance") {
-    // Double musical note
     ctx.beginPath();
     ctx.moveTo(-12, 16);
     ctx.lineTo(-12, -18);
@@ -70,7 +77,6 @@ function drawReactionGlyph(ctx: CanvasRenderingContext2D, kind: ReactionGlyphKin
     ctx.arc(12, 10, 7, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    // Sit / bench silhouette
     ctx.beginPath();
     ctx.moveTo(-24, 2);
     ctx.lineTo(24, 2);
@@ -96,7 +102,6 @@ function makeNameBadgeTexture(label: string, speaking: boolean): THREE.CanvasTex
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Quiet dark museum badge (radius 18px on 512px canvas ~= 8px visual)
   const padX = 24;
   const padY = 18;
   const w = canvas.width - padX * 2;
@@ -167,6 +172,8 @@ export interface RemotePartnerRigProps {
   /** Legacy ref prop retained for backward compatibility. */
   interpolatorRef?: MutableRefObject<RemotePartnerInterpolator>;
   characterBase: MuseumCharacterBase;
+  avatar?: AvatarAppearance | null;
+  useLambert?: boolean;
   badgeLabel: string;
   voiceSpeaking: boolean;
   activeEmote: MuseumEmoteId | null;
@@ -177,21 +184,28 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
   interpolator,
   interpolatorRef,
   characterBase,
+  avatar,
+  useLambert = false,
   badgeLabel,
   voiceSpeaking,
   activeEmote,
   heartBurstNonce,
 }: RemotePartnerRigProps) {
-  const rootRef = useRef<THREE.Group>(null);
-  const bodyRef = useRef<THREE.Group>(null);
-  const headRef = useRef<THREE.Group>(null);
-  const leftArmRef = useRef<THREE.Group>(null);
-  const rightArmRef = useRef<THREE.Group>(null);
-  const leftLegRef = useRef<THREE.Group>(null);
-  const rightLegRef = useRef<THREE.Group>(null);
+  const outerRootRef = useRef<THREE.Group>(null);
+  const boneRefs = useRef<AvatarBoneRefs>(createEmptyAvatarBoneRefs());
   const emoteSpriteRef = useRef<THREE.Sprite>(null);
   const heartSpriteRef = useRef<THREE.Sprite>(null);
   const heartTimerRef = useRef<number>(0);
+
+  const resolvedAppearance = useMemo(
+    () => resolveAvatarAppearance(avatar ?? { base: characterBase }, characterBase),
+    [avatar, characterBase],
+  );
+
+  const proportions = useMemo(
+    () => getAvatarProportions(resolvedAppearance.base),
+    [resolvedAppearance.base],
+  );
 
   useEffect(() => {
     if (heartBurstNonce > 0) {
@@ -227,30 +241,54 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
   }, [heartTex]);
 
   useFrame((state, delta) => {
-    const root = rootRef.current;
+    const outer = outerRootRef.current;
     const activeInterp = interpolator ?? interpolatorRef?.current;
-    if (!root || !activeInterp) return;
+    if (!outer || !activeInterp) return;
     const pose = activeInterp.step(delta, Date.now());
-    root.visible = pose.visible;
+    outer.visible = pose.visible;
     if (!pose.visible) return;
 
-    root.position.set(pose.x, pose.y + pose.rootDropY, pose.z);
-    root.rotation.y = (pose.rotYDeg * Math.PI) / 180;
+    outer.position.set(pose.x, pose.y + pose.rootDropY, pose.z);
+    outer.rotation.y = (pose.rotYDeg * Math.PI) / 180;
 
-    if (bodyRef.current) {
-      bodyRef.current.position.y = pose.torsoBobY;
-      bodyRef.current.rotation.x = pose.torsoLeanX;
+    const bones = boneRefs.current;
+    if (bones.hips) {
+      bones.hips.position.y = proportions.hipY + pose.torsoBobY;
     }
-    if (headRef.current) {
-      headRef.current.rotation.z = pose.headTiltZ;
+    if (bones.spine) {
+      bones.spine.rotation.x = pose.torsoLeanX * 0.6;
     }
-    if (leftArmRef.current) leftArmRef.current.rotation.x = pose.leftArmRotX;
-    if (rightArmRef.current) {
-      rightArmRef.current.rotation.x = pose.rightArmRotX;
-      rightArmRef.current.rotation.z = pose.rightArmRotZ;
+    if (bones.chest) {
+      bones.chest.rotation.x = pose.torsoLeanX * 0.4;
     }
-    if (leftLegRef.current) leftLegRef.current.rotation.x = pose.leftLegRotX;
-    if (rightLegRef.current) rightLegRef.current.rotation.x = pose.rightLegRotX;
+    if (bones.head) {
+      bones.head.rotation.z = pose.headTiltZ;
+    }
+    if (bones.upperArmL) {
+      bones.upperArmL.rotation.x = pose.leftArmRotX;
+    }
+    if (bones.forearmL) {
+      bones.forearmL.rotation.x = Math.min(0, pose.leftArmRotX * 0.35 - 0.08);
+    }
+    if (bones.upperArmR) {
+      bones.upperArmR.rotation.x = pose.rightArmRotX;
+      bones.upperArmR.rotation.z = pose.rightArmRotZ;
+    }
+    if (bones.forearmR) {
+      bones.forearmR.rotation.x = Math.min(0, pose.rightArmRotX * 0.35 - 0.08);
+    }
+    if (bones.thighL) {
+      bones.thighL.rotation.x = pose.leftLegRotX;
+    }
+    if (bones.shinL) {
+      bones.shinL.rotation.x = Math.max(0, -pose.leftLegRotX * 0.52);
+    }
+    if (bones.thighR) {
+      bones.thighR.rotation.x = pose.rightLegRotX;
+    }
+    if (bones.shinR) {
+      bones.shinR.rotation.x = Math.max(0, -pose.rightLegRotX * 0.52);
+    }
 
     if (emoteSpriteRef.current) {
       const showEmote = pose.emoteId !== null && pose.emoteUntilMs > Date.now();
@@ -278,131 +316,14 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
     }
   });
 
-  const isFemale = characterBase === "female";
-  const skinColor = "#FFE0CC";
-  const topColor = isFemale ? "#E86A8A" : "#5B8EC9";
-  const bottomColor = isFemale ? "#D9567A" : "#3E5673";
-  const hairColor = isFemale ? "#4B2E2B" : "#3B2F2F";
-  const shoeColor = isFemale ? "#FFF1F4" : "#2F3A47";
-  const shoulderX = isFemale ? 0.22 : 0.25;
-  const hipX = isFemale ? 0.1 : 0.11;
-
   return (
-    <group ref={rootRef} visible={false} name="remote-partner-rig">
-      {/* Grounding ring */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.016, 0]}>
-        <circleGeometry args={[0.36, 24]} />
-        <meshBasicMaterial
-          color={voiceSpeaking ? "#34d399" : isFemale ? "#F4A6B7" : "#93C5FD"}
-          transparent
-          opacity={0.55}
-        />
-      </mesh>
-
-      <group ref={bodyRef}>
-        {isFemale ? (
-          <>
-            <mesh position={[0, 1.05, 0]}>
-              <capsuleGeometry args={[0.16, 0.26, 6, 12]} />
-              <meshStandardMaterial color={topColor} roughness={0.5} />
-            </mesh>
-            <mesh position={[0, 0.72, 0]}>
-              <cylinderGeometry args={[0.16, 0.3, 0.42, 16]} />
-              <meshStandardMaterial color={bottomColor} roughness={0.55} />
-            </mesh>
-          </>
-        ) : (
-          <>
-            <mesh position={[0, 1.04, 0]}>
-              <boxGeometry args={[0.42, 0.56, 0.24]} />
-              <meshStandardMaterial color={topColor} roughness={0.5} />
-            </mesh>
-            <mesh position={[0, 0.72, 0]}>
-              <boxGeometry args={[0.38, 0.16, 0.22]} />
-              <meshStandardMaterial color={bottomColor} roughness={0.55} />
-            </mesh>
-            <mesh position={[0, 1.31, 0.04]}>
-              <boxGeometry args={[0.2, 0.06, 0.18]} />
-              <meshStandardMaterial color="#FFF7F2" roughness={0.6} />
-            </mesh>
-          </>
-        )}
-
-        <group ref={headRef} position={[0, 1.5, 0]}>
-          <mesh>
-            <sphereGeometry args={[0.2, 16, 16]} />
-            <meshStandardMaterial color={skinColor} roughness={0.55} />
-          </mesh>
-          <mesh position={[0, 0.05, -0.02]}>
-            <sphereGeometry args={[0.21, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
-            <meshStandardMaterial color={hairColor} roughness={0.65} />
-          </mesh>
-          {isFemale && (
-            <>
-              <mesh position={[0, -0.09, -0.14]}>
-                <boxGeometry args={[0.3, 0.28, 0.12]} />
-                <meshStandardMaterial color={hairColor} roughness={0.65} />
-              </mesh>
-              <mesh position={[0, 0.18, -0.1]}>
-                <sphereGeometry args={[0.075, 10, 10]} />
-                <meshStandardMaterial color="#FFD1DC" roughness={0.45} />
-              </mesh>
-            </>
-          )}
-          <mesh position={[-0.068, 0.01, 0.18]}>
-            <sphereGeometry args={[0.026, 8, 8]} />
-            <meshBasicMaterial color="#36262B" />
-          </mesh>
-          <mesh position={[0.068, 0.01, 0.18]}>
-            <sphereGeometry args={[0.026, 8, 8]} />
-            <meshBasicMaterial color="#36262B" />
-          </mesh>
-        </group>
-
-        <group ref={leftArmRef} position={[-shoulderX, 1.24, 0]}>
-          <mesh position={[0, -0.22, 0]}>
-            <capsuleGeometry args={[0.06, 0.34, 6, 10]} />
-            <meshStandardMaterial color={topColor} roughness={0.55} />
-          </mesh>
-          <mesh position={[0, -0.44, 0]}>
-            <sphereGeometry args={[0.058, 8, 8]} />
-            <meshStandardMaterial color={skinColor} roughness={0.55} />
-          </mesh>
-        </group>
-
-        <group ref={rightArmRef} position={[shoulderX, 1.24, 0]}>
-          <mesh position={[0, -0.22, 0]}>
-            <capsuleGeometry args={[0.06, 0.34, 6, 10]} />
-            <meshStandardMaterial color={topColor} roughness={0.55} />
-          </mesh>
-          <mesh position={[0, -0.44, 0]}>
-            <sphereGeometry args={[0.058, 8, 8]} />
-            <meshStandardMaterial color={skinColor} roughness={0.55} />
-          </mesh>
-        </group>
-
-        <group ref={leftLegRef} position={[-hipX, 0.68, 0]}>
-          <mesh position={[0, -0.26, 0]}>
-            <capsuleGeometry args={[0.074, 0.44, 6, 10]} />
-            <meshStandardMaterial color={isFemale ? skinColor : bottomColor} roughness={0.6} />
-          </mesh>
-          <mesh position={[0, -0.6, 0.04]}>
-            <boxGeometry args={[0.13, 0.1, 0.21]} />
-            <meshStandardMaterial color={shoeColor} roughness={0.6} />
-          </mesh>
-        </group>
-
-        <group ref={rightLegRef} position={[hipX, 0.68, 0]}>
-          <mesh position={[0, -0.26, 0]}>
-            <capsuleGeometry args={[0.074, 0.44, 6, 10]} />
-            <meshStandardMaterial color={isFemale ? skinColor : bottomColor} roughness={0.6} />
-          </mesh>
-          <mesh position={[0, -0.6, 0.04]}>
-            <boxGeometry args={[0.13, 0.1, 0.21]} />
-            <meshStandardMaterial color={shoeColor} roughness={0.6} />
-          </mesh>
-        </group>
-      </group>
+    <group ref={outerRootRef} visible={false} name="remote-partner-rig">
+      <AvatarFigure
+        appearance={resolvedAppearance}
+        boneRefs={boneRefs}
+        useLambert={useLambert}
+        showBlobShadow
+      />
 
       {/* Floating name + view-mode tag */}
       {badgeTex && (

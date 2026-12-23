@@ -51,6 +51,7 @@ export interface HudMenuSheetProps {
   onChangeGraphicsPreference?: (next: GraphicsPreference) => void;
   characterBase: CharacterBase;
   onSelectCharacter: (next: CharacterBase) => void;
+  onOpenCharacterCustomizer?: () => void;
   hasGuestbook: boolean;
   guestbookCount: number;
   onOpenGuestbook: () => void;
@@ -101,6 +102,7 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
     onChangeGraphicsPreference,
     characterBase,
     onSelectCharacter,
+    onOpenCharacterCustomizer,
     hasGuestbook,
     guestbookCount,
     onOpenGuestbook,
@@ -233,6 +235,21 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
               { value: "male", label: t(locale, "walk.charMaleShort"), testId: "hud-char-male" },
             ]}
           />
+          {onOpenCharacterCustomizer && (
+            <div className="om-hud-menu-row">
+              <Button
+                variant="secondary"
+                size="md"
+                data-testid="hud-customize-character-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenCharacterCustomizer();
+                }}
+              >
+                {t(locale, "avatar.yourCharacter")}
+              </Button>
+            </div>
+          )}
         </section>
 
         {/* Guestbook */}

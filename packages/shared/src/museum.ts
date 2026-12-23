@@ -1,5 +1,16 @@
 import { z } from "zod";
 import {
+  AVATAR_DISPLAY_NAME_MAX,
+  AvatarHairColorSchema,
+  AvatarHairStyleIdSchema,
+  AvatarOutfitColorSchema,
+  AvatarOutfitIdSchema,
+  AvatarPresetIdSchema,
+  AvatarSkinToneSchema,
+  LEGACY_AVATAR_PRESET_IDS,
+  sanitizeAvatarDisplayName,
+} from "./avatar.js";
+import {
   ColorSchema,
   DateOnlySchema,
   IdSchema,
@@ -43,15 +54,20 @@ export const MetaSchema = z
 export const CharacterSchema = z
   .object({
     base: z.enum(["male", "female"]),
-    presetId: IdSchema.optional(),
-    skinTone: ColorSchema.optional(),
-    hairStyleId: IdSchema.optional(),
-    hairColor: ColorSchema.optional(),
-    outfitId: IdSchema.optional(),
-    outfitColor: ColorSchema.optional(),
-    displayName: z.string().max(30).optional(),
+    presetId: z.union([AvatarPresetIdSchema, z.enum(LEGACY_AVATAR_PRESET_IDS)]).optional(),
+    skinTone: AvatarSkinToneSchema.optional(),
+    hairStyleId: AvatarHairStyleIdSchema.optional(),
+    hairColor: AvatarHairColorSchema.optional(),
+    outfitId: AvatarOutfitIdSchema.optional(),
+    outfitColor: AvatarOutfitColorSchema.optional(),
+    hijabColor: AvatarOutfitColorSchema.optional(),
+    displayName: z
+      .string()
+      .transform((val) => sanitizeAvatarDisplayName(val).slice(0, AVATAR_DISPLAY_NAME_MAX))
+      .transform((val) => (val.length === 0 ? undefined : val))
+      .optional(),
   })
-  .strict();
+  .strip();
 
 export const GenerationInputsSchema = z
   .object({

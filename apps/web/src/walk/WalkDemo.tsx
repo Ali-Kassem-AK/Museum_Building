@@ -12,12 +12,15 @@ import {
 import { ArrowLeft, Eye, Menu, Mic, MicOff, X } from "lucide-react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type * as THREE from "three";
-import type {
-  GuestbookEntry,
-  MuseumArtwork,
-  MuseumCollider,
-  MuseumEmoteId,
-  MuseumWallText,
+import {
+  resolveAvatarAppearance,
+  switchAvatarBase,
+  type GuestbookEntry,
+  type MuseumArtwork,
+  type MuseumCollider,
+  type MuseumEmoteId,
+  type MuseumWallText,
+  type ResolvedAvatarAppearance,
 } from "@our-museum/shared";
 import { Button, InlineAlert, ProgressBar, t, useLowEndMode } from "@our-museum/ui";
 import { generateLayout } from "@our-museum/layout";
@@ -103,6 +106,12 @@ const WallTextLayer = lazy(() =>
 const GuestbookModal = lazy(() =>
   import("../wallText/GuestbookModal.js").then((m) => ({
     default: m.GuestbookModal,
+  })),
+);
+
+const CharacterCustomizer = lazy(() =>
+  import("../avatar/CharacterCustomizer.js").then((m) => ({
+    default: m.CharacterCustomizer,
   })),
 );
 import { copyText } from "../lib/clipboard.js";
@@ -206,6 +215,7 @@ declare global {
       snapshot: WalkStepSnapshot;
       animState: CharacterAnimState;
       characterBase: CharacterBase;
+      localAvatar?: ResolvedAvatarAppearance;
       audio: { muted: boolean; unlocked: boolean; footstepsPlayed: number };
       perf: WalkPerfSnapshot;
       pointerLocked: boolean;
@@ -423,6 +433,8 @@ function TestRoomGeometry() {
 
 function WalkRigLoop({
   characterBase,
+  localAvatar,
+  useLambertMaterials,
   targetFov,
   targetFar,
   colliders,
@@ -443,6 +455,8 @@ function WalkRigLoop({
   onAdaptiveStepDown,
 }: {
   characterBase: CharacterBase;
+  localAvatar: ResolvedAvatarAppearance;
+  useLambertMaterials: boolean;
   targetFov: number;
   targetFar: number;
   colliders: readonly MuseumCollider[];
@@ -580,6 +594,8 @@ function WalkRigLoop({
   return (
     <CharacterRig
       base={characterBase}
+      appearance={localAvatar}
+      useLambert={useLambertMaterials}
       walkStateRef={walkStateRef}
       animPoseRef={animPoseRef}
       forceVisibleRef={forceLocalVisibleRef}
@@ -680,7 +696,14 @@ export function WalkDemo() {
   );
   const [debugOpen, setDebugOpen] = useState<boolean>(false);
   const [cameraMode, setCameraMode] = useState<CameraMode>("first");
-  const [characterBase, setCharacterBase] = useState<CharacterBase>("female");
+  const [localAvatar, setLocalAvatar] = useState<ResolvedAvatarAppearance>(() =>
+    resolveAvatarAppearance(
+      walkSession?.initialAvatar ?? { base: walkSession?.initialCharacter ?? "female" },
+      walkSession?.initialCharacter ?? "female",
+    ),
+  );
+  const characterBase: CharacterBase = localAvatar.base;
+  const [characterModalOpen, setCharacterModalOpen] = useState(false);
   const audioRef = useRef<ThemeAudioEngine>(new ThemeAudioEngine());
   const [muted, setMuted] = useState<boolean>(() => audioRef.current.isMuted());
   const [audioVolume, setAudioVolume] = useState<number>(() => audioRef.current.getVolume());
@@ -885,6 +908,8 @@ export function WalkDemo() {
   const interactedMoveRef = useRef(false);
   const interactedLookRef = useRef(false);
 
+  const localAvatarRef = useRef<ResolvedAvatarAppearance>(localAvatar);
+  localAvatarRef.current = localAvatar;
   characterBaseRef.current = characterBase;
   pointerLockedRef.current = pointerLocked;
   canUsePointerLockRef.current = viewport.canUsePointerLock;
@@ -909,9 +934,12 @@ export function WalkDemo() {
     });
     walkStateRef.current = snap;
     setCameraMode("first");
-    if (walkSession?.initialCharacter) {
-      setCharacterBase(walkSession.initialCharacter);
+    if (walkSession?.initialAvatar) {
+      setLocalAvatar(resolveAvatarAppearance(walkSession.initialAvatar, walkSession.initialAvatar.base));
+    } else if (walkSession?.initialCharacter) {
+      setLocalAvatar(resolveAvatarAppearance({ base: walkSession.initialCharacter }, walkSession.initialCharacter));
     }
+    setCharacterModalOpen(false);
     setLookCloser(null);
     setNearbyVideo(null);
     setGuestbookEntries(walkSession?.guestbookEntries ?? []);
@@ -1044,7 +1072,13 @@ export function WalkDemo() {
 
   // HUD Auto-Hide after 4s idle while walking; paused when any overlay/sheet/modal is open (R-164, R-242)
   const overlayBlocksAutoHide =
-    menuOpen || chatOpen || guestbookOpen || Boolean(lookCloser) || Boolean(selfiePreview) || keepsakesOpen;
+    menuOpen ||
+    chatOpen ||
+    guestbookOpen ||
+    characterModalOpen ||
+    Boolean(lookCloser) ||
+    Boolean(selfiePreview) ||
+    keepsakesOpen;
 
   useEffect(() => {
     if (overlayBlocksAutoHide) {
@@ -1226,11 +1260,11 @@ export function WalkDemo() {
 
   const handleToggleCharacter = useCallback(() => {
     ensureAudioUnlocked();
-    setCharacterBase((prev) => {
-      const next = prev === "female" ? "male" : "female";
-      mpClientRef.current?.sendProfile({ characterBase: next });
-      return next;
-    });
+    const nextBase: CharacterBase = localAvatarRef.current.base === "female" ? "male" : "female";
+    const updated = switchAvatarBase(localAvatarRef.current, nextBase);
+    setLocalAvatar(updated);
+    walkSessionRef.current?.onSaveLocalAvatar?.(updated);
+    mpClientRef.current?.sendProfile({ characterBase: nextBase });
   }, [ensureAudioUnlocked]);
 
   const handleLookTowardWorldPoint = useCallback((tx: number, tz: number) => {
@@ -1370,10 +1404,26 @@ export function WalkDemo() {
     (next: CharacterBase) => {
       if (next === characterBase) return;
       ensureAudioUnlocked();
-      setCharacterBase(next);
+      const updated = switchAvatarBase(localAvatarRef.current, next);
+      setLocalAvatar(updated);
+      walkSessionRef.current?.onSaveLocalAvatar?.(updated);
       mpClientRef.current?.sendProfile({ characterBase: next });
     },
     [characterBase, ensureAudioUnlocked],
+  );
+
+  const handleSaveCustomAvatar = useCallback(
+    (next: ResolvedAvatarAppearance) => {
+      ensureAudioUnlocked();
+      setLocalAvatar(next);
+      setCharacterModalOpen(false);
+      walkSessionRef.current?.onSaveLocalAvatar?.(next);
+      mpClientRef.current?.sendProfile({
+        characterBase: next.base,
+        ...(next.displayName ? { displayName: next.displayName } : {}),
+      });
+    },
+    [ensureAudioUnlocked],
   );
 
   const handleSetMuted = useCallback(
@@ -1688,6 +1738,7 @@ export function WalkDemo() {
         snapshot: walkStateRef.current,
         animState: animPoseRef.current.state,
         characterBase: characterBaseRef.current,
+        localAvatar: localAvatarRef.current,
         audio: {
           muted: audioRef.current.isMuted(),
           unlocked: audioRef.current.isUnlocked(),
@@ -1933,7 +1984,7 @@ export function WalkDemo() {
         className="om-walk-surface"
       >
         <Canvas
-          frameloop={tabHidden ? "never" : "always"}
+          frameloop={tabHidden || characterModalOpen ? "never" : "always"}
           shadows={false}
           dpr={qualityConfig.dpr}
           camera={{ fov: framing.fov, near: 0.1, far: walkSession ? 220 : 60 }}
@@ -1981,6 +2032,7 @@ export function WalkDemo() {
                         key={pid}
                         interpolator={remoteRegistryRef.current.getOrCreate(pid)}
                         characterBase={remote.characterBase}
+                        useLambert={qualityConfig.useLambertMaterials}
                         badgeLabel={`${remote.displayName} · ${remote.cameraMode === "first" ? "1P" : "3P"}`}
                         voiceSpeaking={Boolean(remote.voiceSpeaking)}
                         activeEmote={remote.emoteId ?? null}
@@ -2001,6 +2053,8 @@ export function WalkDemo() {
           )}
           <WalkRigLoop
             characterBase={characterBase}
+            localAvatar={localAvatar}
+            useLambertMaterials={qualityConfig.useLambertMaterials}
             targetFov={framing.fov}
             targetFar={walkSession ? 220 : 60}
             colliders={activeColliders}
@@ -2347,6 +2401,11 @@ export function WalkDemo() {
         onChangeGraphicsPreference={handleChangeGraphicsPreference}
         characterBase={characterBase}
         onSelectCharacter={handleSelectCharacter}
+        onOpenCharacterCustomizer={() => {
+          inputRef.current.clearAll();
+          if (document.pointerLockElement) document.exitPointerLock?.();
+          setCharacterModalOpen(true);
+        }}
         hasGuestbook={Boolean(walkSession)}
         guestbookCount={guestbookEntries.length}
         onOpenGuestbook={handleOpenGuestbookModal}
@@ -2382,6 +2441,28 @@ export function WalkDemo() {
           void voiceClientRef.current?.toggleMute();
         }}
       />
+
+      {/* Phase 9 Walk Character Customizer Modal (Section 7.4) */}
+      {characterModalOpen && (
+        <div
+          className="om-avatar-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(locale, "avatar.yourCharacter")}
+        >
+          <div className="om-avatar-modal-frame">
+            <Suspense fallback={null}>
+              <CharacterCustomizer
+                locale={locale}
+                mode="creator"
+                initialValue={localAvatar}
+                onClose={() => setCharacterModalOpen(false)}
+                onConfirm={handleSaveCustomAvatar}
+              />
+            </Suspense>
+          </div>
+        </div>
+      )}
 
       {/* Phase 7 Persistent Guestbook Wall companion modal */}
       {walkSession && guestbookOpen && (

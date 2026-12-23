@@ -1,6 +1,7 @@
 import {
   AVAILABLE_THEME_IDS,
   AiRecommendResponseSchema,
+  AvatarAppearanceSchema,
   MAX_MUSEUM_STORAGE_BYTES,
   MAX_VIDEO_TOTAL_BYTES,
   MuseumSchema,
@@ -255,7 +256,11 @@ export function buildMuseumDocumentFromDraft(
       version: theme.version,
     },
     characters: {
-      host: { base: "male" },
+      host: (() => {
+        if (!draft.hostCharacter) return { base: "male" as const };
+        const parsed = AvatarAppearanceSchema.safeParse(draft.hostCharacter);
+        return parsed.success ? parsed.data : { base: "male" as const };
+      })(),
       guest: { base: "female" },
     },
     layout: adjustedLayout,

@@ -5,6 +5,7 @@ import type {
   MuseumArtwork,
   MuseumLayout,
   MuseumWallText,
+  ResolvedAvatarAppearance,
 } from "@our-museum/shared";
 import { applyLocaleToDocument, ensureLocaleLoaded } from "@our-museum/ui";
 import type { ThemeFrameEntry } from "./artwork/frameStyles.js";
@@ -57,6 +58,10 @@ export interface GeneratedWalkSession {
   mediaResolver?: ArtworkMediaResolver;
   /** Optional guest-selected starting avatar ("female" | "male"). */
   initialCharacter?: "female" | "male";
+  /** Phase 9 — Full stylized avatar appearance for the local player. */
+  initialAvatar?: ResolvedAvatarAppearance;
+  /** Phase 9 — Callback invoked when the user customizes their character during a walk. */
+  onSaveLocalAvatar?: (next: ResolvedAvatarAppearance) => void;
   /** Optional museum display title (used on local Selfie Together keepsakes). */
   museumTitle?: string;
   /** Optional Phase 6 authenticated multiplayer + voice session (when visiting a published museum). */
@@ -145,6 +150,8 @@ interface AppState {
       mediaResolver?: ArtworkMediaResolver;
       draftFallback?: CreatorDraft;
       initialCharacter?: "female" | "male";
+      initialAvatar?: ResolvedAvatarAppearance;
+      onSaveLocalAvatar?: (next: ResolvedAvatarAppearance) => void;
       museumTitle?: string;
       multiplayer?: MultiplayerSessionConfig;
       wallTexts?: MuseumWallText[];
@@ -163,6 +170,8 @@ interface AppState {
       spotlightColor?: string;
       mediaResolver?: ArtworkMediaResolver;
       initialCharacter?: "female" | "male";
+      initialAvatar?: ResolvedAvatarAppearance;
+      onSaveLocalAvatar?: (next: ResolvedAvatarAppearance) => void;
       museumTitle?: string;
       multiplayer?: MultiplayerSessionConfig;
       wallTexts?: MuseumWallText[];
@@ -256,6 +265,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...(options?.spotlightColor ? { spotlightColor: options.spotlightColor } : {}),
         ...(options?.mediaResolver ? { mediaResolver: options.mediaResolver } : {}),
         ...(options?.initialCharacter ? { initialCharacter: options.initialCharacter } : {}),
+        ...(options?.initialAvatar ? { initialAvatar: options.initialAvatar } : {}),
+        ...(options?.onSaveLocalAvatar ? { onSaveLocalAvatar: options.onSaveLocalAvatar } : {}),
         ...(options?.museumTitle ? { museumTitle: options.museumTitle } : {}),
         ...(options?.multiplayer ? { multiplayer: options.multiplayer } : {}),
         ...(options?.wallTexts ? { wallTexts: options.wallTexts } : {}),
@@ -280,6 +291,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...(options?.spotlightColor ? { spotlightColor: options.spotlightColor } : {}),
         ...(options?.mediaResolver ? { mediaResolver: options.mediaResolver } : {}),
         ...(options?.initialCharacter ? { initialCharacter: options.initialCharacter } : {}),
+        ...(options?.initialAvatar ? { initialAvatar: options.initialAvatar } : {}),
+        ...(options?.onSaveLocalAvatar ? { onSaveLocalAvatar: options.onSaveLocalAvatar } : {}),
         ...(options?.museumTitle ? { museumTitle: options.museumTitle } : {}),
         ...(options?.multiplayer ? { multiplayer: options.multiplayer } : {}),
         ...(options?.wallTexts ? { wallTexts: options.wallTexts } : {}),

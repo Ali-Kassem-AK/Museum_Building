@@ -50,6 +50,7 @@ export interface StepShareProps {
   thumbUrls?: Readonly<Record<string, string>>;
   usingMemoryFallback?: boolean;
   onWalkIn3D: () => void;
+  onOpenCharacterCustomizer?: () => void;
   apiAvailable?: boolean;
   remotePublish?: RemotePublishRecord | null;
   publishState?: PublishPhaseState;
@@ -74,6 +75,7 @@ export function StepShare({
   thumbUrls,
   usingMemoryFallback = false,
   onWalkIn3D,
+  onOpenCharacterCustomizer,
   apiAvailable = false,
   remotePublish = null,
   publishState = { status: "idle" },
@@ -200,6 +202,16 @@ export function StepShare({
               >
                 {t(locale, "creator.walkIn3d")}
               </Button>
+              {onOpenCharacterCustomizer && (
+                <Button
+                  variant="ghost"
+                  size="md"
+                  data-testid="creator-character-btn"
+                  onClick={onOpenCharacterCustomizer}
+                >
+                  {t(locale, "avatar.yourCharacter")}
+                </Button>
+              )}
             </div>
           </div>
         </div>

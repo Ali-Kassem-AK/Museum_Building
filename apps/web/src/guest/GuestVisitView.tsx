@@ -1,18 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { Museum } from "@our-museum/shared";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import {
+  resolveAvatarAppearance,
+  type Museum,
+  type ResolvedAvatarAppearance,
+} from "@our-museum/shared";
 import {
   Button,
   Card,
   InlineAlert,
   Placard,
   ProgressBar,
-  RadioCards,
   TextField,
   formatNumber,
   formatPlural,
   t,
-  type RadioCardOption,
 } from "@our-museum/ui";
+import { loadGuestVisitAvatar, saveGuestVisitAvatar } from "../avatar/guestAvatarStorage.js";
 import { getThemePackById } from "../creator/themeCatalog.js";
 import { ensureOriginPreconnect, getApiBaseUrl, getRealtimeEndpoints } from "../lib/endpoints.js";
 import {
@@ -40,6 +43,10 @@ import "./guest.css";
  */
 
 const WAKING_SLOW_TIMEOUT_MS = 10_000;
+
+const CharacterCustomizer = lazy(() =>
+  import("../avatar/CharacterCustomizer.js").then((m) => ({ default: m.CharacterCustomizer })),
+);
 
 type GuestStage =
   | { kind: "waking" }
@@ -82,7 +89,6 @@ export function GuestVisitView() {
   const [wakingSlow, setWakingSlow] = useState(false);
   const [passcodeInput, setPasscodeInput] = useState("");
   const [submittingPasscode, setSubmittingPasscode] = useState(false);
-  const [selectedCharacter, setSelectedCharacter] = useState<"female" | "male">("female");
   const abortRef = useRef<AbortController | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
@@ -229,10 +235,11 @@ export function GuestVisitView() {
     }
   };
 
-  const handleEnterMuseum = () => {
+  const handleEnterMuseum = (chosenAvatar: ResolvedAvatarAppearance) => {
     if (stage.kind !== "gift" || !visitToken) return;
     const apiBase = getApiBaseUrl();
     const { museum, mediaUrls, passcodeUsed } = stage;
+    saveGuestVisitAvatar(museum.id, chosenAvatar);
     const theme = getThemePackById(museum.theme.themeId);
     const spawn = resolveGuestSpawn(museum);
 
@@ -258,9 +265,10 @@ export function GuestVisitView() {
         ? museum.meta.title.ar ?? museum.meta.title.en
         : museum.meta.title.en ?? museum.meta.title.ar) ?? t(locale, "app.name");
     const guestDisplayName =
+      chosenAvatar.displayName ||
       museum.characters?.guest?.displayName ||
       museum.meta.recipientName ||
-      (selectedCharacter === "female"
+      (chosenAvatar.base === "female"
         ? t(locale, "guest.characterHer")
         : t(locale, "guest.characterHim"));
 
@@ -271,7 +279,7 @@ export function GuestVisitView() {
             realtimeWsBaseUrl: rtEndpoints.wsUrl.replace(/\/ws$/, ""),
             selfRole: "guest" as const,
             displayName: guestDisplayName,
-            characterBase: selectedCharacter,
+            characterBase: chosenAvatar.base,
             fetchTicket: (prefs?: { characterBase?: "female" | "male"; displayName?: string }) =>
               requestGuestRealtimeTicket(apiBase, visitToken, passcodeUsed, prefs),
             fetchVoiceTicket: (displayName?: string) =>
@@ -297,7 +305,11 @@ export function GuestVisitView() {
       themeFrames: theme.frames,
       spotlightColor: theme.lighting.artworkSpot.color,
       mediaResolver,
-      initialCharacter: selectedCharacter,
+      initialCharacter: chosenAvatar.base,
+      initialAvatar: chosenAvatar,
+      onSaveLocalAvatar: (next) => {
+        saveGuestVisitAvatar(museum.id, next);
+      },
       museumTitle: titleText,
       wallTexts: museum.wallTexts,
       guestbookEntries: museum.guestbookEntries ?? [],
@@ -324,49 +336,6 @@ export function GuestVisitView() {
     }
     return t(locale, "guest.passcodeWrong");
   })();
-
-  const characterOptions: RadioCardOption<"female" | "male">[] = [
-    {
-      value: "female",
-      label: t(locale, "guest.characterHer"),
-      testId: "guest-char-female",
-      content: (
-        <span className="om-char-card-inner">
-          <span className="om-char-portrait-frame">
-            <img
-              src="./characters/female.webp"
-              alt={t(locale, "guest.characterHer")}
-              width={480}
-              height={640}
-              decoding="async"
-              className="om-char-portrait-img"
-            />
-          </span>
-          <h3 className="om-h3 om-char-name">{t(locale, "guest.characterHer")}</h3>
-        </span>
-      ),
-    },
-    {
-      value: "male",
-      label: t(locale, "guest.characterHim"),
-      testId: "guest-char-male",
-      content: (
-        <span className="om-char-card-inner">
-          <span className="om-char-portrait-frame">
-            <img
-              src="./characters/male.webp"
-              alt={t(locale, "guest.characterHim")}
-              width={480}
-              height={640}
-              decoding="async"
-              className="om-char-portrait-img"
-            />
-          </span>
-          <h3 className="om-h3 om-char-name">{t(locale, "guest.characterHim")}</h3>
-        </span>
-      ),
-    },
-  ];
 
   return (
     <div
@@ -551,36 +520,47 @@ export function GuestVisitView() {
           );
         }
 
+        const initialGuestAvatar = loadGuestVisitAvatar(
+          stage.museum.id,
+          resolveAvatarAppearance(
+            {
+              ...(stage.museum.characters?.guest ?? { base: "female" }),
+              ...(stage.museum.characters?.guest?.displayName || stage.museum.meta.recipientName
+                ? {
+                    displayName: (
+                      stage.museum.characters?.guest?.displayName ??
+                      stage.museum.meta.recipientName ??
+                      ""
+                    ).slice(0, 24),
+                  }
+                : {}),
+            },
+            "female",
+          ),
+        );
+
         return (
-          <section className="om-guest-character" data-testid="guest-character-select">
-            <div className="om-guest-character-head">
-              <h1 ref={headingRef} tabIndex={-1} className="om-h1 om-h1-focusable">
-                {t(locale, "guest.pickCharacterTitle")}
-              </h1>
-              <p className="om-small om-guest-muted">{titleText}</p>
-            </div>
-
-            <RadioCards<"female" | "male">
-              ariaLabel={t(locale, "guest.pickCharacterTitle")}
-              value={selectedCharacter}
-              onChange={setSelectedCharacter}
-              options={characterOptions}
-              className="om-char-grid"
-              cardClassName="om-char-card"
-            />
-
-            <div className="om-guest-character-cta">
-              <Button
-                variant="primary"
-                size="lg"
-                fullWidth
-                data-testid="guest-enter-3d-btn"
-                onClick={handleEnterMuseum}
-              >
-                {t(locale, "guest.enterMuseumBtn")}
-              </Button>
-            </div>
-          </section>
+          <div className="om-guest-customizer-wrap" data-testid="guest-character-select">
+            <Suspense
+              fallback={
+                <div className="om-guest-waking">
+                  <Placard label={t(locale, "avatar.yourCharacter")} />
+                  <div className="om-guest-waking-bar">
+                    <ProgressBar label={t(locale, "avatar.yourCharacter")} />
+                  </div>
+                </div>
+              }
+            >
+              <CharacterCustomizer
+                locale={locale}
+                mode="guest"
+                initialValue={initialGuestAvatar}
+                subtitle={titleText}
+                headingRef={headingRef}
+                onConfirm={handleEnterMuseum}
+              />
+            </Suspense>
+          </div>
         );
       })()}
     </div>

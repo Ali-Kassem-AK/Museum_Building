@@ -16,6 +16,7 @@ const TARGET_DIRS = [
   path.join(ROOT, "apps", "web", "src", "debug"),
   path.join(ROOT, "apps", "web", "src", "landing"),
   path.join(ROOT, "apps", "web", "src", "guest"),
+  path.join(ROOT, "apps", "web", "src", "avatar"),
 ];
 
 const TARGET_FILES = [
