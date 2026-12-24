@@ -632,6 +632,7 @@ export function CreatorWizard() {
                         : { ...prev, themeId, updatedAt: new Date().toISOString() },
                     )
                   }
+                  onOpenPreview3D={activeLayout ? () => setThemePreviewOpen(true) : undefined}
                 />
               )}
 
@@ -738,7 +739,13 @@ export function CreatorWizard() {
                 {disabledReason}
               </p>
             )}
-            <div className="om-wizard-actionbar-row">
+            <div
+              className={
+                draft.currentStep === "theme"
+                  ? "om-wizard-actionbar-row om-wizard-actionbar-row--look"
+                  : "om-wizard-actionbar-row"
+              }
+            >
               {draft.currentStep === "theme" ? (
                 <>
                   <div className="om-look-sticky-summary">

@@ -714,18 +714,25 @@ html[data-low-end="true"] .om-step-stage[data-dir="back"] {
 
 .om-look-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--om-sp-3);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--om-sp-4);
 }
 
-@media (min-width: 768px) {
+@media (min-width: 600px) {
+  .om-look-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--om-sp-4);
+  }
+}
+
+@media (min-width: 960px) {
   .om-look-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--om-sp-4);
   }
 }
 
-@media (min-width: 1120px) {
+@media (min-width: 1240px) {
   .om-look-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--om-sp-5);
@@ -846,10 +853,8 @@ html[data-low-end="true"] .om-step-stage[data-dir="back"] {
 .om-look-desc {
   margin: 0;
   color: var(--om-ink-2);
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  line-height: 1.45;
+  min-height: calc(1.45em * 2);
 }
 
 .om-look-swatches {
@@ -868,27 +873,66 @@ html[data-low-end="true"] .om-step-stage[data-dir="back"] {
   flex-shrink: 0;
 }
 
-/* Sticky Look Bar */
+/* Sticky Look Bar (B12: zero truncation on phones) */
+.om-wizard-actionbar-row--look {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--om-sp-2);
+}
+
 .om-look-sticky-summary {
   display: flex;
   align-items: center;
-  gap: var(--om-sp-2);
+  justify-content: space-between;
+  gap: var(--om-sp-3);
   min-width: 0;
+  width: 100%;
+}
+
+.om-look-sticky-back {
+  min-height: 36px;
+  padding-inline: 0;
+  flex-shrink: 0;
 }
 
 .om-look-sticky-name {
   font-weight: 600;
   color: var(--om-ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: end;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .om-look-sticky-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   gap: var(--om-sp-2);
-  flex-shrink: 0;
+  width: 100%;
+}
+
+@media (min-width: 600px) {
+  .om-wizard-actionbar-row--look {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--om-sp-3);
+  }
+
+  .om-look-sticky-summary {
+    justify-content: flex-start;
+    width: auto;
+  }
+
+  .om-look-sticky-name {
+    text-align: start;
+  }
+
+  .om-look-sticky-actions {
+    display: flex;
+    width: auto;
+    flex-shrink: 0;
+  }
 }
 
 /* ── Live 3D Theme Preview Modal (Section 5.2) ───────────────────────────── */

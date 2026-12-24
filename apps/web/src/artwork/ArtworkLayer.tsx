@@ -406,9 +406,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
 
   // Imperative refs to per-artwork surface meshes & materials
   const surfaceMeshMapRef = useRef<Map<string, THREE.Mesh>>(new Map());
-  const surfaceMatMapRef = useRef<
-    Map<string, THREE.MeshStandardMaterial | THREE.MeshLambertMaterial>
-  >(new Map());
+  const surfaceMatMapRef = useRef<Map<string, THREE.MeshBasicMaterial>>(new Map());
   const videoPosterTexMapRef = useRef<Map<string, THREE.CanvasTexture>>(new Map());
   const videoBlobUrlMapRef = useRef<Map<string, string>>(new Map());
   const cinemaEmptyTexRef = useRef<THREE.CanvasTexture | null>(null);
@@ -428,26 +426,17 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   onSelectRef.current = onSelectArtwork;
   onNearbyVideoRef.current = onNearbyVideoChange;
 
-  // Allocate one lightweight material per artwork surface (MeshLambertMaterial on low tier per P-03)
+  // Allocate one unlit/neutral-lit material per artwork surface (Part B, B7):
+  // photos and videos keep true crisp color and are never tinted or darkened by theme lighting.
   const artworkMaterials = useMemo(() => {
-    const mats = new Map<string, THREE.MeshStandardMaterial | THREE.MeshLambertMaterial>();
+    const mats = new Map<string, THREE.MeshBasicMaterial>();
     for (const p of sceneData.placedArtworks) {
-      const isVideo = p.artwork.media.kind === "video";
       mats.set(
         p.artwork.id,
-        useLambert
-          ? new THREE.MeshLambertMaterial({
-              color: p.blurhashHex,
-              emissive: isVideo ? new THREE.Color("#181224") : new THREE.Color("#000000"),
-              emissiveIntensity: isVideo ? 0.35 : 0,
-            })
-          : new THREE.MeshStandardMaterial({
-              color: p.blurhashHex,
-              roughness: isVideo ? 0.45 : 0.72,
-              metalness: 0.02,
-              emissive: isVideo ? new THREE.Color("#181224") : new THREE.Color("#000000"),
-              emissiveIntensity: isVideo ? 0.35 : 0,
-            }),
+        new THREE.MeshBasicMaterial({
+          color: p.blurhashHex,
+          toneMapped: false,
+        }),
       );
     }
     if (sceneData.cinemaScreen) {
@@ -456,23 +445,14 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         : "__cinema_empty__";
       mats.set(
         cId,
-        useLambert
-          ? new THREE.MeshLambertMaterial({
-              color: "#ffffff",
-              emissive: new THREE.Color("#221C30"),
-              emissiveIntensity: 0.42,
-            })
-          : new THREE.MeshStandardMaterial({
-              color: "#ffffff",
-              roughness: 0.35,
-              metalness: 0.02,
-              emissive: new THREE.Color("#221C30"),
-              emissiveIntensity: 0.42,
-            }),
+        new THREE.MeshBasicMaterial({
+          color: "#ffffff",
+          toneMapped: false,
+        }),
       );
     }
     return mats;
-  }, [sceneData, useLambert]);
+  }, [sceneData]);
 
   useEffect(() => {
     surfaceMatMapRef.current = artworkMaterials;
@@ -862,13 +842,11 @@ export const ArtworkLayer = memo(function ArtworkLayer({
           if (videoTex && (state === "playing" || state === "paused")) {
             mat.map = videoTex;
             mat.color.set("#ffffff");
-            mat.emissiveIntensity = state === "playing" ? 0.52 : 0.3;
           } else {
             // Fall back cleanly to poster texture when far, preparing, or on error
             const poster = getOrCreateVideoPoster(entryId);
             mat.map = poster;
             mat.color.set("#ffffff");
-            mat.emissiveIntensity = 0.25;
           }
           mat.needsUpdate = true;
         },

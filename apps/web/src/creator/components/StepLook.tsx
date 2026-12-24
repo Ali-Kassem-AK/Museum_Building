@@ -30,6 +30,8 @@ export interface StepLookProps {
   purposeText: string;
   selectedThemeId: string;
   onSelectTheme: (themeId: string) => void;
+  /** Optional handler to open full-screen 3D preview when tapping an active preview frame (B12). */
+  onOpenPreview3D?: (themeId: string) => void;
   /** Optional override list (used in zero-code fixture discovery tests). */
   manifestEntries?: readonly ThemeManifestEntry[];
 }
@@ -63,6 +65,7 @@ export function StepLook({
   purposeText,
   selectedThemeId,
   onSelectTheme,
+  onOpenPreview3D,
   manifestEntries,
 }: StepLookProps) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -236,7 +239,13 @@ export function StepLook({
                 data-testid={`theme-card-${entry.themeId}`}
                 data-selected={isSelected ? "true" : "false"}
                 className={`om-look-tile ${isSelected ? "om-look-tile--selected" : ""}`.trim()}
-                onClick={() => handleSelect(entry.themeId)}
+                onClick={() => {
+                  if (isSelected && onOpenPreview3D) {
+                    onOpenPreview3D(entry.themeId);
+                  } else {
+                    handleSelect(entry.themeId);
+                  }
+                }}
                 onKeyDown={(e) => handleRadioKeyDown(e, idx)}
               >
                 <div className="om-look-frame-wrap">
@@ -267,8 +276,8 @@ export function StepLook({
                     ) : (
                       <img
                         src={previewSrc}
-                        width={640}
-                        height={480}
+                        width={800}
+                        height={600}
                         loading={idx < 4 ? "eager" : "lazy"}
                         decoding="async"
                         alt={title}
