@@ -9,8 +9,8 @@ Legend: `[ ]` todo | `[~]` active | `[x]` accepted (`DONE`) | `[!]` blocked | `[
 ## Stage 0 — Blender Pipeline Foundation
 - `[x]` `T-INIT-001` — Initialize Part A orchestration records (`cards/`, `TASKS_QUEUE.md`, reset `REQUIREMENTS.md`, update `PROGRESS.md` & `DECISIONS_LOG.md`)
 - `[x]` `T-BLENDER-001` — B4 Material Library (`tools/blender/phase9_lib/materials.py` — all 30 named PBR materials `M_MARBLE_WHITE`..`M_FOLIAGE` + rendered swatch proof sheet)
-- `[~]` `T-BLENDER-002` — B5 Recipe Library (`tools/blender/phase9_lib/recipes.py` — `R1`..`R12`) + B2/B3 Pipeline (`tools/blender/phase9_lib/pipeline.py` — high->low LOD0/LOD1/LOD2, UV 8px padding, Cycles OPTIX/CUDA baking, WebP + `EXT_meshopt_compression` GLB export, 4-angle `turntable.png`, 0.5m `closeup.png`, black silhouette strip, budget verifier)
-- `[ ]` `T-BLENDER-003` — B2 CC0 Asset Fetcher (`tools/blender/phase9_lib/cc0_fetch.py` — SMK Open / Smithsonian CC0 / Poly Haven scripted search/verify/credit helper + anatomy base-mesh & cloth-sim statue fallback builder)
+- `[x]` `T-BLENDER-002` — B5 Recipe Library (`tools/blender/phase9_lib/recipes.py` — `R1`..`R12`) + B2/B3 Pipeline (`tools/blender/phase9_lib/pipeline.py` — high->low LOD0/LOD1/LOD2, UV 8px padding, Cycles OPTIX/CUDA baking, WebP + `EXT_meshopt_compression` GLB export, 4-angle `turntable.png`, 0.5m `closeup.png`, black silhouette strip, budget verifier)
+- `[~]` `T-BLENDER-003` — B2 CC0 Asset Fetcher (`tools/blender/phase9_lib/cc0_fetch.py` — SMK Open / Smithsonian CC0 / Poly Haven scripted search/verify/credit helper + anatomy base-mesh & cloth-sim statue fallback builder)
 
 ## Stage 1 — Engine & UI Upgrades for Part B
 - `[ ]` `T-ENG-001` — B12 Look Step phone UI (`< 600px` 1 card/row, 2 tablet, 3–4 desktop, two full description lines never `"..."`, fix sticky bar `"C."` truncation, remove stray heading focus box on `.om-h1-focusable`) + B6/B7 artwork sizing (`0.9–1.4 m` long edge, featured `1.8 m`, center `1.55 m`) & neutral/unlit artwork surface rendering (zero theme color tinting)

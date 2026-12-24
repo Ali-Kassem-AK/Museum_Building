@@ -214,43 +214,66 @@ def bake_pbr_maps_for_object(
         except Exception:
             pass
 
-    # Compute baked metallic map OR single factor cleanly
-    # (preserve material_index only via dedicated metalness bake when multi-mat)
-    # Build clean single-draw-call baked PBR material
-    baked_mat = bpy.data.materials.new(f"{obj.name}_BakedMat")
-    baked_mat.use_nodes = True
-    nt = baked_mat.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    # Build clean baked PBR material(s) sharing the SINGLE baked UV texture set.
+    # If source mixes both dielectric (<0.5 metal) and metallic (>=0.5 metal) faces,
+    # keep 2 baked primitives so gold/brass/bronze accents gleam accurately in Three.js!
+    src_mats = list(obj.data.materials)
+    src_is_metal: list[bool] = []
+    for m in src_mats:
+        mv = 0.0
+        if m and m.use_nodes and "Principled BSDF" in m.node_tree.nodes:
+            mv = float(m.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value)
+        src_is_metal.append(mv >= 0.5)
 
-    # Determine dominant metallic factor from source materials
-    metals = [
-        m.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value
-        for m in obj.data.materials
-        if m and m.use_nodes and "Principled BSDF" in m.node_tree.nodes
-    ]
-    if metals and max(metals) > 0.5 and (sum(metals) / len(metals)) >= 0.4:
-        bsdf.inputs["Metallic"].default_value = max(metals)
+    has_dielectric = any(not flag for flag in src_is_metal) if src_is_metal else True
+    has_metallic = any(flag for flag in src_is_metal) if src_is_metal else False
 
-    t_col = nt.nodes.new("ShaderNodeTexImage")
-    t_col.image = img_albedo
-    nt.links.new(t_col.outputs["Color"], bsdf.inputs["Base Color"])
+    def _make_baked_mat(mat_name: str, metallic_val: float) -> bpy.types.Material:
+        bm = bpy.data.materials.new(mat_name)
+        bm.use_nodes = True
+        nt = bm.node_tree
+        nt.nodes.clear()
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+        bsdf.inputs["Metallic"].default_value = metallic_val
+        nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
 
-    t_rgh = nt.nodes.new("ShaderNodeTexImage")
-    t_rgh.image = img_rough
-    nt.links.new(t_rgh.outputs["Color"], bsdf.inputs["Roughness"])
+        t_col = nt.nodes.new("ShaderNodeTexImage")
+        t_col.image = img_albedo
+        nt.links.new(t_col.outputs["Color"], bsdf.inputs["Base Color"])
 
-    t_nrm = nt.nodes.new("ShaderNodeTexImage")
-    t_nrm.image = img_normal
-    nrm_node = nt.nodes.new("ShaderNodeNormalMap")
-    nrm_node.inputs["Strength"].default_value = 0.85
-    nt.links.new(t_nrm.outputs["Color"], nrm_node.inputs["Color"])
-    nt.links.new(nrm_node.outputs["Normal"], bsdf.inputs["Normal"])
+        t_rgh = nt.nodes.new("ShaderNodeTexImage")
+        t_rgh.image = img_rough
+        nt.links.new(t_rgh.outputs["Color"], bsdf.inputs["Roughness"])
 
+        t_nrm = nt.nodes.new("ShaderNodeTexImage")
+        t_nrm.image = img_normal
+        nrm_node = nt.nodes.new("ShaderNodeNormalMap")
+        nrm_node.inputs["Strength"].default_value = 0.85
+        nt.links.new(t_nrm.outputs["Color"], nrm_node.inputs["Color"])
+        nt.links.new(nrm_node.outputs["Normal"], bsdf.inputs["Normal"])
+        return bm
+
+    old_indices = [p.material_index for p in obj.data.polygons]
     obj.data.materials.clear()
+
+    if has_dielectric and has_metallic:
+        mat_di = _make_baked_mat(f"{obj.name}_DielectricBaked", 0.0)
+        mat_me = _make_baked_mat(f"{obj.name}_MetallicBaked", 0.92)
+        obj.data.materials.append(mat_di)
+        obj.data.materials.append(mat_me)
+        new_indices = [
+            1 if (idx < len(src_is_metal) and src_is_metal[idx]) else 0
+            for idx in old_indices
+        ]
+        obj.data.polygons.foreach_set("material_index", new_indices)
+        obj.data.update()
+        return mat_di
+
+    single_metal = 0.92 if has_metallic else 0.0
+    baked_mat = _make_baked_mat(f"{obj.name}_BakedMat", single_metal)
     obj.data.materials.append(baked_mat)
+    obj.data.update()
     return baked_mat
 
 
