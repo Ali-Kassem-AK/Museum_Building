@@ -7,8 +7,8 @@ Legend: `[ ]` todo | `[~]` active | `[x]` accepted (`DONE`) | `[!]` blocked | `[
 ---
 
 ## Stage 0 — Blender Pipeline Foundation
-- `[~]` `T-INIT-001` — Initialize Part A orchestration records (`cards/`, `TASKS_QUEUE.md`, reset `REQUIREMENTS.md`, update `PROGRESS.md` & `DECISIONS_LOG.md`)
-- `[ ]` `T-BLENDER-001` — B4 Material Library (`tools/blender/phase9_lib/materials.py` — all 30 named PBR materials `M_MARBLE_WHITE`..`M_FOLIAGE` + rendered swatch proof sheet)
+- `[x]` `T-INIT-001` — Initialize Part A orchestration records (`cards/`, `TASKS_QUEUE.md`, reset `REQUIREMENTS.md`, update `PROGRESS.md` & `DECISIONS_LOG.md`)
+- `[~]` `T-BLENDER-001` — B4 Material Library (`tools/blender/phase9_lib/materials.py` — all 30 named PBR materials `M_MARBLE_WHITE`..`M_FOLIAGE` + rendered swatch proof sheet)
 - `[ ]` `T-BLENDER-002` — B5 Recipe Library (`tools/blender/phase9_lib/recipes.py` — `R1`..`R12`) + B2/B3 Pipeline (`tools/blender/phase9_lib/pipeline.py` — high->low LOD0/LOD1/LOD2, UV 8px padding, Cycles OPTIX/CUDA baking, WebP + `EXT_meshopt_compression` GLB export, 4-angle `turntable.png`, 0.5m `closeup.png`, black silhouette strip, budget verifier)
 - `[ ]` `T-BLENDER-003` — B2 CC0 Asset Fetcher (`tools/blender/phase9_lib/cc0_fetch.py` — SMK Open / Smithsonian CC0 / Poly Haven scripted search/verify/credit helper + anatomy base-mesh & cloth-sim statue fallback builder)
 
