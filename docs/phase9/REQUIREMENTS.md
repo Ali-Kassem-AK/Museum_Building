@@ -1,87 +1,459 @@
 # Phase 9 — Requirements Traceability Matrix (`docs/phase9/REQUIREMENTS.md`)
 
-One row per requirement in the Phase 9 specification. Never merge rows.
+One row per requirement AND one unmerged row per Part B 3D asset. Never merge rows.
 Status legend: `TODO` | `IN PROGRESS` | `DONE` | `BLOCKED` | `DEVIATION`.
-Every `DONE` row cites concrete verified evidence (commit SHA, file path, test/command output, or screenshot path). Physical Android/iOS handset checks are honestly noted as `NOT TESTED` wherever applicable (`docs/phase9/PHONE_TEST_CHECKLIST.md`).
+Only `[NEON]` sets a row to `DONE` after inspecting evidence. All B0-rejected theme-visual, preview, Look-picker-phone, and avatar-3D-art rows are reset to `TODO` pending the Part B Blender rebuild.
+
+---
+
+## Part C — Functional & Architectural Requirements (`P9-001`..`P9-079`)
 
 | ID | Section | Requirement | Status | Evidence |
 |---|---|---|---|---|
-| P9-001 | 0.1 | Autonomous execution start-to-finish; silent choices logged in `docs/phase9/DECISIONS_LOG.md` with runner-up | DONE | Executed end-to-end across Slices A–H (`67ae5d4`..Slice H); 8 autonomous choices + runner-ups logged in `docs/phase9/DECISIONS_LOG.md` (`P9-D01`..`P9-D08`) |
-| P9-002 | 0.2 | Implement prescribed colors, architecture, frames, props, sounds, avatar parts, animation timing, layouts & copy verbatim (or log DEVIATION) | DONE | All 15 `apps/web/src/themes/packs/*/theme.json` packs, `packages/shared/src/avatar.ts`, `apps/web/src/avatar/emoteAnimations.ts`, and `packages/ui/src/i18n/{en,ar}.json` match spec verbatim; verified by `validate-themes.mjs` (15/15 PASS), `avatar.test.ts` (5/5), `emotesAndHoldHands.test.ts` (3/3), `i18n.test.ts` (4/4), `noEmoji.test.ts` (1/1) |
-| P9-003 | 0.3 | Read all specified docs; create `docs/phase9/REQUIREMENTS.md` and maintain `docs/phase9/PROGRESS.md` | DONE | Read `TASKS.md`, `AGENTS.md`, `DECISIONS.md`, `docs/SPEC.md`, `docs/ARCHITECTURE.md`, `docs/DESIGN_SYSTEM.md`, `docs/redesign/{FINAL_REPORT,DECISIONS_LOG,PROPOSALS}.md`; maintained `docs/phase9/REQUIREMENTS.md` & `docs/phase9/PROGRESS.md` across every slice |
-| P9-004 | 0.3 | Commit & push after every slice; re-verify every DONE row before final report; report PASS / FAIL / NOT TESTED honestly | DONE | Slices A–G committed & pushed (`67ae5d4`, `58f67f1`, `667ab02`, `ee35b91`, `d16c6b3`, `8d52c64`, `afe431d`) + final Slice H; all 79 rows re-verified top-to-bottom; physical phones reported as `NOT TESTED` |
-| P9-005 | 0.4 | Branch `phase9/themes-avatars`; no force-push/rewrite/prod deletion/secrets/private media; $0/month; no removed/skipped/weakened tests | DONE | Strictly on `phase9/themes-avatars`, linear git history, `$0/mo` HF Static Space + Cloudflare Workers Free + LiveKit Build + Groq Free, 0 secrets/private media, all existing 264+ tests retained intact (now 312 Vitest + 11 pytest + 24 Playwright) |
-| P9-006 | 0.4 | Record rollback commands before deploy; deploy only after required checks pass; roll back if live suite fails | DONE | Previous versions & exact rollback commands recorded BEFORE deploy in `docs/phase9/DEPLOYMENT.md`; ordered deploy (`realtime-edge` -> `api-edge` -> `web`) passed all 4 live suites (`phase9`, `phase6 --voice-mode live`, `phase7`, `phase8`) with zero rollback needed |
-| P9-007 | 1.1 | Audit listed repo files/paths and write `docs/phase9/AUDIT.md` documenting wizard->published, API->guest, Worker->remote avatar flows & starting facts | DONE | `67ae5d4`; `docs/phase9/AUDIT.md` documents exact paths, flows, 5 legacy themes, 71 placeholder assets, and CharacterSchema gaps |
-| P9-008 | 1.2 | Implement P-01: `<Canvas>` DPR `[1, 1.25]` on low tier, `[1, 1.5]` on medium/high tiers | DONE | `67ae5d4`; `apps/web/src/walk/qualityTier.ts`, `apps/web/src/walk/WalkDemo.tsx`, `apps/web/test/qualityTier.test.ts` (5/5 PASS), `docs/phase9/STEP12_BENCHMARK.md` (1.25 low / 1.50 high) |
-| P9-009 | 1.2 | Implement P-02: `768 px` near gallery texture cap when `deviceMemory <= 4` (low tier) | DONE | `67ae5d4`; `apps/web/src/walk/qualityTier.ts` (`downscaleCanvasToMaxEdge`), `apps/web/src/artwork/ArtworkLayer.tsx`, `apps/web/src/artwork/demoArtworks.ts`, `apps/web/test/qualityTier.test.ts` |
-| P9-010 | 1.2 | Implement P-03: no dynamic shadows and Lambert materials on low tier | DONE | `67ae5d4`, `58f67f1`; `WalkDemo.tsx` (`shadows={false}`), `GeneratedLayoutGeometry.tsx`, `ArtworkLayer.tsx`, `apps/web/src/themes/kit/` (`MeshLambertMaterial` + spotlights disabled on low) |
-| P9-011 | 1.2 | Quality tiers defined in one module (`low`: `deviceMemory <= 4` or `hardwareConcurrency <= 4` or `Save-Data`; `medium`: touch default; `high`: desktop) | DONE | `67ae5d4`; `apps/web/src/walk/qualityTier.ts`, `apps/web/test/qualityTier.test.ts` (5/5 PASS) |
-| P9-012 | 1.2 | Adaptive step-down: if average frame time over 4 s > 36 ms, drop one tier (never oscillate upward in same session) | DONE | `67ae5d4`; `AdaptiveQualityMonitor` in `apps/web/src/walk/qualityTier.ts`, wired in `WalkDemo.tsx`, unit tested in `apps/web/test/qualityTier.test.ts` |
-| P9-013 | 1.2 | Manual "Graphics: Auto / Smooth / Detailed" control in walk Menu | DONE | `67ae5d4`; `apps/web/src/walk/HudMenuSheet.tsx`, `packages/ui/src/i18n/{en,ar}.json`, `apps/web/src/walk/WalkDemo.tsx` (`om_graphics_mode_v1`) |
-| P9-014 | 1.2 | Record FPS, draw calls, triangles, textures & heap BEFORE and AFTER Step 1.2 on same seeded museum | DONE | `67ae5d4`; `docs/phase9/STEP12_BENCHMARK.md` (portrait 12->55 avg FPS, landscape 8->44 avg FPS, heap 35.6->29.8 MB; software SwiftShader clearly labeled) |
-| P9-015 | 1.3 | All theme previews captured from real 3D engine (no Blender previews); confirm walk works in portrait and landscape | DONE | `667ab02`, `ee35b91`; deleted legacy flat Blender `apps/web/public/themes/*.webp`; captured all 15 `apps/web/public/themes/<id>/preview.webp` via `scripts/capture-theme-previews.mjs`; portrait & landscape walk verified in `STEP12_BENCHMARK.md` & `docs/phase9/ui/QA_MATRIX.json` (0 px overflow) |
-| P9-016 | 2 | Hanging zone (0.9 m to 2.4 m height) calm in every theme; ornament on floor, ceiling, cornice, openings, columns | DONE | `58f67f1`, `667ab02`; `apps/web/src/themes/kit/{textures,architecture}.ts` keep 0.9–2.4 m hanging zone calm; dado strictly below 0.9 m, friezes/cornices above 2.4 m; visually verified across all 15 captures (`docs/phase9/themes/contact-sheet-phone.png`, `THEME_REVIEWS.md`) |
-| P9-017 | 2 | Wall luminance behind art separates frame from wall (`>= 1.6:1` contrast visible on phone) | DONE | `58f67f1`, `667ab02`; enforced in `scripts/validate-themes.mjs`; measured `1.81:1` (`grand-gallery`) to `15.52:1` (`white-cube`), 15/15 PASS |
-| P9-018 | 2 | Each theme has 1 hero architectural idea, 2 supporting details, 1 accent; stylized matte low-poly (no glossy plastic, neon glow, lens flare, bloom) | DONE | `667ab02`; matte high-roughness materials (`0.72–0.96`), zero bloom/lens-flare/neon in `apps/web/src/themes/kit/`, reviewed per theme in `docs/phase9/THEME_REVIEWS.md` |
-| P9-019 | 2 | Symmetry & rhythm: columns and openings on 3 m module; art centers at 1.55 m | DONE | `58f67f1`; `apps/web/src/themes/kit/architecture.ts` places pilasters/columns on 3 m rhythm (`COLUMN_MODULE_M = 3.0`); `packages/layout` & `ArtworkLayer.tsx` center art at 1.55 m |
-| P9-020 | 2 | Cheap depth: 0.25 m floor-wall & wall-ceiling 18% darker vertex-color AO band, soft radial blob shadows under props/avatars, warm gradient light-pool decal above each artwork | DONE | `58f67f1`, `667ab02`, `d16c6b3`; `architecture.ts` (0.25 m 18% darker AO bands + warm gradient art light-pool decals), `props.ts` & `AvatarFigure.tsx` (radial blob shadows) |
-| P9-021 | 2 | No two themes share the same combination of floor pattern, ceiling type, and opening type | DONE | `667ab02`; verified across all 15 packs in `scripts/validate-themes.mjs` (15 unique `(floorKit, ceilingKit, openingKit)` triples, PASS) |
-| P9-022 | 2 | Squint test per screenshot: artworks read first, architecture second, props last | DONE | `667ab02`; inspected all 15 phone + desktop captures in `docs/phase9/themes/{phone,desktop}/*.png` and logged 3-line critique + polish fixes in `docs/phase9/THEME_REVIEWS.md` |
-| P9-023 | 2 | UI obeys quiet-gallery design system (paper neutrals, oxblood accent, 6/10 px radii, Fraunces/Inter & Amiri/IBM Plex Sans Arabic, Placard/MatFrame, Lucide, zero emoji, zero UI gradients, zero pill buttons, 1 primary CTA) | DONE | `ee35b91`, `d16c6b3`, `afe431d`; `check-contrast.mjs` 38/38 PASS, `check-inline-styles.mjs` PASS, `noEmoji.test.ts` PASS, `i18n.test.ts` PASS, `docs/phase9/ui/*.png` visually inspected |
-| P9-024 | 3.1 | Directory structure: `apps/web/src/themes/{packs/<id>/theme.json,runtime/,kit/}` and `apps/web/public/themes/<id>/preview.webp` | DONE | `58f67f1`, `667ab02`; exact directory layout verified with 15 pack folders and 15 `preview.webp` files |
-| P9-025 | 3.1 | Discovery via `import.meta.glob` + build-time metadata manifest; lazy per-theme full pack loading | DONE | `58f67f1`; `apps/web/src/themes/runtime/registry.ts` uses `import.meta.glob("../packs/*/theme.json")`, `scripts/generate-theme-manifest.mjs` outputs `themeManifest.json`, Vite splits each `theme-*.js` into its own `2.3–2.7 kB` gz lazy chunk |
-| P9-026 | 3.1 | New theme = new folder with JSON & assets, zero code edits; proved by test dropping fixture pack in and finding it in picker & renderer | DONE | `58f67f1`; proved in `apps/web/test/themeSystem.test.ts` ("discovers, validates, and loads a dropped-in fixture theme pack without code edits", 9/9 PASS) |
-| P9-027 | 3.2 | Extend `ThemePackSchema` & `theme.schema.json` additively (old fields stay valid) with full pack fields | DONE | `58f67f1`; `packages/shared/src/theme.ts`, `packages/shared/schemas/theme.schema.json`, `packages/shared/test/contract.test.ts` (14/14 PASS) |
-| P9-028 | 3.3 | Declarative wall treatments (12): `plaster`, `limewash`, `panelled-wainscot`, `marble-veined`, `stone-ashlar`, `sandstone-blocks`, `brick-painted`, `concrete-panels`, `wood-slats`, `tiled-dado`, `lacquer-panels`, `open-garden-hedge` | DONE | `58f67f1`, `667ab02`; enum in `packages/shared/src/theme.ts` + procedural builders in `apps/web/src/themes/kit/textures.ts` & `architecture.ts` |
-| P9-029 | 3.3 | Declarative floor patterns (14): `herringbone`, `wide-plank`, `checker-marble`, `border-marble`, `flagstone`, `sandstone-slab`, `star-tile`, `zellige`, `tatami`, `polished-concrete`, `chevron-inlay`, `grass-path`, `stepping-stones`, `glass-dark` | DONE | `58f67f1`, `667ab02`; enum in `packages/shared/src/theme.ts` + all 14 procedural generators in `apps/web/src/themes/kit/textures.ts` |
-| P9-030 | 3.3 | Declarative ceiling types (12): `coffered`, `flat-skylight`, `vault-ribbed`, `barrel-painted`, `beams-timber`, `steel-truss`, `stepped-deco`, `open-sky`, `lattice-wood`, `muqarnas-lite`, `pitched-cottage`, `painted-night` | DONE | `58f67f1`, `667ab02`; enum in `packages/shared/src/theme.ts` + all 12 3D geometry builders in `apps/web/src/themes/kit/architecture.ts` |
-| P9-031 | 3.3 | Declarative openings (12): `rect-moulded`, `roman-arch`, `pointed-arch`, `horseshoe-arch`, `keyhole-arch`, `post-and-lintel`, `pylon`, `shoji-frame`, `steel-frame`, `stepped-deco`, `timber-cottage`, `flower-arbor` | DONE | `58f67f1`, `667ab02`; enum in `packages/shared/src/theme.ts` + all 12 architectural surrounds in `apps/web/src/themes/kit/architecture.ts` |
-| P9-032 | 3.3 | Declarative columns (9): `doric`, `ionic-pilaster`, `compound-gothic`, `papyrus`, `slender-twin`, `steel-i`, `timber-post`, `fluted-deco`, `none` | DONE | `58f67f1`, `667ab02`; enum in `packages/shared/src/theme.ts` + instanced builders in `apps/web/src/themes/kit/architecture.ts` |
-| P9-033 | 3.3 | Declarative frame profiles (10): `flat`, `bevel`, `stepped`, `ogee`, `ornate-carved`, `float`, `shadowbox`, `scroll-mount`, `tile-border`, `none` | DONE | `58f67f1`, `667ab02`; enum in `packages/shared/src/theme.ts` + `apps/web/src/themes/kit/frames.ts` + `ArtworkLayer.tsx` |
-| P9-034 | 3.3 | Declarative props (22): `bench`, `plinth-vase`, `plinth-bust-abstract`, `potted-plant`, `olive-tree`, `sakura-tree`, `lantern-hanging`, `lamp-floor`, `lamp-wall`, `candelabrum`, `fountain`, `stone-lantern`, `bamboo`, `screen`, `rug`, `bookshelf`, `armchair`, `fireplace`, `telescope`, `pendant-industrial`, `urn`, `reflecting-pool` | DONE | `58f67f1`, `667ab02`; enum in `packages/shared/src/theme.ts` + all 22 instanced low-poly builders & clearance placement engine in `apps/web/src/themes/kit/props.ts` |
-| P9-035 | 3.3 | Declarative particles (`petals`, `fireflies`, `stars`, `dust-motes`, `embers`, `none`) and sky (`gradient`, `gradient-stars`, `garden-horizon`, `interior-clerestory`), zero per-theme `if` in renderer | DONE | `58f67f1`, `667ab02`; `apps/web/src/themes/kit/skyAndParticles.tsx`, `ThemedMuseumScene.tsx` — zero `themeId ===` branches in kit/renderer |
-| P9-036 | 3.3 | Procedural canvas textures from pack parameters (512 px med/high, 256 px low), seeded & deterministic, cached & disposed with theme | DONE | `58f67f1`; `apps/web/src/themes/kit/textures.ts` + `apps/web/src/themes/runtime/loader.ts` disposal tested in `apps/web/test/themeSystem.test.ts` |
-| P9-037 | 3.4 | Theme loader: discover, parse, validate, refs & unique IDs, resolve assets, loading states, cache, dedupe in-flight, keep <= current+previous (dispose older), survive missing optional assets, fallback to `white-cube` + `InlineAlert`, unknown/legacy IDs never blank/delete | DONE | `58f67f1`; `apps/web/src/themes/runtime/{registry,loader}.ts`, `WalkDemo.tsx` fallback `InlineAlert`, tested in `apps/web/test/themeSystem.test.ts` (9/9 PASS) |
-| P9-038 | 3.5 | Validator `scripts/validate-themes.mjs` in `pnpm run validate` & CI covering all required checks, default frame-to-wall contrast `>= 1.6:1`, zero `placeholder` assets, theme ID & field path in errors | DONE | `58f67f1`, `667ab02`; `scripts/validate-themes.mjs` wired into root `package.json` `validate` & CI; 15/15 PASS + negative test cases verified in `apps/web/test/themeSystem.test.ts` |
-| P9-039 | 3.6 | Per-theme hard budgets: `<= 350 KB` gz download, `<= 96 MB` tex (`48 MB` low), `<= 120k` tris (`70k` low), `<= 120` draw calls (40-photo + 2 avatars), InstancedMesh, no RT shadows on low/medium | DONE | `667ab02`; measured in `docs/phase9/themes/PERF_AND_DIFF.md` & `validate-themes.mjs`: `7.2–34.3 KB` gz, `18–25` phone / `26–33` desktop draw calls, `6.2k–19.9k` tris, `10.1 MB` flat heap, `shadows={false}` |
-| P9-040 | 4.1 | Theme 1 `grand-gallery` (Grand Classic Gallery / المعرض الكلاسيكي الكبير) built, captured, reviewed (3 lines), fixed, measured | DONE | `58f67f1`, `667ab02`; `apps/web/src/themes/packs/grand-gallery/theme.json`, `preview.webp` (17.0 KB), `docs/phase9/themes/{phone,desktop}/grand-gallery.png`, `THEME_REVIEWS.md`, `PERF_AND_DIFF.md` |
-| P9-041 | 4.2 | Theme 2 `greek-roman-marble` (Greek and Roman Marble / الرخام الإغريقي والروماني) built, captured, reviewed, fixed, measured | DONE | `667ab02`; `apps/web/src/themes/packs/greek-roman-marble/theme.json`, `preview.webp` (9.5 KB), `docs/phase9/themes/{phone,desktop}/greek-roman-marble.png`, `THEME_REVIEWS.md`, `PERF_AND_DIFF.md` |
-| P9-042 | 4.3 | Theme 3 `renaissance-palazzo` (Renaissance Palazzo / قصر عصر النهضة) built, captured, reviewed, fixed, measured | DONE | `667ab02`; `apps/web/src/themes/packs/renaissance-palazzo/theme.json`, `preview.webp` (20.7 KB), `docs/phase9/themes/{phone,desktop}/renaissance-palazzo.png`, `THEME_REVIEWS.md`, `PERF_AND_DIFF.md` |
-| P9-043 | 4.4 | Theme 4 `gothic-cathedral` (Gothic Cathedral / الكاتدرائية القوطية) built, captured, reviewed, fixed, measured (no religious figures/symbols) | DONE | `667ab02`; `apps/web/src/themes/packs/gothic-cathedral/theme.json`, `preview.webp` (12.0 KB), abstract geometric glass only, `docs/phase9/themes/{phone,desktop}/gothic-cathedral.png`, `THEME_REVIEWS.md` |
-| P9-044 | 4.5 | Theme 5 `white-cube` (White Cube / المكعب الأبيض) built, captured, reviewed, fixed, measured | DONE | `58f67f1`, `667ab02`; `apps/web/src/themes/packs/white-cube/theme.json`, `preview.webp` (5.2 KB), `docs/phase9/themes/{phone,desktop}/white-cube.png`, `THEME_REVIEWS.md` |
-| P9-045 | 4.6 | Theme 6 `industrial-loft` (Industrial Loft / المستودع الصناعي) built, captured, reviewed, fixed, measured | DONE | `667ab02`; `apps/web/src/themes/packs/industrial-loft/theme.json`, `preview.webp` (13.3 KB), `docs/phase9/themes/{phone,desktop}/industrial-loft.png`, `THEME_REVIEWS.md` |
-| P9-046 | 4.7 | Theme 7 `art-deco` (Art Deco / آرت ديكو) built, captured, reviewed, fixed, measured | DONE | `667ab02`; `apps/web/src/themes/packs/art-deco/theme.json`, `preview.webp` (31.9 KB), `docs/phase9/themes/{phone,desktop}/art-deco.png`, `THEME_REVIEWS.md` |
-| P9-047 | 4.8 | Theme 8 `scandinavian-cozy` (Scandinavian Cozy / الدفء الإسكندنافي) built, captured, reviewed, fixed, measured | DONE | `667ab02`; `apps/web/src/themes/packs/scandinavian-cozy/theme.json`, `preview.webp` (12.7 KB), `docs/phase9/themes/{phone,desktop}/scandinavian-cozy.png`, `THEME_REVIEWS.md` |
-| P9-048 | 4.9 | Theme 9 `egyptian-temple` (Egyptian Temple / المعبد المصري) built, captured, reviewed, fixed, measured (no invented hieroglyphic text) | DONE | `667ab02`; `apps/web/src/themes/packs/egyptian-temple/theme.json`, `preview.webp` (15.5 KB), lotus/papyrus/geometric frieze only, `docs/phase9/themes/{phone,desktop}/egyptian-temple.png`, live E2E screenshots in `docs/phase9/e2e/` |
-| P9-049 | 4.10 | Theme 10 `islamic-geometric-courtyard` (Islamic Geometric Courtyard / فناء الزخارف الهندسية) built, captured, reviewed, fixed, measured (geometry only, no figures/sacred text) | DONE | `667ab02`; `apps/web/src/themes/packs/islamic-geometric-courtyard/theme.json`, `preview.webp` (28.8 KB), 8-point star geometry only, `docs/phase9/themes/{phone,desktop}/islamic-geometric-courtyard.png`, `THEME_REVIEWS.md` |
-| P9-050 | 4.11 | Theme 11 `japanese-zen` (Japanese Zen / سكينة يابانية) built, captured, reviewed, fixed, measured | DONE | `667ab02`; `apps/web/src/themes/packs/japanese-zen/theme.json`, `preview.webp` (23.5 KB), `docs/phase9/themes/{phone,desktop}/japanese-zen.png`, `THEME_REVIEWS.md` |
-| P9-051 | 4.12 | Theme 12 `moroccan-riad` (Moroccan Riad / رياض مغربي) built, captured, reviewed, fixed, measured | DONE | `667ab02`; `apps/web/src/themes/packs/moroccan-riad/theme.json`, `preview.webp` (30.6 KB), `docs/phase9/themes/{phone,desktop}/moroccan-riad.png`, `THEME_REVIEWS.md` |
-| P9-052 | 4.13 | Theme 13 `cherry-blossom-garden` (Cherry Blossom Garden / حديقة أزهار الكرز) built, captured, reviewed, fixed, measured (outdoor panels on timber feet) | DONE | `58f67f1`, `667ab02`; `apps/web/src/themes/packs/cherry-blossom-garden/theme.json`, `preview.webp` (12.7 KB), freestanding plaster art panels on timber feet, `docs/phase9/themes/{phone,desktop}/cherry-blossom-garden.png` |
-| P9-053 | 4.14 | Theme 14 `starry-night` (Starry Night / ليلة مرصعة بالنجوم) built, captured, reviewed, fixed, measured (no painting imitation) | DONE | `58f67f1`, `667ab02`; `apps/web/src/themes/packs/starry-night/theme.json`, `preview.webp` (4.7 KB), original starry sky dome + glass-dark floor, `docs/phase9/themes/{phone,desktop}/starry-night.png` |
-| P9-054 | 4.15 | Theme 15 `cozy-cottage` (Cozy Cottage / كوخ دافئ) built, captured, reviewed, fixed, measured (static flicker fireplace emissive opacity) | DONE | `58f67f1`, `667ab02`; `apps/web/src/themes/packs/cozy-cottage/theme.json`, `preview.webp` (17.4 KB), static emissive flicker fireplace in `props.ts`, `docs/phase9/themes/{phone,desktop}/cozy-cottage.png` |
-| P9-055 | 4 | Prop & layout safety: 1.2 m clear walking width, 1.0 m clear in front of art, 0.6 m around openings; seeded deterministic placement; skip violating props; collider on large props | DONE | `58f67f1`; `apps/web/src/themes/kit/props.ts` (`buildThemePropsAndColliders`) enforces 1.2 m / 1.0 m / 0.6 m clearances, skips violations deterministically, emits `MuseumCollider` for large props; tested in `apps/web/test/themeSystem.test.ts` |
-| P9-056 | 4 | Changing only visual theme never regenerates layout or moves art; layout prefs apply only on new/explicit regeneration preserving seed & persistence | DONE | `58f67f1`; `apps/web/src/creator/hooks/useCreatorDraft.ts` decoupled `themeId` from auto-regeneration; verified in `apps/web/test/creatorReliability.test.ts` (20/20) & `themeSystem.test.ts` |
-| P9-057 | 4 | WebAudio theme synthesis (drone, noise bed, sequenced tones, events): 1 loop, 1.5 s crossfade, user gesture, low default, mute+volume slider in Menu (remembered), ducks to 30% during voice, suspends when hidden, fully disposed | DONE | `58f67f1`; `apps/web/src/themes/runtime/audioEngine.ts` (`ThemeAudioEngine`), wired in `WalkDemo.tsx` & `HudMenuSheet.tsx` (`hud-sound-volume`), tested in `apps/web/test/themeSystem.test.ts` |
-| P9-058 | 5.1 | Look step phone-first UI: Search input, scrollable category SegmentedControl (All/Classic/Modern/Cultural/Dreamy), 2/3/4 col responsive grid, sticky bar with selected name + `Preview in 3D` + `Continue` | DONE | `ee35b91` + Slice H CSS polish; `apps/web/src/creator/components/StepLook.tsx`, `creator.css`; verified in `docs/phase9/ui/look-picker-{phone,desktop}-{en,ar}.png` & `QA_MATRIX.json` |
-| P9-059 | 5.1 | Look card: 4:3 MatFrame engine preview (`<= 40 KB`), h3 name, 1-line mood, four 12 px palette squares, placard category, selected (`accent-soft`+1px border+check), `Suggested` caption, lazy images, no full-pack load for grid, skeleton/error+Retry/empty-search, RTL, keyboard radio, 44 px targets | DONE | `ee35b91`; `StepLook.tsx` reads build-time manifest only, lazy `<img>`, 4:3 `MatFrame`, empty search state + keyboard radio semantics verified in `scripts/verify-phase9-ui.mjs` & `QA_MATRIX.json` |
-| P9-060 | 5.2 | Preview in 3D: phone full-screen / desktop large Dialog, 1 WebGL context, bottom-start placard, prev/next live switch with 250 ms paper veil crossfade, `Use this theme` & `Close`, uses real layout & photos (sample frames if none), keeps artworks/texts/choices/autosave/Undo-Redo | DONE | `ee35b91` + Slice H pointer-capture fix; `apps/web/src/creator/components/ThemePreviewModal.tsx`; live prev/next switch (`Cherry Blossom Garden -> Starry Night`) verified in `docs/phase9/ui/theme-preview-modal.png` & `QA_MATRIX.json` |
-| P9-061 | 5.3 | `scripts/capture-theme-previews.mjs` captures all 15 themes from real 3D engine (same seeded museum & camera), producing `<= 40 KB` previews + desktop & phone review PNGs | DONE | `667ab02`; `scripts/capture-theme-previews.mjs` captured all 15 `apps/web/public/themes/<id>/preview.webp` (`4.7–31.9 KB`) + `docs/phase9/themes/{desktop,phone}/*.png` + `contact-sheet-phone.png` + `metrics.json` |
-| P9-062 | 6 | AI theme integration: shared generated manifest across `packages/shared`, API & `apps/ai`; no hardcoded 5/15 list; schema/validation/fallback (EN+AR pack tags)/apply flow manifest-driven; invalid IDs dropped; test Egyptian/Japanese/Moroccan/Gothic/Art Deco mocks + <= 3 live smoke calls on `qwen/qwen3.8-27b` | DONE | `ee35b91`; `scripts/generate-theme-manifest.mjs`, `packages/shared/src/aiRecommendations.ts`, `apps/ai/app.py`, `packages/shared/test/aiRecommendations.test.ts` (10/10), `apps/ai/test_ai.py` (7/7), live 3-call smoke (`egyptian-temple`, `japanese-zen`, `art-deco`) PASS in `docs/phase9/e2e/phase9_e2e_report.json` |
-| P9-063 | 7.1 | Avatar art direction: gallery-maquette stylized figurines, matte, soft vertex shading, head:body ~1:5.5, 1.70 m male / 1.66 m female, simple dot eyes, subtle brows, small mouth line, equal detail & option counts | DONE | `d16c6b3` + Slice H hair-cap pitch fix; `apps/web/src/avatar/{avatarGeometry.ts,AvatarFigure.tsx}`; visually verified in `docs/phase9/ui/character-customizer-{desktop-en,phone-en,phone-ar-hijab}.png` |
-| P9-064 | 7.2 | Exact avatar options & IDs: 8 skin tones, 8 hair colors, 10 outfit colors, 5 male hair, 5 female hair + `f-hijab` (uses outfit color picker), distinct silhouettes at 3 m, 5 male outfits, 5 female outfits, harmonious neutrals, 6 presets/base (`Gallery evening`, `Weekend`, `Classic`, `Soft`, `Bold`, `Winter`), legacy defaults | DONE | `d16c6b3`; `packages/shared/src/avatar.ts` + `packages/shared/test/avatar.test.ts` (5/5 PASS) + `apps/web/test/avatarSystem.test.ts` (5/5 PASS) |
-| P9-065 | 7.3 | Avatar rig & rendering: full bone hierarchy, rounded low-poly merged per-bone geometry with vertex colors & 1 shared material, `<= 12` draw calls & `<= 4k` tris/avatar, 0 alloc in `useFrame`, 0 per-frame re-renders, geometry cache, disposal, swap without rebuild, single builder for local/remote/creator/guest/selfie | DONE | `d16c6b3`; `apps/web/src/avatar/{avatarGeometry.ts,AvatarFigure.tsx}` shared by `CharacterRig`, `RemotePartnerRig`, `CharacterCustomizer`, and Selfie Together; exhaustive combination budget test (`<= 12` draw calls, `<= 4k` tris) PASS in `apps/web/test/avatarSystem.test.ts` |
-| P9-066 | 7.4 | Character screen (creator from Share & walk Menu "Your character"; guest replacing old choice with preset selected): 3D turntable (45% phone height, drag rotate, paper bg, blob shadow; desktop split), Male/Female, Tabs (Presets/Skin/Hair/Outfit), 44 px circle swatches w/ SR names, 2–3 col style tiles w/ thumbnails, optional 24-char Name, sticky Reset + Save/Enter, 300 ms camera transitions, 1 WebGL context disposed on leave, static fallback | DONE | `d16c6b3` + Slice H portal/framing polish; `apps/web/src/avatar/{CharacterCustomizer.tsx,avatar.css,avatarStyleThumbs.tsx}`, wired in `StepShare`, `HudMenuSheet`/`WalkDemo`, `GuestVisitView`; verified in `docs/phase9/ui/character-customizer-*.png` & `QA_MATRIX.json` |
-| P9-067 | 7.5 | Avatar persistence & sync: creator saved via autosave/publish; guest session memory surviving reconnect (never writes museum doc); Zod palette-only + ID enum validation, strip unknown, sanitize name <= 24; validated post-auth `profile` message `<= 1 KB`, 1/2 s rate limit, replayed on join/reconnect; ticket-only role/museumId; legacy compatible; zero avatar data in URLs/tokens | DONE | `8d52c64`; `creatorDraft.ts`, `museumApiClient.ts`, `guestAvatarStorage.ts`, `packages/shared/src/museumRealtime.ts`, `apps/realtime-edge/src/museumRoom.ts`, `realtimeClient.ts`; tested in `museumRoom.test.ts` (8/8 PASS) & live `phase9_e2e_report.json` (`guest_theme_and_avatar_sync`, `reconnect_avatar_replay` PASS) |
-| P9-068 | 8.1 | Emote animations: `wave` (2.2s), `heart` (2.4s + 3 instanced rising `#8E2F2F` 3D hearts), `happy` (1.6s, 2x 6cm hops), `dance` (100 BPM loop <= 12s on-beat stop), `sit` (until cancel, -0.45m hips, bench <= 0.6m else cross-legged floor, 350ms stand-up, no collider/camera shift); `(emoteId, startedAt)` parity local & remote, 200ms blend, move cancels, 1/s rate limit, no camera shake | DONE | `afe431d`; `apps/web/src/avatar/emoteAnimations.ts`, `AvatarFigure.tsx`, `CharacterRig.tsx`, `RemotePartnerRig.tsx`, `WalkDemo.tsx`; unit tested in `apps/web/test/emotesAndHoldHands.test.ts` (3/3 PASS) + live `phase9_e2e_report.json` (`all_5_emotes` PASS) |
-| P9-069 | 8.2 | Hold hands: server-authoritative states (`idle`/`requesting`/`incoming`/`holding`), strict Zod messages, <= 1.6 m + LOS check, 1 pending/room, crossing coalesces, 15 s expiry, max 3/30 s, accept <= 1.6 m, auto-end (> 2.2 m 0.8 s / wall / sit / dance / disconnect / close), no teleport/collision bypass, two-bone midpoint reach pose, bottom card UI w/ 15 s hairline countdown + Waiting/Holding chips + gentle toasts | DONE | `afe431d`; `packages/shared/src/museumRealtime.ts`, `apps/realtime-edge/src/museumRoom.ts`, `apps/web/src/multiplayer/{realtimeClient.ts,MultiplayerHud.tsx}`, `emoteAnimations.ts`; tested in `museumRoom.test.ts` (8/8 PASS, incl. spoofed accept/distance/wall/crossing/timeout/rate-limit/disconnect), `emotesAndHoldHands.test.ts` (3/3), & live `docs/phase9/e2e/phase9-hold-{incoming-phone,active-desktop}.png` |
-| P9-070 | 8.3 | Emote UI: compact Reactions bottom sheet (`<= 40%` height), 3x2 grid of 72 px tiles w/ custom 24 px Lucide-style line icons & labels, disabled Hold hands shows "Move closer", active `accent-soft`, closes after pick, keys 1–6 on desktop, <= 4 persistent phone HUD buttons | DONE | `afe431d`; `apps/web/src/walk/ReactionsSheet.tsx`, `HudMenuSheet.tsx`, `WalkDemo.tsx` (Menu + 450 ms long-press + desktop 1–6); verified in `docs/phase9/ui/reactions-sheet-desktop-en.png` & `QA_MATRIX.json` |
-| P9-071 | 9 | Complete EN + AR i18n copy matching prescribed glossary, native Arabic, Western digits, RTL verified, zero emoji, zero exclamation marks | DONE | `ee35b91`, `d16c6b3`, `afe431d`; `packages/ui/src/i18n/{en,ar}.json`; verified by `packages/ui/test/i18n.test.ts` (4/4), `noEmoji.test.ts` (1/1), and EN+AR screenshots in `docs/phase9/ui/` |
-| P9-072 | 10 | Performance & responsive verification across `320, 360, 390, 430 px` portrait, `844x390` landscape, tablet & desktop EN/AR; budgets met; heap growth `<= 15%` over 10 theme switches; HUD `< 1 ms/frame`; pause on hidden; honest emulation vs phone reporting | DONE | `docs/phase9/ui/QA_MATRIX.json` (14/14 viewports 0 px overflow, 10-switch heap `13.6 -> 13.6 MB` = `0%`), `check-budgets.mjs` PASS (`57.8 kB` gz Landing JS, `0 B` Three.js, `198.6 kB` total), Lighthouse mobile `100/100`, `docs/phase9/PHONE_TEST_CHECKLIST.md` honestly marks physical phones `NOT TESTED` |
-| P9-073 | 11 | Theme test suite: all 15 discovered/loaded, schema, dup IDs, unknown asset, missing file, bad license, path traversal, corrupt fallback, fixture pack without code edits, switching, lazy load, disposal/cache, legacy docs, unknown ID, creator/guest match, determinism | DONE | `58f67f1`, `667ab02`; `apps/web/test/themeSystem.test.ts` (9/9 PASS), `scripts/validate-themes.mjs` (15/15 PASS), `packages/shared/test/contract.test.ts` (14/14 PASS) |
-| P9-074 | 11 | Visual & perf verification: engine screenshots for all 15 (desktop & phone), phone contact sheet, EN/AR picker, live switching, creator preview, guest view, pixel comparison (no near-identical pair), per-theme perf table | DONE | `667ab02` + Slice H; `docs/phase9/themes/{contact-sheet-phone.png,desktop/*.png,phone/*.png,PERF_AND_DIFF.md,metrics.json}` (min pairwise MAE `15.5/255`), `docs/phase9/ui/*.png`, `docs/phase9/e2e/*.png` |
-| P9-075 | 11 | Avatar & Emote test suite: both bases, every preset/skin/hair/outfit/color, persistence, guest, old defaults, sync, reconnect, parity, selfie; all emotes + Hold hands full state/security/edge-case tests + legacy `happy` | DONE | `d16c6b3`, `8d52c64`, `afe431d`; `packages/shared/test/avatar.test.ts` (5/5), `apps/web/test/avatarSystem.test.ts` (5/5), `apps/web/test/emotesAndHoldHands.test.ts` (3/3), `apps/realtime-edge/test/museumRoom.test.ts` (8/8), plus live `phase9_e2e_report.json` & `phase6_multiplayer_e2e.py` (Selfie Together `631 KB`, 0 uploads) |
-| P9-076 | 11 | Full regression: `validate`, `lint`, `typecheck`, `test`, `build`, `check-budgets`, contrast, Python pytest, Playwright matrix, axe, Lighthouse, live Phase 6 (with voice), 7, 8, and new `tests/e2e/phase9_themes_avatars_e2e.py` (clean teardown) | DONE | All PASS: `validate` (15/15 themes, 38/38 contrast, 0 inline styles), `lint` (0/0), `typecheck` (9/9), **312/312 Vitest**, **11/11 pytest** (`ai` 7 + `media` 4), `check-budgets`, **24/24 Playwright** (Chromium + WebKit + Firefox), axe 0 serious/critical, Lighthouse 100/100, live Phase 9 PASS, live Phase 6 `--voice-mode live` 16/16 PASS, live Phase 7 23/23 PASS, live Phase 8 PASS |
-| P9-077 | 13 | Production deploy in order (`realtime-edge`, `api-edge`, then `web` HF Static Space) with recorded previous versions & rollback commands; live verification of `/health`, Groq, 15 themes, creator/guest parity, avatars, emotes, Hold hands; test museums deleted | DONE | `docs/phase9/DEPLOYMENT.md`: `our-museum-realtime` `f2b2afce-c171-4b4b-873d-dfce49c60e00` -> `our-museum-api` `4d1805a1-6457-43d7-99bd-6ed1127a45ed` -> `AliiiS/museum-web` `8b1b60b47e57aebcc39ae4b3973220f211d6f0fb`; all live suites PASS; 18/18 live test museums cleanly deleted |
-| P9-078 | 14 | Docs updated: `TASKS.md`, `DECISIONS.md`, `docs/SPEC.md`, `docs/ARCHITECTURE.md`, `AGENTS.md` (if needed), `theme.schema.json`, `docs/CREDITS.md`, `docs/THEMES_AND_AVATARS.md`, `docs/phase9/PHONE_TEST_CHECKLIST.md` | DONE | Updated `TASKS.md`, `DECISIONS.md` (D33), `docs/SPEC.md`, `docs/ARCHITECTURE.md`, `packages/shared/schemas/theme.schema.json`, `docs/CREDITS.md`; created `docs/THEMES_AND_AVATARS.md` & `docs/phase9/PHONE_TEST_CHECKLIST.md` (`AGENTS.md` required no rule edits) |
-| P9-079 | 15–16 | Re-verify every DONE row top-to-bottom, CI green, write complete 19-point Final Report; Phase 10 NOT started | DONE | All 79 rows verified top-to-bottom; GitHub Actions CI check + complete 19-point Final Report delivered; Phase 10 strictly untouched |
+| P9-001 | 0.1 | Autonomous execution start-to-finish; silent choices logged in `docs/phase9/DECISIONS_LOG.md` with runner-up | DONE | `67ae5d4`..`3a47547`; `docs/phase9/DECISIONS_LOG.md` (`P9-D01`..`P9-D09`) |
+| P9-002 | 0.2 | Implement prescribed colors, architecture, frames, props, sounds, avatar parts, animation timing, layouts & copy verbatim (or log DEVIATION) | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-003 | 0.3 | Read all specified docs; create `docs/phase9/REQUIREMENTS.md` and maintain `docs/phase9/PROGRESS.md` | DONE | Read all docs; `REQUIREMENTS.md`, `PROGRESS.md`, `TASKS_QUEUE.md`, `cards/` active |
+| P9-004 | 0.3 | Commit & push after every slice; re-verify every DONE row before final report; report PASS / FAIL / NOT TESTED honestly | DONE | Slices A–H pushed (`67ae5d4`..`3a47547`); continues card-by-card |
+| P9-005 | 0.4 | Branch `phase9/themes-avatars`; no force-push/rewrite/prod deletion/secrets/private media; $0/month; no removed/skipped/weakened tests | DONE | On `phase9/themes-avatars`, linear history, `$0/mo`, 0 secrets, 312+ tests retained |
+| P9-006 | 0.4 | Record rollback commands before deploy; deploy only after required checks pass; roll back if live suite fails | DONE | `docs/phase9/DEPLOYMENT.md` records pre-deploy rollback versions; re-recorded before T-FINAL-002 |
+| P9-007 | 1.1 | Audit listed repo files/paths and write `docs/phase9/AUDIT.md` documenting wizard->published, API->guest, Worker->remote avatar flows & starting facts | DONE | `67ae5d4`; `docs/phase9/AUDIT.md` |
+| P9-008 | 1.2 | Implement P-01: `<Canvas>` DPR `[1, 1.25]` on low tier, `[1, 1.5]` on medium/high tiers | DONE | `67ae5d4`; `apps/web/src/walk/qualityTier.ts`, `apps/web/test/qualityTier.test.ts` (5/5) |
+| P9-009 | 1.2 | Implement P-02: `768 px` near gallery texture cap when `deviceMemory <= 4` (low tier) | DONE | `67ae5d4`; `apps/web/src/walk/qualityTier.ts`, `ArtworkLayer.tsx` |
+| P9-010 | 1.2 | Implement P-03: no dynamic shadows and Lambert materials on low tier | DONE | `67ae5d4`; `WalkDemo.tsx`, `GeneratedLayoutGeometry.tsx`, `ArtworkLayer.tsx` |
+| P9-011 | 1.2 | Quality tiers defined in one module (`low`: `deviceMemory <= 4` or `hardwareConcurrency <= 4` or `Save-Data`; `medium`: touch default; `high`: desktop) | DONE | `67ae5d4`; `apps/web/src/walk/qualityTier.ts` (5/5) |
+| P9-012 | 1.2 | Adaptive step-down: if average frame time over 4 s > 36 ms, drop one tier (never oscillate upward in same session) | DONE | `67ae5d4`; `AdaptiveQualityMonitor` in `qualityTier.ts` |
+| P9-013 | 1.2 | Manual "Graphics: Auto / Smooth / Detailed" control in walk Menu | DONE | `67ae5d4`; `HudMenuSheet.tsx`, `en/ar.json` |
+| P9-014 | 1.2 | Record FPS, draw calls, triangles, textures & heap BEFORE and AFTER Step 1.2 on same seeded museum | DONE | `67ae5d4`; `docs/phase9/STEP12_BENCHMARK.md` (12->55 portrait, 8->44 landscape, heap 35.6->29.8 MB) |
+| P9-015 | 1.3 | All theme previews captured from real 3D engine (no Blender previews); confirm walk works in portrait and landscape | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-016 | 2 | Hanging zone (0.9 m to 2.4 m height) calm in every theme; ornament on floor, ceiling, cornice, openings, columns | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-017 | 2 | Wall luminance behind art separates frame from wall (`>= 1.6:1` contrast visible on phone) | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-018 | 2 | Stylized realism with rich material detail per Part B; no bloom or lens flare | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-019 | 2 | Symmetry & rhythm: columns and openings on 3 m module; art centers at 1.55 m | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-020 | 2 | Cheap depth: 0.25 m floor-wall & wall-ceiling 18% darker vertex-color AO band, soft radial blob shadows under props/avatars, warm gradient light-pool decal above each artwork | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-021 | 2 | No two themes share the same combination of floor pattern, ceiling type, and opening type | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-022 | 2 | Squint test per screenshot: artworks read first, architecture second, props last | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-023 | 2 | UI obeys quiet-gallery design system (paper neutrals, oxblood accent, 6/10 px radii, Fraunces/Inter & Amiri/IBM Plex Sans Arabic, Placard/MatFrame, Lucide, zero emoji, zero UI gradients, zero pill buttons, 1 primary CTA) | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-024 | 3.1 | Directory structure: `apps/web/src/themes/{packs/<id>/theme.json,runtime/,kit/}` and `apps/web/public/themes/<id>/preview.webp` | DONE | `58f67f1`, `667ab02`; exact layout verified with 15 packs |
+| P9-025 | 3.1 | Discovery via `import.meta.glob` + build-time metadata manifest; lazy per-theme full pack loading | DONE | `58f67f1`; `registry.ts`, `generate-theme-manifest.mjs` |
+| P9-026 | 3.1 | New theme = new folder with JSON & assets, zero code edits; proved by test dropping fixture pack in and finding it in picker & renderer | DONE | `58f67f1`; `apps/web/test/themeSystem.test.ts` (9/9) |
+| P9-027 | 3.2 | Extend `ThemePackSchema` & `theme.schema.json` additively (old fields stay valid) with full pack fields | DONE | `58f67f1`; `packages/shared/src/theme.ts`, `theme.schema.json` (additively extended again in T-ENG-002) |
+| P9-028 | 3.3 | Declarative wall treatments (12): `plaster..open-garden-hedge` | DONE | `58f67f1`; enum + procedural builders |
+| P9-029 | 3.3 | Declarative floor patterns (14): `herringbone..glass-dark` | DONE | `58f67f1`; enum + procedural builders |
+| P9-030 | 3.3 | Declarative ceiling types (12): `coffered..painted-night` | DONE | `58f67f1`; enum + procedural builders |
+| P9-031 | 3.3 | Declarative openings (12): `rect-moulded..flower-arbor` | DONE | `58f67f1`; enum + procedural builders |
+| P9-032 | 3.3 | Declarative columns (9): `doric..none` | DONE | `58f67f1`; enum + procedural builders |
+| P9-033 | 3.3 | Declarative frame profiles (10): `flat..none` | DONE | `58f67f1`; enum + `frames.ts` |
+| P9-034 | 3.3 | Declarative props (22): `bench..reflecting-pool` | DONE | `58f67f1`; enum + `props.ts` |
+| P9-035 | 3.3 | Declarative particles (`petals..none`) and sky (`gradient..interior-clerestory`), zero per-theme `if` in renderer | DONE | `58f67f1`; `skyAndParticles.tsx`, `ThemedMuseumScene.tsx` |
+| P9-036 | 3.3 | Procedural canvas textures from pack parameters (512 px med/high, 256 px low), seeded & deterministic, cached & disposed with theme | DONE | `58f67f1`; `textures.ts` + `loader.ts` |
+| P9-037 | 3.4 | Theme loader: discover, parse, validate, refs & unique IDs, resolve assets, loading states, cache, dedupe in-flight, keep <= current+previous (dispose older), survive missing optional assets, fallback to `white-cube` + `InlineAlert`, unknown/legacy IDs never blank/delete | DONE | `58f67f1`; `registry.ts`, `loader.ts`, `themeSystem.test.ts` (9/9) |
+| P9-038 | 3.5 | Validator `scripts/validate-themes.mjs` in `pnpm run validate` & CI covering all required checks, default frame-to-wall contrast `>= 1.6:1`, zero `placeholder` assets, theme ID & field path in errors | DONE | `58f67f1`; `scripts/validate-themes.mjs` (upgraded to B3 budgets in T-ENG-005) |
+| P9-039 | 3.6 | Per-theme budgets per Part B, B3 & B13 (`<= 3.5 MB` high/med, `<= 1.4 MB` low, `<= 300k` visible tris med / `<= 130k` low, `< 150` draw calls, `<= 192 MB` tex med / `<= 96 MB` low) | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-040 | 4.1 | Theme 1 `grand-gallery` (Grand Classic Gallery / المعرض الكلاسيكي الكبير) built, captured, reviewed, fixed, measured | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-041 | 4.2 | Theme 2 `greek-roman-marble` (Greek and Roman Marble / الرخام الإغريقي والروماني) built, captured, reviewed, fixed, measured | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-042 | 4.3 | Theme 3 `renaissance-palazzo` (Renaissance Palazzo / قصر عصر النهضة) built, captured, reviewed, fixed, measured | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-043 | 4.4 | Theme 4 `gothic-cathedral` (Gothic Cathedral / الكاتدرائية القوطية) built, captured, reviewed, fixed, measured | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-044 | 4.5 | Theme 5 `white-cube` (White Cube / المكعب الأبيض) built, captured, reviewed, fixed, measured | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-045 | 4.6 | Theme 6 `industrial-loft` (Industrial Loft / المستودع الصناعي) built, captured, reviewed, fixed, measured | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-046 | 4.7 | Theme 7 `art-deco` (Art Deco / آرت ديكو) built, captured, reviewed, fixed, measured | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-047 | 4.8 | Theme 8 `scandinavian-cozy` (Scandinavian Cozy / الدفء الإسكندنافي) built, captured, reviewed, fixed, measured | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-048 | 4.9 | Theme 9 `egyptian-temple` (Egyptian Temple / المعبد المصري) — PILOT — built, captured, reviewed, fixed, measured | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-049 | 4.10 | Theme 10 `islamic-geometric-courtyard` (Islamic Geometric Courtyard / فناء الزخارف الهندسية) built, captured, reviewed, fixed, measured | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-050 | 4.11 | Theme 11 `japanese-zen` (Japanese Zen / سكينة يابانية) built, captured, reviewed, fixed, measured | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-051 | 4.12 | Theme 12 `moroccan-riad` (Moroccan Riad / رياض مغربي) built, captured, reviewed, fixed, measured | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-052 | 4.13 | Theme 13 `cherry-blossom-garden` (Cherry Blossom Garden / حديقة أزهار الكرز) built, captured, reviewed, fixed, measured | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-053 | 4.14 | Theme 14 `starry-night` (Starry Night / ليلة مرصعة بالنجوم) built, captured, reviewed, fixed, measured | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-054 | 4.15 | Theme 15 `cozy-cottage` (Cozy Cottage / كوخ دافئ) built, captured, reviewed, fixed, measured | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-055 | 4 | Prop & layout safety: 1.2 m clear walking width, 1.0 m clear in front of art, 0.6 m around openings; seeded deterministic placement; skip violating props; collider on large props | DONE | `58f67f1`; `props.ts` (extended with anchor placement in T-ENG-003) |
+| P9-056 | 4 | Changing only visual theme never regenerates layout or moves art; layout prefs apply only on new/explicit regeneration preserving seed & persistence | DONE | `58f67f1`; `useCreatorDraft.ts`, `creatorReliability.test.ts` (20/20) |
+| P9-057 | 4 | WebAudio theme synthesis: 1 loop, 1.5 s crossfade, user gesture, low default, mute+volume slider in Menu (remembered), ducks to 30% during voice, suspends when hidden, fully disposed | DONE | `58f67f1`; `audioEngine.ts`, `HudMenuSheet.tsx` |
+| P9-058 | 5.1 | Look step phone-first UI (updated per B12: 1 col `< 600px`, 2 tablet, 3–4 desktop, two full desc lines, zero truncation, zero stray heading focus box) | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-059 | 5.1 | Look card: 4:3 MatFrame engine preview (`<= 80 KB` 800×600), h3 name, 2-line mood, four 12 px palette squares, placard category, selected, `Suggested`, lazy, skeleton/retry/empty, RTL, keyboard radio, 44 px | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-060 | 5.2 | Preview in 3D: phone full-screen / desktop large Dialog, 1 WebGL context, bottom-start placard, prev/next live switch with 250 ms paper veil crossfade, `Use this theme` & `Close`, uses real layout & photos | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-061 | 5.3 | `scripts/capture-theme-previews.mjs` captures all 15 themes from real 3D engine (eye height 1.55 m, FOV 60, 800×600 `<= 80 KB` previews + phone/landscape/desktop PNGs) | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-062 | 6 | AI theme integration: shared generated manifest across `packages/shared`, API & `apps/ai`; no hardcoded 5/15 list; invalid IDs dropped; EN+AR mocks + <= 3 live smoke calls on `qwen/qwen3.8-27b` | DONE | `ee35b91`, `3a47547`; `aiRecommendations.test.ts` (10/10), `apps/ai/test_ai.py` (7/7), `phase9_e2e_report.json` |
+| P9-063 | 7.1 | Avatar art direction: detailed Blender-built stylized figurines per Part B, B10 (shaped nose/ears/eyelids/brows/lips, hands w/ thumb, soles, collars/cuffs/buttons/folds, sculpted hair locks) | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-064 | 7.2 | Exact avatar options & IDs: 8 skin tones, 8 hair colors, 10 outfit colors, 5 male hair, 5 female hair + `f-hijab`, 5 male outfits, 5 female outfits, 6 presets/base, legacy defaults | DONE | `d16c6b3`; `packages/shared/src/avatar.ts`, `avatar.test.ts` (5/5) |
+| P9-065 | 7.3 | Avatar rig & rendering: Blender meshes per bone, shared 512 atlas + color masks, `<= 9k` tris, `<= 14` draw calls, no joint gaps in any emote, 0 alloc in `useFrame`, single builder | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-066 | 7.4 | Character screen (creator from Share & walk Menu "Your character"; guest replacing old choice): 3D turntable, Male/Female, Tabs, 44 px swatches, style tiles, 24-char Name, Reset + Save/Enter, 300 ms camera transitions, 1 WebGL context, static fallback | DONE | `d16c6b3`, `3a47547`; `CharacterCustomizer.tsx` (re-verified with GLB avatars in T-AV-004) |
+| P9-067 | 7.5 | Avatar persistence & sync: creator autosave/publish; guest sessionStorage; Zod validation; post-auth `profile` `<= 1 KB`, 1/2 s rate limit, SQLite `avatar_json` reconnect replay; zero avatar data in URLs/tokens | DONE | `8d52c64`; `museumRoom.test.ts` (8/8), live `phase9_e2e_report.json` |
+| P9-068 | 8.1 | Emote animations: `wave` (2.2s), `heart` (2.4s + 3 rising 3D hearts), `happy` (1.6s), `dance` (100 BPM <= 12s), `sit` (bench <= 0.6m / floor, 350ms stand-up); `(emoteId, startedAt)` parity, 200ms blend, move cancels, 1/s rate limit | DONE | `afe431d`; `emoteAnimations.ts`, `emotesAndHoldHands.test.ts` (3/3), live `phase9_e2e_report.json` |
+| P9-069 | 8.2 | Hold hands: server-authoritative states, strict Zod messages, <= 1.6 m + LOS, 1 pending/room, crossing coalesces, 15 s expiry, max 3/30 s, auto-end, two-bone midpoint reach IK, bottom card UI + chips + toasts | DONE | `afe431d`; `museumRoom.ts`, `MultiplayerHud.tsx`, `museumRoom.test.ts` (8/8), live `phase9_e2e_report.json` |
+| P9-070 | 8.3 | Emote UI: compact Reactions bottom sheet (`<= 40%` height), 3x2 72 px tiles w/ custom 24 px icons, disabled Hold hands reason, active `accent-soft`, closes after pick, keys 1–6, <= 4 persistent phone HUD buttons | DONE | `afe431d`; `ReactionsSheet.tsx`, `HudMenuSheet.tsx` |
+| P9-071 | 9 | Complete EN + AR i18n copy matching prescribed glossary, native Arabic, Western digits, RTL verified, zero emoji, zero exclamation marks | DONE | `packages/ui/src/i18n/{en,ar}.json`, `i18n.test.ts` (4/4), `noEmoji.test.ts` (1/1) |
+| P9-072 | 10 | Performance & responsive verification across `320, 360, 390, 430 px` portrait, `844x390` landscape, tablet & desktop EN/AR; budgets met; heap growth `<= 15%` over 10 switches | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-073 | 11 | Theme test suite: all 15 discovered/loaded, schema, dup IDs, unknown asset, missing file, bad license, path traversal, corrupt fallback, fixture pack without code edits, switching, lazy load, disposal/cache, legacy docs, unknown ID, creator/guest match, determinism | DONE | `58f67f1`; `apps/web/test/themeSystem.test.ts` (9/9) |
+| P9-074 | 11 | Visual & perf verification: engine screenshots for all 15 (4 phone, 1 landscape, 1 desktop), phone contact sheet, grayscale silhouette comparison, per-theme perf table | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-075 | 11 | Avatar & Emote test suite: both bases, every preset/skin/hair/outfit/color, persistence, guest, old defaults, sync, reconnect, parity, selfie; all emotes + Hold hands full state/security/edge-case tests | DONE | `avatar.test.ts` (5/5), `avatarSystem.test.ts` (5/5), `emotesAndHoldHands.test.ts` (3/3), `museumRoom.test.ts` (8/8) |
+| P9-076 | 11 | Full regression: `validate`, `lint`, `typecheck`, `test`, `build`, `check-budgets`, contrast, Python pytest, Playwright matrix, axe, Lighthouse, live Phase 6 (with voice), 7, 8, and `phase9_themes_avatars_e2e.py` | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-077 | 13 | Production deploy in order (`realtime-edge`, `api-edge`, then `web` HF Static Space) with recorded rollback commands; live verification of all 15 themes, avatars, emotes, Hold hands; test museums deleted | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-078 | 14 | Docs updated: `TASKS.md`, `DECISIONS.md`, `SPEC.md`, `ARCHITECTURE.md`, `theme.schema.json`, `CREDITS.md`, `THEMES_AND_AVATARS.md`, `PHONE_TEST_CHECKLIST.md` | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+| P9-079 | 15–16 | Re-verify every DONE row top-to-bottom, CI green, write complete 19-point Final Report; Phase 10 NOT started | TODO | Reset per B0 — awaiting Blender B1–B14 rebuild |
+
+---
+
+## Part B — Art Bible, Engine, UI & Verification Requirements (`B-001`..`B-020`)
+
+| ID | Section | Requirement | Status | Evidence |
+|---|---|---|---|---|
+| B-001 | B1 | Stylized realism target: believable proportions, true architectural profiles, real material behavior, 60/30/10 color split, holds up at 0.5 m; zero forbidden raw primitives, flat >1m2 surfaces, floating/intersecting parts, fake writing, z-fighting, neon glow | TODO | — |
+| B-002 | B2 | Blender pipeline (`pipeline.py`): reference notes (3 refs/5 observations), blockout silhouette, high->low bake (normal+AO cage), UV 8px padding (512 px/m hero, 256 px/m prop), AO 70% + ±6% var + 8% edge wear + roughness map, LOD0/LOD1/LOD2, WebP + `EXT_meshopt_compression` GLB, committed Python rebuild script | TODO | — |
+| B-003 | B2 | Statues rule: CC0 museum scan search/license verify first (SMK Open, Smithsonian CC0, Poly Haven) via `cc0_fetch.py`; otherwise anatomy base mesh (7.5 heads) + real hands/feet + cloth-sim drapery; bad figure replaced by named theme fallback | TODO | — |
+| B-004 | B3 | GLB asset budgets: Hero 25–40k/10k/1024/450 KB; Statue 9–18k/4k/1024/220 KB; Furniture 2–6k/1.2k/512/90 KB; Small 600–2k/300/atlas/40 KB; Arch module 500–3k/200/tiling/60 KB | TODO | — |
+| B-005 | B3 | Theme budgets: `<= 3.5 MB` high/med, `<= 1.4 MB` low (LOD1, 512 tex); visible tris `<= 300k` med / `<= 130k` low; draw calls `< 150`; tex memory `<= 192 MB` med / `<= 96 MB` low | TODO | — |
+| B-006 | B4 | Material library (`tools/blender/phase9_lib/materials.py`): all 30 named materials (`M_MARBLE_WHITE`..`M_FOLIAGE`) matching exact base hex, roughness, metalness, and procedural notes | TODO | — |
+| B-007 | B5 | Recipe library (`tools/blender/phase9_lib/recipes.py`): parametric builders `R1` Column, `R2` Arch, `R3` Vessel, `R4` Plinth, `R5` Bench, `R6` Lantern, `R7` Frame, `R8` Fountain, `R9` Tree, `R10` Textile, `R11` Moulding set, `R12` Relief panel | TODO | — |
+| B-008 | B6 | Artwork long edge `0.9–1.4 m` (featured `1.8 m`), centers `1.55 m`, ornament never behind photos | TODO | — |
+| B-009 | B7 | Color & light: warm key, cool fill, floor bounce/rim, light pool above art, contact shadows, join AO, mean art-wall luminance `>= 0.25` (automated), ACES/AgX matching engine & capture, photos unlit/neutral-lit (never theme-tinted) | TODO | — |
+| B-010 | B8 | Placement anchors: `entry_hero`, `end_wall_hero`, `doorway_flank_l/r`, `corner`, `between_art`, `ceiling_center`, `courtyard_center`; deterministic; hero visible from entrance in every layout; small-room hero variant; 1.2 m walkway, 1.0 m clear before art, colliders on large props | TODO | — |
+| B-011 | B9 | Close-up sculpture/feature inspection (`SculptureCloserModal.tsx`): tap sculpture -> drag orbit, pinch zoom, LOD0 on demand, EN+AR placard with factual `"inspired by"` line, single shared walk WebGL context | TODO | — |
+| B-012 | B10 | Avatar Blender art: shaped nose, ears, eyelids, brows, lips; hands with separate thumb & grouped fingers; shoes with soles; collar, cuffs, buttons, folds; sculpted hair locks; `<= 9k` tris, `<= 14` draw calls, 512 atlas, skin/hair/outfit color masks, zero joint gaps in any emote | TODO | — |
+| B-013 | B11 | Neon asset rejection checklist applied to every single asset turntable/closeup before `ACCEPT` (no primitive look, clear black silhouette, no float/intersect, smooth curves, crisp UV/tex, not flat, correct scale vs 1.7 m avatar, culturally accurate, readable at 360 px, within budget, credited) | TODO | — |
+| B-014 | B12 | Phone theme picker: `< 600 px` 1 card/row, 2 tablet, 3–4 desktop, 2 full description lines never `"..."`, no stray focus box on heading, fix sticky bar `"C."` truncation, tap preview -> full-screen 3D w/ swipe-look & prev/next | TODO | — |
+| B-015 | B12 | Theme previews: eye height `1.55 m`, FOV `60`, hero + column + doorway + floor detail + 2 artworks visible, `800×600`, `<= 80 KB` | TODO | — |
+| B-016 | B13 | Progressive loading & phone perf: shell & photos usable within 3 s on Slow 4G, then architecture, then hero/props w/ 300 ms fade; instancing, merged statics, room culling, LOD at 4 m & 10 m, anisotropy 4, no RT shadows/post-FX on phones, ambient anim paused off-screen/low tier, 1 theme in memory | TODO | — |
+| B-017 | B14 | Per-theme proof: turntable & close-up per asset, automated all-assets-loaded & hero-in-frustum test, 4 phone screenshots + 1 landscape + 1 desktop, performance table, credits | TODO | — |
+| B-018 | B14 | 15-theme grayscale silhouette comparison sheet proving all 15 rooms read distinctly | TODO | — |
+| B-019 | A7 | Egyptian Temple pilot gate (`T-EGY-GATE`) fully accepted by `[NEON]` before any Stage 3 theme begins | TODO | — |
+| B-020 | B2 | `docs/CREDITS.md` updated with URL, author, and verified CC0/OFL/original license for every downloaded or Blender-built asset | TODO | — |
+
+---
+
+## Part B6 — Individual 3D Asset Rows (Never Merged)
+
+### B6.9 Egyptian Temple — PILOT (`egy_`)
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-EGY-01 | `egy_wall` | Arch module; ashlar 90×45 cm, chipped edges, painted lotus/papyrus/sun-disc frieze 2.7–3.3 m (R12) | TODO | — |
+| A-EGY-02 | `egy_column` | Arch module; 8-stem papyrus bundle, red/blue/gold rings, open layered petal capital, abacus, base leaves, 4.6 m | TODO | — |
+| A-EGY-03 | `egy_pylon_door` | Arch module; battered jambs, torus roll, cavetto cornice w/ painted feathers, 2 m winged sun disc | TODO | — |
+| A-EGY-04 | `egy_ceiling` | Arch module; deep lapis w/ raised gold 5-point stars grid & painted beams | TODO | — |
+| A-EGY-05 | `egy_floor` | Arch module; irregular sandstone slabs, edge sand, central granite processional runner | TODO | — |
+| A-EGY-06 | `egy_colossus_l` | **HERO**; seated guardian king 2.8 m (CC0/original), striped headdress, collar, pleated kilt, block throne (fallback: 3 m obelisk) | TODO | — |
+| A-EGY-07 | `egy_colossus_r` | **HERO**; paired seated guardian king 2.8 m matching `egy_colossus_l` | TODO | — |
+| A-EGY-08 | `egy_sphinx` | Statue; couchant 1.8 m, lion musculature, paws w/ toes, headdress, plinth | TODO | — |
+| A-EGY-09 | `egy_cat` | Statue; seated basalt cat 0.85 m, gold collar, earring | TODO | — |
+| A-EGY-10 | `egy_obelisk` | Large; 3 m granite, gold pyramidion, lotus relief | TODO | — |
+| A-EGY-11 | `egy_jars` | Small; 4 lidded stone jars 0.45 m, sculpted stylized animal/human lids | TODO | — |
+| A-EGY-12 | `egy_brazier` | Furniture; tall bronze brazier w/ animated flame cards | TODO | — |
+| A-EGY-13 | `egy_bench` | Furniture; lion legs, woven seat (R5) | TODO | — |
+| A-EGY-14 | `egy_baskets` | Small; woven reed baskets | TODO | — |
+| A-EGY-15 | `egy_palm` | Large; R9 palm tree in painted tub | TODO | — |
+| A-EGY-16 | `egy_offering_table` | Furniture; carved sandstone offering table | TODO | — |
+| A-EGY-17 | `egy_boat_model` | Small; papyrus-style boat model on stand | TODO | — |
+| A-EGY-18 | `egy_frame_1` | Frame (default, R7); gilded w/ cavetto top | TODO | — |
+| A-EGY-19 | `egy_frame_2` | Frame (R7); lapis w/ gold bead | TODO | — |
+| A-EGY-20 | `egy_frame_3` | Frame (R7); carved sandstone | TODO | — |
+
+### B6.1 Grand Classic Gallery (`gg_`)
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-GG-01 | `gg_wall` | Arch module; wainscot to 1.0 m fielded panels (R11), dado rail, fabric sage above, gilt picture rail 3.4 m | TODO | — |
+| A-GG-02 | `gg_cornice` | Arch module; dentil blocks 6×8 cm every 10 cm, egg-and-dart band (R12) | TODO | — |
+| A-GG-03 | `gg_ceiling` | Arch module; coffers 1.5 m, 2-step recess, 12-leaf acanthus rosette | TODO | — |
+| A-GG-04 | `gg_floor` | Arch module; herringbone oak 9×45 cm, 40 cm walnut border, 1 cm brass line | TODO | — |
+| A-GG-05 | `gg_column` | Arch module; Ionic pilaster R1, 2.5-turn spiral volutes, egg-and-dart echinus | TODO | — |
+| A-GG-06 | `gg_door` | Arch module; 2.4×3.2 m, 3-fascia architrave, pediment, console brackets | TODO | — |
+| A-GG-07 | `gg_figure` | **HERO**; draped marble woman holding laurel 1.9 m on 0.6 m R4 plinth (fallback: 1.8 m Medici urn) | TODO | — |
+| A-GG-08 | `gg_bust_a` | Statue; 0.6 m bust (CC0) on fluted pedestal 1.1 m | TODO | — |
+| A-GG-09 | `gg_bust_b` | Statue; 0.6 m bust (CC0) on fluted pedestal 1.1 m | TODO | — |
+| A-GG-10 | `gg_urn` | Furniture/large; cobalt & gold porcelain 0.9 m R3, lid, finial, scroll handles | TODO | — |
+| A-GG-11 | `gg_bench` | Furniture; 1.6×0.55×0.48 m red velvet, 18 buttons, walnut legs, brass casters | TODO | — |
+| A-GG-12 | `gg_chandelier` | Large; 1.2 m, 8 S-curve arms, candle cups, 120 instanced faceted drops | TODO | — |
+| A-GG-13 | `gg_picture_light` | Small; brass gallery picture light | TODO | — |
+| A-GG-14 | `gg_stanchion` | Small; brass post, ball top, sagging red rope curve | TODO | — |
+| A-GG-15 | `gg_frame_1` | Frame (default, R7); gilt ornate w/ acanthus corners | TODO | — |
+| A-GG-16 | `gg_frame_2` | Frame (R7); walnut bevel w/ gold liner | TODO | — |
+| A-GG-17 | `gg_frame_3` | Frame (R7); black & gold ogee | TODO | — |
+
+### B6.2 Greek and Roman Marble (`gr_`)
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-GR-01 | `gr_column` | Arch module; Doric, 20 sharp flutes, entasis, 3 annulets, echinus, abacus, every 3 m | TODO | — |
+| A-GR-02 | `gr_frieze` | Arch module; triglyphs (3 channels) + rosette metopes + guttae | TODO | — |
+| A-GR-03 | `gr_pediment` | Arch module; triangular w/ akroteria palmettes over doorway | TODO | — |
+| A-GR-04 | `gr_floor` | Arch module; marble slabs 60×60 cm, 30 cm black meander border, 2 m central mosaic medallion | TODO | — |
+| A-GR-05 | `gr_ceiling` | Arch module; coffered skylight w/ visible sky gradient | TODO | — |
+| A-GR-06 | `gr_nike` | **HERO**; winged draped figure 2.4 m on ship-prow/stepped plinth (fallback: 2.2 m krater) | TODO | — |
+| A-GR-07 | `gr_amphora_a` | Small/furniture; 0.8 m black on terracotta, geometric bands, 2 handles | TODO | — |
+| A-GR-08 | `gr_krater` | Small/furniture; volute handles (R3) | TODO | — |
+| A-GR-09 | `gr_horsehead` | Statue; marble horse head 0.7 m, carved mane locks, flared nostrils (CC0) | TODO | — |
+| A-GR-10 | `gr_philosopher` | Statue; bearded bust (CC0) | TODO | — |
+| A-GR-11 | `gr_bench` | Furniture; curved marble exedra 2 m w/ lion-paw ends | TODO | — |
+| A-GR-12 | `gr_tripod` | Furniture; bronze brazier 1.2 m, 3 animal legs, ember glow | TODO | — |
+| A-GR-13 | `gr_laurel` | Large; R9 laurel tree in terracotta pot w/ rope band | TODO | — |
+| A-GR-14 | `gr_frame_1` | Frame (default, R7); bronze flat w/ bead | TODO | — |
+| A-GR-15 | `gr_frame_2` | Frame (R7); white marble stepped | TODO | — |
+| A-GR-16 | `gr_frame_3` | Frame (R7); thin black w/ gold meander corners | TODO | — |
+
+### B6.3 Renaissance Palazzo (`rp_`)
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-RP-01 | `rp_column` | Arch module; Corinthian pilaster, 2 rows × 8 acanthus leaves, corner volutes | TODO | — |
+| A-RP-02 | `rp_vault` | Arch module; barrel vault, gilt ribs every 1.5 m, painted soft clouds `#9FB3BF`, rosettes | TODO | — |
+| A-RP-03 | `rp_niche` | Arch module; shell-headed niche 1.4×2.8 m, 13 flutes | TODO | — |
+| A-RP-04 | `rp_floor` | Arch module; diagonal checker marble 50 cm, bordered | TODO | — |
+| A-RP-05 | `rp_balustrade` | Arch module; turned balusters every 18 cm, moulded rail | TODO | — |
+| A-RP-06 | `rp_figure` | **HERO**; contrapposto draped figure 2 m in niche (fallback: 2.2 m tiered bronze candelabrum) | TODO | — |
+| A-RP-07 | `rp_lion_l` | Statue; recumbent stone lion 1.1 m, layered mane | TODO | — |
+| A-RP-08 | `rp_lion_r` | Statue; mirrored recumbent stone lion 1.1 m | TODO | — |
+| A-RP-09 | `rp_cassone` | Furniture; carved chest 1.5 m, relief front, claw feet, iron lock | TODO | — |
+| A-RP-10 | `rp_chair` | Furniture; X-frame folding chair w/ velvet seat | TODO | — |
+| A-RP-11 | `rp_candelabrum` | Furniture; bronze 1.7 m, 6 arms, wax drips, flame cards | TODO | — |
+| A-RP-12 | `rp_globe` | Small/furniture; armillary on turned stand | TODO | — |
+| A-RP-13 | `rp_majolica` | Small; painted jar (R3) | TODO | — |
+| A-RP-14 | `rp_rug` | Furniture; fringed medallion-pattern rug (R10) | TODO | — |
+| A-RP-15 | `rp_frame_1` | Frame (default, R7); deep carved gilt | TODO | — |
+| A-RP-16 | `rp_frame_2` | Frame (R7); tabernacle (columns & pediment) | TODO | — |
+| A-RP-17 | `rp_frame_3` | Frame (R7); ebony ripple moulding | TODO | — |
+
+### B6.4 Gothic Cathedral (`go_`)
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-GO-01 | `go_pier` | Arch module; core + 8 attached shafts, moulded base, foliage capital | TODO | — |
+| A-GO-02 | `go_vault` | Arch module; quadripartite swept ribs, carved bosses, stone webbing | TODO | — |
+| A-GO-03 | `go_lancet` | Arch module; paired pointed windows w/ trefoil tracery, abstract leaded glass, floor light patch | TODO | — |
+| A-GO-04 | `go_rose` | **HERO**; rose window 3.2 m, 12 petals, 2 tracery rings, real stone bars, emissive glass | TODO | — |
+| A-GO-05 | `go_griffin_l` | Statue; stone griffin 1.2 m, layered wings, talons | TODO | — |
+| A-GO-06 | `go_griffin_r` | Statue; paired stone griffin 1.2 m | TODO | — |
+| A-GO-07 | `go_chandelier` | Large; iron ring 1.6 m, 16 candles, 4 chains of real links | TODO | — |
+| A-GO-08 | `go_candle_stand` | Furniture; wrought iron candle stand | TODO | — |
+| A-GO-09 | `go_pew` | Furniture; oak pew w/ poppy-head ends | TODO | — |
+| A-GO-10 | `go_lectern` | Furniture; oak lectern w/ open blank book | TODO | — |
+| A-GO-11 | `go_capital_fragment` | Small; carved stone capital fragment | TODO | — |
+| A-GO-12 | `go_iron_gate` | Large; scrollwork wrought iron gate | TODO | — |
+| A-GO-13 | `go_floor` | Arch module; varied flagstones w/ mortar + inlaid stone circle maze | TODO | — |
+| A-GO-14 | `go_frame_1` | Frame (default, R7); dark oak w/ pointed crest | TODO | — |
+| A-GO-15 | `go_frame_2` | Frame (R7); wrought iron | TODO | — |
+| A-GO-16 | `go_frame_3` | Frame (R7); pale stone w/ quatrefoil corners | TODO | — |
+
+### B6.5 White Cube (`wc_`)
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-WC-01 | `wc_arch_shell` | Arch module; 1 cm shadow gaps, recessed light slots, track w/ 8 spot heads, aggregate concrete w/ saw-cut joints, deep reveals | TODO | — |
+| A-WC-02 | `wc_loop` | **HERO**; continuous twisting white marble ribbon loop 2.2 m | TODO | — |
+| A-WC-03 | `wc_balance` | Large; black bronze stacked forms | TODO | — |
+| A-WC-04 | `wc_stones` | Small; 3 polished river stones | TODO | — |
+| A-WC-05 | `wc_mobile` | Large; wire arms w/ flat shapes, slow rotation | TODO | — |
+| A-WC-06 | `wc_vessel` | Small; minimalist vessel on R4 plinth | TODO | — |
+| A-WC-07 | `wc_bench_a` | Furniture; leather cushion on steel frame | TODO | — |
+| A-WC-08 | `wc_bench_b` | Furniture; second leather/steel bench variant | TODO | — |
+| A-WC-09 | `wc_olive` | Large; R9 olive tree in white cylinder | TODO | — |
+| A-WC-10 | `wc_torso` | Statue; abstract smooth torso form | TODO | — |
+| A-WC-11 | `wc_frame_1` | Frame (default, R7); thin black float | TODO | — |
+| A-WC-12 | `wc_frame_2` | Frame (R7); white deep shadowbox | TODO | — |
+| A-WC-13 | `wc_frame_3` | Frame (R7); ash w/ mitre keys | TODO | — |
+
+### B6.6 Industrial Loft (`il_`)
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-IL-01 | `il_brick_wall` | Arch module; off-white brick w/ real edge/opening brick geometry | TODO | — |
+| A-IL-02 | `il_concrete_panel` | Arch module; concrete panels w/ tie holes | TODO | — |
+| A-IL-03 | `il_window_wall` | Arch module; steel grid w/ tilted panes | TODO | — |
+| A-IL-04 | `il_column` | Arch module; I-beam w/ rivets every 12 cm | TODO | — |
+| A-IL-05 | `il_truss` | Arch module; steel truss w/ gusset plates | TODO | — |
+| A-IL-06 | `il_duct` | Arch module; HVAC duct w/ seams & straps | TODO | — |
+| A-IL-07 | `il_pipes` | Arch module; industrial pipes w/ valve wheels | TODO | — |
+| A-IL-08 | `il_gears` | **HERO**; kinetic sculpture 2.2 m, 7 true-tooth gears, spoked flywheel, slow rotation | TODO | — |
+| A-IL-09 | `il_sofa` | Furniture; tufted leather sofa | TODO | — |
+| A-IL-10 | `il_table` | Furniture; pallet wood table w/ casters | TODO | — |
+| A-IL-11 | `il_projector` | Large; vintage floor projector w/ reels | TODO | — |
+| A-IL-12 | `il_crates` | Small; stacked wooden crates | TODO | — |
+| A-IL-13 | `il_monstera` | Large; monstera in riveted drum | TODO | — |
+| A-IL-14 | `il_pendant` | Small; enamel dome w/ cage bulb | TODO | — |
+| A-IL-15 | `il_bicycle` | Large; vintage wall-mounted bicycle | TODO | — |
+| A-IL-16 | `il_frame_1` | Frame (default, R7); black steel L-profile w/ corner screws | TODO | — |
+| A-IL-17 | `il_frame_2` | Frame (R7); raw plywood edge | TODO | — |
+| A-IL-18 | `il_frame_3` | Frame (R7); glass float w/ bolts | TODO | — |
+
+### B6.7 Art Deco (`ad_`)
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-AD-01 | `ad_floor` | Arch module; solid fan/chevron inlay black & ivory w/ 12 cm brass border, mipmapped, NO thin line geometry | TODO | — |
+| A-AD-02 | `ad_wall` | Arch module; deep teal lacquer panels, brass fluting strips, sunburst crests | TODO | — |
+| A-AD-03 | `ad_ceiling` | Arch module; 3-step ziggurat w/ cove glow | TODO | — |
+| A-AD-04 | `ad_column` | Arch module; fluted deco column w/ fan capital | TODO | — |
+| A-AD-05 | `ad_door` | Arch module; stepped doorway w/ sunburst transom | TODO | — |
+| A-AD-06 | `ad_dancer` | **HERO**; bronze & ivory dancer w/ fan drapery 1.8 m on stepped black marble (fallback: 2 m tiered fountain-vase) | TODO | — |
+| A-AD-07 | `ad_gazelles` | Statue; leaping bronze gazelles pair | TODO | — |
+| A-AD-08 | `ad_mirror` | Small; sunburst mirror | TODO | — |
+| A-AD-09 | `ad_sconce` | Small; fan wall sconce | TODO | — |
+| A-AD-10 | `ad_chandelier` | Large; tiered glass-rod chandelier | TODO | — |
+| A-AD-11 | `ad_settee` | Furniture; curved emerald velvet channel-tufted settee | TODO | — |
+| A-AD-12 | `ad_cart` | Furniture; brass bar/gallery cart | TODO | — |
+| A-AD-13 | `ad_urn_pair` | Large; geometric Art Deco urn pair | TODO | — |
+| A-AD-14 | `ad_frame_1` | Frame (default, R7); stepped brass | TODO | — |
+| A-AD-15 | `ad_frame_2` | Frame (R7); black lacquer w/ brass inlay | TODO | — |
+| A-AD-16 | `ad_frame_3` | Frame (R7); ivory w/ fan corners | TODO | — |
+
+### B6.8 Scandinavian Cozy (`sc_`)
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-SC-01 | `sc_slatwall` | Arch module; 3 cm slats, 2 cm gaps | TODO | — |
+| A-SC-02 | `sc_beams` | Arch module; pale timber ceiling beams | TODO | — |
+| A-SC-03 | `sc_window` | Arch module; window w/ snowy pines beyond | TODO | — |
+| A-SC-04 | `sc_floor` | Arch module; wide oak planks w/ rounded edges | TODO | — |
+| A-SC-05 | `sc_door` | Arch module; simple oak door w/ leather pull | TODO | — |
+| A-SC-06 | `sc_stove` | **HERO**; tall round tiled stove 2.4 m, brass door, stacked logs, warm glow | TODO | — |
+| A-SC-07 | `sc_bird` | Small/statue; carved bird 0.9 m on oak block | TODO | — |
+| A-SC-08 | `sc_lounge` | Furniture; lounge chair w/ sheepskin card-fur fringe | TODO | — |
+| A-SC-09 | `sc_bench` | Furniture; pale oak curved bench | TODO | — |
+| A-SC-10 | `sc_rug` | Furniture; woven wool rug (R10) | TODO | — |
+| A-SC-11 | `sc_lamp` | Small/furniture; Nordic floor lamp | TODO | — |
+| A-SC-12 | `sc_paper_pendant` | Small; pleated paper pendant | TODO | — |
+| A-SC-13 | `sc_shelf` | Furniture; shelf w/ individual ceramics & books | TODO | — |
+| A-SC-14 | `sc_birch` | Large; birch branches/tree accent | TODO | — |
+| A-SC-15 | `sc_throw` | Small; draped knit throw (R10) | TODO | — |
+| A-SC-16 | `sc_figtree` | Large; R9 fiddle-leaf fig tree | TODO | — |
+| A-SC-17 | `sc_frame_1` | Frame (default, R7); pale oak float | TODO | — |
+| A-SC-18 | `sc_frame_2` | Frame (R7); white bevel | TODO | — |
+| A-SC-19 | `sc_frame_3` | Frame (R7); thin black | TODO | — |
+
+### B6.10 Islamic Geometric Courtyard (`is_`) — no people, animals, or sacred text
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-IS-01 | `is_arcade` | Arch module; horseshoe-pointed arches (R2), arabesque spandrels, twin columns, 3-tier muqarnas capitals | TODO | — |
+| A-IS-02 | `is_dado` | Arch module; tile panels to 1.1 m, mathematically correct 8 & 12-point star girih patterns | TODO | — |
+| A-IS-03 | `is_muqarnas_corner` | Arch module; muqarnas corner squinch | TODO | — |
+| A-IS-04 | `is_cornice` | Arch module; stepped crenellation cornice | TODO | — |
+| A-IS-05 | `is_floor` | Arch module; star tiles w/ border bands | TODO | — |
+| A-IS-06 | `is_fountain` | **HERO**; 2-tier marble 8-point star basin 2.4 m, animated water (R8), inlaid rim | TODO | — |
+| A-IS-07 | `is_screen` | Large; mashrabiya w/ real turned lattice | TODO | — |
+| A-IS-08 | `is_lantern_s` | Small; small pierced brass lantern (R6) | TODO | — |
+| A-IS-09 | `is_lantern_m` | Small; medium pierced brass lantern (R6) | TODO | — |
+| A-IS-10 | `is_lantern_l` | Small; large pierced brass lantern (R6) | TODO | — |
+| A-IS-11 | `is_astrolabe` | Small; brass astrolabe w/ rete cutwork & engraved rings | TODO | — |
+| A-IS-12 | `is_vase_pair` | Large; 1 m glazed vase pair (R3) | TODO | — |
+| A-IS-13 | `is_table` | Furniture; inlaid octagon table w/ tea set | TODO | — |
+| A-IS-14 | `is_cushions` | Small; woven floor cushions | TODO | — |
+| A-IS-15 | `is_carpet` | Furniture; geometric carpet (R10) | TODO | — |
+| A-IS-16 | `is_palm` | Large; R9 courtyard palm | TODO | — |
+| A-IS-17 | `is_jasmine` | Small; potted jasmine bush | TODO | — |
+| A-IS-18 | `is_frame_1` | Frame (default, R7); brass w/ geometric corners | TODO | — |
+| A-IS-19 | `is_frame_2` | Frame (R7); cedar w/ inlay | TODO | — |
+| A-IS-20 | `is_frame_3` | Frame (R7); turquoise tile border | TODO | — |
+
+### B6.11 Japanese Zen (`jp_`)
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-JP-01 | `jp_shoji` | Arch module; real lattice w/ translucent paper | TODO | — |
+| A-JP-02 | `jp_post_beam` | Arch module; dark timber posts/beams w/ joinery pegs | TODO | — |
+| A-JP-03 | `jp_tatami` | Arch module; tatami mats w/ cloth edging & weave | TODO | — |
+| A-JP-04 | `jp_lattice_ceiling` | Arch module; timber lattice ceiling | TODO | — |
+| A-JP-05 | `jp_engawa` | Arch module; dark plank walkway | TODO | — |
+| A-JP-06 | `jp_fusuma` | Arch module; sliding panel door | TODO | — |
+| A-JP-07 | `jp_garden` | **HERO**; raked gravel w/ concentric grooves, 3 mossy rocks, 2 m 5-tier stone pagoda lantern | TODO | — |
+| A-JP-08 | `jp_crane_pair` | Statue; bronze cranes w/ layered feathers | TODO | — |
+| A-JP-09 | `jp_bonsai` | Small; twisted trunk w/ leaf pads | TODO | — |
+| A-JP-10 | `jp_tsukubai` | Furniture; stone basin w/ bamboo spout & dripping water | TODO | — |
+| A-JP-11 | `jp_tokonoma` | Large; alcove w/ ikebana vessel & branch | TODO | — |
+| A-JP-12 | `jp_andon` | Small; paper floor lantern | TODO | — |
+| A-JP-13 | `jp_byobu` | Large; folding screen w/ original pine painting | TODO | — |
+| A-JP-14 | `jp_table` | Furniture; low table w/ raku bowls & iron kettle | TODO | — |
+| A-JP-15 | `jp_bamboo` | Large; clustered bamboo stalks | TODO | — |
+| A-JP-16 | `jp_bridge` | Large; small Zen garden stepping bridge | TODO | — |
+| A-JP-17 | `jp_zabuton` | Small; floor cushion | TODO | — |
+| A-JP-18 | `jp_frame_1` | Frame (default, R7); hanging scroll mount w/ brocade bands & rollers | TODO | — |
+| A-JP-19 | `jp_frame_2` | Frame (R7); thin urushi black | TODO | — |
+| A-JP-20 | `jp_frame_3` | Frame (R7); natural hinoki | TODO | — |
+
+### B6.12 Moroccan Riad (`mr_`) — no statues
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-MR-01 | `mr_arch` | Arch module; keyhole arch, carved plaster surround, scalloped intrados | TODO | — |
+| A-MR-02 | `mr_zellige_dado` | Arch module; individual varied-height zellige tile shapes w/ grout | TODO | — |
+| A-MR-03 | `mr_cedar_ceiling` | Arch module; painted carved cedar beams | TODO | — |
+| A-MR-04 | `mr_floor` | Arch module; zellige patterned courtyard floor | TODO | — |
+| A-MR-05 | `mr_door` | Arch module; studded wood door w/ horseshoe knocker | TODO | — |
+| A-MR-06 | `mr_wall_fountain` | **HERO**; tiled niche 2.8 m, carved plaster hood, scalloped marble basin, water | TODO | — |
+| A-MR-07 | `mr_lantern_star` | Small; star lanterns in 3 heights (R6) | TODO | — |
+| A-MR-08 | `mr_pouf` | Small/furniture; stitched leather pouf | TODO | — |
+| A-MR-09 | `mr_banquette` | Furniture; banquette w/ 8 patterned cushions | TODO | — |
+| A-MR-10 | `mr_teatray` | Small; silver pot & glasses on tray | TODO | — |
+| A-MR-11 | `mr_urns` | Large; tall painted riad urns (R3) | TODO | — |
+| A-MR-12 | `mr_orange_tree` | Large; R9 potted orange tree w/ individual fruit | TODO | — |
+| A-MR-13 | `mr_rugs` | Furniture; woven Moroccan rugs (R10) | TODO | — |
+| A-MR-14 | `mr_mirror` | Small; inlaid wall mirror | TODO | — |
+| A-MR-15 | `mr_drum` | Small; ceramic hand drum pair | TODO | — |
+| A-MR-16 | `mr_frame_1` | Frame (default, R7); carved cedar | TODO | — |
+| A-MR-17 | `mr_frame_2` | Frame (R7); hammered brass w/ dimples | TODO | — |
+| A-MR-18 | `mr_frame_3` | Frame (R7); zellige tile border | TODO | — |
+
+### B6.13 Cherry Blossom Garden (`cb_`)
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-CB-01 | `cb_panel` | Arch module; freestanding plaster art walls on timber feet w/ tiled roof cap | TODO | — |
+| A-CB-02 | `cb_hedge` | Arch module; layered garden hedge | TODO | — |
+| A-CB-03 | `cb_path` | Arch module; individual stepping stones on grass | TODO | — |
+| A-CB-04 | `cb_fence` | Arch module; bamboo fence w/ rope ties | TODO | — |
+| A-CB-05 | `cb_arbor` | Arch module; flower arbor gate | TODO | — |
+| A-CB-06 | `cb_great_sakura` | **HERO**; 4.5 m twisted trunk, 3 branch levels, 2,000 instanced blossom cards (3 pinks), fallen petals | TODO | — |
+| A-CB-07 | `cb_bridge` | Large; arched red bridge w/ posts & finials | TODO | — |
+| A-CB-08 | `cb_pond` | Large; garden pond w/ 6 swimming koi & lily pads | TODO | — |
+| A-CB-09 | `cb_pavilion` | Large; curved tiled-roof pavilion | TODO | — |
+| A-CB-10 | `cb_lantern_a` | Small; stone lantern variant A | TODO | — |
+| A-CB-11 | `cb_lantern_b` | Small; stone lantern variant B | TODO | — |
+| A-CB-12 | `cb_lantern_c` | Small; stone lantern variant C | TODO | — |
+| A-CB-13 | `cb_crane_pair` | Statue; garden crane pair | TODO | — |
+| A-CB-14 | `cb_rocks` | Small; mossy garden rocks | TODO | — |
+| A-CB-15 | `cb_grass` | Arch module; tufted grass clusters | TODO | — |
+| A-CB-16 | `cb_bench` | Furniture; wooden bench w/ red cloth & ribbed paper parasol | TODO | — |
+| A-CB-17 | `cb_hills` | Background; layered horizon hills | TODO | — |
+| A-CB-18 | `cb_frame_1` | Frame (default, R7); natural wood w/ pegs | TODO | — |
+| A-CB-19 | `cb_frame_2` | Frame (R7); white float | TODO | — |
+| A-CB-20 | `cb_frame_3` | Frame (R7); thin vermilion | TODO | — |
+
+### B6.14 Starry Night (`sn_`) — no imitation of any painting
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-SN-01 | `sn_arch` | Arch module; silver-edged arch (R2) | TODO | — |
+| A-SN-02 | `sn_column` | Arch module; slender column w/ star capital | TODO | — |
+| A-SN-03 | `sn_floor` | Arch module; polished dark stone w/ inlaid gold constellations | TODO | — |
+| A-SN-04 | `sn_balustrade` | Arch module; observatory balustrade | TODO | — |
+| A-SN-05 | `sn_sky` | Sky; gradient w/ 1,500 stars of 3 sizes + soft milky band | TODO | — |
+| A-SN-06 | `sn_clouds` | Background; soft clouds below platforms | TODO | — |
+| A-SN-07 | `sn_orrery` | **HERO**; 2.4 m brass orrery, sun, 6 planets w/ rings & moons on geared arms, slow orbit | TODO | — |
+| A-SN-08 | `sn_moon` | Statue/large; 1.2 m sculpted moon w/ crater normal map | TODO | — |
+| A-SN-09 | `sn_telescope` | Furniture/large; brass telescope on wooden tripod | TODO | — |
+| A-SN-10 | `sn_armillary` | Small/furniture; brass armillary sphere | TODO | — |
+| A-SN-11 | `sn_lanterns` | Small; floating warm lanterns | TODO | — |
+| A-SN-12 | `sn_bench` | Furniture; crescent bench | TODO | — |
+| A-SN-13 | `sn_star_chart_table` | Furniture; star chart reading table | TODO | — |
+| A-SN-14 | `sn_hourglass` | Small; 0.8 m brass hourglass | TODO | — |
+| A-SN-15 | `sn_frame_1` | Frame (default, R7); silver w/ tiny star corners | TODO | — |
+| A-SN-16 | `sn_frame_2` | Frame (R7); gold thin double | TODO | — |
+| A-SN-17 | `sn_frame_3` | Frame (R7); midnight shadowbox | TODO | — |
+
+### B6.15 Cozy Cottage (`cc_`)
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-CC-01 | `cc_beams` | Arch module; hand-hewn faceted timber beams | TODO | — |
+| A-CC-02 | `cc_pitched_ceiling` | Arch module; pitched timber ceiling | TODO | — |
+| A-CC-03 | `cc_wainscot` | Arch module; beadboard wainscot (`#6F7F63`) | TODO | — |
+| A-CC-04 | `cc_window` | Arch module; mullions, curtains, flower box | TODO | — |
+| A-CC-05 | `cc_door` | Arch module; plank door w/ iron hinges | TODO | — |
+| A-CC-06 | `cc_floor` | Arch module; honey wood planks w/ nail heads | TODO | — |
+| A-CC-07 | `cc_fireplace` | **HERO**; 2.4 m individual rounded stones, oak mantel, iron grate, logs, animated flame, ember glow | TODO | — |
+| A-CC-08 | `cc_cat` | Statue/small; sleeping curled cat on rug (fallback: folded knit & basket) | TODO | — |
+| A-CC-09 | `cc_wingback` | Furniture; upholstered wingback armchair | TODO | — |
+| A-CC-10 | `cc_rocker` | Furniture; wooden rocking chair | TODO | — |
+| A-CC-11 | `cc_bookshelf` | Furniture; bookshelf w/ 80 varied-height books | TODO | — |
+| A-CC-12 | `cc_clock` | Furniture; grandfather clock w/ swinging pendulum | TODO | — |
+| A-CC-13 | `cc_owl` | Small; carved wooden owl | TODO | — |
+| A-CC-14 | `cc_tea_table` | Furniture; wooden tea table w/ pot & cups | TODO | — |
+| A-CC-15 | `cc_herbs` | Small; hanging dried herb bundle | TODO | — |
+| A-CC-16 | `cc_jugs` | Small; ceramic jugs w/ flowers | TODO | — |
+| A-CC-17 | `cc_braided_rug` | Furniture; oval braided rag rug | TODO | — |
+| A-CC-18 | `cc_logbasket` | Small; wicker log basket w/ firewood | TODO | — |
+| A-CC-19 | `cc_oil_lamp` | Small; brass oil lamp w/ glass chimney | TODO | — |
+| A-CC-20 | `cc_frame_1` | Frame (default, R7); distressed wood | TODO | — |
+| A-CC-21 | `cc_frame_2` | Frame (R7); painted ogee | TODO | — |
+| A-CC-22 | `cc_frame_3` | Frame (R7); small oval-look brass | TODO | — |
+
+### B10 Stylized Blender Avatars (`av_`)
+| ID | Asset | Class / Spec | Status | Evidence |
+|---|---|---|---|---|
+| A-AV-01 | `av_base_rig_atlas` | Male (`1.70 m`) & female (`1.66 m`) Blender base head/body/hands/shoes + shared 512 atlas & skin/hair/outfit masks | TODO | — |
+| A-AV-02 | `av_male_hair_outfits` | Male 5 sculpted hair styles + 5 tailored outfits | TODO | — |
+| A-AV-03 | `av_female_hair_hijab_outfits` | Female 5 sculpted hair styles + `f-hijab` + 5 tailored outfits | TODO | — |
+| A-AV-04 | `av_engine_integration_proof` | Shared GLB avatar builder (`<= 9k` tris, `<= 14` draw calls), zero joint gaps in all 5 emotes + Hold hands, parity + selfie proof | TODO | — |
