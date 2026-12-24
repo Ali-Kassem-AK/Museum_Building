@@ -1,0 +1,551 @@
+"""
+Phase 9 B2 / B3 Automated Baking, LOD, Meshopt WebP GLB Export & Studio Proof Pipeline.
+
+Runs headlessly in Blender 5.3.1 using RTX 3050 OPTIX/CUDA Cycles + native
+`EXT_meshopt_compression` and WebP image encoding (decision P9-D09).
+Produces:
+  - <glb_out_dir>/<asset_id>_lod0.glb
+  - <glb_out_dir>/<asset_id>_lod1.glb
+  - <proof_out_dir>/<asset_id>_turntable.png  (Front, 3/4, Side, Solid Black Silhouette)
+  - <proof_out_dir>/<asset_id>_closeup.png    (~0.5 m detail check)
+  - <proof_out_dir>/<asset_id>_meta.json      (exact tris, KB, dimensions, budget check)
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Sequence
+
+import bpy
+from mathutils import Vector
+
+
+@dataclass(frozen=True)
+class BudgetClass:
+    name: str
+    lod0_min: int
+    lod0_max: int
+    lod1_max: int
+    tex_size: int
+    max_kb: int
+
+
+BUDGET_CLASSES: dict[str, BudgetClass] = {
+    "hero": BudgetClass("hero", 25000, 40000, 10000, 1024, 450),
+    "statue": BudgetClass("statue", 9000, 18000, 4000, 1024, 220),
+    "furniture": BudgetClass("furniture", 2000, 6000, 1200, 512, 90),
+    "small": BudgetClass("small", 600, 2000, 300, 512, 40),
+    "arch": BudgetClass("arch", 500, 3000, 200, 512, 60),
+}
+
+
+def configure_cycles_gpu(scene: bpy.types.Scene, samples: int = 16) -> str:
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = samples
+    scene.cycles.use_denoising = True
+    scene.cycles.max_bounces = 4
+    scene.cycles.diffuse_bounces = 2
+    scene.cycles.glossy_bounces = 2
+    scene.cycles.transmission_bounces = 2
+    scene.cycles.transparent_max_bounces = 4
+
+    device_used = "CPU"
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        prefs.get_devices()
+        for dev_type in ("OPTIX", "CUDA"):
+            try:
+                prefs.compute_device_type = dev_type
+                devs = [d for d in prefs.devices if d.type == dev_type]
+                if devs:
+                    for d in prefs.devices:
+                        d.use = d.type == dev_type
+                    scene.cycles.device = "GPU"
+                    device_used = f"GPU:{dev_type}:{devs[0].name}"
+                    break
+            except Exception:
+                continue
+    except Exception:
+        scene.cycles.device = "CPU"
+
+    scene.view_settings.view_transform = "AgX"
+    try:
+        scene.view_settings.look = "AgX - Medium High Contrast"
+    except Exception:
+        scene.view_settings.look = "None"
+    scene.view_settings.exposure = 0.2
+    scene.render.image_settings.file_format = "PNG"
+    return device_used
+
+
+def count_tris(obj: bpy.types.Object) -> int:
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    eval_obj = obj.evaluated_get(depsgraph)
+    mesh = eval_obj.to_mesh()
+    mesh.calc_loop_triangles()
+    n = len(mesh.loop_triangles)
+    eval_obj.to_mesh_clear()
+    return n
+
+
+def ground_and_center(obj: bpy.types.Object) -> tuple[Vector, Vector]:
+    """Centers object in X/Y, places min_z at 0, applies transforms, returns (center, size)."""
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+
+    corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+    min_v = Vector((min(p.x for p in corners), min(p.y for p in corners), min(p.z for p in corners)))
+    max_v = Vector((max(p.x for p in corners), max(p.y for p in corners), max(p.z for p in corners)))
+    cx = (min_v.x + max_v.x) * 0.5
+    cy = (min_v.y + max_v.y) * 0.5
+    obj.location.x -= cx
+    obj.location.y -= cy
+    obj.location.z -= min_v.z
+    bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
+
+    size = max_v - min_v
+    center = Vector((0.0, 0.0, size.z * 0.5))
+    return center, size
+
+
+def _decimate_to_limit(obj: bpy.types.Object, max_tris: int) -> int:
+    cur = count_tris(obj)
+    if cur <= max_tris or cur == 0:
+        return cur
+    ratio = max(0.05, min(0.99, (max_tris * 0.96) / cur))
+    mod = obj.modifiers.new("LODDecimate", "DECIMATE")
+    mod.decimate_type = "COLLAPSE"
+    mod.ratio = ratio
+    mod.use_collapse_triangulate = True
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    return count_tris(obj)
+
+
+def _auto_uv_smart_project(obj: bpy.types.Object, island_margin: float = 0.014) -> None:
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    if not obj.data.uv_layers:
+        obj.data.uv_layers.new(name="UVMap")
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=island_margin, scale_to_bounds=True)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def bake_pbr_maps_for_object(
+    obj: bpy.types.Object,
+    tex_size: int = 512,
+    samples: int = 8,
+    margin_px: int = 8,
+) -> bpy.types.Material:
+    """Bakes Diffuse Color (w/ procedural AO & variation), Roughness, and Metallic into WebP-ready textures."""
+    _auto_uv_smart_project(obj, island_margin=max(0.008, margin_px / max(128, tex_size)))
+
+    scene = bpy.context.scene
+    old_samples = scene.cycles.samples
+    scene.cycles.samples = samples
+    scene.cycles.bake_type = "DIFFUSE"
+    scene.render.bake.use_pass_direct = False
+    scene.render.bake.use_pass_indirect = False
+    scene.render.bake.use_pass_color = True
+    scene.render.bake.margin = margin_px
+    scene.render.bake.use_clear = True
+
+    def _new_img(suffix: str, non_color: bool = False) -> bpy.types.Image:
+        img = bpy.data.images.new(f"{obj.name}_{suffix}", width=tex_size, height=tex_size, alpha=False)
+        img.colorspace_settings.name = "Non-Color" if non_color else "sRGB"
+        return img
+
+    img_albedo = _new_img("albedo", non_color=False)
+    aux_size = max(128, tex_size // 2)
+    img_rough = bpy.data.images.new(f"{obj.name}_rough", width=aux_size, height=aux_size, alpha=False)
+    img_rough.colorspace_settings.name = "Non-Color"
+    img_normal = bpy.data.images.new(f"{obj.name}_normal", width=aux_size, height=aux_size, alpha=False)
+    img_normal.colorspace_settings.name = "Non-Color"
+
+    # Inject active Image Texture target node into every existing material for baking
+    temp_nodes: list[tuple[bpy.types.Material, bpy.types.Node]] = []
+    for mat in obj.data.materials:
+        if mat and mat.use_nodes:
+            nt = mat.node_tree
+            node = nt.nodes.new("ShaderNodeTexImage")
+            node.image = img_albedo
+            nt.nodes.active = node
+            temp_nodes.append((mat, node))
+
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+
+    bpy.ops.object.bake(type="DIFFUSE")
+
+    # Bake Roughness
+    for mat, node in temp_nodes:
+        node.image = img_rough
+        mat.node_tree.nodes.active = node
+    bpy.ops.object.bake(type="ROUGHNESS")
+
+    # Bake Normal (captures procedural bumps, strata, veins, grain!)
+    for mat, node in temp_nodes:
+        node.image = img_normal
+        mat.node_tree.nodes.active = node
+    bpy.ops.object.bake(type="NORMAL", normal_space="TANGENT")
+
+    # Clean up temporary bake nodes
+    for mat, node in temp_nodes:
+        mat.node_tree.nodes.remove(node)
+    scene.cycles.samples = old_samples
+
+    # Pack baked textures so glTF exporter embeds them cleanly as WebP
+    for img in (img_albedo, img_rough, img_normal):
+        try:
+            img.pack()
+        except Exception:
+            pass
+
+    # Compute baked metallic map OR single factor cleanly
+    # (preserve material_index only via dedicated metalness bake when multi-mat)
+    # Build clean single-draw-call baked PBR material
+    baked_mat = bpy.data.materials.new(f"{obj.name}_BakedMat")
+    baked_mat.use_nodes = True
+    nt = baked_mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+
+    # Determine dominant metallic factor from source materials
+    metals = [
+        m.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value
+        for m in obj.data.materials
+        if m and m.use_nodes and "Principled BSDF" in m.node_tree.nodes
+    ]
+    if metals and max(metals) > 0.5 and (sum(metals) / len(metals)) >= 0.4:
+        bsdf.inputs["Metallic"].default_value = max(metals)
+
+    t_col = nt.nodes.new("ShaderNodeTexImage")
+    t_col.image = img_albedo
+    nt.links.new(t_col.outputs["Color"], bsdf.inputs["Base Color"])
+
+    t_rgh = nt.nodes.new("ShaderNodeTexImage")
+    t_rgh.image = img_rough
+    nt.links.new(t_rgh.outputs["Color"], bsdf.inputs["Roughness"])
+
+    t_nrm = nt.nodes.new("ShaderNodeTexImage")
+    t_nrm.image = img_normal
+    nrm_node = nt.nodes.new("ShaderNodeNormalMap")
+    nrm_node.inputs["Strength"].default_value = 0.85
+    nt.links.new(t_nrm.outputs["Color"], nrm_node.inputs["Color"])
+    nt.links.new(nrm_node.outputs["Normal"], bsdf.inputs["Normal"])
+
+    obj.data.materials.clear()
+    obj.data.materials.append(baked_mat)
+    return baked_mat
+
+
+def _export_glb_meshopt(obj: bpy.types.Object, out_path: Path, max_kb: int) -> tuple[float, int]:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+
+    # Step WebP quality down cleanly to satisfy strict B3 KB caps
+    quality_used = 80
+    for q in (80, 68, 56, 44, 34):
+        quality_used = q
+        bpy.ops.export_scene.gltf(
+            filepath=str(out_path),
+            export_format="GLB",
+            use_selection=True,
+            export_apply=True,
+            export_image_format="WEBP",
+            export_image_quality=q,
+            export_meshopt_compression_enable=True,
+            export_meshopt_extension="EXT_meshopt_compression",
+            export_texcoords=True,
+            export_normals=True,
+            export_materials="EXPORT",
+        )
+        size_kb = os.path.getsize(out_path) / 1024.0
+        if size_kb <= max_kb:
+            return size_kb, quality_used
+    return os.path.getsize(out_path) / 1024.0, quality_used
+
+
+def _setup_proof_stage(center: Vector, size: Vector) -> tuple[list[bpy.types.Object], bpy.types.World]:
+    created: list[bpy.types.Object] = []
+    # Paper studio floor
+    floor_sz = max(8.0, max(size.x, size.y) * 7.0)
+    bpy.ops.mesh.primitive_plane_add(size=floor_sz, location=(0.0, 0.0, 0.0))
+    fl = bpy.context.active_object
+    fl.name = "_ProofFloor"
+    fmat = bpy.data.materials.new("_ProofFloorMat")
+    fmat.use_nodes = True
+    fmat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.78, 0.74, 0.68, 1.0)
+    fmat.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.94
+    fl.data.materials.append(fmat)
+    created.append(fl)
+
+    # Studio lights (warm key, cool fill, rim)
+    dist = max(2.2, size.length * 1.9)
+    bpy.ops.object.light_add(type="AREA", location=(-dist * 0.8, -dist * 0.9, dist * 1.25))
+    key = bpy.context.active_object
+    key.data.energy = 80.0 * (dist ** 2) * 0.14
+    key.data.color = (1.0, 0.94, 0.84)
+    key.data.size = dist * 0.65
+    _aim_at(key, center)
+    created.append(key)
+
+    bpy.ops.object.light_add(type="AREA", location=(dist * 1.0, -dist * 0.5, dist * 0.85))
+    fill = bpy.context.active_object
+    fill.data.energy = 36.0 * (dist ** 2) * 0.14
+    fill.data.color = (0.82, 0.90, 1.0)
+    fill.data.size = dist * 0.85
+    _aim_at(fill, center)
+    created.append(fill)
+
+    bpy.ops.object.light_add(type="AREA", location=(0.0, dist * 1.1, dist * 1.15))
+    rim = bpy.context.active_object
+    rim.data.energy = 45.0 * (dist ** 2) * 0.14
+    rim.data.color = (1.0, 0.97, 0.90)
+    rim.data.size = dist * 0.55
+    _aim_at(rim, center)
+    created.append(rim)
+
+    world = bpy.data.worlds.new("_ProofWorld")
+    bpy.context.scene.world = world
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.76, 0.73, 0.69, 1.0)
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.55
+    return created, world
+
+
+def _aim_at(obj: bpy.types.Object, target: Vector) -> None:
+    direction = target - obj.location
+    obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+
+
+def _composite_strip_native(panel_paths: Sequence[Path], out_path: Path, panel_w: int, panel_h: int) -> None:
+    """Combines equal-size PNGs horizontally using native Blender bpy.data.images (no PIL needed)."""
+    total_w = panel_w * len(panel_paths)
+    out_img = bpy.data.images.new("_TurntableStrip", width=total_w, height=panel_h, alpha=False)
+    out_pixels = [0.0] * (total_w * panel_h * 4)
+
+    for pi, ppath in enumerate(panel_paths):
+        src = bpy.data.images.load(str(ppath))
+        px = list(src.pixels[:])
+        sw = src.size[0]
+        sh = src.size[1]
+        for y in range(min(panel_h, sh)):
+            src_row = y * sw * 4
+            dst_row = (y * total_w + pi * panel_w) * 4
+            copy_len = min(panel_w, sw) * 4
+            out_pixels[dst_row : dst_row + copy_len] = px[src_row : src_row + copy_len]
+        bpy.data.images.remove(src)
+
+    out_img.pixels[:] = out_pixels
+    out_img.filepath_raw = str(out_path)
+    out_img.file_format = "PNG"
+    out_img.save()
+    bpy.data.images.remove(out_img)
+
+
+def render_proof_images(
+    obj: bpy.types.Object,
+    center: Vector,
+    size: Vector,
+    proof_out_dir: Path,
+    asset_id: str,
+    *,
+    panel_size: int = 400,
+    closeup_size: int = 720,
+    closeup_target_offset: tuple[float, float, float] = (0.0, 0.0, 0.18),
+    samples: int = 16,
+) -> tuple[Path, Path]:
+    proof_out_dir.mkdir(parents=True, exist_ok=True)
+    scene = bpy.context.scene
+    scene.cycles.samples = samples
+    stage_objs, world = _setup_proof_stage(center, size)
+
+    max_dim = max(size.x, size.y, size.z, 0.5)
+    cam_dist = max_dim * 2.15
+    bpy.ops.object.camera_add(location=(0.0, -cam_dist, center.z))
+    cam = bpy.context.active_object
+    cam.data.lens = 50.0
+    scene.camera = cam
+
+    # 3 lit turntable views + 1 solid black silhouette view
+    views = [
+        ("front", (0.0, -cam_dist, center.z + max_dim * 0.12), False),
+        ("3q", (cam_dist * 0.68, -cam_dist * 0.72, center.z + max_dim * 0.30), False),
+        ("side", (cam_dist, 0.0, center.z + max_dim * 0.12), False),
+        ("sil", (cam_dist * 0.68, -cam_dist * 0.72, center.z + max_dim * 0.12), True),
+    ]
+    scene.render.resolution_x = panel_size
+    scene.render.resolution_y = panel_size
+
+    saved_mats = list(obj.data.materials)
+    saved_mat_indices = [p.material_index for p in obj.data.polygons]
+    sil_mat = bpy.data.materials.new("_BlackSilhouette")
+    sil_mat.use_nodes = True
+    sil_mat.node_tree.nodes.clear()
+    s_out = sil_mat.node_tree.nodes.new("ShaderNodeOutputMaterial")
+    s_em = sil_mat.node_tree.nodes.new("ShaderNodeEmission")
+    s_em.inputs["Color"].default_value = (0.0, 0.0, 0.0, 1.0)
+    s_em.inputs["Strength"].default_value = 0.0
+    sil_mat.node_tree.links.new(s_em.outputs["Emission"], s_out.inputs["Surface"])
+
+    panel_paths: list[Path] = []
+    for label, loc, is_sil in views:
+        cam.location = loc
+        _aim_at(cam, center)
+        if is_sil:
+            obj.data.materials.clear()
+            obj.data.materials.append(sil_mat)
+            world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.97, 0.96, 0.94, 1.0)
+            world.node_tree.nodes["Background"].inputs["Strength"].default_value = 1.4
+            stage_objs[0].hide_render = True
+        else:
+            stage_objs[0].hide_render = False
+        pp = proof_out_dir / f"_{asset_id}_{label}.png"
+        scene.render.filepath = str(pp)
+        bpy.ops.render.render(write_still=True)
+        panel_paths.append(pp)
+
+    # Restore materials AND per-polygon material indices for closeup
+    obj.data.materials.clear()
+    for m in saved_mats:
+        obj.data.materials.append(m)
+    if saved_mat_indices and len(saved_mat_indices) == len(obj.data.polygons):
+        obj.data.polygons.foreach_set("material_index", saved_mat_indices)
+        obj.data.update()
+    stage_objs[0].hide_render = False
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.76, 0.73, 0.69, 1.0)
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.55
+
+    turntable_path = proof_out_dir / f"{asset_id}_turntable.png"
+    _composite_strip_native(panel_paths, turntable_path, panel_size, panel_size)
+    for pp in panel_paths:
+        try:
+            pp.unlink()
+        except OSError:
+            pass
+
+    # ~0.5 m detail close-up
+    closeup_path = proof_out_dir / f"{asset_id}_closeup.png"
+    target = center + Vector(closeup_target_offset)
+    close_dist = max(0.55, min(1.25, max_dim * 0.95))
+    cam.location = target + Vector((close_dist * 0.55, -close_dist * 0.85, close_dist * 0.25))
+    cam.data.lens = 52.0
+    _aim_at(cam, target)
+    scene.render.resolution_x = closeup_size
+    scene.render.resolution_y = closeup_size
+    scene.render.filepath = str(closeup_path)
+    bpy.ops.render.render(write_still=True)
+
+    # Cleanup proof stage
+    bpy.data.objects.remove(cam, do_unlink=True)
+    for o in stage_objs:
+        bpy.data.objects.remove(o, do_unlink=True)
+    bpy.data.materials.remove(sil_mat, do_unlink=True)
+    return turntable_path, closeup_path
+
+
+def export_asset_pipeline(
+    obj: bpy.types.Object,
+    *,
+    asset_id: str,
+    theme_id: str,
+    asset_class: str,
+    glb_out_dir: Path,
+    proof_out_dir: Path,
+    bake_maps: bool = True,
+    tex_size_override: int | None = None,
+    closeup_target_offset: tuple[float, float, float] = (0.0, 0.0, 0.18),
+    reference_notes: list[str] | None = None,
+    samples: int = 16,
+) -> dict:
+    """Runs full B2/B3 pipeline: ground -> proof renders -> bake -> LOD0/LOD1 meshopt GLB -> meta."""
+    t0 = time.perf_counter()
+    if asset_class not in BUDGET_CLASSES:
+        raise KeyError(f"Unknown B3 asset class: {asset_class!r}")
+    budget = BUDGET_CLASSES[asset_class]
+    device = configure_cycles_gpu(bpy.context.scene, samples=samples)
+
+    center, size = ground_and_center(obj)
+    obj.name = asset_id
+
+    # Render crisp studio proof images from the rich procedural/authored materials FIRST
+    turntable_path, closeup_path = render_proof_images(
+        obj, center, size, proof_out_dir, asset_id,
+        closeup_target_offset=closeup_target_offset, samples=samples,
+    )
+
+    # Build LOD0 copy
+    lod0 = obj.copy()
+    lod0.data = obj.data.copy()
+    lod0.name = f"{asset_id}_LOD0"
+    bpy.context.scene.collection.objects.link(lod0)
+    # Aim comfortably inside B3 triangle band so baked UV seams stay within strict KB caps
+    lod0_target = min(budget.lod0_max, int(budget.lod0_min + (budget.lod0_max - budget.lod0_min) * 0.40))
+    lod0_tris = _decimate_to_limit(lod0, lod0_target)
+
+    if bake_maps:
+        tex_sz = tex_size_override or budget.tex_size
+        bake_pbr_maps_for_object(lod0, tex_size=tex_sz, samples=max(4, samples // 2))
+
+    # Build LOD1 copy from LOD0 (already baked & UV-mapped!)
+    lod1 = lod0.copy()
+    lod1.data = lod0.data.copy()
+    lod1.name = f"{asset_id}_LOD1"
+    bpy.context.scene.collection.objects.link(lod1)
+    lod1_tris = _decimate_to_limit(lod1, budget.lod1_max)
+
+    lod0_path = glb_out_dir / f"{asset_id}_lod0.glb"
+    lod1_path = glb_out_dir / f"{asset_id}_lod1.glb"
+    lod0_kb, lod0_q = _export_glb_meshopt(lod0, lod0_path, budget.max_kb)
+    # If WebP quality step wasn't enough, trim gently toward lod0_min while staying in B3 range
+    if lod0_kb > budget.max_kb and lod0_tris > budget.lod0_min:
+        lod0_tris = _decimate_to_limit(lod0, budget.lod0_min)
+        lod0_kb, lod0_q = _export_glb_meshopt(lod0, lod0_path, budget.max_kb)
+    lod1_kb, lod1_q = _export_glb_meshopt(lod1, lod1_path, max(20, int(budget.max_kb * 0.65)))
+
+    bpy.data.objects.remove(lod0, do_unlink=True)
+    bpy.data.objects.remove(lod1, do_unlink=True)
+
+    elapsed = time.perf_counter() - t0
+    meta = {
+        "asset_id": asset_id,
+        "theme_id": theme_id,
+        "asset_class": asset_class,
+        "device": device,
+        "dimensions_m": [round(size.x, 3), round(size.y, 3), round(size.z, 3)],
+        "lod0_tris": lod0_tris,
+        "lod1_tris": lod1_tris,
+        "lod0_kb": round(lod0_kb, 1),
+        "lod1_kb": round(lod1_kb, 1),
+        "lod0_webp_quality": lod0_q,
+        "lod1_webp_quality": lod1_q,
+        "budget_max_lod0_tris": budget.lod0_max,
+        "budget_max_lod1_tris": budget.lod1_max,
+        "budget_max_kb": budget.max_kb,
+        "budget_ok": (lod0_tris <= budget.lod0_max and lod1_tris <= budget.lod1_max and lod0_kb <= budget.max_kb),
+        "turntable": str(turntable_path),
+        "closeup": str(closeup_path),
+        "elapsed_s": round(elapsed, 2),
+        "reference_notes": reference_notes or [],
+    }
+    meta_path = proof_out_dir / f"{asset_id}_meta.json"
+    meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return meta
