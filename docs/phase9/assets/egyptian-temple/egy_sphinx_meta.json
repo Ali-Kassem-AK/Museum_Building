@@ -1,0 +1,32 @@
+{
+  "asset_id": "egy_sphinx",
+  "theme_id": "egyptian-temple",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.865,
+    1.8,
+    1.069
+  ],
+  "lod0_tris": 6328,
+  "lod1_tris": 1558,
+  "lod0_kb": 199.9,
+  "lod1_kb": 66.4,
+  "lod0_webp_quality": 68,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 18000,
+  "budget_max_lod1_tris": 4000,
+  "budget_max_kb": 220,
+  "budget_max_lod1_kb": 72,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_sphinx_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_sphinx_closeup.png",
+  "elapsed_s": 10.92,
+  "reference_notes": [
+    "Processional Avenue of Sphinxes features couchant sandstone lions on stepped plinths.",
+    "Extended forelegs finish cleanly in sculpted paws with four distinct toes each.",
+    "Unobstructed regal human head framed by arched striped nemes headdress.",
+    "Rounded lion rump and muscular chest blend smoothly into couchant body.",
+    "Snug conical polychrome collar hugs neck and chest seamlessly."
+  ]
+}

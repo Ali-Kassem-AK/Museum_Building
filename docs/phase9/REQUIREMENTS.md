@@ -129,11 +129,11 @@ Only `[NEON]` sets a row to `DONE` after inspecting evidence. All B0-rejected th
 | A-EGY-03 | `egy_pylon_door` | Arch module; battered jambs, torus roll, cavetto cornice w/ painted feathers, 2 m winged sun disc | DONE | `apps/web/public/themes/egyptian-temple/models/egy_pylon_door_lod{0,1}.glb` (470t/52.7KB, 188t/29.1KB); `docs/phase9/assets/egyptian-temple/egy_pylon_door_{turntable,closeup}.png` |
 | A-EGY-04 | `egy_ceiling` | Arch module; deep lapis w/ raised gold 5-point stars grid & painted beams | DONE | `apps/web/public/themes/egyptian-temple/models/egy_ceiling_lod{0,1}.glb` (1300t/58.8KB, 198t/21.7KB); `docs/phase9/assets/egyptian-temple/egy_ceiling_{turntable,closeup}.png` |
 | A-EGY-05 | `egy_floor` | Arch module; irregular sandstone slabs, edge sand, central granite processional runner | DONE | `apps/web/public/themes/egyptian-temple/models/egy_floor_lod{0,1}.glb` (992t/51.6KB, 188t/20.1KB); `docs/phase9/assets/egyptian-temple/egy_floor_{turntable,closeup}.png` |
-| A-EGY-06 | `egy_colossus_l` | **HERO**; seated guardian king 2.8 m (CC0/original), striped headdress, collar, pleated kilt, block throne (fallback: 3 m obelisk) | TODO | — |
-| A-EGY-07 | `egy_colossus_r` | **HERO**; paired seated guardian king 2.8 m matching `egy_colossus_l` | TODO | — |
-| A-EGY-08 | `egy_sphinx` | Statue; couchant 1.8 m, lion musculature, paws w/ toes, headdress, plinth | TODO | — |
-| A-EGY-09 | `egy_cat` | Statue; seated basalt cat 0.85 m, gold collar, earring | TODO | — |
-| A-EGY-10 | `egy_obelisk` | Large; 3 m granite, gold pyramidion, lotus relief | TODO | — |
+| A-EGY-06 | `egy_colossus_l` | **HERO**; seated guardian king 2.8 m (CC0/original), striped headdress, collar, pleated kilt, block throne (fallback: 3 m obelisk) | DONE | `apps/web/public/themes/egyptian-temple/models/egy_colossus_l_lod{0,1}.glb` (8778t/289.4KB, 3713t/127.9KB); `docs/phase9/assets/egyptian-temple/egy_colossus_l_{turntable,closeup}.png` |
+| A-EGY-07 | `egy_colossus_r` | **HERO**; paired seated guardian king 2.8 m matching `egy_colossus_l` | DONE | `apps/web/public/themes/egyptian-temple/models/egy_colossus_r_lod{0,1}.glb` (8778t/290.2KB, 3713t/127.7KB); `docs/phase9/assets/egyptian-temple/egy_colossus_r_{turntable,closeup}.png` |
+| A-EGY-08 | `egy_sphinx` | Statue; couchant 1.8 m, lion musculature, paws w/ toes, headdress, plinth | DONE | `apps/web/public/themes/egyptian-temple/models/egy_sphinx_lod{0,1}.glb` (6328t/199.9KB, 1558t/66.4KB); `docs/phase9/assets/egyptian-temple/egy_sphinx_{turntable,closeup}.png` |
+| A-EGY-09 | `egy_cat` | Statue; seated basalt cat 0.85 m, gold collar, earring | DONE | `apps/web/public/themes/egyptian-temple/models/egy_cat_lod{0,1}.glb` (8192t/150.8KB, 3463t/71.5KB); `docs/phase9/assets/egyptian-temple/egy_cat_{turntable,closeup}.png` |
+| A-EGY-10 | `egy_obelisk` | Large; 3 m granite, gold pyramidion, lotus relief | DONE | `apps/web/public/themes/egyptian-temple/models/egy_obelisk_lod{0,1}.glb` (2756t/157.4KB, 1164t/71.0KB); `docs/phase9/assets/egyptian-temple/egy_obelisk_{turntable,closeup}.png` |
 | A-EGY-11 | `egy_jars` | Small; 4 lidded stone jars 0.45 m, sculpted stylized animal/human lids | TODO | — |
 | A-EGY-12 | `egy_brazier` | Furniture; tall bronze brazier w/ animated flame cards | TODO | — |
 | A-EGY-13 | `egy_bench` | Furniture; lion legs, woven seat (R5) | TODO | — |

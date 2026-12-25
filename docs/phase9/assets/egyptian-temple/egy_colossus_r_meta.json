@@ -1,0 +1,32 @@
+{
+  "asset_id": "egy_colossus_r",
+  "theme_id": "egyptian-temple",
+  "asset_class": "hero",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.312,
+    1.591,
+    2.8
+  ],
+  "lod0_tris": 8778,
+  "lod1_tris": 3713,
+  "lod0_kb": 290.2,
+  "lod1_kb": 127.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 56,
+  "budget_max_lod0_tris": 40000,
+  "budget_max_lod1_tris": 10000,
+  "budget_max_kb": 450,
+  "budget_max_lod1_kb": 130,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_colossus_r_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_colossus_r_closeup.png",
+  "elapsed_s": 8.07,
+  "reference_notes": [
+    "Seated royal colossus proportions follow calm front-facing sandstone throne canon.",
+    "Block throne with dorsal back-pillar frames sculpted geometric lotus side panels.",
+    "Arched lapis-and-gold nemes headdress frames unobstructed sculpted face and almond eyes.",
+    "Snug conical multi-band usekh collar hugs neck and shoulders cleanly with zero gaps.",
+    "Mirrored outer lotus staff distinguishes left/right guardian pair harmoniously."
+  ]
+}

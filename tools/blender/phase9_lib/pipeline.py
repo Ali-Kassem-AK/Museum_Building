@@ -325,7 +325,7 @@ def _export_glb_meshopt(obj: bpy.types.Object, out_path: Path, max_kb: int) -> t
 
     # Step WebP quality down cleanly to satisfy strict B3 KB caps
     quality_used = 80
-    for q in (80, 68, 56, 44, 34):
+    for q in (80, 68, 56, 44, 34, 24, 16):
         quality_used = q
         bpy.ops.export_scene.gltf(
             filepath=str(out_path),
@@ -585,7 +585,8 @@ def export_asset_pipeline(
     lod1.data = lod0.data.copy()
     lod1.name = f"{asset_id}_LOD1"
     bpy.context.scene.collection.objects.link(lod1)
-    lod1_tris = _decimate_to_limit(lod1, budget.lod1_max, allow_weld=True)
+    lod1_target = min(budget.lod1_max, max(200, int(lod0_tris * 0.45)))
+    lod1_tris = _decimate_to_limit(lod1, lod1_target, allow_weld=True)
 
     lod0_path = glb_out_dir / f"{asset_id}_lod0.glb"
     lod1_path = glb_out_dir / f"{asset_id}_lod1.glb"
@@ -595,26 +596,36 @@ def export_asset_pipeline(
         lod0_tris = _decimate_to_limit(lod0, budget.lod0_min)
         lod0_kb, lod0_q = _export_glb_meshopt(lod0, lod0_path, budget.max_kb)
 
+    def _downscale_lod1_images(a_cap: int, x_cap: int) -> None:
+        seen_imgs: set[bpy.types.Image] = set()
+        for mat in lod1.data.materials:
+            if mat and mat.use_nodes:
+                for node in mat.node_tree.nodes:
+                    if node.type == "TEX_IMAGE" and node.image and node.image not in seen_imgs:
+                        seen_imgs.add(node.image)
+                        iw, ih = node.image.size[0], node.image.size[1]
+                        is_aux = ("_rough" in node.image.name or "_normal" in node.image.name)
+                        cap = x_cap if is_aux else a_cap
+                        if iw > cap or ih > cap:
+                            node.image.scale(min(cap, iw), min(cap, ih))
+                        try:
+                            node.image.pack()
+                        except Exception:
+                            pass
+
     # Downscale baked images for low-tier LOD1 exports (Part B3 <= 1.4 MB theme low tier)
     albedo_cap = 256 if asset_class in ("arch", "small", "furniture") else 512
     aux_cap = 128 if asset_class in ("arch", "small", "furniture") else 256
-    seen_imgs: set[bpy.types.Image] = set()
-    for mat in lod1.data.materials:
-        if mat and mat.use_nodes:
-            for node in mat.node_tree.nodes:
-                if node.type == "TEX_IMAGE" and node.image and node.image not in seen_imgs:
-                    seen_imgs.add(node.image)
-                    iw, ih = node.image.size[0], node.image.size[1]
-                    is_aux = ("_rough" in node.image.name or "_normal" in node.image.name)
-                    cap = aux_cap if is_aux else albedo_cap
-                    if iw > cap or ih > cap:
-                        node.image.scale(min(cap, iw), min(cap, ih))
-                    try:
-                        node.image.pack()
-                    except Exception:
-                        pass
-
+    _downscale_lod1_images(albedo_cap, aux_cap)
     lod1_kb, lod1_q = _export_glb_meshopt(lod1, lod1_path, budget.lod1_max_kb)
+
+    # Guarantee low-tier LOD1 KB compliance for complex heroes/statues via 256/128 fallback + gentle decimate
+    if lod1_kb > budget.lod1_max_kb and (albedo_cap > 256 or aux_cap > 128):
+        _downscale_lod1_images(256, 128)
+        lod1_kb, lod1_q = _export_glb_meshopt(lod1, lod1_path, budget.lod1_max_kb)
+    if lod1_kb > budget.lod1_max_kb and lod1_tris > 600:
+        lod1_tris = _decimate_to_limit(lod1, max(450, int(lod1_tris * 0.62)), allow_weld=True)
+        lod1_kb, lod1_q = _export_glb_meshopt(lod1, lod1_path, budget.lod1_max_kb)
 
     bpy.data.objects.remove(lod0, do_unlink=True)
     bpy.data.objects.remove(lod1, do_unlink=True)
