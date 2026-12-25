@@ -86,7 +86,12 @@ export function normalizeGlbUrl(relativePath: string): string {
  * - Low tier always stays on LOD1.
  * - Medium / high tiers use LOD0 when within 4.0 m and LOD1 beyond 4.0 m.
  */
-export function selectGlbLod(distanceM: number, qualityTier: QualityTier): GlbLodLevel {
+export function selectGlbLod(
+  distanceM: number,
+  qualityTier: QualityTier,
+  forceLod0 = false,
+): GlbLodLevel {
+  if (forceLod0) return "lod0";
   if (qualityTier === "low") return "lod1";
   return distanceM < 4.0 ? "lod0" : "lod1";
 }

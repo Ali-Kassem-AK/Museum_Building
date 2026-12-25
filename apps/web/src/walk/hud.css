@@ -1215,6 +1215,70 @@
   outline-offset: var(--om-focus-offset);
 }
 
+/* ── Phase 9 B9 Sculpture / Feature Inspection Placard ───────────────────── */
+.om-sculpture-closer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  touch-action: none;
+  cursor: grab;
+}
+
+.om-sculpture-closer-backdrop:active {
+  cursor: grabbing;
+}
+
+.om-sculpture-closer {
+  position: fixed;
+  inset-block-end: max(var(--om-sp-5), env(safe-area-inset-bottom));
+  inset-inline: var(--om-sp-4);
+  z-index: 45;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.om-sculpture-closer-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--om-ink-3);
+}
+
+.om-sculpture-closer-card {
+  pointer-events: auto;
+  width: min(100%, 420px);
+  padding: var(--om-sp-4);
+  border-radius: var(--om-r-card);
+  background: var(--om-paper);
+  color: var(--om-ink);
+  border: 1px solid var(--om-line-strong);
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+}
+
+.om-sculpture-closer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-2);
+}
+
+.om-sculpture-closer-title {
+  margin: 0;
+  font-family: var(--om-font-display);
+  font-size: 1.2rem;
+  line-height: 1.25;
+}
+
+.om-sculpture-closer-note {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--om-ink-2);
+}
+
 .om-reactions-sheet-label {
   font-size: 13px;
   font-weight: 500;

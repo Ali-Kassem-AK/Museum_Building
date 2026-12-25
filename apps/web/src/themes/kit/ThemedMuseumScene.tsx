@@ -16,10 +16,10 @@ import {
   type SphereInstanceSpec,
   type ThemePropsSceneData,
 } from "./props.js";
+import { resolveThemeAnchorPlacements } from "./anchorPlacement.js";
 import { ThemeParticlesLayer, ThemeSkyDome } from "./skyAndParticles.js";
 import { ThemeGlbLayer, type GlbModelPlacement } from "./ThemeGlbLayer.js";
 import { buildThemeTextureBundle } from "./textures.js";
-import type { ThemeModelAsset } from "@our-museum/shared";
 
 /**
  * Phase 9 Unified Declarative 3D Theme Scene Renderer (Sections 2, 3.3, 3.6).
@@ -430,8 +430,10 @@ export interface ThemedMuseumSceneProps {
   precomputedProps?: ThemePropsSceneData;
   /** Optional anchor-resolved Blender GLB placements (B8). */
   glbPlacements?: readonly GlbModelPlacement[];
+  /** Currently inspected model ID (forces LOD0 on demand per B9). */
+  inspectedModelId?: string | null;
   /** Optional handler invoked when tapping an inspectable sculpture/feature (B9). */
-  onInspectModel?: (model: ThemeModelAsset) => void;
+  onInspectModel?: (placement: GlbModelPlacement) => void;
 }
 
 export const ThemedMuseumScene = memo(function ThemedMuseumScene({
@@ -441,6 +443,7 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
   qualityTier = "high",
   precomputedProps,
   glbPlacements,
+  inspectedModelId = null,
   onInspectModel,
 }: ThemedMuseumSceneProps) {
   const qCfg = getQualityTierConfig(qualityTier);
@@ -478,6 +481,10 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
   const aoDarken = mat?.aoDarkenAmount ?? 0.18;
 
   const hasGlbModels = Boolean(pack.models && pack.models.length > 0);
+  const autoGlbPlacements = useMemo(
+    () => (glbPlacements ? glbPlacements : resolveThemeAnchorPlacements(layout, pack).placements),
+    [glbPlacements, layout, pack],
+  );
   const mobileBoost = qualityTier === "high" ? 1 : (pack.lighting.mobile?.ambientBoost ?? 1.08);
   const mobileKeyMult = qualityTier === "high" ? 1 : (pack.lighting.mobile?.keyMultiplier ?? 0.96);
   // B7 lighting rig under ACESFilmic tone mapping: warm key + cool fill + floor-bounce hemisphere.
@@ -696,7 +703,8 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
           layout={layout}
           pack={pack}
           qualityTier={qualityTier}
-          placements={glbPlacements}
+          placements={autoGlbPlacements}
+          inspectedModelId={inspectedModelId}
           onInspectModel={onInspectModel}
         />
       )}

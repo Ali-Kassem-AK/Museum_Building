@@ -33,14 +33,15 @@ class BudgetClass:
     lod1_max: int
     tex_size: int
     max_kb: int
+    lod1_max_kb: int
 
 
 BUDGET_CLASSES: dict[str, BudgetClass] = {
-    "hero": BudgetClass("hero", 25000, 40000, 10000, 1024, 450),
-    "statue": BudgetClass("statue", 9000, 18000, 4000, 1024, 220),
-    "furniture": BudgetClass("furniture", 2000, 6000, 1200, 512, 90),
-    "small": BudgetClass("small", 600, 2000, 300, 512, 40),
-    "arch": BudgetClass("arch", 500, 3000, 200, 512, 60),
+    "hero": BudgetClass("hero", 25000, 40000, 10000, 1024, 450, 130),
+    "statue": BudgetClass("statue", 9000, 18000, 4000, 1024, 220, 72),
+    "furniture": BudgetClass("furniture", 2000, 6000, 1200, 512, 90, 40),
+    "small": BudgetClass("small", 600, 2000, 300, 512, 40, 24),
+    "arch": BudgetClass("arch", 500, 3000, 200, 512, 60, 30),
 }
 
 
@@ -542,7 +543,25 @@ def export_asset_pipeline(
     if lod0_kb > budget.max_kb and lod0_tris > budget.lod0_min:
         lod0_tris = _decimate_to_limit(lod0, budget.lod0_min)
         lod0_kb, lod0_q = _export_glb_meshopt(lod0, lod0_path, budget.max_kb)
-    lod1_kb, lod1_q = _export_glb_meshopt(lod1, lod1_path, max(20, int(budget.max_kb * 0.65)))
+
+    # Downscale baked images to <= 512 px for low-tier LOD1 exports (Part B3)
+    seen_imgs: set[bpy.types.Image] = set()
+    for mat in lod1.data.materials:
+        if mat and mat.use_nodes:
+            for node in mat.node_tree.nodes:
+                if node.type == "TEX_IMAGE" and node.image and node.image not in seen_imgs:
+                    seen_imgs.add(node.image)
+                    iw, ih = node.image.size[0], node.image.size[1]
+                    if iw > 512 or ih > 512:
+                        node.image.scale(min(512, iw), min(512, ih))
+                    elif iw > 256 and ("_rough" in node.image.name or "_normal" in node.image.name):
+                        node.image.scale(256, 256)
+                    try:
+                        node.image.pack()
+                    except Exception:
+                        pass
+
+    lod1_kb, lod1_q = _export_glb_meshopt(lod1, lod1_path, budget.lod1_max_kb)
 
     bpy.data.objects.remove(lod0, do_unlink=True)
     bpy.data.objects.remove(lod1, do_unlink=True)

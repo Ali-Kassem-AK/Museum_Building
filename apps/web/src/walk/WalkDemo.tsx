@@ -33,6 +33,13 @@ import "./hud.css";
 import { generateDemoArtworksForLayout } from "../artwork/demoArtworks.js";
 import { resolveHostSpawn } from "./generatedLayoutMeshData.js";
 import { buildThemePropsAndColliders, type BenchSeatSpec } from "../themes/kit/props.js";
+import { resolveThemeAnchorPlacements } from "../themes/kit/anchorPlacement.js";
+import type { GlbModelPlacement } from "../themes/kit/ThemeGlbLayer.js";
+import {
+  computeInspectCameraPosition,
+  SculptureCloserModal,
+  type InspectOrbitState,
+} from "./SculptureCloserModal.js";
 import { hasClearLineOfSight, SIT_STANDUP_SEC } from "../avatar/emoteAnimations.js";
 import { ThemeAudioEngine } from "../themes/runtime/audioEngine.js";
 import { useThemePack } from "../themes/runtime/loader.js";
@@ -260,6 +267,10 @@ declare global {
         propCount: number;
         skippedPropCount: number;
         propColliderCount: number;
+        heroPlaced?: boolean;
+        heroPosition?: [number, number, number] | null;
+        heroInFrustum?: boolean;
+        glb?: ReturnType<typeof getThemeGlbDiagnostics>;
       } | null;
       setCaptureTheme?: (themeId: string) => void;
       quality?: {
@@ -477,6 +488,8 @@ function WalkRigLoop({
   mpClientRef,
   forceLocalVisibleRef,
   sceneBridgeRef,
+  inspectOrbitRef,
+  captureEyeHeightM,
   onFirstFrame,
   adaptiveMonitorRef,
   onAdaptiveStepDown,
@@ -507,7 +520,9 @@ function WalkRigLoop({
   onPerfSample: (sample: WalkPerfSnapshot) => void;
   mpClientRef: MutableRefObject<MuseumMultiplayerClient | null>;
   forceLocalVisibleRef: MutableRefObject<boolean>;
-  sceneBridgeRef: MutableRefObject<{ gl: THREE.WebGLRenderer; scene: THREE.Scene } | null>;
+  sceneBridgeRef: MutableRefObject<{ gl: THREE.WebGLRenderer; scene: THREE.Scene; camera?: THREE.Camera } | null>;
+  inspectOrbitRef: MutableRefObject<InspectOrbitState>;
+  captureEyeHeightM?: number | null;
   onFirstFrame?: () => void;
   adaptiveMonitorRef?: MutableRefObject<AdaptiveQualityMonitor>;
   onAdaptiveStepDown?: (nextTier: QualityTier) => void;
@@ -526,11 +541,11 @@ function WalkRigLoop({
   });
 
   useEffect(() => {
-    sceneBridgeRef.current = { gl, scene };
+    sceneBridgeRef.current = { gl, scene, camera };
     return () => {
       sceneBridgeRef.current = null;
     };
-  }, [gl, scene, sceneBridgeRef]);
+  }, [gl, scene, camera, sceneBridgeRef]);
 
   // Apply responsive FOV and far-clip cleanly when viewport or scene scale changes
   useEffect(() => {
@@ -632,8 +647,20 @@ function WalkRigLoop({
     }
 
     // 3. Apply resolved camera position & orientation directly to Three.js camera
-    camera.position.set(snap.cameraPos.x, snap.cameraPos.y, snap.cameraPos.z);
-    camera.lookAt(snap.cameraLookAt.x, snap.cameraLookAt.y, snap.cameraLookAt.z);
+    // (or B9 sculpture inspection orbit when active — reuses single WebGL context)
+    if (inspectOrbitRef.current.active) {
+      const orbitPos = computeInspectCameraPosition(inspectOrbitRef.current);
+      const tgt = inspectOrbitRef.current.target;
+      camera.position.set(orbitPos[0], orbitPos[1], orbitPos[2]);
+      camera.lookAt(tgt[0], tgt[1], tgt[2]);
+    } else if (captureEyeHeightM != null && snap.cameraMode === "first") {
+      const dy = captureEyeHeightM - snap.cameraPos.y;
+      camera.position.set(snap.cameraPos.x, captureEyeHeightM, snap.cameraPos.z);
+      camera.lookAt(snap.cameraLookAt.x, snap.cameraLookAt.y + dy, snap.cameraLookAt.z);
+    } else {
+      camera.position.set(snap.cameraPos.x, snap.cameraPos.y, snap.cameraPos.z);
+      camera.lookAt(snap.cameraLookAt.x, snap.cameraLookAt.y, snap.cameraLookAt.z);
+    }
 
     // 3b. Phase 6 multiplayer ~20 Hz active movement + velocity sync (zero React state updates)
     const now = performance.now();
@@ -782,13 +809,21 @@ export function WalkDemo() {
     () => (walkSession && activeThemePack ? buildThemePropsAndColliders(walkSession.layout, activeThemePack) : null),
     [walkSession, activeThemePack],
   );
+  const themeAnchorData = useMemo(
+    () => (walkSession && activeThemePack ? resolveThemeAnchorPlacements(walkSession.layout, activeThemePack) : null),
+    [walkSession, activeThemePack],
+  );
   const activeColliders = useMemo<readonly MuseumCollider[]>(() => {
     if (!walkSession) return PHASE1_TEST_ROOM.colliders;
-    if (!themePropsData || themePropsData.colliders.length === 0) {
-      return walkSession.layout.colliders;
+    const extra: MuseumCollider[] = [];
+    if (themePropsData && themePropsData.colliders.length > 0 && !(activeThemePack?.models?.length)) {
+      extra.push(...themePropsData.colliders);
     }
-    return [...walkSession.layout.colliders, ...themePropsData.colliders];
-  }, [walkSession, themePropsData]);
+    if (themeAnchorData && themeAnchorData.colliders.length > 0) {
+      extra.push(...themeAnchorData.colliders);
+    }
+    return extra.length > 0 ? [...walkSession.layout.colliders, ...extra] : walkSession.layout.colliders;
+  }, [walkSession, themePropsData, themeAnchorData, activeThemePack]);
   const activeSpawn = walkSession ? walkSession.spawn : PHASE1_TEST_ROOM.spawn;
   const viewport = useMobileViewport();
   const { isLowEnd } = useLowEndMode();
@@ -885,6 +920,43 @@ export function WalkDemo() {
   });
   const [perfDisplay, setPerfDisplay] = useState<WalkPerfSnapshot>(INITIAL_PERF);
   const [lookCloser, setLookCloser] = useState<LookCloserArtworkContext | null>(null);
+  const [inspectedPlacement, setInspectedPlacement] = useState<GlbModelPlacement | null>(null);
+  const inspectOrbitRef = useRef<InspectOrbitState>({
+    active: false,
+    target: [0, 1.2, 0],
+    yaw: 0,
+    pitch: 0.16,
+    distance: 2.6,
+    minDist: 1.1,
+    maxDist: 4.6,
+  });
+  const handleInspectPlacement = useCallback((placement: GlbModelPlacement) => {
+    const ext = placement.model.colliderHalfExtents;
+    const halfH = ext ? ext[1] * placement.scale : 1.0 * placement.scale;
+    const tx = placement.position[0];
+    const ty = placement.position[1] + halfH;
+    const tz = placement.position[2];
+    const camPos = walkStateRef.current.cameraPos;
+    const dx = camPos.x - tx;
+    const dz = camPos.z - tz;
+    const rawDist = Math.hypot(dx, dz);
+    const yaw = rawDist > 0.05 ? Math.atan2(dx, dz) : placement.rotationY;
+    const distance = Math.max(1.8, Math.min(3.4, rawDist || 2.6));
+    inspectOrbitRef.current = {
+      active: true,
+      target: [tx, ty, tz],
+      yaw,
+      pitch: 0.16,
+      distance,
+      minDist: 1.1,
+      maxDist: 4.6,
+    };
+    setInspectedPlacement(placement);
+  }, []);
+  const handleCloseInspection = useCallback(() => {
+    inspectOrbitRef.current.active = false;
+    setInspectedPlacement(null);
+  }, []);
   const [nearbyVideo, setNearbyVideo] = useState<{
     snapshot: VideoItemSnapshot;
     artwork: MuseumArtwork;
@@ -940,7 +1012,7 @@ export function WalkDemo() {
   const voiceClientRef = useRef<MuseumVoiceClient | null>(null);
   const remoteRegistryRef = useRef<RemotePlayersRegistry>(new RemotePlayersRegistry());
   const forceLocalVisibleRef = useRef<boolean>(false);
-  const sceneBridgeRef = useRef<{ gl: THREE.WebGLRenderer; scene: THREE.Scene } | null>(null);
+  const sceneBridgeRef = useRef<{ gl: THREE.WebGLRenderer; scene: THREE.Scene; camera?: THREE.Camera } | null>(null);
   const keepsakeStorageRef = useRef<CreatorStorageAdapter | null>(null);
   const mpStateRef = useRef<MultiplayerClientState | null>(null);
   const voiceStateRef = useRef<VoiceClientSnapshot>(voiceState);
@@ -1012,6 +1084,7 @@ export function WalkDemo() {
   const activeCollidersRef = useRef(activeColliders);
   const themeStateRef = useRef(themeState);
   const themePropsRef = useRef(themePropsData);
+  const themeAnchorRef = useRef(themeAnchorData);
   const interactedMoveRef = useRef(false);
   const interactedLookRef = useRef(false);
 
@@ -1049,6 +1122,7 @@ export function WalkDemo() {
   activeCollidersRef.current = activeColliders;
   themeStateRef.current = themeState;
   themePropsRef.current = themePropsData;
+  themeAnchorRef.current = themeAnchorData;
   hudIdleRef.current = hudIdle;
 
   // Cleanly reset controller, animation, camera mode, Look Closer, and input when switching
@@ -1071,6 +1145,8 @@ export function WalkDemo() {
     }
     setCharacterModalOpen(false);
     setLookCloser(null);
+    inspectOrbitRef.current.active = false;
+    setInspectedPlacement(null);
     setNearbyVideo(null);
     setGuestbookEntries(walkSession?.guestbookEntries ?? []);
     setAllowGuestbook(walkSession?.allowGuestbook ?? true);
@@ -1118,6 +1194,8 @@ export function WalkDemo() {
     () => getResponsiveCameraFraming(viewport.width, viewport.height),
     [viewport.width, viewport.height],
   );
+  const effectiveFov = captureParams ? 60 : framing.fov;
+  const captureEyeHeightM = captureParams ? 1.55 : null;
 
   useEffect(() => {
     controllerRef.current.setThirdPersonFraming({
@@ -1208,6 +1286,7 @@ export function WalkDemo() {
     guestbookOpen ||
     characterModalOpen ||
     Boolean(lookCloser) ||
+    Boolean(inspectedPlacement) ||
     Boolean(selfiePreview) ||
     keepsakesOpen;
 
@@ -2074,7 +2153,24 @@ export function WalkDemo() {
               isFallback: themeStateRef.current.isFallback,
               propCount: themePropsRef.current?.placedCount ?? 0,
               skippedPropCount: themePropsRef.current?.skippedCount ?? 0,
-              propColliderCount: themePropsRef.current?.colliders.length ?? 0,
+              propColliderCount:
+                (themePropsRef.current?.colliders.length ?? 0) +
+                (themeAnchorRef.current?.colliders.length ?? 0),
+              heroPlaced: themeAnchorRef.current?.heroPlaced ?? false,
+              heroPosition: themeAnchorRef.current?.heroPosition ?? null,
+              heroInFrustum: (() => {
+                const hp = themeAnchorRef.current?.heroPosition;
+                const cam = sceneBridgeRef.current?.camera;
+                if (!hp || !cam) return false;
+                cam.updateMatrixWorld();
+                const frustum = new THREE.Frustum();
+                const projScreenMatrix = new THREE.Matrix4().multiplyMatrices(
+                  cam.projectionMatrix,
+                  cam.matrixWorldInverse,
+                );
+                frustum.setFromProjectionMatrix(projScreenMatrix);
+                return frustum.containsPoint(new THREE.Vector3(hp[0], hp[1] + 1.15, hp[2]));
+              })(),
               glb: getThemeGlbDiagnostics(themeStateRef.current.pack.themeId),
             }
           : null,
@@ -2294,7 +2390,7 @@ export function WalkDemo() {
             toneMapping: THREE.ACESFilmicToneMapping,
             toneMappingExposure: 1.05,
           }}
-          camera={{ fov: framing.fov, near: 0.1, far: walkSession ? 220 : 60 }}
+          camera={{ fov: effectiveFov, near: 0.1, far: walkSession ? 220 : 60 }}
         >
           {walkSession ? (
             <Suspense fallback={null}>
@@ -2304,6 +2400,9 @@ export function WalkDemo() {
                 qualityTier={effectiveQualityTier}
                 themePack={activeThemePack}
                 precomputedProps={themePropsData ?? undefined}
+                glbPlacements={themeAnchorData?.placements}
+                inspectedModelId={inspectedPlacement?.model.id ?? null}
+                onInspectModel={handleInspectPlacement}
               />
               <ArtworkLayer
                 layout={walkSession.layout}
@@ -2366,7 +2465,7 @@ export function WalkDemo() {
             characterBase={characterBase}
             localAvatar={localAvatar}
             useLambertMaterials={qualityConfig.useLambertMaterials}
-            targetFov={framing.fov}
+            targetFov={effectiveFov}
             targetFar={walkSession ? 220 : 60}
             colliders={activeColliders}
             controllerRef={controllerRef}
@@ -2390,6 +2489,8 @@ export function WalkDemo() {
             mpClientRef={mpClientRef}
             forceLocalVisibleRef={forceLocalVisibleRef}
             sceneBridgeRef={sceneBridgeRef}
+            inspectOrbitRef={inspectOrbitRef}
+            captureEyeHeightM={captureEyeHeightM}
             onFirstFrame={handleFirstFrame}
             adaptiveMonitorRef={graphicsPreference === "auto" ? adaptiveMonitorRef : undefined}
             onAdaptiveStepDown={handleAdaptiveStepDown}
@@ -2918,6 +3019,16 @@ export function WalkDemo() {
             }
           />
         </Suspense>
+      )}
+
+      {/* Phase 9 Part B9 close-up sculpture/architectural feature inspection placard */}
+      {walkSession && inspectedPlacement && (
+        <SculptureCloserModal
+          model={inspectedPlacement.model}
+          locale={locale}
+          orbitRef={inspectOrbitRef}
+          onClose={handleCloseInspection}
+        />
       )}
 
       {/* Phase 3/4 "Look Closer" artwork detail modal (EN + AR RTL, accessible, pauses walk controls) */}

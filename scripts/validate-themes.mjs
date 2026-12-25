@@ -148,6 +148,7 @@ export function validateThemePacksDirectory({
     }
 
     // 3. Unique IDs & Asset Checks
+    const hasModels = Array.isArray(pack?.models) && pack.models.length > 0;
     const assetIds = new Set();
     let totalGzipBytes = zlib.gzipSync(Buffer.from(rawText, "utf8"), { level: 9 }).length;
 
@@ -177,8 +178,8 @@ export function validateThemePacksDirectory({
         } else {
           const buf = fs.readFileSync(fileOnDisk);
           totalGzipBytes += zlib.gzipSync(buf, { level: 9 }).length;
-          if (a.id === "preview" && buf.length > 40 * 1024) {
-            errFor(`${basePath}.path`, `Preview file is ${(buf.length / 1024).toFixed(1)} KB (must be <= 40 KB)`);
+          if (a.id === "preview" && buf.length > (hasModels ? 80 : 40) * 1024) {
+            errFor(`${basePath}.path`, `Preview file is ${(buf.length / 1024).toFixed(1)} KB (must be <= ${hasModels ? 80 : 40} KB)`);
           }
         }
       }
@@ -259,6 +260,47 @@ export function validateThemePacksDirectory({
       checkAssetRef(`props[${i}].assetId`, p.assetId);
     }
 
+    // 7b. Blender GLB models[] validation (Part B3)
+    const perRoleMaxKB = (role) => {
+      if (role === "hero") return 450;
+      if (role === "statue") return 220;
+      if (role === "furniture") return 90;
+      if (role === "small") return 40;
+      return 60; // arch_* and frame
+    };
+    const modelIds = new Set();
+    let totalModelLod0Bytes = 0;
+    let totalModelLod1Bytes = 0;
+    for (let i = 0; i < (pack?.models || []).length; i += 1) {
+      const m = pack.models[i];
+      if (modelIds.has(m.id)) {
+        errFor(`models[${i}].id`, `Duplicate model id "${m.id}"`);
+      }
+      modelIds.add(m.id);
+      for (const lodKey of ["lod0", "lod1"]) {
+        const rel = m[lodKey];
+        if (hasUnsafePath(rel)) {
+          errFor(`models[${i}].${lodKey}`, `Unsafe or external GLB path "${rel}"`);
+        } else if (requireFiles) {
+          const full = path.join(publicDir, rel);
+          if (!fs.existsSync(full)) {
+            errFor(`models[${i}].${lodKey}`, `GLB missing on disk: public/${rel}`);
+          } else {
+            const sz = fs.statSync(full).size;
+            if (lodKey === "lod0") {
+              totalModelLod0Bytes += sz;
+              const maxKB = perRoleMaxKB(m.role);
+              if (sz / 1024 > maxKB) {
+                errFor(`models[${i}].lod0`, `GLB "${m.id}" (${m.role}) is ${(sz / 1024).toFixed(1)} KB (exceeds B3 ${maxKB} KB cap)`);
+              }
+            } else {
+              totalModelLod1Bytes += sz;
+            }
+          }
+        }
+      }
+    }
+
     // 8. Audio recipe sanity
     const recipe = pack?.audio?.recipe;
     if (recipe?.sequence && recipe.sequence.maxIntervalSec < recipe.sequence.minIntervalSec) {
@@ -268,19 +310,28 @@ export function validateThemePacksDirectory({
       errFor("audio.recipe.events.maxIntervalSec", "maxIntervalSec must be >= minIntervalSec");
     }
 
-    // 9. Hard per-theme budgets (Section 3.6)
-    const downloadKB = totalGzipBytes / 1024;
-    if (downloadKB > 350) {
-      errFor("budgets.downloadKB", `Actual gzip download ${downloadKB.toFixed(1)} KB exceeds 350 KB hard budget`);
+    // 9. Hard per-theme budgets (Section 3.6 legacy procedural vs Part B3 GLB packs)
+    const downloadKB = (totalGzipBytes + totalModelLod0Bytes) / 1024;
+    const lowTierKB = (totalGzipBytes + totalModelLod1Bytes) / 1024;
+    const maxDlKB = hasModels ? 3584 : 350;
+    const maxLowKB = 1433.6;
+    const maxTexMB = hasModels ? 192 : 96;
+    const maxTris = hasModels ? 300000 : 120000;
+    const maxDraws = hasModels ? 150 : 120;
+    if (downloadKB > maxDlKB) {
+      errFor("budgets.downloadKB", `Actual download ${downloadKB.toFixed(1)} KB exceeds ${maxDlKB} KB hard budget`);
     }
-    if ((pack?.budgets?.maxTextureMemoryMB ?? 0) > 96 || (pack?.budgets?.textureMB ?? 0) > 96) {
-      errFor("budgets.textureMB", "Texture memory budget exceeds 96 MB hard cap");
+    if (hasModels && lowTierKB > maxLowKB) {
+      errFor("budgets.downloadKB", `Low-tier LOD1 total ${lowTierKB.toFixed(1)} KB exceeds ${maxLowKB} KB (1.4 MB) hard budget`);
     }
-    if ((pack?.budgets?.maxTriangles ?? 0) > 120000 || (pack?.budgets?.triangles ?? 0) > 120000) {
-      errFor("budgets.triangles", "Triangle budget exceeds 120,000 hard cap");
+    if ((pack?.budgets?.maxTextureMemoryMB ?? 0) > maxTexMB || (pack?.budgets?.textureMB ?? 0) > maxTexMB) {
+      errFor("budgets.textureMB", `Texture memory budget exceeds ${maxTexMB} MB hard cap`);
     }
-    if ((pack?.budgets?.maxDrawCalls ?? 0) > 120 || (pack?.budgets?.drawCalls ?? 0) > 120) {
-      errFor("budgets.drawCalls", "Draw call budget exceeds 120 hard cap");
+    if ((pack?.budgets?.maxTriangles ?? 0) > maxTris || (pack?.budgets?.triangles ?? 0) > maxTris) {
+      errFor("budgets.triangles", `Triangle budget exceeds ${maxTris.toLocaleString()} hard cap`);
+    }
+    if ((pack?.budgets?.maxDrawCalls ?? 0) > maxDraws || (pack?.budgets?.drawCalls ?? 0) > maxDraws) {
+      errFor("budgets.drawCalls", `Draw call budget exceeds ${maxDraws} hard cap`);
     }
 
     // 10. Distinct architecture triple (floorKit, ceilingKit, openingKit) — Section 2

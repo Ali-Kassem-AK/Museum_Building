@@ -85,12 +85,14 @@ const GlbModelInstance = memo(function GlbModelInstance({
   themeId,
   placement,
   qualityTier,
+  forceLod0 = false,
   onInspect,
 }: {
   themeId: string;
   placement: GlbModelPlacement;
   qualityTier: QualityTier;
-  onInspect?: (model: ThemeModelAsset) => void;
+  forceLod0?: boolean;
+  onInspect?: (placement: GlbModelPlacement) => void;
 }) {
   const { gl, camera } = useThree();
   const groupRef = useRef<THREE.Group>(null);
@@ -98,7 +100,9 @@ const GlbModelInstance = memo(function GlbModelInstance({
   const fadeRef = useRef(0);
   const checkTimerRef = useRef(0);
   const [loadedGroup, setLoadedGroup] = useState<{ lod: GlbLodLevel; obj: THREE.Group } | null>(null);
-  const [requestedLod, setRequestedLod] = useState<GlbLodLevel>(qualityTier === "low" ? "lod1" : "lod0");
+  const [requestedLod, setRequestedLod] = useState<GlbLodLevel>(
+    selectGlbLod(forceLod0 ? 0 : qualityTier === "low" ? 10 : 0, qualityTier, forceLod0),
+  );
   const useLambert = getQualityTierConfig(qualityTier).useLambertMaterials;
   const reducedMotion = useMemo(
     () =>
@@ -107,6 +111,12 @@ const GlbModelInstance = memo(function GlbModelInstance({
       window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     [],
   );
+
+  useEffect(() => {
+    if (forceLod0 && requestedLod !== "lod0") {
+      setRequestedLod("lod0");
+    }
+  }, [forceLod0, requestedLod]);
 
   useEffect(() => {
     let cancelled = false;
@@ -152,8 +162,8 @@ const GlbModelInstance = memo(function GlbModelInstance({
       const dx = camera.position.x - placement.position[0];
       const dz = camera.position.z - placement.position[2];
       const dist = Math.hypot(dx, dz);
-      grp.visible = dist <= 28.0;
-      const desired = selectGlbLod(dist, qualityTier);
+      grp.visible = forceLod0 || dist <= 28.0;
+      const desired = selectGlbLod(dist, qualityTier, forceLod0);
       if (desired !== requestedLod) {
         setRequestedLod(desired);
       }
@@ -182,7 +192,7 @@ const GlbModelInstance = memo(function GlbModelInstance({
         placement.model.inspectable && onInspect
           ? (e) => {
               e.stopPropagation();
-              onInspect(placement.model);
+              onInspect(placement);
             }
           : undefined
       }
@@ -197,7 +207,8 @@ export interface ThemeGlbLayerProps {
   pack: ThemePack;
   qualityTier: QualityTier;
   placements?: readonly GlbModelPlacement[];
-  onInspectModel?: (model: ThemeModelAsset) => void;
+  inspectedModelId?: string | null;
+  onInspectModel?: (placement: GlbModelPlacement) => void;
 }
 
 export const ThemeGlbLayer = memo(function ThemeGlbLayer({
@@ -205,6 +216,7 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
   pack,
   qualityTier,
   placements,
+  inspectedModelId = null,
   onInspectModel,
 }: ThemeGlbLayerProps) {
   const models = useMemo(() => pack.models ?? [], [pack.models]);
@@ -245,6 +257,7 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
             themeId={pack.themeId}
             placement={p}
             qualityTier={qualityTier}
+            forceLod0={inspectedModelId === p.model.id}
             onInspect={onInspectModel}
           />
         );

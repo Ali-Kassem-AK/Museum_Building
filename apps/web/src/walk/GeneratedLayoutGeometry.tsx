@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { MuseumLayout, ThemePack } from "@our-museum/shared";
 import { ThemedMuseumScene } from "../themes/kit/ThemedMuseumScene.js";
+import type { GlbModelPlacement } from "../themes/kit/ThemeGlbLayer.js";
 import type { ThemePropsSceneData } from "../themes/kit/props.js";
 import {
   buildGeneratedSceneData,
@@ -88,12 +89,18 @@ export const GeneratedLayoutGeometry = memo(function GeneratedLayoutGeometry({
   qualityTier = "high",
   themePack,
   precomputedProps,
+  glbPlacements,
+  inspectedModelId = null,
+  onInspectModel,
 }: {
   layout: MuseumLayout;
   occupiedSlotIds?: ReadonlySet<string>;
   qualityTier?: QualityTier;
   themePack?: ThemePack | null;
   precomputedProps?: ThemePropsSceneData;
+  glbPlacements?: readonly GlbModelPlacement[];
+  inspectedModelId?: string | null;
+  onInspectModel?: (placement: GlbModelPlacement) => void;
 }) {
   const useLambert = getQualityTierConfig(qualityTier).useLambertMaterials;
   const data = useMemo(
@@ -109,6 +116,9 @@ export const GeneratedLayoutGeometry = memo(function GeneratedLayoutGeometry({
         occupiedSlotIds={occupiedSlotIds}
         qualityTier={qualityTier}
         precomputedProps={precomputedProps}
+        glbPlacements={glbPlacements}
+        inspectedModelId={inspectedModelId}
+        onInspectModel={onInspectModel}
       />
     );
   }
