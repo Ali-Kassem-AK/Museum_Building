@@ -1,0 +1,32 @@
+{
+  "asset_id": "egy_floor",
+  "theme_id": "egyptian-temple",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    3.0,
+    3.0,
+    0.118
+  ],
+  "lod0_tris": 992,
+  "lod1_tris": 188,
+  "lod0_kb": 51.6,
+  "lod1_kb": 20.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 200,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_floor_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_floor_closeup.png",
+  "elapsed_s": 6.29,
+  "reference_notes": [
+    "Large irregular bevelled sandstone slabs sit over dark recessed mortar.",
+    "Central red granite processional runner anchors the axial temple sightline.",
+    "Crisp gold and lapis inlay strips frame the granite runner cleanly.",
+    "Subtle drifted warm sand softens outer paving seams.",
+    "Flat top elevation ensures smooth character walking and zero z-fighting."
+  ]
+}

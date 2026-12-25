@@ -1,0 +1,32 @@
+{
+  "asset_id": "egy_wall",
+  "theme_id": "egyptian-temple",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    3.0,
+    0.5,
+    3.76
+  ],
+  "lod0_tris": 768,
+  "lod1_tris": 74,
+  "lod0_kb": 56.4,
+  "lod1_kb": 21.9,
+  "lod0_webp_quality": 68,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 200,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_wall_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_wall_closeup.png",
+  "elapsed_s": 8.74,
+  "reference_notes": [
+    "Karnak/Luxor temple walls keep calm ashlar masonry in the lower human-scale zone.",
+    "Polychrome frieze bands (turquoise, lapis, ochre, gold) live high above eye level.",
+    "Stylized lotus blossoms and papyrus umbels alternate rhythmically with zero text.",
+    "Running-bond sandstone blocks vary slightly in depth and tone for hand-hewn feel.",
+    "Flared cavetto cornice with torus roll crowns the wall cleanly."
+  ]
+}

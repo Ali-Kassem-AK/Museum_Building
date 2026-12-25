@@ -14,20 +14,20 @@ Legend: `[ ]` todo | `[~]` active | `[x]` accepted (`DONE`) | `[!]` blocked | `[
 
 ## Stage 1 — Engine & UI Upgrades for Part B
 - `[x]` `T-ENG-001` — B12 Look Step phone UI (`< 600px` 1 card/row, 2 tablet, 3–4 desktop, two full description lines never `"..."`, fix sticky bar `"C."` truncation, remove stray heading focus box on `.om-h1-focusable`) + B6/B7 artwork sizing (`0.9–1.4 m` long edge, featured `1.8 m`, center `1.55 m`) & neutral/unlit artwork surface rendering (zero theme color tinting)
-- `[~]` `T-ENG-002` — B3/B7/B13 GLB+Meshopt+Progressive LOD loader (`apps/web/src/themes/runtime/glbAssetLoader.ts` using Three.js `GLTFLoader` + `MeshoptDecoder`, LOD0 `< 4m` med/high, LOD1 `4–10m` / low tier, room culling, 3-stage progressive load with 300ms fade, `anisotropy = 4`, single-theme disposal) + ACESFilmic tone mapping + warm key / cool fill / floor bounce lighting + additive `ThemePackSchema` `models[]` / `anchors[]` / `inspectables[]` support
-- `[ ]` `T-ENG-003` — B8 Deterministic Anchor Placement (`apps/web/src/themes/kit/anchorPlacement.ts`: `entry_hero`, `end_wall_hero`, `doorway_flank_l/r`, `corner`, `between_art`, `ceiling_center`, `courtyard_center`; guaranteed hero visible from entrance in every layout with small-room variant; 1.2m walkway, 1.0m before art, colliders on large props)
-- `[ ]` `T-ENG-004` — B9 Close-Up Sculpture/Feature Inspection (`apps/web/src/walk/SculptureCloserModal.tsx`: tap sculpture/feature -> drag orbit, pinch zoom, LOD0 on demand, EN+AR placard with factual `"inspired by"` line, single shared walk WebGL context)
-- `[ ]` `T-ENG-005` — B3/B14 Validator (`scripts/validate-themes.mjs` updated to B3 budgets: `<= 3.5 MB` high/med, `<= 1.4 MB` low, `<= 300k` visible tris med / `<= 130k` low, `<= 150` draw calls, `<= 192 MB` tex med / `<= 96 MB` low, `<= 80 KB` 800×600 preview) & Capture/Proof (`scripts/capture-theme-previews.mjs`: eye height `1.55 m`, FOV `60`, 800×600 `<= 80 KB` preview, automated all-assets-loaded check, hero-in-frustum check, mean art-wall luminance `>= 0.25`, 4 phone + 1 landscape + 1 desktop captures, grayscale silhouette sheet)
+- `[x]` `T-ENG-002` — B3/B7/B13 GLB+Meshopt+Progressive LOD loader (`apps/web/src/themes/runtime/glbAssetLoader.ts` using Three.js `GLTFLoader` + `MeshoptDecoder`, LOD0 `< 4m` med/high, LOD1 `4–10m` / low tier, room culling, 3-stage progressive load with 300ms fade, `anisotropy = 4`, single-theme disposal) + ACESFilmic tone mapping + warm key / cool fill / floor bounce lighting + additive `ThemePackSchema` `models[]` / `anchors[]` / `inspectables[]` support
+- `[x]` `T-ENG-003` — B8 Deterministic Anchor Placement (`apps/web/src/themes/kit/anchorPlacement.ts`: `entry_hero`, `end_wall_hero`, `doorway_flank_l/r`, `corner`, `between_art`, `ceiling_center`, `courtyard_center`; guaranteed hero visible from entrance in every layout with small-room variant; 1.2m walkway, 1.0m before art, colliders on large props)
+- `[x]` `T-ENG-004` — B9 Close-Up Sculpture/Feature Inspection (`apps/web/src/walk/SculptureCloserModal.tsx`: tap sculpture/feature -> drag orbit, pinch zoom, LOD0 on demand, EN+AR placard with factual `"inspired by"` line, single shared walk WebGL context)
+- `[x]` `T-ENG-005` — B3/B14 Validator (`scripts/validate-themes.mjs` updated to B3 budgets: `<= 3.5 MB` high/med, `<= 1.4 MB` low, `<= 300k` visible tris med / `<= 130k` low, `<= 150` draw calls, `<= 192 MB` tex med / `<= 96 MB` low, `<= 80 KB` 800×600 preview) & Capture/Proof (`scripts/capture-theme-previews.mjs`: eye height `1.55 m`, FOV `60`, 800×600 `<= 80 KB` preview, automated all-assets-loaded check, hero-in-frustum check, mean art-wall luminance `>= 0.25`, 4 phone + 1 landscape + 1 desktop captures, grayscale silhouette sheet)
 
 ## Stage 2 — PILOT GATE: B6.9 Egyptian Temple (`egy_`)
-- `[ ]` `T-EGY-001` — `egy_wall` (ashlar blocks 90×45 cm, chipped edges, painted lotus/papyrus/sun-disc/geometric frieze at 2.7–3.3 m via R12)
-- `[ ]` `T-EGY-002` — `egy_column` (papyrus bundle of 8 stems, red/blue/gold binding rings, open layered petal capital, square abacus, painted base leaves, 4.6 m)
-- `[ ]` `T-EGY-003` — `egy_pylon_door` (battered jambs, torus roll moulding, cavetto cornice with painted feathers, 2 m winged sun disc relief)
-- `[ ]` `T-EGY-004` — `egy_ceiling` (deep lapis with raised gold five-point stars grid & painted beams) + `egy_floor` (large irregular sandstone slabs, edge sand, central granite runner)
-- `[ ]` `T-EGY-005` — **HERO** `egy_colossus_l` & `egy_colossus_r` (2.8 m seated guardian kings, CC0 scan preferred or original anatomy + block throne; fallback: pair of 3 m obelisks)
-- `[ ]` `T-EGY-006` — `egy_sphinx` (couchant 1.8 m, lion musculature, paws with toes, headdress, plinth)
-- `[ ]` `T-EGY-007` — `egy_cat` (seated basalt cat 0.85 m, gold collar, earring)
-- `[ ]` `T-EGY-008` — `egy_obelisk` (3 m red granite, gold pyramidion, lotus relief)
+- `[x]` `T-EGY-001` — `egy_wall` (ashlar blocks 90×45 cm, chipped edges, painted lotus/papyrus/sun-disc/geometric frieze at 2.7–3.3 m via R12)
+- `[x]` `T-EGY-002` — `egy_column` (papyrus bundle of 8 stems, red/blue/gold binding rings, open layered petal capital, square abacus, painted base leaves, 4.6 m)
+- `[x]` `T-EGY-003` — `egy_pylon_door` (battered jambs, torus roll moulding, cavetto cornice with painted feathers, 2 m winged sun disc relief)
+- `[x]` `T-EGY-004` — `egy_ceiling` (deep lapis with raised gold five-point stars grid & painted beams) + `egy_floor` (large irregular sandstone slabs, edge sand, central granite runner)
+- `[~]` `T-EGY-005` — **HERO** `egy_colossus_l` & `egy_colossus_r` (2.8 m seated guardian kings, CC0 scan preferred or original anatomy + block throne; fallback: pair of 3 m obelisks)
+- `[~]` `T-EGY-006` — `egy_sphinx` (couchant 1.8 m, lion musculature, paws with toes, headdress, plinth)
+- `[~]` `T-EGY-007` — `egy_cat` (seated basalt cat 0.85 m, gold collar, earring)
+- `[~]` `T-EGY-008` — `egy_obelisk` (3 m red granite, gold pyramidion, lotus relief)
 - `[ ]` `T-EGY-009` — `egy_jars` (four lidded stone jars 0.45 m, sculpted stylized animal/human lids)
 - `[ ]` `T-EGY-010` — `egy_brazier` (tall bronze brazier with animated flame cards)
 - `[ ]` `T-EGY-011` — `egy_bench` (lion legs, woven seat, R5)

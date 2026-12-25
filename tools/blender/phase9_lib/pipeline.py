@@ -116,20 +116,59 @@ def ground_and_center(obj: bpy.types.Object) -> tuple[Vector, Vector]:
     return center, size
 
 
-def _decimate_to_limit(obj: bpy.types.Object, max_tris: int) -> int:
+def _decimate_to_limit(obj: bpy.types.Object, max_tris: int, allow_weld: bool = False) -> int:
+    import bmesh
+
     cur = count_tris(obj)
     if cur <= max_tris or cur == 0:
         return cur
-    ratio = max(0.05, min(0.99, (max_tris * 0.96) / cur))
-    mod = obj.modifiers.new("LODDecimate", "DECIMATE")
-    mod.decimate_type = "COLLAPSE"
-    mod.ratio = ratio
-    mod.use_collapse_triangulate = True
+
+    def _apply_collapse(target_tris: int) -> int:
+        c = count_tris(obj)
+        if c <= target_tris or c == 0:
+            return c
+        ratio = max(0.004, min(0.99, (target_tris * 0.94) / c))
+        mod = obj.modifiers.new("LODDecimate", "DECIMATE")
+        mod.decimate_type = "COLLAPSE"
+        mod.ratio = ratio
+        mod.use_collapse_triangulate = True
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+        return count_tris(obj)
+
+    cur = _apply_collapse(max_tris)
+    if cur <= max_tris:
+        return cur
+
+    # Pass 2: Planar dissolve + triangulate + collapse
+    p_mod = obj.modifiers.new("LODPlanar", "DECIMATE")
+    p_mod.decimate_type = "DISSOLVE"
+    p_mod.angle_limit = math.radians(15.0)
+    t_mod = obj.modifiers.new("LODTri", "TRIANGULATE")
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.modifier_apply(modifier=mod.name)
-    return count_tris(obj)
+    bpy.ops.object.modifier_apply(modifier=p_mod.name)
+    bpy.ops.object.modifier_apply(modifier=t_mod.name)
+    cur = _apply_collapse(max_tris)
+    if cur <= max_tris or not allow_weld:
+        return cur
+
+    # Pass 3: Progressive vertex weld ONLY for LOD1 to unify disconnected small mesh islands
+    for dist in (0.015, 0.035, 0.065, 0.11, 0.18):
+        if count_tris(obj) <= max_tris:
+            break
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=dist)
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+        bm.to_mesh(obj.data)
+        bm.free()
+        obj.data.update()
+        cur = _apply_collapse(max_tris)
+    return cur
 
 
 def _auto_uv_smart_project(obj: bpy.types.Object, island_margin: float = 0.014) -> None:
@@ -499,6 +538,7 @@ def export_asset_pipeline(
     closeup_target_offset: tuple[float, float, float] = (0.0, 0.0, 0.18),
     reference_notes: list[str] | None = None,
     samples: int = 16,
+    proof_flip_x_180: bool = False,
 ) -> dict:
     """Runs full B2/B3 pipeline: ground -> proof renders -> bake -> LOD0/LOD1 meshopt GLB -> meta."""
     t0 = time.perf_counter()
@@ -510,11 +550,22 @@ def export_asset_pipeline(
     center, size = ground_and_center(obj)
     obj.name = asset_id
 
-    # Render crisp studio proof images from the rich procedural/authored materials FIRST
-    turntable_path, closeup_path = render_proof_images(
-        obj, center, size, proof_out_dir, asset_id,
-        closeup_target_offset=closeup_target_offset, samples=samples,
-    )
+    # Render crisp studio proof images from the rich procedural/authored materials FIRST.
+    # For downward-facing ceilings, flip temporarily around X so coffers/stars face the studio camera.
+    if proof_flip_x_180:
+        obj.rotation_euler.x = math.pi
+        p_center, p_size = ground_and_center(obj)
+        turntable_path, closeup_path = render_proof_images(
+            obj, p_center, p_size, proof_out_dir, asset_id,
+            closeup_target_offset=closeup_target_offset, samples=samples,
+        )
+        obj.rotation_euler.x = math.pi
+        center, size = ground_and_center(obj)
+    else:
+        turntable_path, closeup_path = render_proof_images(
+            obj, center, size, proof_out_dir, asset_id,
+            closeup_target_offset=closeup_target_offset, samples=samples,
+        )
 
     # Build LOD0 copy
     lod0 = obj.copy()
@@ -534,7 +585,7 @@ def export_asset_pipeline(
     lod1.data = lod0.data.copy()
     lod1.name = f"{asset_id}_LOD1"
     bpy.context.scene.collection.objects.link(lod1)
-    lod1_tris = _decimate_to_limit(lod1, budget.lod1_max)
+    lod1_tris = _decimate_to_limit(lod1, budget.lod1_max, allow_weld=True)
 
     lod0_path = glb_out_dir / f"{asset_id}_lod0.glb"
     lod1_path = glb_out_dir / f"{asset_id}_lod1.glb"
@@ -544,7 +595,9 @@ def export_asset_pipeline(
         lod0_tris = _decimate_to_limit(lod0, budget.lod0_min)
         lod0_kb, lod0_q = _export_glb_meshopt(lod0, lod0_path, budget.max_kb)
 
-    # Downscale baked images to <= 512 px for low-tier LOD1 exports (Part B3)
+    # Downscale baked images for low-tier LOD1 exports (Part B3 <= 1.4 MB theme low tier)
+    albedo_cap = 256 if asset_class in ("arch", "small", "furniture") else 512
+    aux_cap = 128 if asset_class in ("arch", "small", "furniture") else 256
     seen_imgs: set[bpy.types.Image] = set()
     for mat in lod1.data.materials:
         if mat and mat.use_nodes:
@@ -552,10 +605,10 @@ def export_asset_pipeline(
                 if node.type == "TEX_IMAGE" and node.image and node.image not in seen_imgs:
                     seen_imgs.add(node.image)
                     iw, ih = node.image.size[0], node.image.size[1]
-                    if iw > 512 or ih > 512:
-                        node.image.scale(min(512, iw), min(512, ih))
-                    elif iw > 256 and ("_rough" in node.image.name or "_normal" in node.image.name):
-                        node.image.scale(256, 256)
+                    is_aux = ("_rough" in node.image.name or "_normal" in node.image.name)
+                    cap = aux_cap if is_aux else albedo_cap
+                    if iw > cap or ih > cap:
+                        node.image.scale(min(cap, iw), min(cap, ih))
                     try:
                         node.image.pack()
                     except Exception:
@@ -582,7 +635,13 @@ def export_asset_pipeline(
         "budget_max_lod0_tris": budget.lod0_max,
         "budget_max_lod1_tris": budget.lod1_max,
         "budget_max_kb": budget.max_kb,
-        "budget_ok": (lod0_tris <= budget.lod0_max and lod1_tris <= budget.lod1_max and lod0_kb <= budget.max_kb),
+        "budget_max_lod1_kb": budget.lod1_max_kb,
+        "budget_ok": (
+            lod0_tris <= budget.lod0_max
+            and lod1_tris <= budget.lod1_max
+            and lod0_kb <= budget.max_kb
+            and lod1_kb <= budget.lod1_max_kb
+        ),
         "turntable": str(turntable_path),
         "closeup": str(closeup_path),
         "elapsed_s": round(elapsed, 2),
