@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { MuseumLayout, ThemePack } from "@our-museum/shared";
 import type { BoxInstanceSpec } from "../../walk/generatedLayoutMeshData.js";
 import { getQualityTierConfig, type QualityTier } from "../../walk/qualityTier.js";
@@ -446,6 +447,26 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
   inspectedModelId = null,
   onInspectModel,
 }: ThemedMuseumSceneProps) {
+  const { gl, scene } = useThree();
+  useEffect(() => {
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const roomEnv = new RoomEnvironment();
+    const envRT = pmrem.fromScene(roomEnv, 0.04);
+    const prevEnv = scene.environment;
+    const prevIntensity = scene.environmentIntensity;
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = qualityTier === "low" ? 0.45 : 0.72;
+    roomEnv.dispose();
+    pmrem.dispose();
+    return () => {
+      if (scene.environment === envRT.texture) {
+        scene.environment = prevEnv;
+        scene.environmentIntensity = prevIntensity;
+      }
+      envRT.dispose();
+    };
+  }, [gl, scene, qualityTier]);
+
   const qCfg = getQualityTierConfig(qualityTier);
   const useLambert = qCfg.useLambertMaterials;
   const texSizePx: 256 | 512 = qualityTier === "low" ? 256 : 512;
@@ -481,6 +502,8 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
   const aoDarken = mat?.aoDarkenAmount ?? 0.18;
 
   const hasGlbModels = Boolean(pack.models && pack.models.length > 0);
+  const hasGlbColumns = Boolean(pack.models?.some((m) => m.role === "arch_column"));
+  const hasGlbOpenings = Boolean(pack.models?.some((m) => m.role === "arch_opening"));
   const autoGlbPlacements = useMemo(
     () => (glbPlacements ? glbPlacements : resolveThemeAnchorPlacements(layout, pack).placements),
     [glbPlacements, layout, pack],
@@ -621,33 +644,41 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
         useLambert={useLambert}
       />
 
-      {/* Declarative Openings (arches, pylons, shoji, stepped deco, steel, cottage, arbor) */}
-      <InstancedArchPieces
-        items={archData.openingTrims}
-        roughness={trimRoughness}
-        metalness={trimMetalness}
-        useLambert={useLambert}
-      />
-      <InstancedArchPieces
-        items={archData.openingAccents}
-        roughness={Math.max(0.25, trimRoughness - 0.15)}
-        metalness={Math.min(0.75, trimMetalness + 0.2)}
-        useLambert={useLambert}
-      />
+      {/* Declarative Openings (suppressed when Blender GLB arch_opening replaces them) */}
+      {!hasGlbOpenings && (
+        <>
+          <InstancedArchPieces
+            items={archData.openingTrims}
+            roughness={trimRoughness}
+            metalness={trimMetalness}
+            useLambert={useLambert}
+          />
+          <InstancedArchPieces
+            items={archData.openingAccents}
+            roughness={Math.max(0.25, trimRoughness - 0.15)}
+            metalness={Math.min(0.75, trimMetalness + 0.2)}
+            useLambert={useLambert}
+          />
+        </>
+      )}
 
-      {/* Declarative Rhythmic 3 m Columns */}
-      <InstancedTexturedBoxes
-        items={archData.columnBoxes}
-        roughness={trimRoughness}
-        metalness={trimMetalness}
-        useLambert={useLambert}
-      />
-      <InstancedCylinders
-        items={archData.columnCylinders}
-        roughness={trimRoughness}
-        metalness={trimMetalness}
-        useLambert={useLambert}
-      />
+      {/* Declarative Rhythmic 3 m Columns (suppressed when Blender GLB arch_column replaces them) */}
+      {!hasGlbColumns && (
+        <>
+          <InstancedTexturedBoxes
+            items={archData.columnBoxes}
+            roughness={trimRoughness}
+            metalness={trimMetalness}
+            useLambert={useLambert}
+          />
+          <InstancedCylinders
+            items={archData.columnCylinders}
+            roughness={trimRoughness}
+            metalness={trimMetalness}
+            useLambert={useLambert}
+          />
+        </>
+      )}
 
       {/* High abstract geometric stained-glass clerestory panes */}
       <InstancedGlowBoxes items={archData.stainedGlassPanes} opacity={0.85} />

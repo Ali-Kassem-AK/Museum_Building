@@ -11,8 +11,8 @@
   "lod0_tris": 1090,
   "lod1_tris": 281,
   "lod0_kb": 39.9,
-  "lod1_kb": 22.6,
-  "lod0_webp_quality": 44,
+  "lod1_kb": 24.0,
+  "lod0_webp_quality": 34,
   "lod1_webp_quality": 80,
   "budget_max_lod0_tris": 2000,
   "budget_max_lod1_tris": 300,
@@ -21,7 +21,7 @@
   "budget_ok": true,
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_boat_model_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_boat_model_closeup.png",
-  "elapsed_s": 6.77,
+  "elapsed_s": 1.88,
   "reference_notes": [
     "Original Egyptian Temple stylized-realism asset (egy_boat_model) following Part B6.9."
   ]

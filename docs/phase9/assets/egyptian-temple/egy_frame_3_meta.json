@@ -10,8 +10,8 @@
   ],
   "lod0_tris": 704,
   "lod1_tris": 188,
-  "lod0_kb": 53.8,
-  "lod1_kb": 23.1,
+  "lod0_kb": 54.8,
+  "lod1_kb": 22.8,
   "lod0_webp_quality": 80,
   "lod1_webp_quality": 80,
   "budget_max_lod0_tris": 3000,
@@ -21,7 +21,7 @@
   "budget_ok": true,
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_frame_3_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_frame_3_closeup.png",
-  "elapsed_s": 6.27,
+  "elapsed_s": 1.85,
   "reference_notes": [
     "Egyptian Temple R7 gallery frame profile (egy_frame_3)."
   ]

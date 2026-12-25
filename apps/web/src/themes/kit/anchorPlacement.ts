@@ -159,6 +159,7 @@ export function resolveThemeAnchorPlacements(
     rotY: number,
     scale: number,
     force = false,
+    fitRoomHeight?: number,
   ): boolean => {
     const radius = model.colliderHalfExtents
       ? Math.max(model.colliderHalfExtents[0], model.colliderHalfExtents[2]) * scale
@@ -180,6 +181,7 @@ export function resolveThemeAnchorPlacements(
       position: pos,
       rotationY: rotY,
       scale,
+      ...(fitRoomHeight ? { fitRoomHeight } : {}),
     });
     if (!model.role.startsWith("arch_") && model.anchor !== "ceiling_center") {
       occupiedPoints.push({ x: pos[0], z: pos[2], r: radius });
@@ -213,6 +215,8 @@ export function resolveThemeAnchorPlacements(
       const bb = roomBounds(b);
       return bb.w * bb.d - ba.w * ba.d;
     });
+  // Always populate the entrance room first so hero, columns, doorway & statues read together
+  const roomsOrdered = [primary, ...roomsByArea.filter((r) => r.id !== primary.id)];
   const showcaseRoom = roomsByArea[0] ?? primary;
   const sb = roomBounds(showcaseRoom);
   const isSmallShowcase = Math.min(sb.w, sb.d) < 6.0;
@@ -277,10 +281,21 @@ export function resolveThemeAnchorPlacements(
     }
 
     if (model.anchor === "doorway_frame") {
-      const doors = layout.doors.slice(0, maxInst);
-      doors.forEach((d, di) => {
-        pushPlacement(model, di, [d.position[0], yOff, d.position[2]], (d.rotationY * Math.PI) / 180, baseScale, true);
+      const prioritized = [...layout.doors].sort((a, b) => {
+        const ap = a.roomIds.includes(primary.id) ? 0 : 1;
+        const bp = b.roomIds.includes(primary.id) ? 0 : 1;
+        return ap - bp;
       });
+      const doors = prioritized.slice(0, maxInst);
+      if (doors.length > 0) {
+        doors.forEach((d, di) => {
+          const roomH = layout.rooms.find((r) => d.roomIds.includes(r.id))?.height ?? primary.height;
+          pushPlacement(model, di, [d.position[0], yOff, d.position[2]], (d.rotationY * Math.PI) / 180, baseScale, true, roomH);
+        });
+      } else {
+        // Compact single-room fallback: frame the entrance south wall so all theme models remain present
+        pushPlacement(model, 0, [pb.cx, yOff, pb.maxZ - 0.35], 0, isSmallPrimary ? smallScale : baseScale, true, primary.height);
+      }
       continue;
     }
 
@@ -319,22 +334,27 @@ export function resolveThemeAnchorPlacements(
 
     if (model.anchor === "column_module") {
       let placed = 0;
-      for (const rm of roomsByArea) {
+      for (const rm of roomsOrdered) {
         if (placed >= maxInst) break;
         const rb = roomBounds(rm);
         const cols: Array<[number, number]> = [
-          [rb.minX + 0.58, rb.minZ + 0.58],
-          [rb.maxX - 0.58, rb.minZ + 0.58],
-          [rb.minX + 0.58, rb.maxZ - 0.58],
-          [rb.maxX - 0.58, rb.maxZ - 0.58],
+          [rb.minX + 0.62, rb.minZ + 0.62],
+          [rb.maxX - 0.62, rb.minZ + 0.62],
+          [rb.minX + 0.62, rb.maxZ - 0.62],
+          [rb.maxX - 0.62, rb.maxZ - 0.62],
         ];
-        // Add 3 m rhythmic mid-wall pilasters on longer rooms
-        if (rb.w >= 6.8) {
-          cols.push([rb.cx, rb.minZ + 0.58], [rb.cx, rb.maxZ - 0.58]);
+        // Add flanking rhythmic pilasters on wide halls (never block the center hero axis!)
+        if (rb.w >= 9.0) {
+          cols.push(
+            [rb.cx - 3.0, rb.minZ + 0.62],
+            [rb.cx + 3.0, rb.minZ + 0.62],
+            [rb.cx - 3.0, rb.maxZ - 0.62],
+            [rb.cx + 3.0, rb.maxZ - 0.62],
+          );
         }
         for (const [cx, cz] of cols) {
           if (placed >= maxInst) break;
-          if (pushPlacement(model, placed, [cx, yOff, cz], 0, baseScale, true)) {
+          if (pushPlacement(model, placed, [cx, yOff, cz], 0, baseScale, true, rm.height)) {
             placed += 1;
           }
         }
@@ -344,8 +364,8 @@ export function resolveThemeAnchorPlacements(
 
     if (model.anchor === "corner") {
       let placed = 0;
-      for (let ri = 0; ri < roomsByArea.length && placed < maxInst; ri += 1) {
-        const rb = roomBounds(roomsByArea[ri]!);
+      for (let ri = 0; ri < roomsOrdered.length && placed < maxInst; ri += 1) {
+        const rb = roomBounds(roomsOrdered[ri]!);
         const corners: Array<[number, number, number]> = [
           [rb.minX + 0.95, rb.minZ + 0.95, Math.PI * 0.25],
           [rb.maxX - 0.95, rb.minZ + 0.95, -Math.PI * 0.25],
@@ -363,20 +383,35 @@ export function resolveThemeAnchorPlacements(
       continue;
     }
 
-    // between_art fallback: clean unobstructed central axis offsets inside showcase room
+    // between_art fallback: distribute cleanly across roomsOrdered while keeping full clearance
     let placed = 0;
-    const spots: Array<[number, number, number]> = [
-      [sb.cx - Math.min(1.6, sb.w * 0.22), sb.cz, 0],
-      [sb.cx + Math.min(1.6, sb.w * 0.22), sb.cz, 0],
-      [sb.cx, sb.cz + Math.min(1.4, sb.d * 0.20), Math.PI],
-      [sb.cx, sb.cz - Math.min(1.4, sb.d * 0.18), 0],
-    ];
-    for (let si = 0; si < spots.length && placed < maxInst; si += 1) {
-      const [sx, sz, ry] = spots[(betweenCursor + si) % spots.length]!;
-      if (pushPlacement(model, placed, [sx, yOff, sz], ry, isSmallShowcase ? smallScale : baseScale, false)) {
-        placed += 1;
-        betweenCursor += 1;
+    for (let ri = 0; ri < roomsOrdered.length && placed < maxInst; ri += 1) {
+      const rb = roomBounds(roomsOrdered[ri]!);
+      const isSm = Math.min(rb.w, rb.d) < 6.0;
+      const spots: Array<[number, number, number]> = [
+        [rb.cx - Math.min(1.6, rb.w * 0.22), rb.cz, 0],
+        [rb.cx + Math.min(1.6, rb.w * 0.22), rb.cz, 0],
+        [rb.cx, rb.cz + Math.min(1.4, rb.d * 0.20), Math.PI],
+        [rb.cx, rb.cz - Math.min(1.4, rb.d * 0.18), 0],
+      ];
+      for (let si = 0; si < spots.length && placed < maxInst; si += 1) {
+        const [sx, sz, ry] = spots[(betweenCursor + si) % spots.length]!;
+        if (pushPlacement(model, placed, [sx, yOff, sz], ry, isSm ? smallScale : baseScale, false)) {
+          placed += 1;
+          betweenCursor += 1;
+        }
       }
+    }
+    if (placed === 0) {
+      pushPlacement(
+        model,
+        0,
+        [sb.cx + ((betweenCursor % 3) - 1) * 1.1, yOff, sb.cz],
+        0,
+        isSmallShowcase ? smallScale : baseScale,
+        true,
+      );
+      betweenCursor += 1;
     }
   }
 

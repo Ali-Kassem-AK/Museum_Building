@@ -10,8 +10,8 @@
   ],
   "lod0_tris": 1090,
   "lod1_tris": 282,
-  "lod0_kb": 39.6,
-  "lod1_kb": 22.3,
+  "lod0_kb": 39.9,
+  "lod1_kb": 22.7,
   "lod0_webp_quality": 16,
   "lod1_webp_quality": 68,
   "budget_max_lod0_tris": 2000,
@@ -21,7 +21,7 @@
   "budget_ok": true,
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_jars_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_jars_closeup.png",
-  "elapsed_s": 8.62,
+  "elapsed_s": 2.38,
   "reference_notes": [
     "Original Egyptian Temple stylized-realism asset (egy_jars) following Part B6.9."
   ]

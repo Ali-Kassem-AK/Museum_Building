@@ -86,6 +86,7 @@ def egy_materials() -> dict[str, bpy.types.Material]:
         "sand_drift": get_pigment_material("EGY_SAND_DRIFT", "#D7B882", roughness=0.94, bump_strength=0.18),
         "mortar": get_pigment_material("EGY_DARK_MORTAR", "#5C462E", roughness=0.95, bump_strength=0.12),
         "sandstone_dark": get_pigment_material("EGY_SANDSTONE_DARK", "#A8834E", roughness=0.88, bump_strength=0.18),
+        "statue_stone": get_pigment_material("EGY_STATUE_STONE", "#CCA66D", roughness=0.78, bump_strength=0.07),
     }
 
 

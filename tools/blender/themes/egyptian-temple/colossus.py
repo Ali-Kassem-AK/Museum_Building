@@ -46,22 +46,21 @@ def _add_royal_face_features(
 ) -> None:
     """Adds subtle carved almond eyes and kohl brows flush inside build_human_head sockets."""
     s = head_h / 0.24
+    # Subtle curved lapis kohl almond eye & eyelid rim flush in sockets
     for sx in (-1.0, 1.0):
         ex = sx * 0.032 * s
-        # Subtle lapis kohl eye outline & sculpted eyelid bulge
         parts.append(make_beveled_box(
-            f"{prefix}_eye_{sx}",
-            (0.025 * s, 0.012 * s, 0.012 * s),
-            (ex, head_y - 0.088 * s, head_base_z + 0.136 * s),
-            bevel=0.004 * s,
+            f"{prefix}_eye_kohl_{sx}",
+            (0.034 * s, 0.011 * s, 0.014 * s),
+            (ex, head_y - 0.090 * s, head_base_z + 0.136 * s),
+            bevel=0.005 * s,
             segments=1,
             mat=mats["lapis"],
         ))
-        # Subtle curved royal brow ridge
         parts.append(make_beveled_box(
             f"{prefix}_brow_{sx}",
-            (0.032 * s, 0.014 * s, 0.009 * s),
-            (ex, head_y - 0.092 * s, head_base_z + 0.156 * s),
+            (0.038 * s, 0.012 * s, 0.008 * s),
+            (ex, head_y - 0.094 * s, head_base_z + 0.156 * s),
             bevel=0.003 * s,
             segments=1,
             mat=mats["cobalt"],
@@ -128,15 +127,21 @@ def _add_nemes_headdress(
     set_smooth(wing, 58.0)
     parts.append(wing)
 
-    # Subtle gold radiating stripes along the flared wing front edges (behind cheeks)
+    # Flush curved gold stripes inlaid STRICTLY inside the nemes wing silhouette (zero protruding pegs!)
     for sx in (-1.0, 1.0):
-        for zi, zz in enumerate((0.185, 0.125, 0.065, 0.005)):
-            wx = sx * (0.125 + 0.042 * (1.0 - abs(zz - 0.10) / 0.14))
+        for zi, (zz, inner_x, outer_x) in enumerate((
+            (0.185, 0.088, 0.132),
+            (0.125, 0.095, 0.168),
+            (0.065, 0.098, 0.172),
+            (0.005, 0.094, 0.162),
+        )):
+            w_len = (outer_x - inner_x) * s
+            w_cx = sx * ((inner_x + outer_x) * 0.5) * s
             parts.append(make_beveled_box(
                 f"{prefix}_wstripe_{sx}_{zi}",
-                (0.088 * s, 0.024 * s, 0.018 * s),
-                (wx * s, head_y + 0.036 * s, head_base_z + zz * s),
-                bevel=0.005 * s,
+                (w_len, 0.018 * s, 0.014 * s),
+                (w_cx, head_y + 0.044 * s, head_base_z + zz * s),
+                bevel=0.004 * s,
                 segments=1,
                 mat=mats["gold"],
             ))
@@ -245,25 +250,43 @@ def build_egy_colossus(side: str = "l") -> bpy.types.Object:
         ))
         parts[-1].rotation_euler.z = math.pi * 0.5
 
-    # 3. Seated royal legs, calves & sculpted feet flush on footrest
+    # 3. Seated royal legs, calves, sculpted knee caps & feet flush on footrest
     for sx in (-1.0, 1.0):
         parts.append(build_sculpted_limb(
             f"{prefix}_thigh_{sx}",
-            [(sx * 0.19, 0.26, 1.24), (sx * 0.19, -0.02, 1.22), (sx * 0.19, -0.26, 1.18)],
+            [(sx * 0.19, 0.28, 1.25), (sx * 0.19, -0.02, 1.22), (sx * 0.19, -0.28, 1.18)],
             [(0.145, 0.145), (0.132, 0.128), (0.112, 0.110)],
             segments=14,
-            mat=mats["sandstone"],
+            mat=mats["statue_stone"],
         ))
+        # Seamless rounded knee cap joining thigh and shin with zero step gap
+        bm_k = bmesh.new()
+        bmesh.ops.create_uvsphere(bm_k, u_segments=12, v_segments=10, radius=1.0)
+        for v in bm_k.verts:
+            v.co.x *= 0.112
+            v.co.y *= 0.116
+            v.co.z *= 0.112
+        bmesh.ops.recalc_face_normals(bm_k, faces=bm_k.faces)
+        m_k = bpy.data.meshes.new(f"{prefix}_knee_{sx}")
+        bm_k.to_mesh(m_k)
+        bm_k.free()
+        k_obj = bpy.data.objects.new(f"{prefix}_knee_{sx}", m_k)
+        k_obj.location = (sx * 0.19, -0.285, 1.18)
+        bpy.context.scene.collection.objects.link(k_obj)
+        k_obj.data.materials.append(mats["statue_stone"])
+        set_smooth(k_obj, 62.0)
+        parts.append(k_obj)
+
         parts.append(build_sculpted_limb(
             f"{prefix}_shin_{sx}",
-            [(sx * 0.19, -0.28, 1.18), (sx * 0.19, -0.32, 0.78), (sx * 0.19, -0.30, 0.34)],
-            [(0.105, 0.108), (0.092, 0.102), (0.068, 0.072)],
+            [(sx * 0.19, -0.285, 1.18), (sx * 0.19, -0.315, 0.78), (sx * 0.19, -0.30, 0.34)],
+            [(0.108, 0.108), (0.092, 0.100), (0.068, 0.072)],
             segments=14,
-            mat=mats["sandstone"],
+            mat=mats["statue_stone"],
         ))
-        parts.append(make_beveled_box(f"{prefix}_foot_{sx}", (0.145, 0.28, 0.095), (sx * 0.19, -0.39, 0.307), bevel=0.022, mat=mats["sandstone"]))
+        parts.append(make_beveled_box(f"{prefix}_foot_{sx}", (0.145, 0.28, 0.095), (sx * 0.19, -0.39, 0.307), bevel=0.022, mat=mats["statue_stone"]))
         for ti, tx in enumerate((-0.048, -0.016, 0.016, 0.048)):
-            parts.append(make_beveled_box(f"{prefix}_toe_{sx}_{ti}", (0.028, 0.065, 0.045), (sx * 0.19 + tx, -0.535, 0.284), bevel=0.010, mat=mats["sandstone"]))
+            parts.append(make_beveled_box(f"{prefix}_toe_{sx}_{ti}", (0.028, 0.065, 0.045), (sx * 0.19 + tx, -0.535, 0.284), bevel=0.010, mat=mats["statue_stone"]))
 
     # 4. Pleated royal kilt with gold belt & central front apron
     kilt = build_draped_kilt_or_robe(
@@ -279,61 +302,60 @@ def build_egy_colossus(side: str = "l") -> bpy.types.Object:
     parts.append(make_beveled_box(f"{prefix}_apron", (0.18, 0.10, 0.38), (0.0, -0.26, 1.04), bevel=0.014, mat=mats["gold"]))
     parts.append(make_beveled_box(f"{prefix}_apron_inlay", (0.11, 0.11, 0.32), (0.0, -0.265, 1.04), bevel=0.008, mat=mats["turquoise"]))
 
-    # 5. Sculpted regal torso & broad shoulders (z = 1.38 - 2.12 m)
+    # 5. Sculpted regal torso & broad shoulders (z = 1.38 - 2.13 m)
     parts.append(build_sculpted_limb(
         f"{prefix}_torso",
-        [(0.0, 0.22, 1.38), (0.0, 0.21, 1.62), (0.0, 0.20, 1.88), (0.0, 0.20, 2.08)],
-        [(0.24, 0.18), (0.27, 0.19), (0.36, 0.22), (0.26, 0.17)],
-        segments=18,
-        mat=mats["sandstone"],
+        [(0.0, 0.22, 1.38), (0.0, 0.21, 1.62), (0.0, 0.20, 1.88), (0.0, 0.20, 2.02), (0.0, 0.20, 2.12)],
+        [(0.24, 0.18), (0.27, 0.19), (0.35, 0.20), (0.31, 0.18), (0.14, 0.13)],
+        segments=20,
+        mat=mats["statue_stone"],
     ))
 
-    # 6. Snug sloping conical broad usekh collar draping boldly OVER chest & shoulders
+    # 6. Snug sculpted usekh collar hugging OUTSIDE clavicles & upper chest (all 4 bands 100% visible!)
     collar_bands = [
-        ([(0.100, 2.13), (0.195, 2.075), (0.185, 2.055), (0.092, 2.11)], mats["turquoise"]),
-        ([(0.188, 2.075), (0.268, 2.015), (0.258, 1.995), (0.178, 2.055)], mats["gold"]),
-        ([(0.262, 2.015), (0.336, 1.952), (0.326, 1.932), (0.252, 1.995)], mats["cobalt"]),
-        ([(0.328, 1.952), (0.398, 1.885), (0.382, 1.865), (0.318, 1.932)], mats["ochre"]),
+        ([(0.105, 2.150), (0.198, 2.095), (0.188, 2.068), (0.098, 2.122)], mats["turquoise"]),
+        ([(0.188, 2.092), (0.268, 2.032), (0.258, 2.005), (0.178, 2.065)], mats["gold"]),
+        ([(0.258, 2.030), (0.330, 1.968), (0.320, 1.940), (0.248, 2.002)], mats["cobalt"]),
+        ([(0.320, 1.966), (0.382, 1.902), (0.368, 1.874), (0.310, 1.938)], mats["ochre"]),
     ]
     for ci, (cprof, cmat) in enumerate(collar_bands):
-        band = revolve_profile(f"{prefix}_collar_{ci}", cprof, segments=24, mat=cmat)
-        band.scale.y = 0.78
+        band = revolve_profile(f"{prefix}_collar_{ci}", cprof, segments=26, mat=cmat)
+        band.scale.y = 0.88
         band.location = (0.0, 0.175, 0.0)
         parts.append(band)
 
-    # 7. Muscular arms, rounded shoulder caps & sculpted hands resting flat on knees
+    # 7. Muscular arms blended smoothly into shoulders & sculpted hands resting flat on knees
     for sx in (-1.0, 1.0):
-        # Rounded deltoid cap smoothing shoulder transition
+        # Smooth deltoid bridge tucked into upper torso (zero protruding toy-ball seam)
         mesh_sh = bpy.data.meshes.new(f"{prefix}_deltoid_{sx}")
-        import bmesh as _bm_mod
-        bm_sh = _bm_mod.new()
-        _bm_mod.ops.create_uvsphere(bm_sh, u_segments=14, v_segments=10, radius=1.0)
+        bm_sh = bmesh.new()
+        bmesh.ops.create_uvsphere(bm_sh, u_segments=14, v_segments=10, radius=1.0)
         for v in bm_sh.verts:
             v.co.x *= 0.118
-            v.co.y *= 0.120
-            v.co.z *= 0.130
-        _bm_mod.ops.recalc_face_normals(bm_sh, faces=bm_sh.faces)
+            v.co.y *= 0.130
+            v.co.z *= 0.140
+        bmesh.ops.recalc_face_normals(bm_sh, faces=bm_sh.faces)
         bm_sh.to_mesh(mesh_sh)
         bm_sh.free()
         sh_obj = bpy.data.objects.new(f"{prefix}_deltoid_{sx}", mesh_sh)
-        sh_obj.location = (sx * 0.34, 0.20, 1.92)
+        sh_obj.location = (sx * 0.305, 0.20, 1.93)
         bpy.context.scene.collection.objects.link(sh_obj)
-        sh_obj.data.materials.append(mats["sandstone"])
+        sh_obj.data.materials.append(mats["statue_stone"])
         set_smooth(sh_obj, 62.0)
         parts.append(sh_obj)
 
         parts.append(build_sculpted_limb(
             f"{prefix}_arm_{sx}",
             [
-                (sx * 0.34, 0.20, 1.94),
-                (sx * 0.39, 0.16, 1.62),
-                (sx * 0.37, 0.08, 1.38),
-                (sx * 0.28, -0.10, 1.32),
+                (sx * 0.305, 0.20, 1.94),
+                (sx * 0.37, 0.16, 1.64),
+                (sx * 0.355, 0.08, 1.38),
+                (sx * 0.275, -0.10, 1.32),
                 (sx * 0.20, -0.22, 1.31),
             ],
-            [(0.115, 0.115), (0.095, 0.095), (0.088, 0.088), (0.072, 0.072), (0.056, 0.054)],
+            [(0.115, 0.115), (0.095, 0.096), (0.088, 0.088), (0.072, 0.072), (0.056, 0.054)],
             segments=12,
-            mat=mats["sandstone"],
+            mat=mats["statue_stone"],
         ))
         cuff = revolve_profile(
             f"{prefix}_cuff_{sx}",
@@ -346,7 +368,7 @@ def build_egy_colossus(side: str = "l") -> bpy.types.Object:
         parts.append(cuff)
 
         hand_pose = "grip" if sx == scepter_side else "flat"
-        hand = build_human_hand(f"{prefix}_hand_{sx}", side=sx, pose=hand_pose, scale=1.22, mat=mats["sandstone"])
+        hand = build_human_hand(f"{prefix}_hand_{sx}", side=sx, pose=hand_pose, scale=1.22, mat=mats["statue_stone"])
         hand.location = (sx * 0.195, -0.23, 1.325)
         parts.append(hand)
 
@@ -371,7 +393,7 @@ def build_egy_colossus(side: str = "l") -> bpy.types.Object:
     head_h = 0.36
     head_base_z = 2.18
     head_y = 0.20
-    head = build_human_head(f"{prefix}_head", head_h=head_h, mat=mats["sandstone"], with_neck=True)
+    head = build_human_head(f"{prefix}_head", head_h=head_h, mat=mats["statue_stone"], with_neck=True)
     head.location = (0.0, head_y, head_base_z)
     parts.append(head)
     _add_royal_face_features(parts, head_base_z=head_base_z, head_y=head_y, head_h=head_h, mats=mats, prefix=prefix)

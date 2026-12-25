@@ -10,8 +10,8 @@
   ],
   "lod0_tris": 1628,
   "lod1_tris": 688,
-  "lod0_kb": 53.2,
-  "lod1_kb": 26.9,
+  "lod0_kb": 56.6,
+  "lod1_kb": 28.1,
   "lod0_webp_quality": 80,
   "lod1_webp_quality": 80,
   "budget_max_lod0_tris": 6000,
@@ -21,7 +21,7 @@
   "budget_ok": true,
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_bench_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_bench_closeup.png",
-  "elapsed_s": 6.38,
+  "elapsed_s": 1.3,
   "reference_notes": [
     "Original Egyptian Temple stylized-realism asset (egy_bench) following Part B6.9."
   ]

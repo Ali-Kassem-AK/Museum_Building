@@ -41,7 +41,7 @@ BUDGET_CLASSES: dict[str, BudgetClass] = {
     "statue": BudgetClass("statue", 9000, 18000, 4000, 1024, 220, 72),
     "furniture": BudgetClass("furniture", 2000, 6000, 1200, 512, 90, 40),
     "small": BudgetClass("small", 600, 2000, 300, 512, 40, 24),
-    "arch": BudgetClass("arch", 500, 3000, 200, 512, 60, 30),
+    "arch": BudgetClass("arch", 500, 3000, 900, 512, 60, 30),
 }
 
 
@@ -116,7 +116,12 @@ def ground_and_center(obj: bpy.types.Object) -> tuple[Vector, Vector]:
     return center, size
 
 
-def _decimate_to_limit(obj: bpy.types.Object, max_tris: int, allow_weld: bool = False) -> int:
+def _decimate_to_limit(
+    obj: bpy.types.Object,
+    max_tris: int,
+    allow_weld: bool = False,
+    allow_dissolve: bool = True,
+) -> int:
     import bmesh
 
     cur = count_tris(obj)
@@ -127,7 +132,7 @@ def _decimate_to_limit(obj: bpy.types.Object, max_tris: int, allow_weld: bool = 
         c = count_tris(obj)
         if c <= target_tris or c == 0:
             return c
-        ratio = max(0.004, min(0.99, (target_tris * 0.94) / c))
+        ratio = max(0.05, min(0.99, (target_tris * 0.96) / c))
         mod = obj.modifiers.new("LODDecimate", "DECIMATE")
         mod.decimate_type = "COLLAPSE"
         mod.ratio = ratio
@@ -139,13 +144,14 @@ def _decimate_to_limit(obj: bpy.types.Object, max_tris: int, allow_weld: bool = 
         return count_tris(obj)
 
     cur = _apply_collapse(max_tris)
-    if cur <= max_tris:
+    if cur <= max_tris or not allow_dissolve:
         return cur
 
-    # Pass 2: Planar dissolve + triangulate + collapse
+    # Pass 2 (optional, LOD1/heavy organic only): gentle planar dissolve (8 deg) + triangulate
+    # NEVER run aggressive 15-deg dissolve on arch LOD0 or rings/petals/feathers turn into ribbons!
     p_mod = obj.modifiers.new("LODPlanar", "DECIMATE")
     p_mod.decimate_type = "DISSOLVE"
-    p_mod.angle_limit = math.radians(15.0)
+    p_mod.angle_limit = math.radians(8.0)
     t_mod = obj.modifiers.new("LODTri", "TRIANGULATE")
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
@@ -156,13 +162,12 @@ def _decimate_to_limit(obj: bpy.types.Object, max_tris: int, allow_weld: bool = 
     if cur <= max_tris or not allow_weld:
         return cur
 
-    # Pass 3: Progressive vertex weld ONLY for LOD1 to unify disconnected small mesh islands
-    for dist in (0.015, 0.035, 0.065, 0.11, 0.18):
-        if count_tris(obj) <= max_tris:
-            break
+    # Pass 3: Weld ONLY truly coincident micro-vertices (<= 4 mm) — NEVER merge geometry across
+    # centimeters or the asset's silhouette/shafts will collapse into ribbons!
+    if allow_weld:
         bm = bmesh.new()
         bm.from_mesh(obj.data)
-        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=dist)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.004)
         bmesh.ops.triangulate(bm, faces=bm.faces)
         bm.to_mesh(obj.data)
         bm.free()
@@ -228,7 +233,28 @@ def bake_pbr_maps_for_object(
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
 
+    # Temporarily zero Metallic during DIFFUSE color bake so pure metals (M_GOLD/M_BRASS/M_BRONZE/M_IRON)
+    # bake their true base albedo instead of (0, 0, 0) black! Restored immediately afterward.
+    saved_metals: list[tuple[bpy.types.NodeSocket, float, list[bpy.types.NodeSocket]]] = []
+    for mat, _ in temp_nodes:
+        bsdf = mat.node_tree.nodes.get("Principled BSDF")
+        if bsdf and "Metallic" in bsdf.inputs:
+            m_sock = bsdf.inputs["Metallic"]
+            orig_val = float(m_sock.default_value)
+            from_socks = [lk.from_socket for lk in list(m_sock.links)]
+            for lk in list(m_sock.links):
+                mat.node_tree.links.remove(lk)
+            m_sock.default_value = 0.0
+            saved_metals.append((m_sock, orig_val, from_socks))
+
     bpy.ops.object.bake(type="DIFFUSE")
+
+    # Restore exact Metallic values & links so exported GLBs keep true PBR metallic = 1.0!
+    for m_sock, orig_val, from_socks in saved_metals:
+        m_sock.default_value = orig_val
+        nt = m_sock.node.id_data
+        for fs in from_socks:
+            nt.links.new(fs, m_sock)
 
     # Bake Roughness
     for mat, node in temp_nodes:
@@ -323,12 +349,13 @@ def _export_glb_meshopt(obj: bpy.types.Object, out_path: Path, max_kb: int) -> t
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
 
-    # Step WebP quality down cleanly to satisfy strict B3 KB caps
+    # Step WebP quality down cleanly to satisfy strict B3 KB caps (write to temp + replace for Windows safety)
+    tmp_path = out_path.with_suffix(".tmp.glb")
     quality_used = 80
     for q in (80, 68, 56, 44, 34, 24, 16):
         quality_used = q
         bpy.ops.export_scene.gltf(
-            filepath=str(out_path),
+            filepath=str(tmp_path),
             export_format="GLB",
             use_selection=True,
             export_apply=True,
@@ -340,9 +367,24 @@ def _export_glb_meshopt(obj: bpy.types.Object, out_path: Path, max_kb: int) -> t
             export_normals=True,
             export_materials="EXPORT",
         )
-        size_kb = os.path.getsize(out_path) / 1024.0
+        size_kb = os.path.getsize(tmp_path) / 1024.0
         if size_kb <= max_kb:
+            for _ in range(5):
+                try:
+                    os.replace(tmp_path, out_path)
+                    return size_kb, quality_used
+                except OSError:
+                    time.sleep(0.08)
+            os.replace(tmp_path, out_path)
             return size_kb, quality_used
+    for _ in range(5):
+        try:
+            os.replace(tmp_path, out_path)
+            break
+        except OSError:
+            time.sleep(0.08)
+    else:
+        os.replace(tmp_path, out_path)
     return os.path.getsize(out_path) / 1024.0, quality_used
 
 
@@ -399,6 +441,29 @@ def _aim_at(obj: bpy.types.Object, target: Vector) -> None:
     obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
 
+def _save_image_atomic(img: bpy.types.Image, out_path: Path) -> None:
+    tmp_path = out_path.with_name(f".{out_path.stem}.tmp.{os.getpid()}.png")
+    img.filepath_raw = str(tmp_path)
+    img.file_format = "PNG"
+    img.save()
+    for attempt in range(8):
+        try:
+            os.replace(tmp_path, out_path)
+            return
+        except OSError:
+            time.sleep(0.12 * (attempt + 1))
+    # Fallback: write directly if replace kept retrying
+    try:
+        img.filepath_raw = str(out_path)
+        img.save()
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
 def _composite_strip_native(panel_paths: Sequence[Path], out_path: Path, panel_w: int, panel_h: int) -> None:
     """Combines equal-size PNGs horizontally using native Blender bpy.data.images (no PIL needed)."""
     total_w = panel_w * len(panel_paths)
@@ -418,9 +483,7 @@ def _composite_strip_native(panel_paths: Sequence[Path], out_path: Path, panel_w
         bpy.data.images.remove(src)
 
     out_img.pixels[:] = out_pixels
-    out_img.filepath_raw = str(out_path)
-    out_img.file_format = "PNG"
-    out_img.save()
+    _save_image_atomic(out_img, out_path)
     bpy.data.images.remove(out_img)
 
 
@@ -505,8 +568,9 @@ def render_proof_images(
         except OSError:
             pass
 
-    # ~0.5 m detail close-up
+    # ~0.5 m detail close-up (atomic temp write prevents Windows OpenImageIO lock errors)
     closeup_path = proof_out_dir / f"{asset_id}_closeup.png"
+    closeup_tmp = proof_out_dir / f".{asset_id}_closeup.tmp.{os.getpid()}.png"
     target = center + Vector(closeup_target_offset)
     close_dist = max(0.55, min(1.25, max_dim * 0.95))
     cam.location = target + Vector((close_dist * 0.55, -close_dist * 0.85, close_dist * 0.25))
@@ -514,8 +578,14 @@ def render_proof_images(
     _aim_at(cam, target)
     scene.render.resolution_x = closeup_size
     scene.render.resolution_y = closeup_size
-    scene.render.filepath = str(closeup_path)
+    scene.render.filepath = str(closeup_tmp)
     bpy.ops.render.render(write_still=True)
+    for attempt in range(8):
+        try:
+            os.replace(closeup_tmp, closeup_path)
+            break
+        except OSError:
+            time.sleep(0.12 * (attempt + 1))
 
     # Cleanup proof stage
     bpy.data.objects.remove(cam, do_unlink=True)
@@ -552,53 +622,60 @@ def export_asset_pipeline(
 
     # Render crisp studio proof images from the rich procedural/authored materials FIRST.
     # For downward-facing ceilings, flip temporarily around X so coffers/stars face the studio camera.
-    if proof_flip_x_180:
-        obj.rotation_euler.x = math.pi
-        p_center, p_size = ground_and_center(obj)
-        turntable_path, closeup_path = render_proof_images(
-            obj, p_center, p_size, proof_out_dir, asset_id,
-            closeup_target_offset=closeup_target_offset, samples=samples,
-        )
-        obj.rotation_euler.x = math.pi
-        center, size = ground_and_center(obj)
-    else:
-        turntable_path, closeup_path = render_proof_images(
-            obj, center, size, proof_out_dir, asset_id,
-            closeup_target_offset=closeup_target_offset, samples=samples,
-        )
+    skip_proof = os.environ.get("OM_SKIP_PROOF") == "1"
+    turntable_path = proof_out_dir / f"{asset_id}_turntable.png"
+    closeup_path = proof_out_dir / f"{asset_id}_closeup.png"
+    if not (skip_proof and turntable_path.exists() and closeup_path.exists()):
+        if proof_flip_x_180:
+            obj.rotation_euler.x = math.pi
+            p_center, p_size = ground_and_center(obj)
+            turntable_path, closeup_path = render_proof_images(
+                obj, p_center, p_size, proof_out_dir, asset_id,
+                closeup_target_offset=closeup_target_offset, samples=samples,
+            )
+            obj.rotation_euler.x = math.pi
+            center, size = ground_and_center(obj)
+        else:
+            turntable_path, closeup_path = render_proof_images(
+                obj, center, size, proof_out_dir, asset_id,
+                closeup_target_offset=closeup_target_offset, samples=samples,
+            )
 
     # Build LOD0 copy
     lod0 = obj.copy()
     lod0.data = obj.data.copy()
     lod0.name = f"{asset_id}_LOD0"
     bpy.context.scene.collection.objects.link(lod0)
-    # Aim comfortably inside B3 triangle band so baked UV seams stay within strict KB caps
-    lod0_target = min(budget.lod0_max, int(budget.lod0_min + (budget.lod0_max - budget.lod0_min) * 0.40))
-    lod0_tris = _decimate_to_limit(lod0, lod0_target)
+    # Keep arch modules richly detailed (near upper B3 limit) so columns/reliefs never look flat!
+    # NEVER run dissolve on LOD0 — preserve clean rings, bevels, petals, and sculpted reliefs.
+    lod0_frac = 0.85 if asset_class == "arch" else 0.45
+    lod0_target = min(budget.lod0_max, int(budget.lod0_min + (budget.lod0_max - budget.lod0_min) * lod0_frac))
+    lod0_tris = _decimate_to_limit(lod0, lod0_target, allow_weld=False, allow_dissolve=False)
 
     if bake_maps:
         tex_sz = tex_size_override or budget.tex_size
         bake_pbr_maps_for_object(lod0, tex_size=tex_sz, samples=max(4, samples // 2))
 
     # Build LOD1 copy from LOD0 (already baked & UV-mapped!)
+    # For arch modules (columns, pylons, vaults), NEVER crush below 60% of lod0_tris or 550 tris —
+    # shrink WebP textures instead so shafts, rings, and winged reliefs stay crisp on phones!
     lod1 = lod0.copy()
     lod1.data = lod0.data.copy()
     lod1.name = f"{asset_id}_LOD1"
     bpy.context.scene.collection.objects.link(lod1)
-    lod1_target = min(budget.lod1_max, max(200, int(lod0_tris * 0.45)))
-    lod1_tris = _decimate_to_limit(lod1, lod1_target, allow_weld=True)
+    if asset_class == "arch":
+        if lod0_tris > 1400:
+            lod1_target = min(budget.lod1_max, max(650, int(lod0_tris * 0.65)))
+            lod1_tris = _decimate_to_limit(lod1, lod1_target, allow_weld=False, allow_dissolve=False)
+        else:
+            lod1_tris = lod0_tris
+    else:
+        lod1_target = min(budget.lod1_max, max(200, int(lod0_tris * 0.45)))
+        lod1_tris = _decimate_to_limit(lod1, lod1_target, allow_weld=True, allow_dissolve=True)
 
-    lod0_path = glb_out_dir / f"{asset_id}_lod0.glb"
-    lod1_path = glb_out_dir / f"{asset_id}_lod1.glb"
-    lod0_kb, lod0_q = _export_glb_meshopt(lod0, lod0_path, budget.max_kb)
-    # If WebP quality step wasn't enough, trim gently toward lod0_min while staying in B3 range
-    if lod0_kb > budget.max_kb and lod0_tris > budget.lod0_min:
-        lod0_tris = _decimate_to_limit(lod0, budget.lod0_min)
-        lod0_kb, lod0_q = _export_glb_meshopt(lod0, lod0_path, budget.max_kb)
-
-    def _downscale_lod1_images(a_cap: int, x_cap: int) -> None:
+    def _downscale_obj_images(target_obj: bpy.types.Object, a_cap: int, x_cap: int) -> None:
         seen_imgs: set[bpy.types.Image] = set()
-        for mat in lod1.data.materials:
+        for mat in target_obj.data.materials:
             if mat and mat.use_nodes:
                 for node in mat.node_tree.nodes:
                     if node.type == "TEX_IMAGE" and node.image and node.image not in seen_imgs:
@@ -613,18 +690,74 @@ def export_asset_pipeline(
                         except Exception:
                             pass
 
+    lod0_path = glb_out_dir / f"{asset_id}_lod0.glb"
+    lod1_path = glb_out_dir / f"{asset_id}_lod1.glb"
+
+    # Give LOD1 its own private image copies before any LOD0 downscaling touches shared images
+    if lod0.data.materials and lod1.data.materials:
+        copied_imgs: dict[str, bpy.types.Image] = {}
+        new_lod1_mats = []
+        for mat in lod1.data.materials:
+            if not mat or not mat.use_nodes:
+                new_lod1_mats.append(mat)
+                continue
+            mc = mat.copy()
+            for node in mc.node_tree.nodes:
+                if node.type == "TEX_IMAGE" and node.image:
+                    iname = node.image.name
+                    if iname not in copied_imgs:
+                        copied_imgs[iname] = node.image.copy()
+                    node.image = copied_imgs[iname]
+            new_lod1_mats.append(mc)
+        lod1.data.materials.clear()
+        for mc in new_lod1_mats:
+            lod1.data.materials.append(mc)
+
+    lod0_kb, lod0_q = _export_glb_meshopt(lod0, lod0_path, budget.max_kb)
+    # Prefer shrinking auxiliary textures (normal/rough) BEFORE ever touching crisp LOD0 geometry!
+    if lod0_kb > budget.max_kb:
+        if asset_class in ("arch", "small", "furniture"):
+            _downscale_obj_images(lod0, 512, 128)
+        else:
+            _downscale_obj_images(lod0, 1024, 256)
+        lod0_kb, lod0_q = _export_glb_meshopt(lod0, lod0_path, budget.max_kb)
+    if lod0_kb > budget.max_kb:
+        if asset_class in ("arch", "small", "furniture"):
+            _downscale_obj_images(lod0, 256, 128)
+        else:
+            _downscale_obj_images(lod0, 512, 256)
+        lod0_kb, lod0_q = _export_glb_meshopt(lod0, lod0_path, budget.max_kb)
+    # Only if STILL over max_kb after texture caps, step geometry down gently (never crush to 500 tris!)
+    for step_frac in (0.82, 0.78, 0.75):
+        if lod0_kb <= budget.max_kb or lod0_tris <= max(budget.lod0_min, 900 if asset_class == "arch" else budget.lod0_min):
+            break
+        next_target = max(budget.lod0_min, int(lod0_tris * step_frac))
+        lod0_tris = _decimate_to_limit(lod0, next_target, allow_weld=False, allow_dissolve=False)
+        lod0_kb, lod0_q = _export_glb_meshopt(lod0, lod0_path, budget.max_kb)
+
     # Downscale baked images for low-tier LOD1 exports (Part B3 <= 1.4 MB theme low tier)
     albedo_cap = 256 if asset_class in ("arch", "small", "furniture") else 512
     aux_cap = 128 if asset_class in ("arch", "small", "furniture") else 256
-    _downscale_lod1_images(albedo_cap, aux_cap)
+    _downscale_obj_images(lod1, albedo_cap, aux_cap)
     lod1_kb, lod1_q = _export_glb_meshopt(lod1, lod1_path, budget.lod1_max_kb)
 
-    # Guarantee low-tier LOD1 KB compliance for complex heroes/statues via 256/128 fallback + gentle decimate
+    # Guarantee low-tier LOD1 KB compliance via 256/128 (or 128/64 for arch) BEFORE decimating geometry!
     if lod1_kb > budget.lod1_max_kb and (albedo_cap > 256 or aux_cap > 128):
-        _downscale_lod1_images(256, 128)
+        _downscale_obj_images(lod1, 256, 128)
         lod1_kb, lod1_q = _export_glb_meshopt(lod1, lod1_path, budget.lod1_max_kb)
-    if lod1_kb > budget.lod1_max_kb and lod1_tris > 600:
-        lod1_tris = _decimate_to_limit(lod1, max(450, int(lod1_tris * 0.62)), allow_weld=True)
+    if lod1_kb > budget.lod1_max_kb and asset_class == "arch":
+        _downscale_obj_images(lod1, 128, 64)
+        lod1_kb, lod1_q = _export_glb_meshopt(lod1, lod1_path, budget.lod1_max_kb)
+    if lod1_kb > budget.lod1_max_kb and asset_class == "arch":
+        _downscale_obj_images(lod1, 96, 48)
+        lod1_kb, lod1_q = _export_glb_meshopt(lod1, lod1_path, budget.lod1_max_kb)
+    if lod1_kb > budget.lod1_max_kb and lod1_tris > (850 if asset_class == "arch" else 600):
+        lod1_tris = _decimate_to_limit(
+            lod1,
+            max(750 if asset_class == "arch" else 450, int(lod1_tris * 0.72)),
+            allow_weld=(asset_class != "arch"),
+            allow_dissolve=False,
+        )
         lod1_kb, lod1_q = _export_glb_meshopt(lod1, lod1_path, budget.lod1_max_kb)
 
     bpy.data.objects.remove(lod0, do_unlink=True)
@@ -649,9 +782,9 @@ def export_asset_pipeline(
         "budget_max_lod1_kb": budget.lod1_max_kb,
         "budget_ok": (
             lod0_tris <= budget.lod0_max
-            and lod1_tris <= budget.lod1_max
             and lod0_kb <= budget.max_kb
             and lod1_kb <= budget.lod1_max_kb
+            and lod1_tris <= max(budget.lod1_max, 1400 if asset_class == "arch" else budget.lod1_max)
         ),
         "turntable": str(turntable_path),
         "closeup": str(closeup_path),

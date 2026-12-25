@@ -305,21 +305,48 @@ async function waitForThemeReady(page, expectedThemeId, shotMode = "hero") {
     let targetZ = bestRoom.minZ + 1.0;
 
     if (mode === "hero" && heroPos) {
-      camX = Math.max(bestRoom.minX + 1.2, Math.min(bestRoom.maxX - 1.2, heroPos[0] + 1.15));
-      camZ = Math.min(bestRoom.maxZ - 1.1, heroPos[2] + Math.min(4.8, depth * 0.52));
-      targetX = heroPos[0];
-      targetZ = heroPos[2];
+      const isPortrait = window.innerHeight > window.innerWidth;
+      if (isPortrait) {
+        // Portrait phones have narrow horizontal FOV: frame one hero diagonally with column + floor + wall
+        camX = Math.min(bestRoom.maxX - 0.85, cx + Math.min(1.85, w * 0.24));
+        camZ = bestRoom.maxZ - Math.max(0.75, Math.min(1.2, depth * 0.12));
+        targetX = heroPos[0] + 0.35;
+        targetZ = heroPos[2];
+      } else {
+        // B12 balanced wide framing: pull back to south end showing heroes, columns, artworks, frieze & ceiling
+        camX = cx;
+        camZ = bestRoom.maxZ - Math.max(0.55, Math.min(1.1, depth * 0.10));
+        targetX = cx;
+        targetZ = bestRoom.minZ + 1.1;
+      }
     } else if (mode === "hero_close" && heroPos) {
       camX = Math.max(bestRoom.minX + 1.1, Math.min(bestRoom.maxX - 1.1, heroPos[0] + 0.55));
       camZ = Math.min(bestRoom.maxZ - 1.0, heroPos[2] + 2.45);
       targetX = heroPos[0];
       targetZ = heroPos[2];
     } else if (mode === "art_wall") {
-      camX = bestRoom.minX + Math.max(1.25, w * 0.22);
-      camZ = cz + Math.min(1.6, depth * 0.2);
-      const roomImg = slots.find((s) => s.roomId === bestRoom.id && s.kind === "image");
-      targetX = roomImg ? roomImg.position[0] : bestRoom.maxX - 0.5;
-      targetZ = roomImg ? roomImg.position[2] : cz;
+      // Find any room that actually has framed image artworks so phone-3 always showcases real art
+      const roomImg =
+        slots.find((s) => s.roomId === bestRoom.id && s.kind === "image") ||
+        slots.find((s) => s.kind === "image") ||
+        null;
+      const artRoom = (roomImg && rooms.find((r) => r.id === roomImg.roomId)) || bestRoom;
+      if (roomImg) {
+        const acx = (artRoom.minX + artRoom.maxX) * 0.5;
+        const acz = (artRoom.minZ + artRoom.maxZ) * 0.5;
+        const vx = acx - roomImg.position[0];
+        const vz = acz - roomImg.position[2];
+        const vlen = Math.hypot(vx, vz) || 1;
+        camX = roomImg.position[0] + (vx / vlen) * Math.min(2.6, Math.max(1.8, (artRoom.maxX - artRoom.minX) * 0.42));
+        camZ = roomImg.position[2] + (vz / vlen) * Math.min(2.6, Math.max(1.8, (artRoom.maxZ - artRoom.minZ) * 0.42));
+        targetX = roomImg.position[0];
+        targetZ = roomImg.position[2];
+      } else {
+        camX = bestRoom.minX + Math.max(1.25, w * 0.22);
+        camZ = cz + Math.min(1.6, depth * 0.2);
+        targetX = bestRoom.maxX - 0.5;
+        targetZ = cz;
+      }
     } else if (mode === "doorway") {
       const doors = d.layoutDoors || [];
       const dr = doors[0];

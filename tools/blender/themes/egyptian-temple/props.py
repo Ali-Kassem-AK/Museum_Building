@@ -284,22 +284,24 @@ def build_egy_palm() -> bpy.types.Object:
     trunk_r = [(0.115, 0.115), (0.098, 0.098), (0.088, 0.088), (0.080, 0.080), (0.072, 0.072)]
     parts.append(build_sculpted_limb("plm_trunk", trunk_pts, trunk_r, segments=10, mat=cedar))
 
-    # 12 gracefully arching sculpted palm fronds fanning organically from crown
+    # 12 gracefully arching sculpted palm fronds (7 smooth spine points per frond)
     for fi in range(12):
         tier = 0 if fi < 5 else 1
         ang = (fi / (5 if tier == 0 else 7)) * math.tau + tier * 0.42
         ca, sa = math.cos(ang), math.sin(ang)
-        reach = 0.72 if tier == 0 else 0.94
-        lift = 0.36 if tier == 0 else 0.18
-        droop = 0.12 if tier == 0 else -0.22
-        frond_pts = [
-            (0.0, 0.0, 1.96),
-            (ca * reach * 0.42, sa * reach * 0.42, 1.96 + lift),
-            (ca * reach * 0.78, sa * reach * 0.78, 1.96 + lift * 0.38),
-            (ca * reach, sa * reach, 1.96 + droop),
-        ]
-        frond_r = [(0.028, 0.012), (0.095, 0.014), (0.082, 0.012), (0.018, 0.008)]
-        parts.append(build_sculpted_limb(f"plm_frond_{fi}", frond_pts, frond_r, segments=6, mat=foliage))
+        reach = 0.78 if tier == 0 else 1.02
+        peak = 0.40 if tier == 0 else 0.24
+        end_drop = 0.06 if tier == 0 else -0.32
+        frond_pts = []
+        frond_r = []
+        for si in range(7):
+            t = si / 6.0
+            dist = reach * t
+            z = 1.96 + peak * math.sin(t * math.pi * 0.85) + end_drop * (t ** 2.2)
+            frond_pts.append((ca * dist, sa * dist, z))
+            w = 0.026 + 0.082 * math.sin(t * math.pi)
+            frond_r.append((w, 0.011))
+        parts.append(build_sculpted_limb(f"plm_frond_{fi}", frond_pts, frond_r, segments=8, mat=foliage))
 
     return join_objects(parts, "egy_palm")
 

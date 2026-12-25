@@ -4,8 +4,8 @@ Updated after every accepted card so execution resumes cleanly across context bo
 
 - **Branch:** `phase9/themes-avatars` (previous prior-session base `3a47547`, PR #1)
 - **Current Mode:** **Part A/B Master Spec Rebuild** (Two-role loop: `[NEON]` orchestrator + `[HELIUM]` executor)
-- **Active Pilot Gate:** **Egyptian Temple (`T-EGY-001`..`T-EGY-GATE`)** — no other theme starts until `[NEON]` accepts the complete pilot
-- **Current Card:** `T-EGY-015` (Egyptian Temple Pack Integration & Real-Engine B14 Proof)
+- **Active Pilot Gate:** **Egyptian Temple (`T-EGY-GATE`) ACCEPTED** — Stage 3 unlocked!
+- **Current Card:** `T-GG-001` (Grand Classic Gallery `gg_`, B6.1)
 
 ## Prior Foundation Commits (Preserved, Non-Visual Core Retained)
 - `67ae5d4` — Audit (`AUDIT.md`), Step 1.2 performance tiers (`P-01..P-03`, adaptive step-down, Menu Graphics control, `STEP12_BENCHMARK.md`)
@@ -20,7 +20,7 @@ Updated after every accepted card so execution resumes cleanly across context bo
 ## Part A/B Rebuild Progress (`docs/phase9/TASKS_QUEUE.md`)
 - `[x]` **Stage 0 — Blender Pipeline Foundation:** `T-INIT-001`, `T-BLENDER-001..003` accepted (`4f5e81b`, `846752d`, `f0b3c75`)
 - `[x]` **Stage 1 — Engine & UI Upgrades:** `T-ENG-001..005` accepted (`9088cc1`, `a2b4972`, `032ac68`, `b0bc3fb`)
-- `[~]` **Stage 2 — PILOT GATE (Egyptian Temple):** `T-EGY-001..004` active (architecture batch EGY-A)
-- `[ ]` **Stage 3 — Remaining 14 Themes:** Strictly gated behind `T-EGY-GATE`
+- `[x]` **Stage 2 — PILOT GATE (Egyptian Temple):** `T-EGY-001..015` + `T-EGY-GATE` ACCEPTED (`a296fcc`, `94de882`, `bfa1fcd`, `T-EGY-015`)
+- `[~]` **Stage 3 — Remaining 14 Themes:** Starting `grand-gallery` (`gg_`, B6.1)
 - `[ ]` **Stage 4 — B10 Blender Avatars:** `T-AV-001..004` queued
 - `[ ]` **Stage 5 — Final QA, Ordered Deploy & 19-Point Report:** `T-FINAL-001..003` queued

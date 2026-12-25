@@ -4,14 +4,14 @@
   "asset_class": "furniture",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    1.828,
-    1.844,
-    2.412
+    1.99,
+    2.005,
+    2.471
   ],
-  "lod0_tris": 767,
-  "lod1_tris": 324,
-  "lod0_kb": 65.8,
-  "lod1_kb": 28.7,
+  "lod0_tris": 1535,
+  "lod1_tris": 647,
+  "lod0_kb": 78.6,
+  "lod1_kb": 35.4,
   "lod0_webp_quality": 80,
   "lod1_webp_quality": 80,
   "budget_max_lod0_tris": 6000,
@@ -21,7 +21,7 @@
   "budget_ok": true,
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_palm_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_palm_closeup.png",
-  "elapsed_s": 6.28,
+  "elapsed_s": 1.23,
   "reference_notes": [
     "Original Egyptian Temple stylized-realism asset (egy_palm) following Part B6.9."
   ]

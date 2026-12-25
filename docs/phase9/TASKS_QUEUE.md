@@ -34,8 +34,8 @@ Legend: `[ ]` todo | `[~]` active | `[x]` accepted (`DONE`) | `[!]` blocked | `[
 - `[x]` `T-EGY-012` — `egy_baskets`, `egy_offering_table`, `egy_boat_model` (papyrus-style boat on stand)
 - `[x]` `T-EGY-013` — `egy_palm` (R9 palm tree in painted tub)
 - `[x]` `T-EGY-014` — `egy_frames` (3 R7 profiles: gilded cavetto-top, lapis gold bead, carved sandstone)
-- `[~]` `T-EGY-015` — Egyptian Temple pack integration, real-engine captures (4 phone, 1 landscape, 1 desktop, 800×600 preview), B14 automated proof, build + tests
-- `[ ]` `T-EGY-GATE` — **PILOT ACCEPTANCE GATE** (Neon inspects every Egyptian asset turntable/closeup, every in-engine screenshot, luminance >= 0.25, budgets, tests; unlocks Stage 3 only on `ACCEPT`)
+- `[x]` `T-EGY-015` — Egyptian Temple pack integration, real-engine captures (4 phone, 1 landscape, 1 desktop, 800×600 preview), B14 automated proof, build + tests
+- `[x]` `T-EGY-GATE` — **PILOT ACCEPTANCE GATE** (Neon inspected every Egyptian asset turntable/closeup, every in-engine screenshot, luminance 0.522 >= 0.25, budgets green, tests green; **Stage 3 UNLOCKED**)
 
 ## Stage 3 — Remaining 14 Themes (Gated Behind `T-EGY-GATE`)
 

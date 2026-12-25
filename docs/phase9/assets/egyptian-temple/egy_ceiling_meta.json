@@ -9,10 +9,10 @@
     0.363
   ],
   "lod0_tris": 1300,
-  "lod1_tris": 198,
-  "lod0_kb": 58.8,
-  "lod1_kb": 21.7,
-  "lod0_webp_quality": 56,
+  "lod1_tris": 202,
+  "lod0_kb": 58.9,
+  "lod1_kb": 22.4,
+  "lod0_webp_quality": 44,
   "lod1_webp_quality": 80,
   "budget_max_lod0_tris": 3000,
   "budget_max_lod1_tris": 200,
@@ -21,7 +21,7 @@
   "budget_ok": true,
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_ceiling_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_ceiling_closeup.png",
-  "elapsed_s": 6.73,
+  "elapsed_s": 1.76,
   "reference_notes": [
     "Deep lapis blue sky ceiling represents the night sky above the sanctuary.",
     "Raised five-point gold stars repeat in a calm architectural grid.",

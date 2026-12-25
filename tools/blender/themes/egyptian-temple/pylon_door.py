@@ -37,54 +37,53 @@ from common import (
 def _add_winged_sun_disc(parts: list[bpy.types.Object], side_y: float, z_center: float, mats: dict) -> None:
     """Adds a 2.0 m wide sculpted winged sun disc relief with individual fanned feathers."""
     out_sign = -1.0 if side_y < 0 else 1.0
-    # Smooth 28-segment gold sun disc with slight bevel dome
+    # Smooth 18-segment gold sun disc with slight bevel dome
     disc_pts = [
         (math.cos(a) * 0.145, math.sin(a) * 0.145)
-        for a in (k * math.tau / 28 for k in range(28))
+        for a in (k * math.tau / 18 for k in range(18))
     ]
     parts.append(make_extruded_polygon(
         f"egy_ws_disc_{side_y:.2f}",
         disc_pts,
-        0.052,
+        0.056,
         (0.0, side_y, z_center),
         mat=mats["gold"],
-        bevel=0.012,
+        bevel=0.0,
     ))
     # Subtle raised inner collar ring
     ring_pts = [
         (math.cos(a) * 0.112, math.sin(a) * 0.112)
-        for a in (k * math.tau / 24 for k in range(24))
+        for a in (k * math.tau / 16 for k in range(16))
     ]
     parts.append(make_extruded_polygon(
         f"egy_ws_ring_{side_y:.2f}",
         ring_pts,
-        0.060,
-        (0.0, side_y + out_sign * 0.004, z_center),
+        0.064,
+        (0.0, side_y + out_sign * 0.005, z_center),
         mat=mats["ochre"],
-        bevel=0.006,
+        bevel=0.0,
     ))
 
     # Individual fanned tapered feathers in 3 overlapping tiers spanning ~1.0 m each side
     tier_specs = [
         # (mat, count, base_z_off, inner_x, reach_x, droop_z, width_h, depth, y_shift)
-        (mats["cobalt"],    9,  0.075, 0.16, 0.62,  0.045, 0.056, 0.036, 0.016),
-        (mats["turquoise"], 11, 0.005, 0.15, 0.84, -0.025, 0.052, 0.032, 0.008),
-        (mats["gold"],      11, -0.065, 0.14, 1.02, -0.095, 0.046, 0.028, 0.000),
+        (mats["cobalt"],    6,  0.075, 0.16, 0.62,  0.045, 0.068, 0.036, 0.016),
+        (mats["turquoise"], 7,  0.005, 0.15, 0.84, -0.025, 0.062, 0.032, 0.008),
+        (mats["gold"],      7, -0.065, 0.14, 1.02, -0.095, 0.056, 0.028, 0.000),
     ]
     for sx in (-1.0, 1.0):
         # Twin graceful curved uraeus collars
         arc_pts = [
             (sx * 0.132, 0.050), (sx * 0.195, 0.032), (sx * 0.228, -0.045),
             (sx * 0.212, -0.118), (sx * 0.162, -0.132), (sx * 0.136, -0.088),
-            (sx * 0.165, -0.042),
         ]
         parts.append(make_extruded_polygon(
             f"egy_ws_arc_{sx}_{side_y:.2f}",
             arc_pts,
-            0.040,
+            0.044,
             (0.0, side_y + out_sign * 0.006, z_center),
             mat=mats["gold"],
-            bevel=0.005,
+            bevel=0.0,
         ))
         for ti, (tmat, count, bz0, ix0, rx1, dz1, wh, dp, ysh) in enumerate(tier_specs):
             for fi in range(count):
@@ -99,9 +98,7 @@ def _add_winged_sun_disc(parts: list[bpy.types.Object], side_y: float, z_center:
                 f_pts = [
                     (x0, z0 - hw * 0.48),
                     (xm, zm - hw * 0.52),
-                    (x1, z1 - hw * 0.16),
                     (x1 + sx * 0.018, z1),
-                    (x1, z1 + hw * 0.18),
                     (xm, zm + hw * 0.52),
                     (x0, z0 + hw * 0.48),
                 ]
@@ -111,7 +108,7 @@ def _add_winged_sun_disc(parts: list[bpy.types.Object], side_y: float, z_center:
                     dp,
                     (0.0, side_y + out_sign * ysh, z_center),
                     mat=tmat,
-                    bevel=0.004,
+                    bevel=0.0,
                 ))
 
 
@@ -204,8 +201,8 @@ def build_egy_pylon_door() -> bpy.types.Object:
         "egy_torus_top",
         (3.32, 0.60, 0.095),
         (0.0, 0.0, 3.42),
-        bevel=0.032,
-        segments=2,
+        bevel=0.028,
+        segments=1,
         mat=mats["gold"],
     ))
 
@@ -237,11 +234,11 @@ def build_egy_pylon_door() -> bpy.types.Object:
 
     # Painted vertical cavetto feather reeds on both faces
     reed_mats = [mats["cobalt"], mats["turquoise"], mats["ochre"], mats["gold"]]
-    for i in range(12):
-        rx = -1.54 + i * 0.28
+    for i in range(10):
+        rx = -1.44 + i * 0.32
         rm = reed_mats[i % len(reed_mats)]
-        parts.append(make_beveled_box(f"egy_door_reed_f_{i}", (0.12, 0.036, 0.22), (rx, -0.35, 3.59), bevel=0.006, segments=1, mat=rm))
-        parts.append(make_beveled_box(f"egy_door_reed_b_{i}", (0.12, 0.036, 0.22), (rx, 0.35, 3.59), bevel=0.006, segments=1, mat=rm))
+        parts.append(make_beveled_box(f"egy_door_reed_f_{i}", (0.12, 0.036, 0.22), (rx, -0.35, 3.59), bevel=0.0, segments=1, mat=rm))
+        parts.append(make_beveled_box(f"egy_door_reed_b_{i}", (0.12, 0.036, 0.22), (rx, 0.35, 3.59), bevel=0.0, segments=1, mat=rm))
 
     # 2.0 m wide winged sun disc relief centered on front (-Y) and back (+Y) of lintel
     _add_winged_sun_disc(parts, -0.285, 3.12, mats)

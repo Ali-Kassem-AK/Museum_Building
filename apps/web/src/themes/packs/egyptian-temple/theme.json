@@ -39,14 +39,14 @@
     "aoDarkenAmount": 0.18
   },
   "lighting": {
-    "ambient": { "color": "#FFE4B8", "intensity": 0.58 },
-    "key": { "color": "#FFC873", "intensity": 0.9, "direction": [-0.45, -1, -0.35], "castShadows": false },
+    "ambient": { "color": "#FFE8C4", "intensity": 0.62 },
+    "key": { "color": "#FFD188", "intensity": 1.10, "direction": [-0.45, -1, -0.35], "castShadows": false },
     "artworkSpot": { "color": "#FFE7BA", "intensity": 2.3, "angleDeg": 36, "penumbra": 0.58 },
     "artworkPool": { "color": "#FFE2A8", "intensity": 0.95, "radius": 1.35, "opacity": 0.34 },
-    "hemisphere": { "sky": "#FFE8C4", "ground": "#8B6C42", "intensity": 0.38 },
+    "hemisphere": { "sky": "#FFEBD0", "ground": "#9A794C", "intensity": 0.40 },
     "timeOfDay": ["day", "golden"],
     "shadows": false,
-    "mobile": { "ambientBoost": 1.12, "keyMultiplier": 0.96 }
+    "mobile": { "ambientBoost": 1.12, "keyMultiplier": 1.0 }
   },
   "skybox": { "type": "gradient", "colorTop": "#1F3A5F", "colorBottom": "#D8B37C" },
   "sky": {
@@ -207,15 +207,219 @@
     "indoor": true
   },
   "budgets": {
-    "maxTriangles": 120000,
-    "maxTextureMemoryMB": 96,
-    "maxDownloadMB": 0.35,
-    "maxDrawCalls": 120,
-    "downloadKB": 32,
-    "textureMB": 18,
-    "triangles": 26000,
-    "drawCalls": 40
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1850,
+    "textureMB": 52,
+    "triangles": 145000,
+    "drawCalls": 120
   },
+  "models": [
+    {
+      "id": "egy_colossus_l",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/egyptian-temple/models/egy_colossus_l_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_colossus_l_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.72,
+      "colliderHalfExtents": [0.68, 1.40, 0.80],
+      "inspectable": {
+        "name": { "en": "Seated Guardian King (West)", "ar": "الملك الحارس الجالس (غرب)" },
+        "note": { "en": "Inspired by New Kingdom seated sandstone colossi wearing a striped nemes headdress and broad collar.", "ar": "مستوحى من تماثيل الحجر الرملي الجالسة من الدولة الحديثة بالتاج المخطط والطوق العريض." },
+        "orbitDistance": 3.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_colossus_r",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/egyptian-temple/models/egy_colossus_r_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_colossus_r_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.72,
+      "colliderHalfExtents": [0.68, 1.40, 0.80],
+      "inspectable": {
+        "name": { "en": "Seated Guardian King (East)", "ar": "الملك الحارس الجالس (شرق)" },
+        "note": { "en": "Paired sanctuary guardian inspired by Egyptian temple gatekeepers, holding a lotus-tipped staff.", "ar": "تمثال حارس مقابل مستوحى من بوابات المعابد المصرية، يحمل صولجانًا برأس زهرة اللوتس." },
+        "orbitDistance": 3.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_column",
+      "role": "arch_column",
+      "anchor": "column_module",
+      "lod0": "themes/egyptian-temple/models/egy_column_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_column_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 10,
+      "inspectable": {
+        "name": { "en": "Open Papyrus Column", "ar": "عمود البردي المفتوح" },
+        "note": { "en": "Inspired by Great Hypostyle Hall columns with eight bundled stems and painted petal capitals.", "ar": "مستوحى من أعمدة بهو الأعمدة العظيم بثماني سيقان مجمّعة وتيجان بتلات ملونة." },
+        "orbitDistance": 3.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_pylon_door",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/egyptian-temple/models/egy_pylon_door_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_pylon_door_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "inspectable": {
+        "name": { "en": "Pylon Doorway", "ar": "بوابة الصرح" },
+        "note": { "en": "Inspired by battered temple pylons crowned with a cavetto cornice and winged sun disc.", "ar": "مستوحاة من صروح المعابد المائلة والمتوجة بكورنيش مجوّف وقرص الشمس المجنّح." },
+        "orbitDistance": 3.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_sphinx",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/egyptian-temple/models/egy_sphinx_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_sphinx_lod1.glb",
+      "scale": 0.92,
+      "smallRoomScale": 0.72,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.44, 0.55, 0.88],
+      "inspectable": {
+        "name": { "en": "Processional Sphinx", "ar": "أبو الهول الجالس" },
+        "note": { "en": "Inspired by avenue-flanking sandstone sphinxes resting on stepped plinths.", "ar": "مستوحى من تماثيل أبي الهول المصنوعة من الحجر الرملي على قواعد مدرّجة." },
+        "orbitDistance": 2.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_cat",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/egyptian-temple/models/egy_cat_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_cat_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.24, 0.44, 0.28],
+      "inspectable": {
+        "name": { "en": "Seated Basalt Cat", "ar": "القط البازلتي الجالس" },
+        "note": { "en": "Inspired by Late Period bronze and basalt cats adorned with gold collars and earrings.", "ar": "مستوحى من تماثيل القطط البازلتية المزينة بالأطواق الذهبية والقرط." },
+        "orbitDistance": 1.7
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_obelisk",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/egyptian-temple/models/egy_obelisk_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_obelisk_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.40, 1.48, 0.40],
+      "inspectable": {
+        "name": { "en": "Red Granite Obelisk", "ar": "مسلة الجرانيت الأحمر" },
+        "note": { "en": "Inspired by Aswan granite monoliths topped with a gilded pyramidion and lotus reliefs.", "ar": "مستوحاة من مسلات جرانيت أسوان المتوجة بهرمون مذهب وزخارف اللوتس." },
+        "orbitDistance": 3.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_brazier",
+      "role": "furniture",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/egyptian-temple/models/egy_brazier_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_brazier_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "animate": "flame_flicker",
+      "colliderHalfExtents": [0.34, 0.68, 0.34],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_bench",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/egyptian-temple/models/egy_bench_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_bench_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.76, 0.25, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_palm",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/egyptian-temple/models/egy_palm_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_palm_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.42, 1.15, 0.42],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_offering_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/egyptian-temple/models/egy_offering_table_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_offering_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.54, 0.42, 0.35],
+      "inspectable": {
+        "name": { "en": "Carved Offering Table", "ar": "مائدة القرابين المنحوتة" },
+        "note": { "en": "Inspired by spouted sandstone temple tables holding terracotta and glazed bowls.", "ar": "مستوحاة من موائد الحجر الرملي ذات الفوهة والأواني الفخارية والمزججة." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_jars",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/egyptian-temple/models/egy_jars_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_jars_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "inspectable": {
+        "name": { "en": "Set of Four Lidded Jars", "ar": "أربع أوانٍ حجرية بأغطية" },
+        "note": { "en": "Inspired by limestone sanctuary vessels with stylized sculpted animal and human lids.", "ar": "مستوحاة من أواني الحجر الجيري ذات الأغطية المنحوتة." },
+        "orbitDistance": 1.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_baskets",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/egyptian-temple/models/egy_baskets_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_baskets_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_boat_model",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/egyptian-temple/models/egy_boat_model_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_boat_model_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "inspectable": {
+        "name": { "en": "Papyrus Solar Boat Model", "ar": "نموذج قارب البردي" },
+        "note": { "en": "Inspired by cedar Nile boat models with upturned lotus prow and painted deck canopy.", "ar": "مستوحى من نماذج قوارب النيل المصنوعة من الأرز بمقدمة لوتس ومظلة ملونة." },
+        "orbitDistance": 1.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
   "assets": [
     { "id": "preview", "type": "webp", "path": "themes/egyptian-temple/preview.webp", "source": "file", "license": "original", "status": "final" },
     { "id": "kit_wall", "type": "procedural", "path": "procedural/sandstone-blocks", "source": "procedural", "license": "original", "status": "final" },

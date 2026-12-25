@@ -90,10 +90,11 @@ export function selectGlbLod(
   distanceM: number,
   qualityTier: QualityTier,
   forceLod0 = false,
+  lod0ThresholdM = 4.0,
 ): GlbLodLevel {
   if (forceLod0) return "lod0";
   if (qualityTier === "low") return "lod1";
-  return distanceM < 4.0 ? "lod0" : "lod1";
+  return distanceM < lod0ThresholdM ? "lod0" : "lod1";
 }
 
 export function registerThemeGlbExpected(themeId: string, ids: readonly string[]): void {

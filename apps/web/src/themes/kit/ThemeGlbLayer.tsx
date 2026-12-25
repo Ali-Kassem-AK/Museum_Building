@@ -28,6 +28,8 @@ export interface GlbModelPlacement {
   position: [number, number, number];
   rotationY: number;
   scale: number;
+  /** Optional containing room height so arch_column / arch_opening fit floor-to-ceiling cleanly. */
+  fitRoomHeight?: number;
 }
 
 function buildFallbackPlacements(layout: MuseumLayout, pack: ThemePack): GlbModelPlacement[] {
@@ -99,9 +101,19 @@ const GlbModelInstance = memo(function GlbModelInstance({
   const activeLodRef = useRef<GlbLodLevel>("lod1");
   const fadeRef = useRef(0);
   const checkTimerRef = useRef(0);
-  const [loadedGroup, setLoadedGroup] = useState<{ lod: GlbLodLevel; obj: THREE.Group } | null>(null);
+  const [loadedGroup, setLoadedGroup] = useState<{
+    lod: GlbLodLevel;
+    obj: THREE.Group;
+    scale: number;
+  } | null>(null);
+  const isMajorForm =
+    placement.model.role === "hero" ||
+    placement.model.role === "arch_column" ||
+    placement.model.role === "arch_opening" ||
+    placement.model.role === "statue";
+  const lod0Dist = isMajorForm ? 12.0 : 4.0;
   const [requestedLod, setRequestedLod] = useState<GlbLodLevel>(
-    selectGlbLod(forceLod0 ? 0 : qualityTier === "low" ? 10 : 0, qualityTier, forceLod0),
+    selectGlbLod(forceLod0 ? 0 : qualityTier === "low" ? 20 : 0, qualityTier, forceLod0, lod0Dist),
   );
   const useLambert = getQualityTierConfig(qualityTier).useLambertMaterials;
   const reducedMotion = useMemo(
@@ -132,7 +144,22 @@ const GlbModelInstance = memo(function GlbModelInstance({
         recordThemeGlbLodState(themeId, placement.model.id, requestedLod);
         activeLodRef.current = requestedLod;
         fadeRef.current = reducedMotion ? 1 : 0.05;
-        setLoadedGroup({ lod: requestedLod, obj: clone });
+        let resolvedScale = placement.scale;
+        if (
+          placement.fitRoomHeight &&
+          (placement.model.role === "arch_column" || placement.model.role === "arch_opening")
+        ) {
+          const box = new THREE.Box3().setFromObject(clone);
+          const nativeH = box.max.y - box.min.y;
+          if (nativeH > 0.25) {
+            const targetH =
+              placement.model.role === "arch_column"
+                ? placement.fitRoomHeight
+                : Math.min(nativeH, placement.fitRoomHeight - 0.03);
+            resolvedScale = targetH / nativeH;
+          }
+        }
+        setLoadedGroup({ lod: requestedLod, obj: clone, scale: resolvedScale });
       })
       .catch(() => {
         // Missing optional GLB degrades safely without crashing scene; tracked in diagnostics.failedIds
@@ -140,7 +167,7 @@ const GlbModelInstance = memo(function GlbModelInstance({
     return () => {
       cancelled = true;
     };
-  }, [themeId, placement.model, requestedLod, useLambert, gl, reducedMotion]);
+  }, [themeId, placement.model, placement.fitRoomHeight, placement.scale, requestedLod, useLambert, gl, reducedMotion]);
 
   useFrame((state, rawDelta) => {
     const grp = groupRef.current;
@@ -148,10 +175,11 @@ const GlbModelInstance = memo(function GlbModelInstance({
     const dt = Math.min(rawDelta, 0.05);
 
     // 300 ms progressive scale-in ease (zero material mutation / allocation)
+    const targetScale = loadedGroup?.scale ?? placement.scale;
     if (fadeRef.current < 1) {
       fadeRef.current = Math.min(1, fadeRef.current + dt / 0.3);
       const ease = 1 - Math.pow(1 - fadeRef.current, 3);
-      const s = placement.scale * (0.94 + 0.06 * ease);
+      const s = targetScale * (0.94 + 0.06 * ease);
       grp.scale.setScalar(s);
     }
 
@@ -163,7 +191,7 @@ const GlbModelInstance = memo(function GlbModelInstance({
       const dz = camera.position.z - placement.position[2];
       const dist = Math.hypot(dx, dz);
       grp.visible = forceLod0 || dist <= 28.0;
-      const desired = selectGlbLod(dist, qualityTier, forceLod0);
+      const desired = selectGlbLod(dist, qualityTier, forceLod0, lod0Dist);
       if (desired !== requestedLod) {
         setRequestedLod(desired);
       }
@@ -187,7 +215,7 @@ const GlbModelInstance = memo(function GlbModelInstance({
       name={`glb_${placement.key}`}
       position={placement.position}
       rotation={[0, placement.rotationY, 0]}
-      scale={placement.scale}
+      scale={loadedGroup.scale}
       onClick={
         placement.model.inspectable && onInspect
           ? (e) => {
