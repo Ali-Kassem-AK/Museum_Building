@@ -134,16 +134,16 @@ Only `[NEON]` sets a row to `DONE` after inspecting evidence. All B0-rejected th
 | A-EGY-08 | `egy_sphinx` | Statue; couchant 1.8 m, lion musculature, paws w/ toes, headdress, plinth | DONE | `apps/web/public/themes/egyptian-temple/models/egy_sphinx_lod{0,1}.glb` (6328t/199.9KB, 1558t/66.4KB); `docs/phase9/assets/egyptian-temple/egy_sphinx_{turntable,closeup}.png` |
 | A-EGY-09 | `egy_cat` | Statue; seated basalt cat 0.85 m, gold collar, earring | DONE | `apps/web/public/themes/egyptian-temple/models/egy_cat_lod{0,1}.glb` (8192t/150.8KB, 3463t/71.5KB); `docs/phase9/assets/egyptian-temple/egy_cat_{turntable,closeup}.png` |
 | A-EGY-10 | `egy_obelisk` | Large; 3 m granite, gold pyramidion, lotus relief | DONE | `apps/web/public/themes/egyptian-temple/models/egy_obelisk_lod{0,1}.glb` (2756t/157.4KB, 1164t/71.0KB); `docs/phase9/assets/egyptian-temple/egy_obelisk_{turntable,closeup}.png` |
-| A-EGY-11 | `egy_jars` | Small; 4 lidded stone jars 0.45 m, sculpted stylized animal/human lids | TODO | — |
-| A-EGY-12 | `egy_brazier` | Furniture; tall bronze brazier w/ animated flame cards | TODO | — |
-| A-EGY-13 | `egy_bench` | Furniture; lion legs, woven seat (R5) | TODO | — |
-| A-EGY-14 | `egy_baskets` | Small; woven reed baskets | TODO | — |
-| A-EGY-15 | `egy_palm` | Large; R9 palm tree in painted tub | TODO | — |
-| A-EGY-16 | `egy_offering_table` | Furniture; carved sandstone offering table | TODO | — |
-| A-EGY-17 | `egy_boat_model` | Small; papyrus-style boat model on stand | TODO | — |
-| A-EGY-18 | `egy_frame_1` | Frame (default, R7); gilded w/ cavetto top | TODO | — |
-| A-EGY-19 | `egy_frame_2` | Frame (R7); lapis w/ gold bead | TODO | — |
-| A-EGY-20 | `egy_frame_3` | Frame (R7); carved sandstone | TODO | — |
+| A-EGY-11 | `egy_jars` | Small; 4 lidded stone jars 0.45 m, sculpted stylized animal/human lids | DONE | `apps/web/public/themes/egyptian-temple/models/egy_jars_lod{0,1}.glb` (1090t/39.6KB, 282t/22.3KB) |
+| A-EGY-12 | `egy_brazier` | Furniture; tall bronze brazier w/ animated flame cards | DONE | `apps/web/public/themes/egyptian-temple/models/egy_brazier_lod{0,1}.glb` (1480t/45.1KB, 625t/25.9KB) |
+| A-EGY-13 | `egy_bench` | Furniture; lion legs, woven seat (R5) | DONE | `apps/web/public/themes/egyptian-temple/models/egy_bench_lod{0,1}.glb` (1628t/53.2KB, 688t/26.9KB) |
+| A-EGY-14 | `egy_baskets` | Small; woven reed baskets | DONE | `apps/web/public/themes/egyptian-temple/models/egy_baskets_lod{0,1}.glb` (790t/37.2KB, 282t/22.3KB) |
+| A-EGY-15 | `egy_palm` | Large; R9 palm tree in painted tub | DONE | `apps/web/public/themes/egyptian-temple/models/egy_palm_lod{0,1}.glb` (767t/65.8KB, 324t/28.7KB) |
+| A-EGY-16 | `egy_offering_table` | Furniture; carved sandstone offering table | DONE | `apps/web/public/themes/egyptian-temple/models/egy_offering_table_lod{0,1}.glb` (968t/44.5KB, 408t/22.5KB) |
+| A-EGY-17 | `egy_boat_model` | Small; papyrus-style boat model on stand | DONE | `apps/web/public/themes/egyptian-temple/models/egy_boat_model_lod{0,1}.glb` (1090t/39.9KB, 281t/22.6KB) |
+| A-EGY-18 | `egy_frame_1` | Frame (default, R7); gilded w/ cavetto top | DONE | `apps/web/public/themes/egyptian-temple/models/egy_frame_1_lod{0,1}.glb` (880t/47.1KB, 188t/20.6KB) |
+| A-EGY-19 | `egy_frame_2` | Frame (R7); lapis w/ gold bead | DONE | `apps/web/public/themes/egyptian-temple/models/egy_frame_2_lod{0,1}.glb` (704t/38.9KB, 188t/18.8KB) |
+| A-EGY-20 | `egy_frame_3` | Frame (R7); carved sandstone | DONE | `apps/web/public/themes/egyptian-temple/models/egy_frame_3_lod{0,1}.glb` (704t/53.8KB, 188t/23.1KB) |
 
 ### B6.1 Grand Classic Gallery (`gg_`)
 | ID | Asset | Class / Spec | Status | Evidence |

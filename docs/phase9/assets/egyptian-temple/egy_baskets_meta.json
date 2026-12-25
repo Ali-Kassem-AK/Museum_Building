@@ -1,0 +1,28 @@
+{
+  "asset_id": "egy_baskets",
+  "theme_id": "egyptian-temple",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.879,
+    0.53,
+    0.58
+  ],
+  "lod0_tris": 790,
+  "lod1_tris": 282,
+  "lod0_kb": 37.2,
+  "lod1_kb": 22.3,
+  "lod0_webp_quality": 24,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_baskets_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_baskets_closeup.png",
+  "elapsed_s": 6.77,
+  "reference_notes": [
+    "Original Egyptian Temple stylized-realism asset (egy_baskets) following Part B6.9."
+  ]
+}

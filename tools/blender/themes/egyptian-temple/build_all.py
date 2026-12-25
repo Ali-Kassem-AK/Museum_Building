@@ -22,7 +22,9 @@ import cat
 import ceiling_floor
 import colossus
 import column
+import frames
 import obelisk
+import props
 import pylon_door
 import sphinx
 import wall
@@ -53,6 +55,12 @@ def main() -> None:
         cat.main()
     if not wanted or "egy_obelisk" in wanted:
         obelisk.main()
+    prop_ids = {"egy_jars", "egy_brazier", "egy_bench", "egy_baskets", "egy_offering_table", "egy_boat_model", "egy_palm"}
+    if not wanted or (wanted & prop_ids):
+        props.main((wanted & prop_ids) if wanted else None)
+    frame_ids = {"egy_frame_1", "egy_frame_2", "egy_frame_3"}
+    if not wanted or (wanted & frame_ids):
+        frames.main((wanted & frame_ids) if wanted else None)
 
 
 if __name__ == "__main__":
