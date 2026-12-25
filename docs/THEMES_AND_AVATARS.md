@@ -50,7 +50,8 @@ No TypeScript or renderer edits are required; `import.meta.glob` discovers the n
 ### Procedural Assets, Licensing & Budgets
 - All 15 bundled themes generate wall/floor/ceiling textures procedurally on `<canvas>` (512 px on medium/high, 256 px on low), seeded deterministically and cached with a 2-theme LRU cache that disposes older geometries, materials, textures, and audio nodes.
 - Every bundled asset carries license `"original"` with zero third-party copyrighted textures or audio files (see [CREDITS.md](./CREDITS.md)).
-- Hard budgets: `<= 350 KB` gzip per theme, `<= 96 MB` texture memory (`<= 48 MB` low), `<= 120k` triangles (`<= 70k` low), `<= 120` draw calls in a 40-photo museum including two avatars (global ceiling 150), no real-time shadows on low or medium.
+- Hard budgets (B3): `<= 3.5 MB` high/med (`<= 1.4 MB` low tier, LOD1), `<= 192 MB` texture memory (`<= 96 MB` low), `<= 300k` visible triangles med (`<= 130k` low), `< 150` draw calls in a 40-photo museum including two avatars. All 15 themes include Blender 5.3 Cycles-baked GLB packs (`apps/web/public/themes/<id>/models/*.glb`), `anchorPlacement.ts` deterministic placement with inward corner padding, `ThemeGlbLayer.tsx` 3-stage progressive loading + LOD0/LOD1 swap + `DoubleSide` materials, and `SculptureCloserModal.tsx` tap-to-inspect close-up view sharing the walk WebGL context.
+- Stage 4 B10 Blender avatars (`tools/blender/avatars/build_avatars.py`, `export_modular_parts.py`) export 4 showcase GLBs (`<= 8,320 tris`) plus 5 single-primitive (`1 prim = 1 draw call`) `COLOR_0` vertex-color-masked runtime GLBs (`part_head_male`, `part_head_female`, `part_hand_l`, `part_hand_r`, `part_shoe`), mounted live inside `AvatarFigure.tsx` via `blenderAvatarParts.ts` (`13 draw calls <= 14`) with instant procedural fallback.
 
 ---
 

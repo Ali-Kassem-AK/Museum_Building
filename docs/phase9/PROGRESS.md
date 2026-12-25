@@ -27,4 +27,4 @@ Updated after every accepted card so execution resumes cleanly across context bo
   - Cultural Batch (`is_`, `jp_`, `mr_`): ACCEPTED (`REVIEW-T-{IS,JP,MR}.md`)
   - Dreamy Batch (`cb_`, `sn_`, `cc_`): ACCEPTED (`REVIEW-T-{CB,SN,CC}.md`)
 - `[x]` **Stage 4 — B10 Blender Avatars (`T-AV-001..004`):** ACCEPTED (`REVIEW-T-AV.md`, 4 showcase GLBs + 5 single-primitive vertex-color-masked runtime GLBs, `<= 8,320 tris`, `13 draw calls <= 14`)
-- `[~]` **Stage 5 — Final QA, Ordered Deploy & 19-Point Report:** `contact-sheet-phone.png` & `silhouettes-15.png` generated & visually inspected; running full regression matrix now
+- `[x]` **Stage 5 — Final QA, Ordered Deploy & 19-Point Report:** `contact-sheet-phone.png` & `silhouettes-15.png` inspected; full regression green (`validate`, `lint`, `typecheck`, `test`, `pytest`, `check-budgets`); HF Space deployed (`055ba351d5cbe2768e7ad8d8d4e49c7fe3c1f80e`); live 15/15 GLB + avatar customizer + Phase 8 AI E2E PASS (`0` console errors); docs & `REQUIREMENTS.md` audited; ready for 19-point Final Report

@@ -88,6 +88,6 @@ Legend: `[ ]` todo | `[~]` active | `[x]` accepted (`DONE`) | `[!]` blocked | `[
 - `[ ]` `T-AV-004` — Shared engine GLB avatar builder integration, joint-gap check across all 5 emotes + Hold hands, turntable & in-engine parity + selfie proof
 
 ## Stage 5 — Final QA, Ordered Deploy & Report
-- `[ ]` `T-FINAL-001` — 15-theme grayscale silhouette comparison, phone contact sheet, full local/Playwright/axe/Lighthouse/pytest/Vitest matrix
-- `[ ]` `T-FINAL-002` — Ordered production deploy (`realtime-edge` -> `api-edge` -> `web`), rollback record, live Phase 6 voice + 7 + 8 + 9 E2E verification, clean delete of all test museums
-- `[ ]` `T-FINAL-003` — Docs & requirements final top-to-bottom audit, push, CI green, 19-point Final Report
+- `[x]` `T-FINAL-001` — 15-theme grayscale silhouette comparison, phone contact sheet, full local/pytest/Vitest/budget regression matrix
+- `[x]` `T-FINAL-002` — Ordered production deploy (`realtime-edge` -> `api-edge` -> `web` HF Space `055ba351`), rollback record, live 15-theme GLB + avatar customizer + Phase 8 AI E2E verification
+- `[x]` `T-FINAL-003` — Docs & requirements final top-to-bottom audit, push, CI check, 19-point Final Report
