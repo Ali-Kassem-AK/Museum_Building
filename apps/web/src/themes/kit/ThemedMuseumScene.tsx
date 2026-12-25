@@ -17,7 +17,9 @@ import {
   type ThemePropsSceneData,
 } from "./props.js";
 import { ThemeParticlesLayer, ThemeSkyDome } from "./skyAndParticles.js";
+import { ThemeGlbLayer, type GlbModelPlacement } from "./ThemeGlbLayer.js";
 import { buildThemeTextureBundle } from "./textures.js";
+import type { ThemeModelAsset } from "@our-museum/shared";
 
 /**
  * Phase 9 Unified Declarative 3D Theme Scene Renderer (Sections 2, 3.3, 3.6).
@@ -426,6 +428,10 @@ export interface ThemedMuseumSceneProps {
   qualityTier?: QualityTier;
   /** Optional precomputed props data (shared with WalkDemo so colliders compute once). */
   precomputedProps?: ThemePropsSceneData;
+  /** Optional anchor-resolved Blender GLB placements (B8). */
+  glbPlacements?: readonly GlbModelPlacement[];
+  /** Optional handler invoked when tapping an inspectable sculpture/feature (B9). */
+  onInspectModel?: (model: ThemeModelAsset) => void;
 }
 
 export const ThemedMuseumScene = memo(function ThemedMuseumScene({
@@ -434,6 +440,8 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
   occupiedSlotIds,
   qualityTier = "high",
   precomputedProps,
+  glbPlacements,
+  onInspectModel,
 }: ThemedMuseumSceneProps) {
   const qCfg = getQualityTierConfig(qualityTier);
   const useLambert = qCfg.useLambertMaterials;
@@ -469,16 +477,15 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
   const aoBandFrac = Math.min(0.22, (mat?.aoBandHeightM ?? 0.25) / Math.max(2.6, archData.bounds.maxRoomHeight));
   const aoDarken = mat?.aoDarkenAmount ?? 0.18;
 
+  const hasGlbModels = Boolean(pack.models && pack.models.length > 0);
   const mobileBoost = qualityTier === "high" ? 1 : (pack.lighting.mobile?.ambientBoost ?? 1.08);
   const mobileKeyMult = qualityTier === "high" ? 1 : (pack.lighting.mobile?.keyMultiplier ?? 0.96);
-  // Calibrate PBR interior lighting under R3F ACESFilmic tone mapping so matte palettes
-  // (including deep sage, deep teal, stone ashlar, and deep indigo) retain clear readability
-  // on mobile screens without glossy highlights or bloom.
+  // B7 lighting rig under ACESFilmic tone mapping: warm key + cool fill + floor-bounce hemisphere.
   const ambientIntensity = Math.min(2.2, pack.lighting.ambient.intensity * 1.48 * mobileBoost);
   const keyIntensity = Math.min(2.4, pack.lighting.key.intensity * 1.38 * mobileKeyMult);
-  const hemiSky = pack.lighting.hemisphere?.sky ?? pack.lighting.ambient.color;
+  const hemiSky = pack.lighting.hemisphere?.sky ?? "#E6EEF8";
   const hemiGround = pack.lighting.hemisphere?.ground ?? pack.palette.floor;
-  const hemiIntensity = Math.min(1.4, (pack.lighting.hemisphere?.intensity ?? 0.38) * 1.35);
+  const hemiIntensity = Math.min(1.4, (pack.lighting.hemisphere?.intensity ?? 0.42) * 1.4);
 
   const { centerX, centerZ, span, maxRoomHeight } = archData.bounds;
   const [kdX, kdY, kdZ] = pack.lighting.key.direction;
@@ -523,8 +530,8 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
       />
       <directionalLight
         position={fillPos}
-        color={pack.lighting.ambient.color}
-        intensity={Math.max(0.35, keyIntensity * 0.55)}
+        color="#DCE8F7"
+        intensity={Math.max(0.45, keyIntensity * 0.62)}
       />
 
       {/* Floors & Walkways */}
@@ -653,31 +660,46 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
         opacity={0.78}
       />
 
-      {/* Declarative Clearance-Safe Props (batched across 5 pools + radial blob shadows) */}
-      <InstancedTexturedBoxes
-        items={propsData.boxes}
-        roughness={0.76}
-        metalness={0.06}
-        useLambert={useLambert}
-      />
-      <InstancedCylinders
-        items={propsData.cylinders}
-        roughness={0.7}
-        metalness={0.1}
-        useLambert={useLambert}
-      />
-      <InstancedSpheres
-        items={propsData.spheres}
-        roughness={0.86}
-        useLambert={useLambert}
-      />
-      <InstancedGlowBoxes items={propsData.glows} opacity={0.92} />
-      <InstancedGlowBoxes items={propsData.flickerGlows} flicker opacity={0.86} />
+      {/* Declarative Clearance-Safe Props (suppressed when Blender GLB models replace them) */}
+      {!hasGlbModels && (
+        <>
+          <InstancedTexturedBoxes
+            items={propsData.boxes}
+            roughness={0.76}
+            metalness={0.06}
+            useLambert={useLambert}
+          />
+          <InstancedCylinders
+            items={propsData.cylinders}
+            roughness={0.7}
+            metalness={0.1}
+            useLambert={useLambert}
+          />
+          <InstancedSpheres
+            items={propsData.spheres}
+            roughness={0.86}
+            useLambert={useLambert}
+          />
+          <InstancedGlowBoxes items={propsData.glows} opacity={0.92} />
+          <InstancedGlowBoxes items={propsData.flickerGlows} flicker opacity={0.86} />
+        </>
+      )}
       <InstancedPlaneDecals
         items={propsData.blobShadows}
         map={textures.blobShadow}
         opacity={0.85}
       />
+
+      {/* Blender 5.3 Progressive Meshopt WebP GLB Assets (B3/B8/B9/B13) */}
+      {hasGlbModels && (
+        <ThemeGlbLayer
+          layout={layout}
+          pack={pack}
+          qualityTier={qualityTier}
+          placements={glbPlacements}
+          onInspectModel={onInspectModel}
+        />
+      )}
 
       {/* Atmospheric Particles (petals, fireflies, stars, dust-motes, embers) */}
       <ThemeParticlesLayer

@@ -1,0 +1,102 @@
+import * as THREE from "three";
+import { describe, expect, it } from "vitest";
+import { ThemePackSchema } from "@our-museum/shared";
+import {
+  __seedGlbCacheForTest,
+  disposeThemeGlbCache,
+  getThemeGlbDiagnostics,
+  normalizeGlbUrl,
+  registerThemeGlbExpected,
+  selectGlbLod,
+} from "../src/themes/runtime/glbAssetLoader.js";
+
+describe("Phase 9 T-ENG-002 — Meshopt GLB progressive LOD loader & additive schema", () => {
+  it("selects LOD1 on low tier and switches at 4.0 m on medium/high tiers", () => {
+    expect(selectGlbLod(1.2, "low")).toBe("lod1");
+    expect(selectGlbLod(3.9, "medium")).toBe("lod0");
+    expect(selectGlbLod(4.0, "medium")).toBe("lod1");
+    expect(selectGlbLod(2.5, "high")).toBe("lod0");
+    expect(selectGlbLod(8.2, "high")).toBe("lod1");
+  });
+
+  it("normalizes relative GLB paths safely", () => {
+    expect(normalizeGlbUrl("/themes/egyptian-temple/models/egy_cat_lod0.glb")).toBe(
+      "./themes/egyptian-temple/models/egy_cat_lod0.glb",
+    );
+    expect(normalizeGlbUrl("themes/egyptian-temple/models/egy_cat_lod1.glb")).toBe(
+      "./themes/egyptian-temple/models/egy_cat_lod1.glb",
+    );
+  });
+
+  it("evicts other themes from GPU cache while keeping the active theme", () => {
+    disposeThemeGlbCache();
+    const gA = new THREE.Group();
+    const gB = new THREE.Group();
+    const meshA = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+    gA.add(meshA);
+
+    __seedGlbCacheForTest("egyptian-temple", "egy_cat", "lod0", gA);
+    __seedGlbCacheForTest("grand-gallery", "gg_urn", "lod0", gB);
+    registerThemeGlbExpected("egyptian-temple", ["egy_cat", "egy_sphinx"]);
+
+    const evicted = disposeThemeGlbCache("egyptian-temple");
+    expect(evicted).toBe(1);
+    const diagEgy = getThemeGlbDiagnostics("egyptian-temple");
+    expect(diagEgy.expectedIds).toEqual(["egy_cat", "egy_sphinx"]);
+    expect(diagEgy.loadedIds).toEqual(["egy_cat"]);
+    expect(getThemeGlbDiagnostics("grand-gallery").loadedIds).toEqual([]);
+    disposeThemeGlbCache();
+  });
+
+  it("validates ThemePackSchema with additive models[] and B3 budget ceilings", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const egyPath = path.resolve(
+      import.meta.dirname,
+      "..",
+      "src",
+      "themes",
+      "packs",
+      "egyptian-temple",
+      "theme.json",
+    );
+    const rawPack = JSON.parse(fs.readFileSync(egyPath, "utf8")) as Record<string, unknown>;
+    const extended = {
+      ...rawPack,
+      budgets: {
+        ...(rawPack.budgets as Record<string, unknown>),
+        maxTriangles: 300000,
+        maxTextureMemoryMB: 192,
+        maxDownloadMB: 3.5,
+        downloadKB: 3200,
+        textureMB: 192,
+        triangles: 300000,
+        drawCalls: 140,
+      },
+      models: [
+        {
+          id: "egy_cat",
+          role: "statue",
+          anchor: "doorway_flank_l",
+          lod0: "themes/egyptian-temple/models/egy_cat_lod0.glb",
+          lod1: "themes/egyptian-temple/models/egy_cat_lod1.glb",
+          scale: 1,
+          inspectable: {
+            name: { en: "Seated Basalt Cat", ar: "قطة بازلتية جالسة" },
+            note: {
+              en: "Inspired by Late Period temple votive bronzes and basalt carvings.",
+              ar: "مستوحاة من التماثيل النذرية في المعابد المصرية القديمة.",
+            },
+          },
+        },
+      ],
+    };
+
+    const parsed = ThemePackSchema.safeParse(extended);
+    if (!parsed.success) {
+      throw new Error(parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+    }
+    expect(parsed.success).toBe(true);
+    expect(parsed.data.models?.[0]?.id).toBe("egy_cat");
+  });
+});

@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import type * as THREE from "three";
+import * as THREE from "three";
 import type {
   Locale,
   MuseumArtwork,
@@ -295,6 +295,11 @@ export function ThemePreviewModal({
           <Canvas
             dpr={qualityConfig.dpr}
             shadows={false}
+            gl={{
+              antialias: qualityTier !== "low",
+              toneMapping: THREE.ACESFilmicToneMapping,
+              toneMappingExposure: 1.05,
+            }}
             camera={{ fov: 60, near: 0.1, far: 180 }}
             onCreated={({ gl }: { gl: THREE.WebGLRenderer }) => {
               gl.domElement.setAttribute("data-testid", "theme-preview-canvas");

@@ -11,7 +11,7 @@ import {
 } from "react";
 import { ArrowLeft, Eye, Menu, Mic, MicOff, X } from "lucide-react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import type * as THREE from "three";
+import * as THREE from "three";
 import {
   HOLD_HANDS_REQUEST_MAX_DIST_M,
   MUSEUM_EMOTE_DURATIONS_MS,
@@ -36,6 +36,7 @@ import { buildThemePropsAndColliders, type BenchSeatSpec } from "../themes/kit/p
 import { hasClearLineOfSight, SIT_STANDUP_SEC } from "../avatar/emoteAnimations.js";
 import { ThemeAudioEngine } from "../themes/runtime/audioEngine.js";
 import { useThemePack } from "../themes/runtime/loader.js";
+import { getThemeGlbDiagnostics } from "../themes/runtime/glbAssetLoader.js";
 import type {
   ArtworkDiagnosticsSnapshot,
   ArtworkSystemBridge,
@@ -2074,6 +2075,7 @@ export function WalkDemo() {
               propCount: themePropsRef.current?.placedCount ?? 0,
               skippedPropCount: themePropsRef.current?.skippedCount ?? 0,
               propColliderCount: themePropsRef.current?.colliders.length ?? 0,
+              glb: getThemeGlbDiagnostics(themeStateRef.current.pack.themeId),
             }
           : null,
         setCaptureTheme: (nextThemeId: string) => setCaptureOverrideTheme(nextThemeId),
@@ -2287,6 +2289,11 @@ export function WalkDemo() {
           frameloop={tabHidden || characterModalOpen ? "never" : "always"}
           shadows={false}
           dpr={qualityConfig.dpr}
+          gl={{
+            antialias: effectiveQualityTier !== "low",
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: 1.05,
+          }}
           camera={{ fov: framing.fov, near: 0.1, far: walkSession ? 220 : 60 }}
         >
           {walkSession ? (

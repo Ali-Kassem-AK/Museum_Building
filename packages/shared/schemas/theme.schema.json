@@ -459,10 +459,10 @@
         "maxTextureMemoryMB": { "type": "integer" },
         "maxDownloadMB": { "type": "number" },
         "maxDrawCalls": { "type": "integer" },
-        "downloadKB": { "type": "integer", "minimum": 1, "maximum": 350 },
-        "textureMB": { "type": "integer", "minimum": 1, "maximum": 96 },
-        "triangles": { "type": "integer", "minimum": 100, "maximum": 120000 },
-        "drawCalls": { "type": "integer", "minimum": 1, "maximum": 120 }
+        "downloadKB": { "type": "integer", "minimum": 1, "maximum": 3584 },
+        "textureMB": { "type": "integer", "minimum": 1, "maximum": 192 },
+        "triangles": { "type": "integer", "minimum": 100, "maximum": 300000 },
+        "drawCalls": { "type": "integer", "minimum": 1, "maximum": 150 }
       }
     },
 
@@ -474,6 +474,54 @@
         "dropOrder": {
           "type": "array",
           "items": { "enum": ["particles", "shadows", "fog", "props", "pixelRatio", "lightmap"] }
+        }
+      }
+    },
+
+    "models": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "role", "anchor", "lod0", "lod1"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "role": { "enum": ["hero", "statue", "furniture", "small", "arch_column", "arch_opening", "arch_ceiling", "arch_wall", "arch_floor", "frame"] },
+          "anchor": { "enum": ["entry_hero", "end_wall_hero", "doorway_flank_l", "doorway_flank_r", "corner", "between_art", "ceiling_center", "courtyard_center", "column_module", "doorway_frame"] },
+          "lod0": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "lod1": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "scale": { "type": "number", "minimum": 0.05, "maximum": 10 },
+          "smallRoomScale": { "type": "number", "minimum": 0.05, "maximum": 10 },
+          "yOffset": { "type": "number", "minimum": -2, "maximum": 10 },
+          "colliderHalfExtents": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": { "type": "number", "minimum": 0.05, "maximum": 6 }
+          },
+          "inspectable": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "note"],
+            "properties": {
+              "name": { "$ref": "#/$defs/localizedText" },
+              "note": { "$ref": "#/$defs/localizedText" },
+              "orbitDistance": { "type": "number", "minimum": 0.4, "maximum": 8 }
+            }
+          },
+          "animate": { "enum": ["none", "slow_spin", "flame_flicker", "water_scroll", "pendulum"] },
+          "maxInstances": { "type": "integer", "minimum": 1, "maximum": 64 },
+          "credit": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["author", "license"],
+            "properties": {
+              "author": { "type": "string", "minLength": 1, "maxLength": 120 },
+              "license": { "type": "string", "minLength": 1, "maxLength": 80 },
+              "url": { "type": "string", "maxLength": 300 }
+            }
+          }
         }
       }
     },

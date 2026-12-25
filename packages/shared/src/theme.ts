@@ -496,6 +496,87 @@ export const ThemeAudioRecipeSchema = z
   .strict();
 export type ThemeAudioRecipe = z.infer<typeof ThemeAudioRecipeSchema>;
 
+export const THEME_MODEL_ROLES = [
+  "hero",
+  "statue",
+  "furniture",
+  "small",
+  "arch_column",
+  "arch_opening",
+  "arch_ceiling",
+  "arch_wall",
+  "arch_floor",
+  "frame",
+] as const;
+export type ThemeModelRole = (typeof THEME_MODEL_ROLES)[number];
+export const ThemeModelRoleSchema = z.enum(THEME_MODEL_ROLES);
+
+export const THEME_ANCHOR_KINDS = [
+  "entry_hero",
+  "end_wall_hero",
+  "doorway_flank_l",
+  "doorway_flank_r",
+  "corner",
+  "between_art",
+  "ceiling_center",
+  "courtyard_center",
+  "column_module",
+  "doorway_frame",
+] as const;
+export type ThemeAnchorKind = (typeof THEME_ANCHOR_KINDS)[number];
+export const ThemeAnchorKindSchema = z.enum(THEME_ANCHOR_KINDS);
+
+export const THEME_MODEL_ANIMATIONS = [
+  "none",
+  "slow_spin",
+  "flame_flicker",
+  "water_scroll",
+  "pendulum",
+] as const;
+export type ThemeModelAnimation = (typeof THEME_MODEL_ANIMATIONS)[number];
+export const ThemeModelAnimateSchema = z.enum(THEME_MODEL_ANIMATIONS);
+
+export const ThemeModelInspectableSchema = z
+  .object({
+    name: LocalizedTextSchema,
+    note: LocalizedTextSchema,
+    orbitDistance: z.number().min(0.4).max(8).optional(),
+  })
+  .strict();
+export type ThemeModelInspectable = z.infer<typeof ThemeModelInspectableSchema>;
+
+export const ThemeModelAssetSchema = z
+  .object({
+    id: IdSchema,
+    role: ThemeModelRoleSchema,
+    anchor: ThemeAnchorKindSchema,
+    lod0: z.string().min(1).max(256),
+    lod1: z.string().min(1).max(256),
+    scale: z.number().min(0.05).max(10).optional(),
+    smallRoomScale: z.number().min(0.05).max(10).optional(),
+    yOffset: z.number().min(-2).max(10).optional(),
+    colliderHalfExtents: z
+      .tuple([
+        z.number().min(0.05).max(6),
+        z.number().min(0.05).max(6),
+        z.number().min(0.05).max(6),
+      ])
+      .optional(),
+    inspectable: ThemeModelInspectableSchema.optional(),
+    animate: ThemeModelAnimateSchema.optional(),
+    maxInstances: z.number().int().min(1).max(64).optional(),
+    credit: z
+      .object({
+        author: z.string().min(1).max(120),
+        license: z.string().min(1).max(80),
+        url: z.string().max(300).optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+export type ThemeModelAsset = z.infer<typeof ThemeModelAssetSchema>;
+
 export const ThemeAssetSchema = z
   .object({
     id: IdSchema,
@@ -585,10 +666,10 @@ export const ThemePackSchema = z
         maxTextureMemoryMB: z.number().int(),
         maxDownloadMB: z.number(),
         maxDrawCalls: z.number().int().optional(),
-        downloadKB: z.number().int().min(1).max(350).optional(),
-        textureMB: z.number().int().min(1).max(96).optional(),
-        triangles: z.number().int().min(100).max(120000).optional(),
-        drawCalls: z.number().int().min(1).max(120).optional(),
+        downloadKB: z.number().int().min(1).max(3584).optional(),
+        textureMB: z.number().int().min(1).max(192).optional(),
+        triangles: z.number().int().min(100).max(300000).optional(),
+        drawCalls: z.number().int().min(1).max(150).optional(),
       })
       .strict(),
     quality: z
@@ -599,6 +680,7 @@ export const ThemePackSchema = z
       })
       .strict()
       .optional(),
+    models: z.array(ThemeModelAssetSchema).max(64).optional(),
     assets: z.array(ThemeAssetSchema).min(1),
   })
   .strict();
