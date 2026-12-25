@@ -1,0 +1,28 @@
+{
+  "asset_id": "rp_vault",
+  "theme_id": "renaissance-palazzo",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    3.015,
+    3.01,
+    0.891
+  ],
+  "lod0_tris": 1275,
+  "lod1_tris": 720,
+  "lod0_kb": 59.9,
+  "lod1_kb": 33.6,
+  "lod0_webp_quality": 68,
+  "lod1_webp_quality": 16,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": false,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_vault_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_vault_closeup.png",
+  "elapsed_s": 10.28,
+  "reference_notes": [
+    "Renaissance Palazzo B6.3 architecture (rp_vault)."
+  ]
+}

@@ -201,15 +201,163 @@
     "indoor": true
   },
   "budgets": {
-    "maxTriangles": 120000,
-    "maxTextureMemoryMB": 96,
-    "maxDownloadMB": 0.35,
-    "maxDrawCalls": 120,
-    "downloadKB": 32,
-    "textureMB": 18,
-    "triangles": 26000,
-    "drawCalls": 40
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 48,
+    "triangles": 110000,
+    "drawCalls": 120
   },
+  "models": [
+    {
+      "id": "rp_figure",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/renaissance-palazzo/models/rp_figure_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_figure_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [0.46, 1.15, 0.46],
+      "inspectable": {
+        "name": { "en": "Tiered Palazzo Candelabrum", "ar": "شمعدان القصر متعدد الطبقات" },
+        "note": { "en": "Inspired by Renaissance bronze ceremonial candelabra set atop veined rose marble plinths.", "ar": "مستوحى من شمعدانات البرونز الاحتفالية في عصر النهضة على قواعد من الرخام الوردي." },
+        "orbitDistance": 3.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_column",
+      "role": "arch_column",
+      "anchor": "column_module",
+      "lod0": "themes/renaissance-palazzo/models/rp_column_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_column_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 10,
+      "inspectable": {
+        "name": { "en": "Corinthian Rose Column", "ar": "عمود كورنثي من الرخام الوردي" },
+        "note": { "en": "Inspired by Italian palazzo pilasters topped with gilded acanthus leaves and corner volutes.", "ar": "مستوحى من أعمدة القصور الإيطالية المتوجة بأوراق الأقنثة المذهبة واللفائف الركنية." },
+        "orbitDistance": 3.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_niche",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/renaissance-palazzo/models/rp_niche_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_niche_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "inspectable": {
+        "name": { "en": "Shell-Fluted Archway", "ar": "قوس القصر المصدّف" },
+        "note": { "en": "Inspired by Renaissance semicircular arches trimmed with gilded pilasters and thirteen radiating flutes.", "ar": "مستوحى من أقواس عصر النهضة نصف الدائرية المزينة بإطارات مذهبة وثلاثة عشر ضلعاً." },
+        "orbitDistance": 3.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_lion_l",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/renaissance-palazzo/models/rp_lion_l_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_lion_l_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.42, 0.64],
+      "inspectable": {
+        "name": { "en": "Guardian Stone Lion", "ar": "أسد حجري حارس" },
+        "note": { "en": "Inspired by paired recumbent stone lions flanking Renaissance palazzo entrances.", "ar": "مستوحى من الأسود الحجرية الرابضة التي تحرس مداخل قصور عصر النهضة." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_lion_r",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/renaissance-palazzo/models/rp_lion_r_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_lion_r_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.42, 0.64],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_cassone",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_cassone_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_cassone_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.78, 0.36, 0.34],
+      "inspectable": {
+        "name": { "en": "Carved Walnut Cassone", "ar": "صندوق خشبي منحوت" },
+        "note": { "en": "Inspired by Florentine wedding chests with gilded relief panels, iron locks, and paw feet.", "ar": "مستوحى من الصناديق الفلورنسية المصنوعة من الجوز بألواح مذهبة وأقفال حديدية." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_chair",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/renaissance-palazzo/models/rp_chair_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_chair_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.32, 0.48, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_candelabrum",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/renaissance-palazzo/models/rp_candelabrum_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_candelabrum_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.86, 0.34],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_globe",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_globe_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_globe_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "inspectable": {
+        "name": { "en": "Brass Armillary Sphere", "ar": "كرة فلكية نحاسية" },
+        "note": { "en": "Inspired by scholarly Renaissance brass globes mounted on turned walnut stands.", "ar": "مستوحاة من الكرات الفلكية النحاسية العلمية في عصر النهضة على قواعد خشبية مخروطة." },
+        "orbitDistance": 1.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_majolica",
+      "role": "small",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/renaissance-palazzo/models/rp_majolica_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_majolica_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_rug",
+      "role": "furniture",
+      "anchor": "courtyard_center",
+      "lod0": "themes/renaissance-palazzo/models/rp_rug_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_rug_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
   "assets": [
     { "id": "preview", "type": "webp", "path": "themes/renaissance-palazzo/preview.webp", "source": "file", "license": "original", "status": "final" },
     { "id": "kit_wall", "type": "procedural", "path": "procedural/limewash", "source": "procedural", "license": "original", "status": "final" },

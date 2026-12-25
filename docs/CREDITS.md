@@ -38,4 +38,7 @@ Loaded lazily strictly for 3D gallery wall lettering (`apps/web/src/wallText/fon
 
 ## Phase 9 Part B — Blender 5.3 Original 3D Theme Asset Packs
 - **Egyptian Temple (`egyptian-temple`, 20 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/egyptian-temple/`) using shared B4 PBR materials (`tools/blender/phase9_lib/materials.py`) and B5/B2 pipeline (`recipes.py`, `statues.py`, `pipeline.py`). Assets: `egy_wall`, `egy_column`, `egy_pylon_door`, `egy_ceiling`, `egy_floor`, `egy_colossus_l`, `egy_colossus_r`, `egy_sphinx`, `egy_cat`, `egy_obelisk`, `egy_jars`, `egy_brazier`, `egy_bench`, `egy_baskets`, `egy_offering_table`, `egy_boat_model`, `egy_palm`, `egy_frame_1`, `egy_frame_2`, `egy_frame_3`. (CC0 audit: SMK Open API timed out from build host; Poly Haven returned 0 Egyptian/Sphinx scans.)
+- **Grand Classic Gallery (`grand-gallery`, 17 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/grand-gallery/`, Blender 5.3.1; Medici urn hero per B6.1 fallback `P9-D13`).
+- **Greek and Roman Marble (`greek-roman-marble`, 16 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/greek-roman-marble/`, Blender 5.3.1; winged volute krater hero per B6.2 fallback `P9-D13`).
+- **Renaissance Palazzo (`renaissance-palazzo`, 17 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/renaissance-palazzo/`, Blender 5.3.1; tiered bronze candelabrum hero per B6.3 fallback `P9-D13`).
 

@@ -1,0 +1,28 @@
+{
+  "asset_id": "rp_majolica",
+  "theme_id": "renaissance-palazzo",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.487,
+    0.386,
+    0.608
+  ],
+  "lod0_tris": 1180,
+  "lod1_tris": 287,
+  "lod0_kb": 39.4,
+  "lod1_kb": 23.0,
+  "lod0_webp_quality": 34,
+  "lod1_webp_quality": 56,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_majolica_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_majolica_closeup.png",
+  "elapsed_s": 8.8,
+  "reference_notes": [
+    "Polished Classic batch asset (rp_majolica)."
+  ]
+}

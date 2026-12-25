@@ -1,0 +1,28 @@
+{
+  "asset_id": "gg_bust_a",
+  "theme_id": "grand-gallery",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.56,
+    0.56,
+    1.733
+  ],
+  "lod0_tris": 2816,
+  "lod1_tris": 1216,
+  "lod0_kb": 176.6,
+  "lod1_kb": 70.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 18000,
+  "budget_max_lod1_tris": 4000,
+  "budget_max_kb": 220,
+  "budget_max_lod1_kb": 72,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_bust_a_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_bust_a_closeup.png",
+  "elapsed_s": 7.28,
+  "reference_notes": [
+    "Grand Classic Gallery B6.1 sculpted marble gg_bust_a (original anatomy mesh; external CC0 API unreachable from build host)."
+  ]
+}

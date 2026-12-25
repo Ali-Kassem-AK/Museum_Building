@@ -40,13 +40,13 @@ Legend: `[ ]` todo | `[~]` active | `[x]` accepted (`DONE`) | `[!]` blocked | `[
 ## Stage 3 — Remaining 14 Themes (Gated Behind `T-EGY-GATE`)
 
 ### 3.1 B6.1 Grand Classic Gallery (`gg_`)
-- `[ ]` `T-GG-001` (`gg_wall`), `T-GG-002` (`gg_cornice`), `T-GG-003` (`gg_ceiling`), `T-GG-004` (`gg_floor`), `T-GG-005` (`gg_column`), `T-GG-006` (`gg_door`), `T-GG-007` (HERO `gg_figure`), `T-GG-008` (`gg_bust_a`, `gg_bust_b`), `T-GG-009` (`gg_urn`), `T-GG-010` (`gg_bench`), `T-GG-011` (`gg_chandelier`), `T-GG-012` (`gg_picture_light`, `gg_stanchion`), `T-GG-013` (`gg_frames`), `T-GG-014` (integration + B14 proof + build/tests)
+- `[x]` `T-GG-001` (`gg_wall`), `T-GG-002` (`gg_cornice`), `T-GG-003` (`gg_ceiling`), `T-GG-004` (`gg_floor`), `T-GG-005` (`gg_column`), `T-GG-006` (`gg_door`), `T-GG-007` (HERO `gg_figure`), `T-GG-008` (`gg_bust_a`, `gg_bust_b`), `T-GG-009` (`gg_urn`), `T-GG-010` (`gg_bench`), `T-GG-011` (`gg_chandelier`), `T-GG-012` (`gg_picture_light`, `gg_stanchion`), `T-GG-013` (`gg_frames`), `T-GG-014` (integration + B14 proof + build/tests)
 
 ### 3.2 B6.2 Greek & Roman Marble (`gr_`)
-- `[ ]` `T-GR-001` (`gr_column`), `T-GR-002` (`gr_frieze`), `T-GR-003` (`gr_pediment`), `T-GR-004` (`gr_floor`), `T-GR-005` (`gr_ceiling`), `T-GR-006` (HERO `gr_nike`), `T-GR-007` (`gr_amphora_a`), `T-GR-008` (`gr_krater`), `T-GR-009` (`gr_horsehead`), `T-GR-010` (`gr_philosopher`), `T-GR-011` (`gr_bench`), `T-GR-012` (`gr_tripod`, `gr_laurel`), `T-GR-013` (`gr_frames`), `T-GR-014` (integration + B14 proof + build/tests)
+- `[x]` `T-GR-001` (`gr_column`), `T-GR-002` (`gr_frieze`), `T-GR-003` (`gr_pediment`), `T-GR-004` (`gr_floor`), `T-GR-005` (`gr_ceiling`), `T-GR-006` (HERO `gr_nike`), `T-GR-007` (`gr_amphora_a`), `T-GR-008` (`gr_krater`), `T-GR-009` (`gr_horsehead`), `T-GR-010` (`gr_philosopher`), `T-GR-011` (`gr_bench`), `T-GR-012` (`gr_tripod`, `gr_laurel`), `T-GR-013` (`gr_frames`), `T-GR-014` (integration + B14 proof + build/tests)
 
 ### 3.3 B6.3 Renaissance Palazzo (`rp_`)
-- `[ ]` `T-RP-001` (`rp_column`), `T-RP-002` (`rp_vault`), `T-RP-003` (`rp_niche`), `T-RP-004` (`rp_floor`), `T-RP-005` (`rp_balustrade`), `T-RP-006` (HERO `rp_figure`), `T-RP-007` (`rp_lion_l`, `rp_lion_r`), `T-RP-008` (`rp_cassone`), `T-RP-009` (`rp_chair`), `T-RP-010` (`rp_candelabrum`), `T-RP-011` (`rp_globe`), `T-RP-012` (`rp_majolica`, `rp_rug`), `T-RP-013` (`rp_frames`), `T-RP-014` (integration + B14 proof + build/tests)
+- `[x]` `T-RP-001` (`rp_column`), `T-RP-002` (`rp_vault`), `T-RP-003` (`rp_niche`), `T-RP-004` (`rp_floor`), `T-RP-005` (`rp_balustrade`), `T-RP-006` (HERO `rp_figure`), `T-RP-007` (`rp_lion_l`, `rp_lion_r`), `T-RP-008` (`rp_cassone`), `T-RP-009` (`rp_chair`), `T-RP-010` (`rp_candelabrum`), `T-RP-011` (`rp_globe`), `T-RP-012` (`rp_majolica`, `rp_rug`), `T-RP-013` (`rp_frames`), `T-RP-014` (integration + B14 proof + build/tests)
 
 ### 3.4 B6.4 Gothic Cathedral (`go_`)
 - `[ ]` `T-GO-001` (`go_pier`), `T-GO-002` (`go_vault`), `T-GO-003` (`go_lancet`), `T-GO-004` (HERO `go_rose`), `T-GO-005` (`go_griffin_l`, `go_griffin_r`), `T-GO-006` (`go_chandelier`), `T-GO-007` (`go_candle_stand`), `T-GO-008` (`go_pew`), `T-GO-009` (`go_lectern`), `T-GO-010` (`go_capital_fragment`, `go_iron_gate`), `T-GO-011` (`go_floor`), `T-GO-012` (`go_frames`), `T-GO-013` (integration + B14 proof + build/tests)

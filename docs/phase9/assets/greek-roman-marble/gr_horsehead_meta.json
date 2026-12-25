@@ -1,0 +1,28 @@
+{
+  "asset_id": "gr_horsehead",
+  "theme_id": "greek-roman-marble",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.36,
+    0.717,
+    0.746
+  ],
+  "lod0_tris": 5104,
+  "lod1_tris": 2204,
+  "lod0_kb": 171.3,
+  "lod1_kb": 70.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 56,
+  "budget_max_lod0_tris": 18000,
+  "budget_max_lod1_tris": 4000,
+  "budget_max_kb": 220,
+  "budget_max_lod1_kb": 72,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_horsehead_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_horsehead_closeup.png",
+  "elapsed_s": 8.47,
+  "reference_notes": [
+    "Polished Classic batch asset (gr_horsehead)."
+  ]
+}

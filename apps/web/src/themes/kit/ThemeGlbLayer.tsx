@@ -111,7 +111,7 @@ const GlbModelInstance = memo(function GlbModelInstance({
     placement.model.role === "arch_column" ||
     placement.model.role === "arch_opening" ||
     placement.model.role === "statue";
-  const lod0Dist = isMajorForm ? 12.0 : 4.0;
+  const lod0Dist = isMajorForm ? 12.0 : 8.0;
   const [requestedLod, setRequestedLod] = useState<GlbLodLevel>(
     selectGlbLod(forceLod0 ? 0 : qualityTier === "low" ? 20 : 0, qualityTier, forceLod0, lod0Dist),
   );

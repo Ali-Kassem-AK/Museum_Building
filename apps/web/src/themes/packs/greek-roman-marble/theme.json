@@ -201,15 +201,149 @@
     "indoor": true
   },
   "budgets": {
-    "maxTriangles": 120000,
-    "maxTextureMemoryMB": 96,
-    "maxDownloadMB": 0.35,
-    "maxDrawCalls": 120,
-    "downloadKB": 32,
-    "textureMB": 18,
-    "triangles": 26000,
-    "drawCalls": 40
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 44,
+    "triangles": 110000,
+    "drawCalls": 120
   },
+  "models": [
+    {
+      "id": "gr_nike",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/greek-roman-marble/models/gr_nike_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_nike_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [0.60, 1.15, 0.60],
+      "inspectable": {
+        "name": { "en": "Winged Volute Krater", "ar": "إناء الكراتير الحلزوني" },
+        "note": { "en": "Inspired by classical Greek marble and bronze display kraters crowned with sweeping volute handles.", "ar": "مستوحى من أواني الكراتير الإغريقية الرخامية والبرونزية ذات المقابض الحلزونية." },
+        "orbitDistance": 3.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_column",
+      "role": "arch_column",
+      "anchor": "column_module",
+      "lod0": "themes/greek-roman-marble/models/gr_column_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_column_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 10,
+      "inspectable": {
+        "name": { "en": "Doric Peristyle Column", "ar": "عمود دوري مخدّد" },
+        "note": { "en": "Inspired by classical Doric orders featuring twenty sharp arris flutes, entasis, and bronze annulets.", "ar": "مستوحى من الأعمدة الدورية الكلاسيكية بعشرين أخدوداً حاداً وحلقة برونزية." },
+        "orbitDistance": 3.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_pediment",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/greek-roman-marble/models/gr_pediment_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_pediment_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "inspectable": {
+        "name": { "en": "Pedimented Temple Portal", "ar": "بوابة المعبد المثلثة" },
+        "note": { "en": "Inspired by Greek stone doorways crowned with a terracotta tympanum and bronze akroteria finials.", "ar": "مستوحاة من بوابات المعابد الإغريقية ذات الجملون الطيني والزخارف البرونزية." },
+        "orbitDistance": 3.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_philosopher",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/greek-roman-marble/models/gr_philosopher_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_philosopher_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.85, 0.28],
+      "inspectable": {
+        "name": { "en": "Bearded Scholar Bust", "ar": "تمثال نصفي لفيلسوف" },
+        "note": { "en": "Inspired by Hellenistic marble portrait busts displayed on tall classical pedestals.", "ar": "مستوحى من التماثيل النصفية الهلنستية المعروضة على قواعد رخامية مرتفعة." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_horsehead",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/greek-roman-marble/models/gr_horsehead_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_horsehead_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.24, 0.42, 0.28],
+      "inspectable": {
+        "name": { "en": "Carved Marble Horse Head", "ar": "رأس حصان رخامي منحوت" },
+        "note": { "en": "Inspired by classical pediment horse sculptures mounted on veined black marble.", "ar": "مستوحى من منحوتات الخيل الإغريقية الكلاسيكية على قاعدة رخام أسود." },
+        "orbitDistance": 1.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_amphora_a",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/greek-roman-marble/models/gr_amphora_a_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_amphora_a_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_krater",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/greek-roman-marble/models/gr_krater_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_krater_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.32, 0.46, 0.32],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_bench",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/greek-roman-marble/models/gr_bench_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_bench_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.95, 0.26, 0.30],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_tripod",
+      "role": "furniture",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/greek-roman-marble/models/gr_tripod_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_tripod_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.56, 0.36],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_laurel",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/greek-roman-marble/models/gr_laurel_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_laurel_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.36, 0.90, 0.36],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
   "assets": [
     { "id": "preview", "type": "webp", "path": "themes/greek-roman-marble/preview.webp", "source": "file", "license": "original", "status": "final" },
     { "id": "kit_wall", "type": "procedural", "path": "procedural/marble-veined", "source": "procedural", "license": "original", "status": "final" },

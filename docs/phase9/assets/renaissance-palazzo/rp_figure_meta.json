@@ -1,0 +1,28 @@
+{
+  "asset_id": "rp_figure",
+  "theme_id": "renaissance-palazzo",
+  "asset_class": "hero",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.0,
+    0.876,
+    2.3
+  ],
+  "lod0_tris": 5496,
+  "lod1_tris": 2373,
+  "lod0_kb": 226.0,
+  "lod1_kb": 98.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 40000,
+  "budget_max_lod1_tris": 10000,
+  "budget_max_kb": 450,
+  "budget_max_lod1_kb": 130,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_figure_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_figure_closeup.png",
+  "elapsed_s": 7.23,
+  "reference_notes": [
+    "Polished Classic batch asset (rp_figure)."
+  ]
+}

@@ -40,14 +40,14 @@
     "aoDarkenAmount": 0.18
   },
   "lighting": {
-    "ambient": { "color": "#FFF1DC", "intensity": 0.55 },
-    "key": { "color": "#FFE3B3", "intensity": 0.8, "direction": [-0.45, -1, -0.35], "castShadows": false },
+    "ambient": { "color": "#FFF1DC", "intensity": 0.72 },
+    "key": { "color": "#FFE3B3", "intensity": 1.05, "direction": [-0.45, -1, -0.35], "castShadows": false },
     "artworkSpot": { "color": "#FFF2D8", "intensity": 2.2, "angleDeg": 38, "penumbra": 0.6 },
     "artworkPool": { "color": "#FFF0D0", "intensity": 0.95, "radius": 1.3, "opacity": 0.34 },
-    "hemisphere": { "sky": "#FFF5E4", "ground": "#7A5536", "intensity": 0.38 },
+    "hemisphere": { "sky": "#FFF5E4", "ground": "#7A5536", "intensity": 0.46 },
     "timeOfDay": ["day", "golden"],
     "shadows": false,
-    "mobile": { "ambientBoost": 1.12, "keyMultiplier": 0.96 }
+    "mobile": { "ambientBoost": 1.12, "keyMultiplier": 0.98 }
   },
   "skybox": { "type": "gradient", "colorTop": "#E5DBC6", "colorBottom": "#F4EFE4" },
   "sky": {
@@ -191,15 +191,148 @@
     "indoor": true
   },
   "budgets": {
-    "maxTriangles": 120000,
-    "maxTextureMemoryMB": 96,
-    "maxDownloadMB": 0.35,
-    "maxDrawCalls": 120,
-    "downloadKB": 32,
-    "textureMB": 18,
-    "triangles": 24000,
-    "drawCalls": 38
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1450,
+    "textureMB": 48,
+    "triangles": 120000,
+    "drawCalls": 120
   },
+  "models": [
+    {
+      "id": "gg_figure",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/grand-gallery/models/gg_figure_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_figure_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [0.58, 1.30, 0.58],
+      "inspectable": {
+        "name": { "en": "Monumental Medici Urn", "ar": "إناء ميديتشي الرخامي" },
+        "note": { "en": "Inspired by classical white marble campaniform urns mounted on stepped pedestals with gilded bronze handles.", "ar": "مستوحى من أواني ميديتشي الرخامية الكلاسيكية بمقابض برونزية مذهبة وقاعدة مدرجة." },
+        "orbitDistance": 3.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_column",
+      "role": "arch_column",
+      "anchor": "column_module",
+      "lod0": "themes/grand-gallery/models/gg_column_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_column_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 10,
+      "inspectable": {
+        "name": { "en": "Ionic Fluted Column", "ar": "عمود أيوني مخدّد" },
+        "note": { "en": "Inspired by neoclassical gallery orders featuring Attic bases, gilded echinus rings, and spiral volutes.", "ar": "مستوحى من الأعمدة الكلاسيكية الجديدة بحلزونات مذهبة وتاج أيوني." },
+        "orbitDistance": 3.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_door",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/grand-gallery/models/gg_door_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_door_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "inspectable": {
+        "name": { "en": "Pedimented Gallery Doorway", "ar": "بوابة المعرض المتوجة" },
+        "note": { "en": "Inspired by grand museum portals with three-fascia architraves, console brackets, and a triangular pediment.", "ar": "مستوحاة من بوابات المتاحف الكلاسيكية بإطار ثلاثي وجملون مثلث." },
+        "orbitDistance": 3.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_bust_a",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/grand-gallery/models/gg_bust_a_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_bust_a_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.30, 0.85, 0.30],
+      "inspectable": {
+        "name": { "en": "Classical Marble Bust (A)", "ar": "تمثال نصفي رخامي (أ)" },
+        "note": { "en": "Inspired by neoclassical gallery portrait busts resting on fluted marble pedestals.", "ar": "مستوحى من التماثيل النصفية الكلاسيكية على قواعد رخامية مخددة." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_bust_b",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/grand-gallery/models/gg_bust_b_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_bust_b_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.30, 0.85, 0.30],
+      "inspectable": {
+        "name": { "en": "Bearded Scholar Bust (B)", "ar": "تمثال نصفي لعالم ملتحٍ (ب)" },
+        "note": { "en": "Inspired by nineteenth-century museum casts displayed along grand enfilade galleries.", "ar": "مستوحى من تماثيل القاعات الكلاسيكية المعروضة على جانبي الممرات." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_urn",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/grand-gallery/models/gg_urn_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_urn_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.28, 0.48, 0.28],
+      "inspectable": {
+        "name": { "en": "Cobalt and Gold Porcelain Urn", "ar": "إناء خزفي أزرق ومذهب" },
+        "note": { "en": "Inspired by glazed cobalt display vases mounted with gilt bronze handles and finials.", "ar": "مستوحى من الأواني الخزفية المزججة باللازوردي والمزينة بالبرونز المذهب." },
+        "orbitDistance": 1.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_bench",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_bench_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_bench_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.80, 0.24, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_chandelier",
+      "role": "furniture",
+      "anchor": "ceiling_center",
+      "lod0": "themes/grand-gallery/models/gg_chandelier_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_chandelier_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -1.10,
+      "maxInstances": 4,
+      "inspectable": {
+        "name": { "en": "Eight-Arm Brass Chandelier", "ar": "ثريا نحاسية بثماني أذرع" },
+        "note": { "en": "Inspired by classic salon chandeliers with scrolled arms, wax tapers, and faceted drops.", "ar": "مستوحاة من ثريات الصالونات الكلاسيكية بأذرع منحنية وبلورات متدلية." },
+        "orbitDistance": 2.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_stanchion",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_stanchion_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_stanchion_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
   "assets": [
     { "id": "preview", "type": "webp", "path": "themes/grand-gallery/preview.webp", "source": "file", "license": "original", "status": "final" },
     { "id": "kit_wall", "type": "procedural", "path": "procedural/plaster", "source": "procedural", "license": "original", "status": "final" },

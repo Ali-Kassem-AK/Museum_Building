@@ -136,6 +136,7 @@ def _decimate_to_limit(
         mod = obj.modifiers.new("LODDecimate", "DECIMATE")
         mod.decimate_type = "COLLAPSE"
         mod.ratio = ratio
+        mod.delimit = {"MATERIAL", "SEAM"}
         mod.use_collapse_triangulate = True
         bpy.ops.object.select_all(action="DESELECT")
         obj.select_set(True)
@@ -297,6 +298,7 @@ def bake_pbr_maps_for_object(
     def _make_baked_mat(mat_name: str, metallic_val: float) -> bpy.types.Material:
         bm = bpy.data.materials.new(mat_name)
         bm.use_nodes = True
+        bm.use_backface_culling = False
         nt = bm.node_tree
         nt.nodes.clear()
         out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -670,8 +672,11 @@ def export_asset_pipeline(
         else:
             lod1_tris = lod0_tris
     else:
-        lod1_target = min(budget.lod1_max, max(200, int(lod0_tris * 0.45)))
-        lod1_tris = _decimate_to_limit(lod1, lod1_target, allow_weld=True, allow_dissolve=True)
+        if lod0_tris <= budget.lod1_max:
+            lod1_tris = lod0_tris
+        else:
+            lod1_target = budget.lod1_max
+            lod1_tris = _decimate_to_limit(lod1, lod1_target, allow_weld=False, allow_dissolve=False)
 
     def _downscale_obj_images(target_obj: bpy.types.Object, a_cap: int, x_cap: int) -> None:
         seen_imgs: set[bpy.types.Image] = set()
@@ -745,17 +750,17 @@ def export_asset_pipeline(
     if lod1_kb > budget.lod1_max_kb and (albedo_cap > 256 or aux_cap > 128):
         _downscale_obj_images(lod1, 256, 128)
         lod1_kb, lod1_q = _export_glb_meshopt(lod1, lod1_path, budget.lod1_max_kb)
-    if lod1_kb > budget.lod1_max_kb and asset_class == "arch":
+    if lod1_kb > budget.lod1_max_kb and asset_class in ("arch", "furniture", "small"):
         _downscale_obj_images(lod1, 128, 64)
         lod1_kb, lod1_q = _export_glb_meshopt(lod1, lod1_path, budget.lod1_max_kb)
-    if lod1_kb > budget.lod1_max_kb and asset_class == "arch":
+    if lod1_kb > budget.lod1_max_kb and asset_class in ("arch", "furniture", "small"):
         _downscale_obj_images(lod1, 96, 48)
         lod1_kb, lod1_q = _export_glb_meshopt(lod1, lod1_path, budget.lod1_max_kb)
     if lod1_kb > budget.lod1_max_kb and lod1_tris > (850 if asset_class == "arch" else 600):
         lod1_tris = _decimate_to_limit(
             lod1,
             max(750 if asset_class == "arch" else 450, int(lod1_tris * 0.72)),
-            allow_weld=(asset_class != "arch"),
+            allow_weld=False,
             allow_dissolve=False,
         )
         lod1_kb, lod1_q = _export_glb_meshopt(lod1, lod1_path, budget.lod1_max_kb)

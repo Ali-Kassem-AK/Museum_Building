@@ -1,0 +1,28 @@
+{
+  "asset_id": "gr_amphora_a",
+  "theme_id": "greek-roman-marble",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.501,
+    0.453,
+    0.8
+  ],
+  "lod0_tris": 1180,
+  "lod1_tris": 288,
+  "lod0_kb": 38.9,
+  "lod1_kb": 21.3,
+  "lod0_webp_quality": 34,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_amphora_a_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_amphora_a_closeup.png",
+  "elapsed_s": 6.56,
+  "reference_notes": [
+    "Greek and Roman Marble B6.2 asset (gr_amphora_a)."
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "asset_id": "gg_cornice",
+  "theme_id": "grand-gallery",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.0,
+    0.28,
+    0.317
+  ],
+  "lod0_tris": 924,
+  "lod1_tris": 720,
+  "lod0_kb": 54.7,
+  "lod1_kb": 30.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 44,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_cornice_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_cornice_closeup.png",
+  "elapsed_s": 7.29,
+  "reference_notes": [
+    "Grand Classic Gallery B6.1 architectural module (gg_cornice)."
+  ]
+}

@@ -163,6 +163,8 @@ function prepareLoadedTemplate(
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     const nextMats = mats.map((m) => {
       if (!(m instanceof THREE.Material)) return m;
+      // Open revolved rims/stems/petals exported from Blender must never suffer backface culling gaps.
+      m.side = THREE.DoubleSide;
       tuneMaterialTextures(m, maxAniso);
       if (useLambert && m instanceof THREE.MeshStandardMaterial) {
         const lam = new THREE.MeshLambertMaterial({
@@ -172,7 +174,7 @@ function prepareLoadedTemplate(
           transparent: m.transparent,
           opacity: m.opacity,
           alphaTest: m.alphaTest,
-          side: m.side,
+          side: THREE.DoubleSide,
         });
         m.dispose();
         return lam;

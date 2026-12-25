@@ -354,6 +354,7 @@ export function resolveThemeAnchorPlacements(
         }
         for (const [cx, cz] of cols) {
           if (placed >= maxInst) break;
+          if (isTooCloseToDoor(cx, cz, layout, 0.85)) continue;
           if (pushPlacement(model, placed, [cx, yOff, cz], 0, baseScale, true, rm.height)) {
             placed += 1;
           }
@@ -366,11 +367,13 @@ export function resolveThemeAnchorPlacements(
       let placed = 0;
       for (let ri = 0; ri < roomsOrdered.length && placed < maxInst; ri += 1) {
         const rb = roomBounds(roomsOrdered[ri]!);
+        const padX = Math.min(1.42, rb.w * 0.26);
+        const padZ = Math.min(1.42, rb.d * 0.26);
         const corners: Array<[number, number, number]> = [
-          [rb.minX + 0.95, rb.minZ + 0.95, Math.PI * 0.25],
-          [rb.maxX - 0.95, rb.minZ + 0.95, -Math.PI * 0.25],
-          [rb.minX + 0.95, rb.maxZ - 0.95, Math.PI * 0.75],
-          [rb.maxX - 0.95, rb.maxZ - 0.95, -Math.PI * 0.75],
+          [rb.minX + padX, rb.minZ + padZ, Math.PI * 0.25],
+          [rb.maxX - padX, rb.minZ + padZ, -Math.PI * 0.25],
+          [rb.minX + padX, rb.maxZ - padZ, Math.PI * 0.75],
+          [rb.maxX - padX, rb.maxZ - padZ, -Math.PI * 0.75],
         ];
         for (let ci = 0; ci < 4 && placed < maxInst; ci += 1) {
           const [cx, cz, ry] = corners[(cornerCursor + ci) % 4]!;

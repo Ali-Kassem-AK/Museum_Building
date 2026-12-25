@@ -1,0 +1,36 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "metrics": [
+    {
+      "themeId": "greek-roman-marble",
+      "category": "classic",
+      "previewKB": 15.7,
+      "meanWallLuminance": 0.729,
+      "heroPlaced": true,
+      "heroInFrustum": true,
+      "glbExpected": 10,
+      "glbLoaded": 10,
+      "glbFailed": 0,
+      "desktop": {
+        "drawCalls": 24,
+        "triangles": 15088,
+        "textures": 48,
+        "geometries": 32,
+        "heapMB": 15.4,
+        "avgFps": 3,
+        "propsPlaced": 15,
+        "propColliders": 28
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 19,
+        "triangles": 13260,
+        "textures": 20,
+        "heapMB": 12.8,
+        "avgFps": 4
+      }
+    }
+  ],
+  "violations": []
+}
