@@ -1,0 +1,50 @@
+[
+  {
+    "id": "avatar_male_classic",
+    "base": "male",
+    "hairStyleId": "m-side-part",
+    "outfitId": "m-blazer",
+    "height_m": 1.686,
+    "tris": 8048,
+    "kb": 89.3,
+    "budget_ok": true,
+    "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\avatars\\avatar_male_classic_turntable.png",
+    "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\avatars\\avatar_male_classic_closeup.png"
+  },
+  {
+    "id": "avatar_female_classic",
+    "base": "female",
+    "hairStyleId": "f-long-straight",
+    "outfitId": "f-midi-dress",
+    "height_m": 1.626,
+    "tris": 7680,
+    "kb": 84.0,
+    "budget_ok": true,
+    "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\avatars\\avatar_female_classic_turntable.png",
+    "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\avatars\\avatar_female_classic_closeup.png"
+  },
+  {
+    "id": "avatar_female_hijab",
+    "base": "female",
+    "hairStyleId": "f-hijab",
+    "outfitId": "f-abaya-modern",
+    "height_m": 1.645,
+    "tris": 5384,
+    "kb": 64.1,
+    "budget_ok": true,
+    "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\avatars\\avatar_female_hijab_turntable.png",
+    "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\avatars\\avatar_female_hijab_closeup.png"
+  },
+  {
+    "id": "avatar_male_hoodie",
+    "base": "male",
+    "hairStyleId": "m-curly",
+    "outfitId": "m-hoodie",
+    "height_m": 1.69,
+    "tris": 8320,
+    "kb": 92.1,
+    "budget_ok": true,
+    "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\avatars\\avatar_male_hoodie_turntable.png",
+    "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\avatars\\avatar_male_hoodie_closeup.png"
+  }
+]

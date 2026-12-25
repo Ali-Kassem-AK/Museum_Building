@@ -173,7 +173,7 @@ def build_ad_gazelles() -> bpy.types.Object:
         p.append(body)
         # Rear legs & forward tucked leaping legs connecting cleanly to plinth
         p.append(make_tube_along_points(f"adgz_rl_{sx}", [(sx - 0.22, y_off, 0.42 + z_lift), (sx - 0.32, y_off, 0.22)], radii=[0.022, 0.012], sides=6, mat=m["bronze"]))
-        p.append(make_tube_along_points(f"adgz_fl_{sx}", [(sx + 0.16, y_off, 0.58 + z_lift), (sx + 0.30, y_off, 0.42 + z_lift), (sx + 0.22, y_off, 0.22)], radii=[0.020, 0.014, 0.011], sides=6, mat=m["bronze"]))
+        p.append(make_tube_along_points(f"adgz_fl_{sx}", [(sx + 0.12, y_off, 0.62 + z_lift), (sx + 0.27, y_off, 0.44 + z_lift), (sx + 0.20, y_off, 0.22)], radii=[0.022, 0.015, 0.012], sides=6, mat=m["bronze"]))
         # Tapered head + twin swept curved Art Deco brass horns
         hd = make_tube_along_points(f"adgz_h_{sx}", [(sx + 0.24, y_off, 0.79 + z_lift), (sx + 0.36, y_off, 0.77 + z_lift)], radii=[0.032, 0.016], sides=8, mat=m["gold"])
         p.append(hd)

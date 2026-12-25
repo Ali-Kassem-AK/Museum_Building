@@ -98,8 +98,8 @@ def build_is_arcade() -> bpy.types.Object:
     hw, dh = 1.10, 2.28
     p = []
     for sx in (-1.0, 1.0):
-        # Outer limestone pier + turquoise tile trim
-        p.append(make_beveled_box(f"isa_p_{sx}", (0.30, 0.44, dh + 1.15), (sx * (hw + 0.30), 0.0, (dh + 1.15) * 0.5), bevel=0.012, segments=1, mat=m["limestone"]))
+        # Outer limestone pier + turquoise tile trim (flush into frieze header)
+        p.append(make_beveled_box(f"isa_p_{sx}", (0.30, 0.44, dh + 1.36), (sx * (hw + 0.30), 0.0, (dh + 1.36) * 0.5), bevel=0.012, segments=1, mat=m["limestone"]))
         # Slender twin marble shafts
         for sy in (-0.11, 0.11):
             sh = revolve_profile(f"isa_c_{sx}_{sy}", [(0.085, 0.0), (0.085, 0.14), (0.055, 0.22), (0.052, 1.98), (0.075, 2.12), (0.095, 2.24)], segments=14, mat=m["marble_white"])
@@ -133,29 +133,25 @@ def build_is_arcade() -> bpy.types.Object:
 def build_is_dado() -> bpy.types.Object:
     m = is_mats()
     p = [
-        make_beveled_box("isd_bg", (3.0, 0.18, 1.12), (0.0, 0.0, 0.56), bevel=0.006, segments=1, mat=m["limestone"]),
-        make_beveled_box("isd_cap", (3.0, 0.22, 0.06), (0.0, 0.0, 1.13), bevel=0.008, segments=1, mat=m["brass"]),
+        make_beveled_box("isd_bg", (3.0, 0.18, 1.12), (0.0, 0.0, 0.56), bevel=0.004, segments=1, mat=m["limestone"]),
+        make_beveled_box("isd_cap", (3.0, 0.22, 0.06), (0.0, 0.0, 1.13), bevel=0.004, segments=1, mat=m["brass"]),
     ]
-    for sx in (-1.0, 0.0, 1.0):
-        st = _star_ring(f"isd_st_{sx}", 0.36, 0.19, 8, -0.025, 0.025, m["turquoise"] if sx != 0.0 else m["cobalt"])
+    for sx in (-0.95, 0.0, 0.95):
+        st = _star_ring(f"isd_st_{sx}", 0.34, 0.18, 8, -0.022, 0.022, m["turquoise"] if sx != 0.0 else m["cobalt"])
         st.rotation_euler.x = math.pi * 0.5
         st.location = (sx, -0.095, 0.58)
         p.append(st)
-        st2 = _star_ring(f"isd_si_{sx}", 0.16, 0.09, 8, -0.032, 0.032, m["brass"])
-        st2.rotation_euler.x = math.pi * 0.5
-        st2.location = (sx, -0.10, 0.58)
-        p.append(st2)
     return join_objects(p, "is_dado")
 
 
 def build_is_muqarnas_corner() -> bpy.types.Object:
     m = is_mats()
     p = []
-    # 3 tiers of stepped honeycomb muqarnas niche cells
-    for ti, (z, r, cnt) in enumerate(((0.0, 0.22, 4), (0.18, 0.36, 6), (0.36, 0.52, 8))):
+    # 3 tiers of stepped honeycomb muqarnas niche cells (budget-tuned <= 30 KB LOD1)
+    for ti, (z, r, cnt) in enumerate(((0.0, 0.22, 3), (0.18, 0.36, 4), (0.36, 0.52, 5))):
         for i in range(cnt):
             a = (i / cnt) * math.pi * 0.5
-            cell = make_beveled_box(f"ismq_{ti}_{i}", (0.14, 0.14, 0.20), (math.cos(a) * r, math.sin(a) * r, z + 0.10), bevel=0.012, segments=1, mat=m["limestone"] if (i + ti) % 2 == 0 else m["turquoise"])
+            cell = make_beveled_box(f"ismq_{ti}_{i}", (0.15, 0.15, 0.20), (math.cos(a) * r, math.sin(a) * r, z + 0.10), bevel=0.006, segments=1, mat=m["limestone"] if (i + ti) % 2 == 0 else m["turquoise"])
             cell.rotation_euler.z = a
             p.append(cell)
     return join_objects(p, "is_muqarnas_corner")

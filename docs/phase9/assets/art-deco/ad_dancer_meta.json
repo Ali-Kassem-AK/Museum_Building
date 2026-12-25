@@ -1,0 +1,28 @@
+{
+  "asset_id": "ad_dancer",
+  "theme_id": "art-deco",
+  "asset_class": "hero",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.88,
+    0.88,
+    2.06
+  ],
+  "lod0_tris": 756,
+  "lod1_tris": 756,
+  "lod0_kb": 94.3,
+  "lod1_kb": 49.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 40000,
+  "budget_max_lod1_tris": 10000,
+  "budget_max_kb": 450,
+  "budget_max_lod1_kb": 130,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_dancer_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_dancer_closeup.png",
+  "elapsed_s": 7.15,
+  "reference_notes": [
+    "Art Deco B6.7 asset (ad_dancer)."
+  ]
+}

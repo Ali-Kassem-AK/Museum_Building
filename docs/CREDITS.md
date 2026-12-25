@@ -41,4 +41,18 @@ Loaded lazily strictly for 3D gallery wall lettering (`apps/web/src/wallText/fon
 - **Grand Classic Gallery (`grand-gallery`, 17 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/grand-gallery/`, Blender 5.3.1; Medici urn hero per B6.1 fallback `P9-D13`).
 - **Greek and Roman Marble (`greek-roman-marble`, 16 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/greek-roman-marble/`, Blender 5.3.1; winged volute krater hero per B6.2 fallback `P9-D13`).
 - **Renaissance Palazzo (`renaissance-palazzo`, 17 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/renaissance-palazzo/`, Blender 5.3.1; tiered bronze candelabrum hero per B6.3 fallback `P9-D13`).
+- **Gothic Cathedral (`gothic-cathedral`, 16 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/gothic-cathedral/`, Blender 5.3.1; stained-glass rose window hero, zero religious figures).
+- **White Cube (`white-cube`, 13 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/white-cube/`, Blender 5.3.1; continuous marble ribbon loop hero).
+- **Industrial Loft (`industrial-loft`, 18 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/industrial-loft/`, Blender 5.3.1; true-tooth kinetic gear sculpture hero).
+- **Art Deco (`art-deco`, 16 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/art-deco/`, Blender 5.3.1; stepped fountain-vase hero per B6.7 fallback `P9-D13`).
+- **Scandinavian Cozy (`scandinavian-cozy`, 19 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/scandinavian-cozy/`, Blender 5.3.1; tall ceramic tiled kakelugn stove hero).
+- **Islamic Geometric Courtyard (`islamic-geometric-courtyard`, 20 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/islamic-geometric-courtyard/`, Blender 5.3.1; pure geometry only — zero figures, animals, or sacred text).
+- **Japanese Zen (`japanese-zen`, 20 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/japanese-zen/`, Blender 5.3.1; five-tier granite pagoda lantern & raked-gravel garden hero).
+- **Moroccan Riad (`moroccan-riad`, 18 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/moroccan-riad/`, Blender 5.3.1; tiled zellige wall fountain hero, zero statues).
+- **Cherry Blossom Garden (`cherry-blossom-garden`, 20 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/cherry-blossom-garden/`, Blender 5.3.1; great sakura tree hero & vermilion arbor).
+- **Starry Night (`starry-night`, 16 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/starry-night/`, Blender 5.3.1; celestial brass orrery hero, zero painting imitation).
+- **Cozy Cottage (`cozy-cottage`, 19 GLB assets, `license: "original"`):** Authored in Python (`tools/blender/themes/cozy-cottage/`, Blender 5.3.1; fieldstone hearth fireplace hero & woven basket fallback).
+- **B10 Stylized Avatars (`apps/web/public/avatars/`, 4 showcase + 5 modular single-primitive vertex-masked GLBs, `license: "original"`):** Authored in Python (`tools/blender/avatars/build_avatars.py`, `export_modular_parts.py`, Blender 5.3.1).
+
+
 

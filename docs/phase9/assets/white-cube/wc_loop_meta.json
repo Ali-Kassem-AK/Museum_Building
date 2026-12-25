@@ -1,0 +1,28 @@
+{
+  "asset_id": "wc_loop",
+  "theme_id": "white-cube",
+  "asset_class": "hero",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.41,
+    0.94,
+    2.176
+  ],
+  "lod0_tris": 1064,
+  "lod1_tris": 1064,
+  "lod0_kb": 121.6,
+  "lod1_kb": 46.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 40000,
+  "budget_max_lod1_tris": 10000,
+  "budget_max_kb": 450,
+  "budget_max_lod1_kb": 130,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_loop_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_loop_closeup.png",
+  "elapsed_s": 6.99,
+  "reference_notes": [
+    "White Cube B6.5 minimalist asset (wc_loop)."
+  ]
+}

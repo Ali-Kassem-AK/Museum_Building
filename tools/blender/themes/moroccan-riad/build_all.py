@@ -71,7 +71,7 @@ def build_mr_arch() -> bpy.types.Object:
     hw, dh = 1.08, 2.26
     p = []
     for sx in (-1.0, 1.0):
-        p.append(make_beveled_box(f"mra_p_{sx}", (0.28, 0.42, dh + 1.05), (sx * (hw + 0.26), 0.0, (dh + 1.05) * 0.5), bevel=0.012, segments=1, mat=m["plaster"]))
+        p.append(make_beveled_box(f"mra_p_{sx}", (0.28, 0.42, dh + 1.36), (sx * (hw + 0.26), 0.0, (dh + 1.36) * 0.5), bevel=0.012, segments=1, mat=m["plaster"]))
         sh = revolve_profile(f"mra_c_{sx}", [(0.09, 0.0), (0.09, 0.16), (0.06, 0.26), (0.056, 2.02), (0.085, 2.20)], segments=14, mat=m["marble_white"])
         sh.location = (sx * (hw + 0.08), 0.0, 0.0)
         p.append(sh)
@@ -88,11 +88,11 @@ def build_mr_arch() -> bpy.types.Object:
 def build_mr_zellige_dado() -> bpy.types.Object:
     m = mr_mats()
     mats_cycle = [m["green"], m["plaster"], m["saffron"], m["majorelle"]]
-    p = [make_beveled_box("mrz_bg", (3.0, 0.16, 1.12), (0.0, 0.0, 0.56), bevel=0.004, segments=1, mat=m["plaster"])]
-    for ix in range(12):
-        for iz in range(4):
+    p = [make_beveled_box("mrz_bg", (3.0, 0.16, 1.12), (0.0, 0.0, 0.56), bevel=0.0, segments=1, mat=m["plaster"])]
+    for ix in range(6):
+        for iz in range(2):
             tm = mats_cycle[(ix + iz) % 4]
-            p.append(make_beveled_box(f"mrz_{ix}_{iz}", (0.22, 0.04, 0.22), (-1.32 + ix * 0.24, -0.09, 0.18 + iz * 0.25), bevel=0.006, segments=1, mat=tm))
+            p.append(make_beveled_box(f"mrz_{ix}_{iz}", (0.44, 0.035, 0.44), (-1.20 + ix * 0.48, -0.09, 0.32 + iz * 0.48), bevel=0.0, segments=1, mat=tm))
     return join_objects(p, "mr_zellige_dado")
 
 

@@ -1,0 +1,36 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "metrics": [
+    {
+      "themeId": "scandinavian-cozy",
+      "category": "modern",
+      "previewKB": 8.9,
+      "meanWallLuminance": 0.786,
+      "heroPlaced": true,
+      "heroInFrustum": true,
+      "glbExpected": 10,
+      "glbLoaded": 10,
+      "glbFailed": 0,
+      "desktop": {
+        "drawCalls": 20,
+        "triangles": 7982,
+        "textures": 53,
+        "geometries": 27,
+        "heapMB": 16.3,
+        "avgFps": 4,
+        "propsPlaced": 22,
+        "propColliders": 30
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 16,
+        "triangles": 7414,
+        "textures": 22,
+        "heapMB": 13.6,
+        "avgFps": 4
+      }
+    }
+  ],
+  "violations": []
+}

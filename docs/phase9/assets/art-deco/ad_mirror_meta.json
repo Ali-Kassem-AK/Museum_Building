@@ -1,0 +1,28 @@
+{
+  "asset_id": "ad_mirror",
+  "theme_id": "art-deco",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.112,
+    0.04,
+    1.112
+  ],
+  "lod0_tris": 744,
+  "lod1_tris": 288,
+  "lod0_kb": 38.8,
+  "lod1_kb": 21.7,
+  "lod0_webp_quality": 68,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_mirror_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_mirror_closeup.png",
+  "elapsed_s": 6.23,
+  "reference_notes": [
+    "Art Deco B6.7 asset (ad_mirror)."
+  ]
+}

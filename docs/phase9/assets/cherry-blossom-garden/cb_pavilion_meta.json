@@ -1,0 +1,28 @@
+{
+  "asset_id": "cb_pavilion",
+  "theme_id": "cherry-blossom-garden",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    2.1,
+    2.1,
+    2.09
+  ],
+  "lod0_tris": 340,
+  "lod1_tris": 340,
+  "lod0_kb": 16.0,
+  "lod1_kb": 13.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_max_lod1_kb": 40,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_pavilion_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_pavilion_closeup.png",
+  "elapsed_s": 12.56,
+  "reference_notes": [
+    "Cherry Blossom Garden B6.13 asset (cb_pavilion)."
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "asset_id": "cb_great_sakura",
+  "theme_id": "cherry-blossom-garden",
+  "asset_class": "hero",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    3.389,
+    3.0,
+    4.056
+  ],
+  "lod0_tris": 3490,
+  "lod1_tris": 3490,
+  "lod0_kb": 148.1,
+  "lod1_kb": 95.9,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 40000,
+  "budget_max_lod1_tris": 10000,
+  "budget_max_kb": 450,
+  "budget_max_lod1_kb": 130,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_great_sakura_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_great_sakura_closeup.png",
+  "elapsed_s": 14.32,
+  "reference_notes": [
+    "Cherry Blossom Garden B6.13 asset (cb_great_sakura)."
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "metrics": [
+    {
+      "themeId": "industrial-loft",
+      "category": "modern",
+      "previewKB": 19.7,
+      "meanWallLuminance": 0.621,
+      "heroPlaced": true,
+      "heroInFrustum": true,
+      "glbExpected": 10,
+      "glbLoaded": 10,
+      "glbFailed": 0,
+      "desktop": {
+        "drawCalls": 23,
+        "triangles": 15852,
+        "textures": 52,
+        "geometries": 32,
+        "heapMB": 15.4,
+        "avgFps": 3,
+        "propsPlaced": 14,
+        "propColliders": 25
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 20,
+        "triangles": 14786,
+        "textures": 22,
+        "heapMB": 13.6,
+        "avgFps": 5
+      }
+    }
+  ],
+  "violations": []
+}

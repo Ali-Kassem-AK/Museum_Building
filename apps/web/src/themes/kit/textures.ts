@@ -631,24 +631,41 @@ function paintFloorTexture(
     ctx.strokeRect(0, 0, size, size);
     ctx.globalAlpha = 1;
   } else if (pattern === "chevron-inlay") {
-    ctx.fillStyle = "#181A1C";
+    // B6.7: solid alternating black & ivory chevron bands with brass frame border (zero thin moiré lines)
+    const darkHex = "#1B1B1D";
+    const ivoryHex = mixHex(altHex, "#E8DFC8", 0.5);
+    ctx.fillStyle = darkHex;
     ctx.fillRect(0, 0, size, size);
-    const stripes = 6;
-    const sw = size / stripes;
-    ctx.strokeStyle = mixHex(altHex, "#706B60", 0.38);
-    ctx.lineWidth = Math.max(2, size * 0.011);
-    for (let i = -2; i <= stripes + 2; i += 1) {
-      const y = i * sw;
+    const bands = 4;
+    const bandH = size / bands;
+    const tipDrop = bandH * 0.65;
+    for (let i = -2; i <= bands + 2; i += 1) {
+      const y = i * bandH;
+      ctx.fillStyle = i % 2 === 0 ? ivoryHex : darkHex;
       ctx.beginPath();
       ctx.moveTo(0, y);
-      ctx.lineTo(size * 0.5, y + sw * 0.85);
+      ctx.lineTo(size * 0.5, y + tipDrop);
       ctx.lineTo(size, y);
-      ctx.stroke();
+      ctx.lineTo(size, y + bandH);
+      ctx.lineTo(size * 0.5, y + bandH + tipDrop);
+      ctx.lineTo(0, y + bandH);
+      ctx.closePath();
+      ctx.fill();
     }
+    // Subtle satin brass border around tile module (12 cm visual proportion, soft alpha to avoid aliasing)
+    const bw = Math.max(4, size * 0.032);
     ctx.strokeStyle = accentHex;
-    ctx.globalAlpha = 0.5;
-    ctx.lineWidth = Math.max(1.2, size * 0.005);
-    ctx.strokeRect(size * 0.04, size * 0.04, size * 0.92, size * 0.92);
+    ctx.globalAlpha = 0.82;
+    ctx.lineWidth = bw;
+    ctx.strokeRect(bw * 0.5, bw * 0.5, size - bw, size - bw);
+    // Subtle center chevron seam line for inlay realism
+    ctx.strokeStyle = shiftHex(darkHex, 14);
+    ctx.globalAlpha = 0.22;
+    ctx.lineWidth = Math.max(2, size * 0.008);
+    ctx.beginPath();
+    ctx.moveTo(size * 0.5, 0);
+    ctx.lineTo(size * 0.5, size);
+    ctx.stroke();
     ctx.globalAlpha = 1;
   } else if (pattern === "grass-path" || pattern === "stepping-stones") {
     paintSoftGrain(ctx, size, baseHex, rng, 12, 46);

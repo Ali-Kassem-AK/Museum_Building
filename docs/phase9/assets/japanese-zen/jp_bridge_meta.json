@@ -1,0 +1,28 @@
+{
+  "asset_id": "jp_bridge",
+  "theme_id": "japanese-zen",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.98,
+    0.9,
+    0.25
+  ],
+  "lod0_tris": 396,
+  "lod1_tris": 396,
+  "lod0_kb": 19.4,
+  "lod1_kb": 16.9,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_max_lod1_kb": 40,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_bridge_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_bridge_closeup.png",
+  "elapsed_s": 12.18,
+  "reference_notes": [
+    "Japanese Zen B6.11 asset (jp_bridge)."
+  ]
+}

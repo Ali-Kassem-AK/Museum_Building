@@ -679,14 +679,14 @@ export const THEME_MANIFEST: readonly ThemeManifestEntry[] = [
       "birthday"
     ],
     "palette": {
-      "primary": "#173F3F",
+      "primary": "#265C58",
       "secondary": "#E8DFC8",
       "accent": "#C9A14A",
-      "wall": "#173F3F",
+      "wall": "#316F6A",
       "floor": "#161616",
-      "ceiling": "#153333",
+      "ceiling": "#1F4B47",
       "text": "#F2ECE0",
-      "background": "#102828"
+      "background": "#163A38"
     },
     "preview": "themes/art-deco/preview.webp",
     "layoutPreferences": {
@@ -1429,14 +1429,14 @@ export const THEME_MANIFEST: readonly ThemeManifestEntry[] = [
       "valentine"
     ],
     "palette": {
-      "primary": "#1B2340",
-      "secondary": "#27365F",
+      "primary": "#384B80",
+      "secondary": "#485E9C",
       "accent": "#E3B75E",
-      "wall": "#1B2340",
-      "floor": "#0F1428",
-      "ceiling": "#070B1A",
+      "wall": "#566AA8",
+      "floor": "#1C274A",
+      "ceiling": "#0D1530",
       "text": "#EEF1FA",
-      "background": "#0B1024"
+      "background": "#162042"
     },
     "preview": "themes/starry-night/preview.webp",
     "layoutPreferences": {

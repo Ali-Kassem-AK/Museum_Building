@@ -244,7 +244,8 @@ def build_cb_crane_pair() -> bpy.types.Object:
     for sx, ht in ((-0.16, 1.08), (0.16, 0.92)):
         p.append(make_tube_along_points(f"cbcr_l_{sx}", [(sx, 0.0, 0.08), (sx, 0.0, 0.48)], radii=0.014, sides=6, mat=m["bronze"]))
         p.append(build_sculpted_limb(f"cbcr_b_{sx}", [(sx - 0.14, 0.0, 0.50), (sx, 0.0, 0.54), (sx + 0.12, 0.0, 0.62)], [(0.04, 0.04), (0.08, 0.07), (0.05, 0.05)], segments=10, mat=m["plaster"]))
-        p.append(make_tube_along_points(f"cbcr_n_{sx}", [(sx + 0.10, 0.0, 0.60), (sx + 0.08, 0.0, 0.84), (sx + 0.16, 0.0, ht)], radii=[0.022, 0.014, 0.018], sides=8, mat=m["plaster"]))
+        p.append(make_tube_along_points(f"cbcr_n_{sx}", [(sx + 0.10, 0.0, 0.60), (sx + 0.08, 0.0, 0.84), (sx + 0.16, 0.0, ht)], radii=[0.022, 0.014, 0.022], sides=8, mat=m["plaster"]))
+        p.append(make_tube_along_points(f"cbcr_bk_{sx}", [(sx + 0.17, 0.0, ht), (sx + 0.28, 0.0, ht - 0.015)], radii=[0.011, 0.002], sides=6, mat=m["vermilion"]))
     return join_objects(p, "cb_crane_pair")
 
 

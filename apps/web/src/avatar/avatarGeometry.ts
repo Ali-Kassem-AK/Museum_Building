@@ -738,6 +738,19 @@ function buildHeadGeometry(
   return mergeColoredParts(parts);
 }
 
+/**
+ * Builds only the sculpted hair / hijab mesh (matching `buildHeadGeometry` coordinates)
+ * so `AvatarFigure` can layer it cleanly over the single-primitive Blender sculpted head
+ * (`part_head_male.glb` / `part_head_female.glb`) without z-fighting.
+ */
+export function buildAvatarHairOnlyGeometry(
+  appearance: ResolvedAvatarAppearance,
+): THREE.BufferGeometry {
+  const parts: ColoredPart[] = [];
+  addHairParts(parts, appearance.hairStyleId, appearance.hairColor, appearance.hijabColor, 0.142);
+  return mergeColoredParts(parts);
+}
+
 // --- Outfit builders (10 distinct silhouettes) ---
 
 function buildTorsoAndHipsGeometries(

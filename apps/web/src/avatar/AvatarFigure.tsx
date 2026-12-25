@@ -2,11 +2,13 @@ import { memo, type MutableRefObject, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { ResolvedAvatarAppearance } from "@our-museum/shared";
 import {
+  buildAvatarHairOnlyGeometry,
   getAvatarProportions,
   getOrBuildAvatarGeometries,
   getSharedAvatarBlobShadowMaterial,
   getSharedAvatarMaterial,
 } from "./avatarGeometry.js";
+import { useBlenderAvatarParts } from "./blenderAvatarParts.js";
 
 // Single shared low-poly 3D heart geometry + matte oxblood material (#8E2F2F, NOT emoji)
 let sharedHeartGeo: THREE.ExtrudeGeometry | null = null;
@@ -114,6 +116,16 @@ export const AvatarFigure = memo(function AvatarFigure({
   const internalRootRef = useRef<THREE.Group>(null);
   const proportions = useMemo(() => getAvatarProportions(appearance.base), [appearance.base]);
   const geometries = useMemo(() => getOrBuildAvatarGeometries(appearance), [appearance]);
+  const blenderParts = useBlenderAvatarParts(appearance);
+  const hairOnlyGeo = useMemo(
+    () => (blenderParts ? buildAvatarHairOnlyGeometry(appearance) : null),
+    [blenderParts, appearance],
+  );
+  useEffect(() => {
+    return () => {
+      hairOnlyGeo?.dispose();
+    };
+  }, [hairOnlyGeo]);
   const material = useMemo(() => getSharedAvatarMaterial(useLambert), [useLambert]);
   const shadowMat = useMemo(() => getSharedAvatarBlobShadowMaterial(), []);
   const heartAssets = useMemo(
@@ -179,7 +191,14 @@ export const AvatarFigure = memo(function AvatarFigure({
             <mesh geometry={geometries.chest} material={material} />
 
             <group ref={setRef("head")} name="head" position={[0, proportions.headOffsetY, 0]}>
-              <mesh geometry={geometries.head} material={material} />
+              {blenderParts && hairOnlyGeo ? (
+                <>
+                  <mesh geometry={blenderParts.head} material={material} />
+                  <mesh geometry={hairOnlyGeo} material={material} />
+                </>
+              ) : (
+                <mesh geometry={geometries.head} material={material} />
+              )}
             </group>
 
             {/* Left Arm */}

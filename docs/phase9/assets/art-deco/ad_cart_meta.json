@@ -1,0 +1,28 @@
+{
+  "asset_id": "ad_cart",
+  "theme_id": "art-deco",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.83,
+    0.46,
+    0.797
+  ],
+  "lod0_tris": 360,
+  "lod1_tris": 360,
+  "lod0_kb": 23.9,
+  "lod1_kb": 14.5,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_max_lod1_kb": 40,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_cart_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_cart_closeup.png",
+  "elapsed_s": 6.18,
+  "reference_notes": [
+    "Art Deco B6.7 asset (ad_cart)."
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "asset_id": "cb_crane_pair",
+  "theme_id": "cherry-blossom-garden",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.8,
+    0.38,
+    1.091
+  ],
+  "lod0_tris": 964,
+  "lod1_tris": 964,
+  "lod0_kb": 48.1,
+  "lod1_kb": 32.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 18000,
+  "budget_max_lod1_tris": 4000,
+  "budget_max_kb": 220,
+  "budget_max_lod1_kb": 72,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_crane_pair_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_crane_pair_closeup.png",
+  "elapsed_s": 6.67,
+  "reference_notes": [
+    "Added sculpted heads and vermilion beaks."
+  ]
+}

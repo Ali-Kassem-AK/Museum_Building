@@ -73,20 +73,50 @@ def build_go_rose() -> bpy.types.Object:
 def build_go_griffin(side: str = "l") -> bpy.types.Object:
     mats = go_materials()
     parts: list[bpy.types.Object] = []
-    # Stone griffin 1.2 m on moulded plinth: lion hindquarters, eagle beak & layered swept wings
-    parts.append(make_beveled_box(f"gg_pl_{side}", (0.58, 0.92, 0.16), (0.0, 0.0, 0.08), bevel=0.016, mat=mats["stone_deep"]))
-    parts.append(build_sculpted_limb(f"gg_b_{side}", [(0.0, 0.24, 0.30), (0.0, 0.04, 0.44), (0.0, -0.14, 0.62), (0.0, -0.18, 0.86)], [(0.18, 0.16), (0.16, 0.14), (0.19, 0.17), (0.13, 0.13)], segments=12, mat=mats["stone_pale"]))
-    # Head & curved beak
-    parts.append(make_beveled_box(f"gg_hd_{side}", (0.18, 0.22, 0.18), (0.0, -0.22, 0.98), bevel=0.045, segments=2, mat=mats["stone_pale"]))
-    parts.append(make_extruded_xz(f"gg_bk_{side}", [(-0.04, 0.04), (0.04, 0.04), (0.0, -0.06)], 0.14, (0.0, -0.35, 0.94), mat=mats["stone_deep"], bevel=0.008))
-    # Layered feathered stone wings soaring backward
+    # Seated heraldic stone griffin (1.2 m) on moulded plinth: continuous spine/haunches, eagle head/beak, swept tapered wings
+    parts.append(make_beveled_box(f"gg_pl_{side}", (0.58, 0.94, 0.14), (0.0, 0.0, 0.07), bevel=0.016, mat=mats["stone_deep"]))
+    parts.append(make_beveled_box(f"gg_pt_{side}", (0.52, 0.88, 0.04), (0.0, 0.0, 0.16), bevel=0.010, mat=mats["stone_pale"]))
+    # Continuous seated lion-body spine flowing seamlessly up through chest & neck into skull
+    parts.append(build_sculpted_limb(
+        f"gg_b_{side}",
+        [(0.0, 0.28, 0.26), (0.0, 0.14, 0.34), (0.0, -0.02, 0.48), (0.0, -0.14, 0.66), (0.0, -0.18, 0.84), (0.0, -0.20, 0.98)],
+        [(0.14, 0.11), (0.19, 0.16), (0.17, 0.15), (0.195, 0.18), (0.13, 0.13), (0.105, 0.105)],
+        segments=14,
+        mat=mats["stone_pale"],
+    ))
+    # Sculpted eagle cranium, hooked stone beak & swept crest plumes
+    parts.append(make_beveled_box(f"gg_hd_{side}", (0.17, 0.22, 0.17), (0.0, -0.24, 1.00), bevel=0.055, segments=2, mat=mats["stone_pale"]))
+    parts.append(make_tube_along_points(
+        f"gg_bk_{side}",
+        [(0.0, -0.32, 1.00), (0.0, -0.40, 0.97), (0.0, -0.43, 0.90)],
+        radii=[0.048, 0.030, 0.010],
+        sides=8,
+        mat=mats["stone_deep"],
+    ))
     for sx in (-1.0, 1.0):
-        for ti, (wy, wz, h) in enumerate(((0.02, 0.96, 0.38), (0.14, 0.86, 0.34), (0.24, 0.72, 0.28))):
-            wing = make_beveled_box(f"gg_w_{side}_{sx}_{ti}", (0.06, 0.32, h), (sx * 0.22, wy, wz), bevel=0.014, segments=1, mat=mats["stone_pale"] if ti % 2 == 0 else mats["stone_deep"])
-            wing.rotation_euler.x = 0.42
-            wing.rotation_euler.z = sx * -0.18
-            parts.append(wing)
-        parts.append(build_sculpted_limb(f"gg_leg_{side}_{sx}", [(sx * 0.14, -0.12, 0.56), (sx * 0.14, -0.20, 0.26), (sx * 0.14, -0.26, 0.18)], [(0.065, 0.06), (0.048, 0.048), (0.058, 0.042)], segments=8, mat=mats["stone_deep"]))
+        # Swept crest ears/plumes
+        parts.append(make_tube_along_points(f"gg_er_{side}_{sx}", [(sx * 0.06, -0.20, 1.05), (sx * 0.09, -0.11, 1.15)], radii=[0.026, 0.008], sides=6, mat=mats["stone_deep"]))
+        # Seated hind haunches + tucked paws + front legs + talons
+        parts.append(build_sculpted_limb(f"gg_hh_{side}_{sx}", [(sx * 0.14, 0.22, 0.34), (sx * 0.17, 0.14, 0.24), (sx * 0.16, 0.00, 0.19)], [(0.08, 0.09), (0.068, 0.065), (0.056, 0.036)], segments=10, mat=mats["stone_deep"]))
+        parts.append(build_sculpted_limb(f"gg_leg_{side}_{sx}", [(sx * 0.14, -0.10, 0.58), (sx * 0.14, -0.18, 0.34), (sx * 0.14, -0.26, 0.20)], [(0.068, 0.064), (0.048, 0.046), (0.058, 0.038)], segments=10, mat=mats["stone_deep"]))
+        # Layered swept feathered stone wings (5 gracefully arching tapered pinion plumes!)
+        for fi in range(5):
+            t = fi / 4.0
+            pts = [
+                (sx * 0.14, -0.06 + t * 0.06, 0.68 - t * 0.06),
+                (sx * (0.24 + (1.0 - t) * 0.04), 0.14 + t * 0.06, 0.94 - t * 0.14),
+                (sx * (0.26 + (1.0 - t) * 0.04), 0.32 - t * 0.02, 1.12 - t * 0.22),
+            ]
+            parts.append(make_tube_along_points(
+                f"gg_wf_{side}_{sx}_{fi}",
+                pts,
+                radii=[0.048, 0.042, 0.016],
+                sides=6,
+                mat=mats["stone_pale"] if fi % 2 == 0 else mats["stone_deep"],
+            ))
+    # Curled lion tail wrapping right flank
+    sgn = 1.0 if side == "l" else -1.0
+    parts.append(make_tube_along_points(f"gg_tl_{side}", [(0.0, 0.29, 0.24), (sgn * 0.18, 0.36, 0.22), (sgn * 0.22, 0.18, 0.22)], radii=[0.026, 0.020, 0.030], sides=6, mat=mats["stone_deep"]))
     return join_objects(parts, f"go_griffin_{side}")
 
 

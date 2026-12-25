@@ -1,0 +1,28 @@
+{
+  "asset_id": "cb_path",
+  "theme_id": "cherry-blossom-garden",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    2.05,
+    1.74,
+    0.065
+  ],
+  "lod0_tris": 192,
+  "lod1_tris": 192,
+  "lod0_kb": 18.8,
+  "lod1_kb": 13.6,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_path_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_path_closeup.png",
+  "elapsed_s": 13.56,
+  "reference_notes": [
+    "Cherry Blossom Garden B6.13 asset (cb_path)."
+  ]
+}

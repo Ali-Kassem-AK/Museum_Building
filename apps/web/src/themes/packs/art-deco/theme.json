@@ -17,35 +17,35 @@
   "previewAssetId": "preview",
   "preview": "themes/art-deco/preview.webp",
   "palette": {
-    "primary": "#173F3F",
+    "primary": "#265C58",
     "secondary": "#E8DFC8",
     "accent": "#C9A14A",
-    "wall": "#173F3F",
+    "wall": "#316F6A",
     "floor": "#161616",
-    "ceiling": "#153333",
+    "ceiling": "#1F4B47",
     "text": "#F2ECE0",
-    "background": "#102828"
+    "background": "#163A38"
   },
   "materials": {
     "wallRoughness": 0.68,
-    "floorRoughness": 0.48,
+    "floorRoughness": 0.44,
     "ceilingRoughness": 0.84,
     "trimRoughness": 0.36,
     "trimMetalness": 0.6,
     "secondaryFloorColor": "#E8DFC8",
-    "trimColor": "#102B2B",
+    "trimColor": "#163D3A",
     "aoBandHeightM": 0.25,
     "aoDarkenAmount": 0.18
   },
   "lighting": {
-    "ambient": { "color": "#FFE9C4", "intensity": 0.55 },
-    "key": { "color": "#FFE2B0", "intensity": 0.78, "direction": [-0.3, -1, -0.35], "castShadows": false },
+    "ambient": { "color": "#FFF0D6", "intensity": 1.12 },
+    "key": { "color": "#FFE8C2", "intensity": 1.28, "direction": [-0.3, -1, -0.35], "castShadows": false },
     "artworkSpot": { "color": "#FFE9BD", "intensity": 2.4, "angleDeg": 36, "penumbra": 0.58 },
-    "artworkPool": { "color": "#FFE6B5", "intensity": 1.1, "radius": 1.35, "opacity": 0.4 },
-    "hemisphere": { "sky": "#FFECC9", "ground": "#142D2D", "intensity": 0.42 },
+    "artworkPool": { "color": "#FFE6B5", "intensity": 1.15, "radius": 1.35, "opacity": 0.42 },
+    "hemisphere": { "sky": "#FFF2DA", "ground": "#4F7D78", "intensity": 0.78 },
     "timeOfDay": ["dusk", "night"],
     "shadows": false,
-    "mobile": { "ambientBoost": 1.2, "keyMultiplier": 1.02 }
+    "mobile": { "ambientBoost": 1.22, "keyMultiplier": 1.04 }
   },
   "skybox": { "type": "gradient", "colorTop": "#102626", "colorBottom": "#234949" },
   "sky": {
@@ -200,15 +200,113 @@
     "indoor": true
   },
   "budgets": {
-    "maxTriangles": 120000,
-    "maxTextureMemoryMB": 96,
-    "maxDownloadMB": 0.35,
-    "maxDrawCalls": 120,
-    "downloadKB": 32,
-    "textureMB": 18,
-    "triangles": 26000,
-    "drawCalls": 40
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 44,
+    "triangles": 110000,
+    "drawCalls": 120
   },
+  "models": [
+    {
+      "id": "ad_dancer",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/art-deco/models/ad_dancer_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_dancer_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [0.48, 1.05, 0.48],
+      "inspectable": {
+        "name": { "en": "Stepped Fountain Urn", "ar": "إناء متدرج على طراز آرت ديكو" },
+        "note": { "en": "Inspired by 1920s geometric bronze and ivory lobby sculptures on stepped black marble.", "ar": "مستوحى من منحوتات الردهات الهندسية من النحاس والعاج على رخام أسود متدرج." },
+        "orbitDistance": 3.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_column",
+      "role": "arch_column",
+      "anchor": "column_module",
+      "lod0": "themes/art-deco/models/ad_column_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_column_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 10,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_door",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/art-deco/models/ad_door_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_door_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_gazelles",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/art-deco/models/ad_gazelles_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_gazelles_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.58, 0.56, 0.28],
+      "inspectable": {
+        "name": { "en": "Leaping Bronze Gazelles", "ar": "غزالان برونزيان واثبان" },
+        "note": { "en": "Inspired by streamlined bronze animal figurines of the Art Deco era.", "ar": "مستوحى من تماثيل الحيوانات البرونزية الانسيابية في حقبة آرت ديكو." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_chandelier",
+      "role": "furniture",
+      "anchor": "ceiling_center",
+      "lod0": "themes/art-deco/models/ad_chandelier_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_chandelier_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -0.74,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_settee",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/art-deco/models/ad_settee_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_settee_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.88, 0.44, 0.40],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_cart",
+      "role": "furniture",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/art-deco/models/ad_cart_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_cart_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.42, 0.26],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_urn_pair",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/art-deco/models/ad_urn_pair_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_urn_pair_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.48, 0.42, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
   "assets": [
     { "id": "preview", "type": "webp", "path": "themes/art-deco/preview.webp", "source": "file", "license": "original", "status": "final" },
     { "id": "kit_wall", "type": "procedural", "path": "procedural/lacquer-panels", "source": "procedural", "license": "original", "status": "final" },

@@ -1,0 +1,28 @@
+{
+  "asset_id": "sn_star_chart_table",
+  "theme_id": "starry-night",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.16,
+    1.16,
+    0.782
+  ],
+  "lod0_tris": 156,
+  "lod1_tris": 156,
+  "lod0_kb": 20.7,
+  "lod1_kb": 11.9,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_max_lod1_kb": 40,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_star_chart_table_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_star_chart_table_closeup.png",
+  "elapsed_s": 6.29,
+  "reference_notes": [
+    "Starry Night B6.14 asset (sn_star_chart_table); readable indigo, no painting copy."
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "asset_id": "go_candle_stand",
+  "theme_id": "gothic-cathedral",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.392,
+    0.443,
+    1.614
+  ],
+  "lod0_tris": 192,
+  "lod1_tris": 192,
+  "lod0_kb": 21.7,
+  "lod1_kb": 13.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_max_lod1_kb": 40,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_candle_stand_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_candle_stand_closeup.png",
+  "elapsed_s": 6.1,
+  "reference_notes": [
+    "Gothic Cathedral B6.4 asset (go_candle_stand); no religious figures."
+  ]
+}

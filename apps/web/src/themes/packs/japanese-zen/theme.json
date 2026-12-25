@@ -61,7 +61,7 @@
     "column": "kit_column",
     "doorOpen": "kit_door",
     "baseboard": "kit_baseboard",
-    "bench": "prop_lantern",
+    "bench": "kit_cinema",
     "cinemaScreen": "kit_cinema"
   },
   "architecture": {
@@ -119,44 +119,7 @@
       "metalness": 0.02
     }
   ],
-  "props": [
-    {
-      "id": "prop_lantern",
-      "kind": "stone-lantern",
-      "assetId": "prop_lantern",
-      "placement": "corner",
-      "density": 0.85,
-      "maxPerRoom": 1,
-      "roomKinds": ["lobby", "hall", "gallery"],
-      "color": "#9E9B92",
-      "accentColor": "#FFE9BE",
-      "hasCollider": true
-    },
-    {
-      "id": "prop_bamboo",
-      "kind": "bamboo",
-      "assetId": "prop_bamboo",
-      "placement": "besideDoor",
-      "density": 0.85,
-      "maxPerRoom": 1,
-      "roomKinds": ["lobby", "hall", "gallery", "nook"],
-      "color": "#4A3A2C",
-      "accentColor": "#6F875B",
-      "hasCollider": true
-    },
-    {
-      "id": "prop_screen",
-      "kind": "screen",
-      "assetId": "prop_screen",
-      "placement": "corner",
-      "density": 0.75,
-      "maxPerRoom": 1,
-      "roomKinds": ["hall", "gallery", "nook"],
-      "color": "#4A3A2C",
-      "accentColor": "#C4622D",
-      "hasCollider": true
-    }
-  ],
+  "props": [],
   "particles": [{ "type": "none", "count": 0 }],
   "audio": {
     "ambient": "audio_ambient",
@@ -202,15 +165,135 @@
     "indoor": true
   },
   "budgets": {
-    "maxTriangles": 120000,
-    "maxTextureMemoryMB": 96,
-    "maxDownloadMB": 0.35,
-    "maxDrawCalls": 120,
-    "downloadKB": 30,
-    "textureMB": 18,
-    "triangles": 24000,
-    "drawCalls": 38
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 44,
+    "triangles": 110000,
+    "drawCalls": 120
   },
+  "models": [
+    {
+      "id": "jp_garden",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/japanese-zen/models/jp_garden_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_garden_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [0.95, 1.05, 0.75],
+      "inspectable": {
+        "name": { "en": "Zen Garden Pagoda Lantern", "ar": "فانوس الباغودا في الحديقة اليابانية" },
+        "note": { "en": "Inspired by dry-landscape Japanese gardens with raked gravel, mossy stones, and tiered granite lanterns.", "ar": "مستوحى من الحدائق اليابانية الجافة ذات الحصى الممشّط والصخور والفانوس الحجري المتدرج." },
+        "orbitDistance": 3.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_shoji",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/japanese-zen/models/jp_shoji_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_shoji_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_post_beam",
+      "role": "arch_column",
+      "anchor": "column_module",
+      "lod0": "themes/japanese-zen/models/jp_post_beam_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_post_beam_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 10,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_crane_pair",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/japanese-zen/models/jp_crane_pair_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_crane_pair_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.46, 0.56, 0.24],
+      "inspectable": {
+        "name": { "en": "Bronze Crane Pair", "ar": "زوج طيور الكركي البرونزية" },
+        "note": { "en": "Inspired by traditional Japanese bronze garden crane sculptures symbolizing peace and longevity.", "ar": "مستوحى من منحوتات الكركي البرونزية اليابانية التقليدية." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_bonsai",
+      "role": "small",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/japanese-zen/models/jp_bonsai_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_bonsai_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.30, 0.36, 0.22],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_tsukubai",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/japanese-zen/models/jp_tsukubai_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_tsukubai_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.30, 0.32, 0.30],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_andon",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/japanese-zen/models/jp_andon_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_andon_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.22, 0.44, 0.22],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/japanese-zen/models/jp_table_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.64, 0.24, 0.38],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_byobu",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/japanese-zen/models/jp_byobu_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_byobu_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.82, 0.78, 0.16],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_bamboo",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/japanese-zen/models/jp_bamboo_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_bamboo_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.24, 0.96, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
   "assets": [
     { "id": "preview", "type": "webp", "path": "themes/japanese-zen/preview.webp", "source": "file", "license": "original", "status": "final" },
     { "id": "kit_wall", "type": "procedural", "path": "procedural/wood-slats", "source": "procedural", "license": "original", "status": "final" },
@@ -220,9 +303,6 @@
     { "id": "kit_door", "type": "procedural", "path": "procedural/shoji-frame", "source": "procedural", "license": "original", "status": "final" },
     { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
     { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_lantern", "type": "procedural", "path": "procedural/stone-lantern", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_bamboo", "type": "procedural", "path": "procedural/bamboo", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_screen", "type": "procedural", "path": "procedural/screen", "source": "procedural", "license": "original", "status": "final" },
     { "id": "frame_hanging_scroll", "type": "procedural", "path": "procedural/frame-scroll-mount", "source": "procedural", "license": "original", "status": "final" },
     { "id": "frame_thin_dark_wood", "type": "procedural", "path": "procedural/frame-flat", "source": "procedural", "license": "original", "status": "final" },
     { "id": "frame_natural_hinoki", "type": "procedural", "path": "procedural/frame-float", "source": "procedural", "license": "original", "status": "final" },

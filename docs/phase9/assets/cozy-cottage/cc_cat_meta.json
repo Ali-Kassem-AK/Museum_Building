@@ -1,0 +1,28 @@
+{
+  "asset_id": "cc_cat",
+  "theme_id": "cozy-cottage",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.68,
+    0.68,
+    0.29
+  ],
+  "lod0_tris": 344,
+  "lod1_tris": 288,
+  "lod0_kb": 25.6,
+  "lod1_kb": 16.4,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_cat_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_cat_closeup.png",
+  "elapsed_s": 6.09,
+  "reference_notes": [
+    "Cozy Cottage B6.15 asset (cc_cat)."
+  ]
+}

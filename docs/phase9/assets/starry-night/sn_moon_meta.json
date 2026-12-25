@@ -1,0 +1,28 @@
+{
+  "asset_id": "sn_moon",
+  "theme_id": "starry-night",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.827,
+    0.84,
+    1.26
+  ],
+  "lod0_tris": 492,
+  "lod1_tris": 492,
+  "lod0_kb": 38.3,
+  "lod1_kb": 23.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 18000,
+  "budget_max_lod1_tris": 4000,
+  "budget_max_kb": 220,
+  "budget_max_lod1_kb": 72,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_moon_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_moon_closeup.png",
+  "elapsed_s": 10.24,
+  "reference_notes": [
+    "Starry Night B6.14 asset (sn_moon); readable indigo, no painting copy."
+  ]
+}

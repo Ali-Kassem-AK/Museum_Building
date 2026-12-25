@@ -1,0 +1,28 @@
+{
+  "asset_id": "jp_crane_pair",
+  "theme_id": "japanese-zen",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.9,
+    0.42,
+    1.132
+  ],
+  "lod0_tris": 1020,
+  "lod1_tris": 1020,
+  "lod0_kb": 51.6,
+  "lod1_kb": 32.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 18000,
+  "budget_max_lod1_tris": 4000,
+  "budget_max_kb": 220,
+  "budget_max_lod1_kb": 72,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_crane_pair_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_crane_pair_closeup.png",
+  "elapsed_s": 14.17,
+  "reference_notes": [
+    "Japanese Zen B6.11 asset (jp_crane_pair)."
+  ]
+}

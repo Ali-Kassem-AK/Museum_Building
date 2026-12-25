@@ -1,0 +1,28 @@
+{
+  "asset_id": "sc_bench",
+  "theme_id": "scandinavian-cozy",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.6,
+    0.44,
+    0.472
+  ],
+  "lod0_tris": 172,
+  "lod1_tris": 172,
+  "lod0_kb": 9.5,
+  "lod1_kb": 8.4,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_max_lod1_kb": 40,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_bench_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_bench_closeup.png",
+  "elapsed_s": 5.59,
+  "reference_notes": [
+    "Scandinavian Cozy B6.8 asset (sc_bench)."
+  ]
+}

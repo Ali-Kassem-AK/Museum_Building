@@ -128,9 +128,17 @@ def build_sc_stove() -> bpy.types.Object:
 def build_sc_bird() -> bpy.types.Object:
     m = sc_mats()
     p = [
-        make_beveled_box("scb_pl", (0.36, 0.36, 0.52), (0.0, 0.0, 0.26), bevel=0.010, mat=m["oak"]),
-        build_sculpted_limb("scb_b", [(0.0, 0.14, 0.62), (0.0, 0.0, 0.72), (0.0, -0.12, 0.80)], [(0.04, 0.04), (0.09, 0.08), (0.05, 0.05)], segments=12, mat=m["black"]),
-        make_beveled_box("scb_bk", (0.03, 0.12, 0.03), (0.0, -0.20, 0.80), bevel=0.006, mat=m["oak"]),
+        make_beveled_box("scb_pl", (0.34, 0.34, 0.52), (0.0, 0.0, 0.26), bevel=0.010, mat=m["oak"]),
+        # Solid brass mounting post connecting carved Scandinavian shorebird directly to oak plinth (ZERO floating!)
+        revolve_profile("scb_pin", [(0.016, 0.51), (0.014, 0.72)], segments=8, mat=m["brass"]),
+        build_sculpted_limb(
+            "scb_b",
+            [(0.0, 0.18, 0.67), (0.0, 0.06, 0.71), (0.0, -0.06, 0.75), (0.0, -0.14, 0.80)],
+            [(0.022, 0.020), (0.072, 0.064), (0.076, 0.068), (0.044, 0.044)],
+            segments=12,
+            mat=m["black"],
+        ),
+        make_tube_along_points("scb_bk", [(0.0, -0.12, 0.80), (0.0, -0.24, 0.79)], radii=[0.016, 0.004], sides=6, mat=m["oak"]),
     ]
     return join_objects(p, "sc_bird")
 

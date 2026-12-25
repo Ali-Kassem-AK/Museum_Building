@@ -1,0 +1,36 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "metrics": [
+    {
+      "themeId": "starry-night",
+      "category": "dreamy",
+      "previewKB": 12.8,
+      "meanWallLuminance": 0.323,
+      "heroPlaced": true,
+      "heroInFrustum": true,
+      "glbExpected": 9,
+      "glbLoaded": 9,
+      "glbFailed": 0,
+      "desktop": {
+        "drawCalls": 23,
+        "triangles": 12008,
+        "textures": 43,
+        "geometries": 29,
+        "heapMB": 16.3,
+        "avgFps": 4,
+        "propsPlaced": 0,
+        "propColliders": 11
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 15,
+        "triangles": 11780,
+        "textures": 17,
+        "heapMB": 13.6,
+        "avgFps": 6
+      }
+    }
+  ],
+  "violations": []
+}

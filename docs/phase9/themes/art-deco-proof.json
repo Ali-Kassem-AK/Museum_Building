@@ -1,0 +1,36 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "metrics": [
+    {
+      "themeId": "art-deco",
+      "category": "modern",
+      "previewKB": 22.1,
+      "meanWallLuminance": 0.29,
+      "heroPlaced": true,
+      "heroInFrustum": true,
+      "glbExpected": 8,
+      "glbLoaded": 8,
+      "glbFailed": 0,
+      "desktop": {
+        "drawCalls": 26,
+        "triangles": 11920,
+        "textures": 49,
+        "geometries": 32,
+        "heapMB": 13.6,
+        "avgFps": 3,
+        "propsPlaced": 26,
+        "propColliders": 23
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 18,
+        "triangles": 11360,
+        "textures": 19,
+        "heapMB": 14.5,
+        "avgFps": 3
+      }
+    }
+  ],
+  "violations": []
+}

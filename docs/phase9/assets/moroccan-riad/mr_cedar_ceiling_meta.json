@@ -1,0 +1,28 @@
+{
+  "asset_id": "mr_cedar_ceiling",
+  "theme_id": "moroccan-riad",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    3.0,
+    3.0,
+    0.2
+  ],
+  "lod0_tris": 276,
+  "lod1_tris": 276,
+  "lod0_kb": 21.2,
+  "lod1_kb": 14.6,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_cedar_ceiling_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_cedar_ceiling_closeup.png",
+  "elapsed_s": 6.33,
+  "reference_notes": [
+    "Moroccan Riad B6.12 asset (mr_cedar_ceiling); no statues."
+  ]
+}

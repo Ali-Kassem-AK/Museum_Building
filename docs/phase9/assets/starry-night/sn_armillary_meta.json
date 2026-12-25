@@ -1,0 +1,28 @@
+{
+  "asset_id": "sn_armillary",
+  "theme_id": "starry-night",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.548,
+    0.548,
+    1.054
+  ],
+  "lod0_tris": 1052,
+  "lod1_tris": 288,
+  "lod0_kb": 37.6,
+  "lod1_kb": 23.6,
+  "lod0_webp_quality": 34,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_armillary_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_armillary_closeup.png",
+  "elapsed_s": 15.48,
+  "reference_notes": [
+    "Starry Night B6.14 asset (sn_armillary); readable indigo, no painting copy."
+  ]
+}

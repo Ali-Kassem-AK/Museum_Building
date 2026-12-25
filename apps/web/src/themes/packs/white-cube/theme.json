@@ -170,15 +170,129 @@
     "indoor": true
   },
   "budgets": {
-    "maxTriangles": 120000,
-    "maxTextureMemoryMB": 96,
-    "maxDownloadMB": 0.35,
-    "maxDrawCalls": 120,
-    "downloadKB": 24,
-    "textureMB": 16,
-    "triangles": 15000,
-    "drawCalls": 28
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 44,
+    "triangles": 110000,
+    "drawCalls": 120
   },
+  "models": [
+    {
+      "id": "wc_loop",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/white-cube/models/wc_loop_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_loop_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [0.52, 1.08, 0.52],
+      "inspectable": {
+        "name": { "en": "Marble Ribbon Loop", "ar": "شريط الرخام الملتف" },
+        "note": { "en": "Inspired by contemporary minimalist marble sculptures mounted on architectural concrete.", "ar": "مستوحى من المنحوتات الرخامية المعاصرة البسيطة على قاعدة خرسانية معمارية." },
+        "orbitDistance": 3.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_arch_shell",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/white-cube/models/wc_arch_shell_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_arch_shell_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_torso",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/white-cube/models/wc_torso_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_torso_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.26, 0.88, 0.26],
+      "inspectable": {
+        "name": { "en": "Abstract Marble Form", "ar": "تجريد رخامي هادئ" },
+        "note": { "en": "Inspired by serene modernist carved marble studies displayed on pale plinths.", "ar": "مستوحى من الدراسات الرخامية الحديثة الهادئة المعروضة على قواعد رمادية فاتحة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_balance",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/white-cube/models/wc_balance_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_balance_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.32, 0.74, 0.32],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_stones",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/white-cube/models/wc_stones_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_stones_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_mobile",
+      "role": "furniture",
+      "anchor": "ceiling_center",
+      "lod0": "themes/white-cube/models/wc_mobile_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_mobile_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -1.16,
+      "maxInstances": 3,
+      "inspectable": {
+        "name": { "en": "Balanced Gallery Mobile", "ar": "معلق فني متوازن" },
+        "note": { "en": "Inspired by mid-century kinetic steel wire mobiles with painted counterweights.", "ar": "مستوحى من المعلقات الحركية الحديثة المصنوعة من الأسلاك الفولاذية والأقراص الملونة." },
+        "orbitDistance": 2.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_vessel",
+      "role": "small",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/white-cube/models/wc_vessel_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_vessel_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.24, 0.76, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_bench_a",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/white-cube/models/wc_bench_a_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_bench_a_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.84, 0.24, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_olive",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/white-cube/models/wc_olive_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_olive_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.32, 0.94, 0.32],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
   "assets": [
     { "id": "preview", "type": "webp", "path": "themes/white-cube/preview.webp", "source": "file", "license": "original", "status": "final" },
     { "id": "kit_wall", "type": "procedural", "path": "procedural/plaster", "source": "procedural", "license": "original", "status": "final" },

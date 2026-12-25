@@ -214,15 +214,131 @@
     "indoor": true
   },
   "budgets": {
-    "maxTriangles": 120000,
-    "maxTextureMemoryMB": 96,
-    "maxDownloadMB": 0.35,
-    "maxDrawCalls": 120,
-    "downloadKB": 30,
-    "textureMB": 18,
-    "triangles": 24000,
-    "drawCalls": 38
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 44,
+    "triangles": 110000,
+    "drawCalls": 120
   },
+  "models": [
+    {
+      "id": "sc_stove",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/scandinavian-cozy/models/sc_stove_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_stove_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [0.54, 1.20, 0.54],
+      "inspectable": {
+        "name": { "en": "Nordic Tiled Kakelugn Stove", "ar": "مدفأة خزفية إسكندنافية" },
+        "note": { "en": "Inspired by traditional Scandinavian tall ceramic stoves with brass doors and warm hearths.", "ar": "مستوحاة من المواقد الخزفية الإسكندنافية الطويلة ذات الأبواب النحاسية." },
+        "orbitDistance": 3.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_door",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/scandinavian-cozy/models/sc_door_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_door_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_bird",
+      "role": "small",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/scandinavian-cozy/models/sc_bird_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_bird_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.22, 0.44, 0.22],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_lounge",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_lounge_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_lounge_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.40, 0.48, 0.38],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_bench",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_bench_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_bench_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.84, 0.24, 0.26],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_lamp",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/scandinavian-cozy/models/sc_lamp_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_lamp_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.24, 0.76, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_paper_pendant",
+      "role": "small",
+      "anchor": "ceiling_center",
+      "lod0": "themes/scandinavian-cozy/models/sc_paper_pendant_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_paper_pendant_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -0.82,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_shelf",
+      "role": "furniture",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/scandinavian-cozy/models/sc_shelf_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_shelf_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.54, 0.88, 0.22],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_birch",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/scandinavian-cozy/models/sc_birch_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_birch_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.92, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_figtree",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/scandinavian-cozy/models/sc_figtree_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_figtree_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.92, 0.34],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
   "assets": [
     { "id": "preview", "type": "webp", "path": "themes/scandinavian-cozy/preview.webp", "source": "file", "license": "original", "status": "final" },
     { "id": "kit_wall", "type": "procedural", "path": "procedural/limewash", "source": "procedural", "license": "original", "status": "final" },

@@ -38,11 +38,11 @@
     "aoDarkenAmount": 0.2
   },
   "lighting": {
-    "ambient": { "color": "#D4DEF0", "intensity": 0.58 },
-    "key": { "color": "#ECEFF7", "intensity": 0.78, "direction": [-0.35, -1, -0.4], "castShadows": false },
+    "ambient": { "color": "#DCE5F2", "intensity": 0.72 },
+    "key": { "color": "#F0F2F8", "intensity": 0.92, "direction": [-0.35, -1, -0.4], "castShadows": false },
     "artworkSpot": { "color": "#FFF0CE", "intensity": 2.5, "angleDeg": 36, "penumbra": 0.58 },
     "artworkPool": { "color": "#FFEDC4", "intensity": 1.15, "radius": 1.4, "opacity": 0.42 },
-    "hemisphere": { "sky": "#BAC8E0", "ground": "#4F4A44", "intensity": 0.36 },
+    "hemisphere": { "sky": "#CCD8EA", "ground": "#666058", "intensity": 0.48 },
     "floorDecalPattern": "stained-glass",
     "floorDecalTints": ["#2F4B7C", "#7E2634", "#D8A54B"],
     "timeOfDay": ["day", "dusk"],
@@ -182,15 +182,134 @@
     "indoor": true
   },
   "budgets": {
-    "maxTriangles": 120000,
-    "maxTextureMemoryMB": 96,
-    "maxDownloadMB": 0.35,
-    "maxDrawCalls": 120,
-    "downloadKB": 32,
-    "textureMB": 18,
-    "triangles": 28000,
-    "drawCalls": 42
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 44,
+    "triangles": 110000,
+    "drawCalls": 120
   },
+  "models": [
+    {
+      "id": "go_rose",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/gothic-cathedral/models/go_rose_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_rose_lod1.glb",
+      "scale": 0.86,
+      "smallRoomScale": 0.68,
+      "colliderHalfExtents": [1.10, 1.50, 0.34],
+      "inspectable": {
+        "name": { "en": "Stained Glass Rose Medallion", "ar": "نافذة الوردة الزجاجية" },
+        "note": { "en": "Inspired by medieval geometric rose windows set in carved limestone tracery.", "ar": "مستوحاة من نوافذ الوردة الهندسية في العمارة القوطية داخل إطار من الحجر الجيري." },
+        "orbitDistance": 3.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_pier",
+      "role": "arch_column",
+      "anchor": "column_module",
+      "lod0": "themes/gothic-cathedral/models/go_pier_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_pier_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 10,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_lancet",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/gothic-cathedral/models/go_lancet_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_lancet_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_griffin_l",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/gothic-cathedral/models/go_griffin_l_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_griffin_l_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.62, 0.50],
+      "inspectable": {
+        "name": { "en": "Carved Stone Griffin", "ar": "غريفون حجري منحوت" },
+        "note": { "en": "Inspired by heraldic stone beasts guarding arched medieval gallery portals.", "ar": "مستوحى من المنحوتات الحجرية الأسطورية التي تزين مداخل الأروقة القوطية." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_griffin_r",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/gothic-cathedral/models/go_griffin_r_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_griffin_r_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.62, 0.50],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_chandelier",
+      "role": "furniture",
+      "anchor": "ceiling_center",
+      "lod0": "themes/gothic-cathedral/models/go_chandelier_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_chandelier_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -0.96,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_candle_stand",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/gothic-cathedral/models/go_candle_stand_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_candle_stand_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.28, 0.80, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_pew",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_pew_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_pew_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.84, 0.55, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_lectern",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/gothic-cathedral/models/go_lectern_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_lectern_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.32, 0.62, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_capital_fragment",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_capital_fragment_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_capital_fragment_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
   "assets": [
     { "id": "preview", "type": "webp", "path": "themes/gothic-cathedral/preview.webp", "source": "file", "license": "original", "status": "final" },
     { "id": "kit_wall", "type": "procedural", "path": "procedural/stone-ashlar", "source": "procedural", "license": "original", "status": "final" },

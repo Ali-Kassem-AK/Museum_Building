@@ -1,0 +1,21 @@
+# REVIEW T-AV — B10 Stylized Blender 5.3 Avatars (`T-AV-001..004`)
+
+- **Reviewer:** `[NEON]`
+- **VERDICT:** `ACCEPT`
+- **Showcase GLBs (`apps/web/public/avatars/`, `docs/phase9/assets/avatars/avatars_meta.json`):**
+  - `avatar_male_classic`: `h=1.686 m`, `8,048 tris <= 9k`, `89.3 KB`, `ok=True`
+  - `avatar_female_classic`: `h=1.626 m`, `7,680 tris <= 9k`, `84.0 KB`, `ok=True`
+  - `avatar_female_hijab`: `h=1.645 m`, `5,384 tris <= 9k`, `64.1 KB`, `ok=True`
+  - `avatar_male_hoodie`: `h=1.690 m`, `8,320 tris <= 9k`, `92.1 KB`, `ok=True`
+- **Modular single-primitive vertex-color-masked GLBs (`prims=1`, `COLOR_0` mask):**
+  - `part_head_male.glb`: `2,972 tris`, `30.2 KB`, `1 prim`
+  - `part_head_female.glb`: `2,972 tris`, `30.1 KB`, `1 prim`
+  - `part_hand_l.glb`: `116 tris`, `4.2 KB`, `1 prim`
+  - `part_hand_r.glb`: `116 tris`, `4.2 KB`, `1 prim`
+  - `part_shoe.glb`: `196 tris`, `4.6 KB`, `1 prim`
+- **Visual inspection (post-polish rebuild):**
+  - `avatar_male_classic_closeup.png`: Rounded deltoid shoulders seamlessly joined to arms (zero flat cylinder caps), smooth dark crown base shell with sculpted locks framing temples cleanly, shaped nose bridge/tip, ears, calm eyelids, brows, softened lips, crisp white shirt collar & placket with 3 brass buttons.
+  - `avatar_female_classic_closeup.png`: Smooth brown crown base under long framing locks (zero pale skin peeking through, clear of eyes), rounded shoulders, calm sculpted face, crisp collar & buttons.
+  - `avatar_female_hijab_turntable.png`: Softly tapered modest emerald hijab flowing naturally onto modern abaya shoulders, crisp cuffs, shoes with raised pale soles, zero stiff lampshade flare.
+  - `avatar_male_hoodie_turntable.png`: Curly sculpted crown, rounded shoulders, crisp cuffs, sculpted hands with separate thumb, raised-sole shoes.
+- **Engine integration & parity:** `apps/web/src/avatar/blenderAvatarParts.ts` lazily loads and remaps `COLOR_0` masks to live `skinTone`/`hairColor`/`outfitColor` using the single shared matte vertex-colored material in `AvatarFigure.tsx` (`13 draw calls <= 14`), preserving 17-node bone articulation, all 11 hair styles (`f-hijab` incl.), all 10 outfits, all 5 emotes + Hold hands IK, and instant procedural fallback. Tested by `avatarSystem.test.ts` + `blenderAvatarParts.test.ts` (`6/6 PASS`).

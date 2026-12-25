@@ -62,7 +62,7 @@
     "ceiling": "kit_ceiling",
     "doorOpen": "kit_door",
     "baseboard": "kit_baseboard",
-    "bench": "prop_bench",
+    "bench": "kit_cinema",
     "cinemaScreen": "kit_cinema"
   },
   "architecture": {
@@ -118,46 +118,7 @@
       "metalness": 0.06
     }
   ],
-  "props": [
-    {
-      "id": "prop_sakura",
-      "kind": "sakura-tree",
-      "assetId": "prop_sakura",
-      "placement": "corner",
-      "density": 1.0,
-      "maxPerRoom": 2,
-      "roomKinds": ["lobby", "hall", "gallery", "nook"],
-      "color": "#F2C4CF",
-      "accentColor": "#E6A4B4",
-      "scale": 0.9,
-      "clearanceRadiusM": 0.3,
-      "hasCollider": true
-    },
-    {
-      "id": "prop_lantern",
-      "kind": "stone-lantern",
-      "assetId": "prop_lantern",
-      "placement": "besideDoor",
-      "density": 0.8,
-      "maxPerRoom": 2,
-      "roomKinds": ["lobby", "hall", "gallery"],
-      "color": "#9E9A90",
-      "accentColor": "#FFE6B3",
-      "hasCollider": true
-    },
-    {
-      "id": "prop_bench",
-      "kind": "bench",
-      "assetId": "prop_bench",
-      "placement": "centerOfRoom",
-      "density": 0.8,
-      "maxPerRoom": 1,
-      "roomKinds": ["gallery", "nook"],
-      "color": "#8C6444",
-      "accentColor": "#5E422C",
-      "hasCollider": true
-    }
-  ],
+  "props": [],
   "particles": [
     {
       "type": "petals",
@@ -213,15 +174,124 @@
     "indoor": false
   },
   "budgets": {
-    "maxTriangles": 120000,
-    "maxTextureMemoryMB": 96,
-    "maxDownloadMB": 0.35,
-    "maxDrawCalls": 120,
-    "downloadKB": 30,
-    "textureMB": 18,
-    "triangles": 26000,
-    "drawCalls": 40
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 44,
+    "triangles": 110000,
+    "drawCalls": 120
   },
+  "models": [
+    {
+      "id": "cb_great_sakura",
+      "role": "hero",
+      "anchor": "courtyard_center",
+      "lod0": "themes/cherry-blossom-garden/models/cb_great_sakura_lod0.glb",
+      "lod1": "themes/cherry-blossom-garden/models/cb_great_sakura_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [0.42, 1.4, 0.42],
+      "inspectable": {
+        "name": { "en": "Great Sakura Tree", "ar": "شجرة الكرز المزهرة" },
+        "note": { "en": "Inspired by spring cherry blossom trees shading quiet Japanese garden paths.", "ar": "مستوحاة من أشجار الكرز الربيعية التي تظلل ممرات الحدائق الهادئة." },
+        "orbitDistance": 4.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cb_arbor",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/cherry-blossom-garden/models/cb_arbor_lod0.glb",
+      "lod1": "themes/cherry-blossom-garden/models/cb_arbor_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cb_pavilion",
+      "role": "furniture",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/cherry-blossom-garden/models/cb_pavilion_lod0.glb",
+      "lod1": "themes/cherry-blossom-garden/models/cb_pavilion_lod1.glb",
+      "scale": 0.9,
+      "maxInstances": 1,
+      "colliderHalfExtents": [1.05, 1.15, 1.05],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cb_crane_pair",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/cherry-blossom-garden/models/cb_crane_pair_lod0.glb",
+      "lod1": "themes/cherry-blossom-garden/models/cb_crane_pair_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.46, 0.56, 0.24],
+      "inspectable": {
+        "name": { "en": "Garden Crane Pair", "ar": "زوج طيور الكركي في الحديقة" },
+        "note": { "en": "Inspired by sculpted garden cranes placed beside lotus ponds and stone lanterns.", "ar": "مستوحى من منحوتات الكركي بجانب برك الحدائق والفوانيس الحجرية." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cb_lantern_a",
+      "role": "small",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/cherry-blossom-garden/models/cb_lantern_a_lod0.glb",
+      "lod1": "themes/cherry-blossom-garden/models/cb_lantern_a_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.55, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cb_bench",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/cherry-blossom-garden/models/cb_bench_lod0.glb",
+      "lod1": "themes/cherry-blossom-garden/models/cb_bench_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.85, 0.30, 0.32],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cb_rocks",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/cherry-blossom-garden/models/cb_rocks_lod0.glb",
+      "lod1": "themes/cherry-blossom-garden/models/cb_rocks_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.28, 0.38],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cb_grass",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/cherry-blossom-garden/models/cb_grass_lod0.glb",
+      "lod1": "themes/cherry-blossom-garden/models/cb_grass_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cb_pond",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/cherry-blossom-garden/models/cb_pond_lod0.glb",
+      "lod1": "themes/cherry-blossom-garden/models/cb_pond_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.95, 0.14, 0.72],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
   "assets": [
     { "id": "preview", "type": "webp", "path": "themes/cherry-blossom-garden/preview.webp", "source": "file", "license": "original", "status": "final" },
     { "id": "kit_wall", "type": "procedural", "path": "procedural/open-garden-hedge", "source": "procedural", "license": "original", "status": "final" },
@@ -230,9 +300,6 @@
     { "id": "kit_door", "type": "procedural", "path": "procedural/flower-arbor", "source": "procedural", "license": "original", "status": "final" },
     { "id": "kit_baseboard", "type": "procedural", "path": "procedural/timber-feet", "source": "procedural", "license": "original", "status": "final" },
     { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_sakura", "type": "procedural", "path": "procedural/sakura-tree", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_lantern", "type": "procedural", "path": "procedural/stone-lantern", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_bench", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
     { "id": "frame_natural_wood", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
     { "id": "frame_white_float", "type": "procedural", "path": "procedural/frame-float", "source": "procedural", "license": "original", "status": "final" },
     { "id": "frame_thin_vermilion", "type": "procedural", "path": "procedural/frame-flat", "source": "procedural", "license": "original", "status": "final" },

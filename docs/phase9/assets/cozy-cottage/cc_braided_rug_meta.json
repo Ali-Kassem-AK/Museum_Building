@@ -1,0 +1,28 @@
+{
+  "asset_id": "cc_braided_rug",
+  "theme_id": "cozy-cottage",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    2.24,
+    2.24,
+    0.023
+  ],
+  "lod0_tris": 120,
+  "lod1_tris": 120,
+  "lod0_kb": 14.0,
+  "lod1_kb": 9.6,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_max_lod1_kb": 40,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_braided_rug_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_braided_rug_closeup.png",
+  "elapsed_s": 5.98,
+  "reference_notes": [
+    "Cozy Cottage B6.15 asset (cc_braided_rug)."
+  ]
+}

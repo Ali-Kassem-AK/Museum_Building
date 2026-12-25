@@ -1,0 +1,28 @@
+{
+  "asset_id": "sc_slatwall",
+  "theme_id": "scandinavian-cozy",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    3.0,
+    0.185,
+    3.4
+  ],
+  "lod0_tris": 804,
+  "lod1_tris": 804,
+  "lod0_kb": 31.6,
+  "lod1_kb": 28.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_slatwall_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_slatwall_closeup.png",
+  "elapsed_s": 7.14,
+  "reference_notes": [
+    "Scandinavian Cozy B6.8 asset (sc_slatwall)."
+  ]
+}

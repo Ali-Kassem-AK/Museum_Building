@@ -1,0 +1,28 @@
+{
+  "asset_id": "sc_birch",
+  "theme_id": "scandinavian-cozy",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.684,
+    0.358,
+    1.841
+  ],
+  "lod0_tris": 476,
+  "lod1_tris": 476,
+  "lod0_kb": 31.1,
+  "lod1_kb": 22.6,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_max_lod1_kb": 40,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_birch_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_birch_closeup.png",
+  "elapsed_s": 5.63,
+  "reference_notes": [
+    "Scandinavian Cozy B6.8 asset (sc_birch)."
+  ]
+}

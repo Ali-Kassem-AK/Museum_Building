@@ -62,7 +62,7 @@
     "column": "kit_column",
     "doorOpen": "kit_door",
     "baseboard": "kit_baseboard",
-    "bench": "prop_armchair",
+    "bench": "kit_cinema",
     "cinemaScreen": "kit_cinema"
   },
   "architecture": {
@@ -121,68 +121,7 @@
       "metalness": 0.52
     }
   ],
-  "props": [
-    {
-      "id": "prop_fireplace",
-      "kind": "fireplace",
-      "assetId": "prop_fireplace",
-      "placement": "wallFloor",
-      "density": 0.9,
-      "maxPerRoom": 1,
-      "roomKinds": ["lobby", "hall", "gallery"],
-      "color": "#9E9386",
-      "accentColor": "#6F4C30",
-      "hasCollider": true
-    },
-    {
-      "id": "prop_armchair",
-      "kind": "armchair",
-      "assetId": "prop_armchair",
-      "placement": "corner",
-      "density": 0.85,
-      "maxPerRoom": 1,
-      "roomKinds": ["hall", "gallery", "nook"],
-      "color": "#8C3B45",
-      "accentColor": "#6F4C30",
-      "hasCollider": true
-    },
-    {
-      "id": "prop_bookshelf",
-      "kind": "bookshelf",
-      "assetId": "prop_bookshelf",
-      "placement": "corner",
-      "density": 0.75,
-      "maxPerRoom": 1,
-      "roomKinds": ["hall", "gallery", "nook"],
-      "color": "#6F4C30",
-      "accentColor": "#8C3B45",
-      "hasCollider": true
-    },
-    {
-      "id": "prop_plant",
-      "kind": "potted-plant",
-      "assetId": "prop_plant",
-      "placement": "besideDoor",
-      "density": 0.75,
-      "maxPerRoom": 1,
-      "roomKinds": ["lobby", "hall", "gallery"],
-      "color": "#A66B46",
-      "accentColor": "#5D7554",
-      "hasCollider": true
-    },
-    {
-      "id": "prop_rug",
-      "kind": "rug",
-      "assetId": "prop_rug",
-      "placement": "centerOfRoom",
-      "density": 0.9,
-      "maxPerRoom": 1,
-      "roomKinds": ["lobby", "hall", "gallery", "nook"],
-      "color": "#8C3B45",
-      "accentColor": "#D6BE96",
-      "hasCollider": false
-    }
-  ],
+  "props": [],
   "particles": [
     {
       "type": "dust-motes",
@@ -238,15 +177,135 @@
     "indoor": true
   },
   "budgets": {
-    "maxTriangles": 120000,
-    "maxTextureMemoryMB": 96,
-    "maxDownloadMB": 0.35,
-    "maxDrawCalls": 120,
-    "downloadKB": 32,
-    "textureMB": 18,
-    "triangles": 26000,
-    "drawCalls": 40
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 48,
+    "triangles": 110000,
+    "drawCalls": 120
   },
+  "models": [
+    {
+      "id": "cc_fireplace",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/cozy-cottage/models/cc_fireplace_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_fireplace_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.80,
+      "colliderHalfExtents": [0.95, 1.20, 0.44],
+      "inspectable": {
+        "name": { "en": "Stone Cottage Hearth", "ar": "مدفأة الكوخ الحجرية" },
+        "note": { "en": "Inspired by rural cottage fireplaces built from rounded fieldstones and a hand-hewn oak mantel.", "ar": "مستوحاة من مواقد الأكواخ الريفية المبنية من الحجر الطبيعي ورف من خشب البلوط." },
+        "orbitDistance": 3.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_door",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/cozy-cottage/models/cc_door_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_door_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_cat",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_cat_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_cat_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "inspectable": {
+        "name": { "en": "Woven Basket and Folded Knit", "ar": "سلة منسوجة وغطاء صوفي مطوي" },
+        "note": { "en": "A warm woven basket holding a soft folded cream knit blanket beside the hearth.", "ar": "سلة منسوجة دافئة تحمل غطاءً صوفياً ناعماً مطوياً بجانب المدفأة." },
+        "orbitDistance": 1.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_wingback",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_wingback_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_wingback_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.46, 0.54, 0.44],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_bookshelf",
+      "role": "furniture",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/cozy-cottage/models/cc_bookshelf_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_bookshelf_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.58, 0.92, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_clock",
+      "role": "furniture",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/cozy-cottage/models/cc_clock_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_clock_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.30, 1.04, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_tea_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_tea_table_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_tea_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.40, 0.28, 0.40],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_jugs",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/cozy-cottage/models/cc_jugs_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_jugs_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.24, 0.34, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_logbasket",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/cozy-cottage/models/cc_logbasket_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_logbasket_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.24, 0.26],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_rocker",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/cozy-cottage/models/cc_rocker_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_rocker_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.42, 0.50, 0.46],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
   "assets": [
     { "id": "preview", "type": "webp", "path": "themes/cozy-cottage/preview.webp", "source": "file", "license": "original", "status": "final" },
     { "id": "kit_wall", "type": "procedural", "path": "procedural/limewash", "source": "procedural", "license": "original", "status": "final" },
@@ -256,11 +315,6 @@
     { "id": "kit_door", "type": "procedural", "path": "procedural/timber-cottage", "source": "procedural", "license": "original", "status": "final" },
     { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
     { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_fireplace", "type": "procedural", "path": "procedural/fireplace", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_armchair", "type": "procedural", "path": "procedural/armchair", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_bookshelf", "type": "procedural", "path": "procedural/bookshelf", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_plant", "type": "procedural", "path": "procedural/potted-plant", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_rug", "type": "procedural", "path": "procedural/rug", "source": "procedural", "license": "original", "status": "final" },
     { "id": "frame_distressed_wood", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
     { "id": "frame_white_ogee", "type": "procedural", "path": "procedural/frame-ogee", "source": "procedural", "license": "original", "status": "final" },
     { "id": "frame_small_brass", "type": "procedural", "path": "procedural/frame-stepped", "source": "procedural", "license": "original", "status": "final" },

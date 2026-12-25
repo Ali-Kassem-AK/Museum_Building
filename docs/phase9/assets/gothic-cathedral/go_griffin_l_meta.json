@@ -1,0 +1,28 @@
+{
+  "asset_id": "go_griffin_l",
+  "theme_id": "gothic-cathedral",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.63,
+    0.94,
+    1.156
+  ],
+  "lod0_tris": 4560,
+  "lod1_tris": 2652,
+  "lod0_kb": 122.7,
+  "lod1_kb": 62.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 18000,
+  "budget_max_lod1_tris": 4000,
+  "budget_max_kb": 220,
+  "budget_max_lod1_kb": 72,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_griffin_l_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_griffin_l_closeup.png",
+  "elapsed_s": 8.56,
+  "reference_notes": [
+    "Upgraded sculpted Gothic griffin with crest, hooked beak, curved tail, and 5-plume wings."
+  ]
+}

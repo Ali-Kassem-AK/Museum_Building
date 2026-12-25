@@ -1,0 +1,36 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "metrics": [
+    {
+      "themeId": "islamic-geometric-courtyard",
+      "category": "cultural",
+      "previewKB": 32.5,
+      "meanWallLuminance": 0.699,
+      "heroPlaced": true,
+      "heroInFrustum": true,
+      "glbExpected": 10,
+      "glbLoaded": 10,
+      "glbFailed": 0,
+      "desktop": {
+        "drawCalls": 51,
+        "triangles": 25863,
+        "textures": 81,
+        "geometries": 42,
+        "heapMB": 14.5,
+        "avgFps": 3,
+        "propsPlaced": 0,
+        "propColliders": 13
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 34,
+        "triangles": 22755,
+        "textures": 22,
+        "heapMB": 12.8,
+        "avgFps": 2
+      }
+    }
+  ],
+  "violations": []
+}

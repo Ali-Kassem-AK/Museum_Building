@@ -1,0 +1,28 @@
+{
+  "asset_id": "is_fountain",
+  "theme_id": "islamic-geometric-courtyard",
+  "asset_class": "hero",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    2.351,
+    2.351,
+    1.66
+  ],
+  "lod0_tris": 2506,
+  "lod1_tris": 2506,
+  "lod0_kb": 176.4,
+  "lod1_kb": 94.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 40000,
+  "budget_max_lod1_tris": 10000,
+  "budget_max_kb": 450,
+  "budget_max_lod1_kb": 130,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_fountain_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_fountain_closeup.png",
+  "elapsed_s": 7.42,
+  "reference_notes": [
+    "Islamic Geometric Courtyard B6.10 asset (is_fountain); pure geometry only."
+  ]
+}

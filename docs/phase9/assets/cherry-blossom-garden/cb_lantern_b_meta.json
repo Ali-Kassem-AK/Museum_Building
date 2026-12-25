@@ -1,0 +1,28 @@
+{
+  "asset_id": "cb_lantern_b",
+  "theme_id": "cherry-blossom-garden",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.44,
+    0.44,
+    0.86
+  ],
+  "lod0_tris": 364,
+  "lod1_tris": 288,
+  "lod0_kb": 16.0,
+  "lod1_kb": 13.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_lantern_b_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_lantern_b_closeup.png",
+  "elapsed_s": 13.44,
+  "reference_notes": [
+    "Cherry Blossom Garden B6.13 asset (cb_lantern_b)."
+  ]
+}

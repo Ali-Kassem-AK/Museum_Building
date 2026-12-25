@@ -188,11 +188,26 @@ def build_cc_bookshelf() -> bpy.types.Object:
 
 def build_cc_clock() -> bpy.types.Object:
     m = cc_mats()
+    bezel = revolve_profile("cccl_bz", [(0.0, -0.01), (0.155, -0.01), (0.155, 0.025), (0.0, 0.025)], segments=18, mat=m["brass"])
+    bezel.rotation_euler.x = math.pi * 0.5
+    bezel.location = (0.0, -0.175, 1.72)
+    dial = revolve_profile("cccl_d", [(0.0, -0.01), (0.135, -0.01), (0.135, 0.03), (0.0, 0.03)], segments=18, mat=m["linen"])
+    dial.rotation_euler.x = math.pi * 0.5
+    dial.location = (0.0, -0.180, 1.72)
+    pend = revolve_profile("cccl_pd", [(0.0, -0.01), (0.065, -0.01), (0.065, 0.018), (0.0, 0.018)], segments=14, mat=m["brass"])
+    pend.rotation_euler.x = math.pi * 0.5
+    pend.location = (0.0, -0.148, 0.72)
     return join_objects([
         make_beveled_box("cccl_b", (0.48, 0.34, 0.32), (0.0, 0.0, 0.16), bevel=0.014, mat=m["walnut"]),
         make_beveled_box("cccl_m", (0.38, 0.28, 1.18), (0.0, 0.0, 0.91), bevel=0.012, mat=m["walnut"]),
         make_beveled_box("cccl_h", (0.48, 0.34, 0.44), (0.0, 0.0, 1.72), bevel=0.016, mat=m["walnut"]),
-        revolve_profile("cccl_d", [(0.0, -0.18), (0.14, -0.18)], segments=16, mat=m["linen"]),
+        make_beveled_box("cccl_cr", (0.54, 0.38, 0.06), (0.0, 0.0, 1.96), bevel=0.010, mat=m["walnut"]),
+        bezel,
+        dial,
+        make_beveled_box("cccl_h1", (0.014, 0.014, 0.09), (0.0, -0.195, 1.755), bevel=0.002, mat=m["iron"]),
+        make_beveled_box("cccl_h2", (0.075, 0.014, 0.014), (0.032, -0.195, 1.72), bevel=0.002, mat=m["iron"]),
+        make_beveled_box("cccl_pr", (0.012, 0.012, 0.56), (0.0, -0.145, 1.00), bevel=0.002, mat=m["brass"]),
+        pend,
     ], "cc_clock")
 
 

@@ -1,0 +1,28 @@
+{
+  "asset_id": "wc_vessel",
+  "theme_id": "white-cube",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.42,
+    0.42,
+    1.5
+  ],
+  "lod0_tris": 328,
+  "lod1_tris": 288,
+  "lod0_kb": 25.4,
+  "lod1_kb": 13.3,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_vessel_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_vessel_closeup.png",
+  "elapsed_s": 6.04,
+  "reference_notes": [
+    "White Cube B6.5 minimalist asset (wc_vessel)."
+  ]
+}

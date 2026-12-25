@@ -1,0 +1,36 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "metrics": [
+    {
+      "themeId": "cherry-blossom-garden",
+      "category": "dreamy",
+      "previewKB": 20.6,
+      "meanWallLuminance": 0.547,
+      "heroPlaced": true,
+      "heroInFrustum": true,
+      "glbExpected": 9,
+      "glbLoaded": 9,
+      "glbFailed": 0,
+      "desktop": {
+        "drawCalls": 44,
+        "triangles": 16988,
+        "textures": 71,
+        "geometries": 29,
+        "heapMB": 14.5,
+        "avgFps": 3,
+        "propsPlaced": 0,
+        "propColliders": 11
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 28,
+        "triangles": 15224,
+        "textures": 20,
+        "heapMB": 15.4,
+        "avgFps": 5
+      }
+    }
+  ],
+  "violations": []
+}

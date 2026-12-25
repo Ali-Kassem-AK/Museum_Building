@@ -64,7 +64,7 @@
     "column": "kit_column",
     "doorOpen": "kit_door",
     "baseboard": "kit_baseboard",
-    "bench": "prop_cushions",
+    "bench": "kit_cinema",
     "cinemaScreen": "kit_cinema"
   },
   "architecture": {
@@ -125,58 +125,7 @@
       "metalness": 0.12
     }
   ],
-  "props": [
-    {
-      "id": "prop_lantern",
-      "kind": "lantern-hanging",
-      "assetId": "prop_lantern",
-      "placement": "ceiling",
-      "density": 0.9,
-      "maxPerRoom": 2,
-      "roomKinds": ["lobby", "hall", "gallery", "nook"],
-      "color": "#B58A3C",
-      "accentColor": "#FFDC9C",
-      "hasCollider": false
-    },
-    {
-      "id": "prop_citrus",
-      "kind": "potted-plant",
-      "assetId": "prop_citrus",
-      "placement": "corner",
-      "density": 0.85,
-      "maxPerRoom": 2,
-      "roomKinds": ["lobby", "hall", "gallery"],
-      "color": "#2F4FA8",
-      "accentColor": "#3E6F45",
-      "hasCollider": true
-    },
-    {
-      "id": "prop_fountain",
-      "kind": "fountain",
-      "assetId": "prop_fountain",
-      "placement": "centerOfRoom",
-      "density": 0.9,
-      "maxPerRoom": 1,
-      "roomKinds": ["lobby", "hall", "gallery"],
-      "color": "#EFE5D6",
-      "accentColor": "#2F6B55",
-      "scale": 0.85,
-      "hasCollider": true
-    },
-    {
-      "id": "prop_cushions",
-      "kind": "bench",
-      "assetId": "prop_cushions",
-      "placement": "wallFloor",
-      "density": 0.8,
-      "maxPerRoom": 1,
-      "roomKinds": ["hall", "gallery", "nook"],
-      "color": "#2F4FA8",
-      "accentColor": "#D9992B",
-      "scale": 0.88,
-      "hasCollider": true
-    }
-  ],
+  "props": [],
   "particles": [{ "type": "none", "count": 0 }],
   "audio": {
     "ambient": "audio_ambient",
@@ -223,15 +172,119 @@
     "indoor": true
   },
   "budgets": {
-    "maxTriangles": 120000,
-    "maxTextureMemoryMB": 96,
-    "maxDownloadMB": 0.35,
-    "maxDrawCalls": 120,
-    "downloadKB": 32,
-    "textureMB": 18,
-    "triangles": 28000,
-    "drawCalls": 42
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 44,
+    "triangles": 110000,
+    "drawCalls": 120
   },
+  "models": [
+    {
+      "id": "mr_wall_fountain",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/moroccan-riad/models/mr_wall_fountain_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_wall_fountain_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.80,
+      "colliderHalfExtents": [1.02, 1.38, 0.45],
+      "inspectable": {
+        "name": { "en": "Zellige Wall Fountain", "ar": "نافورة الزليج الجدارية" },
+        "note": { "en": "Inspired by Moroccan riad courtyard wall fountains with glazed diamond tilework and marble basins.", "ar": "مستوحاة من نوافير الرياض المغربي المزينة بالزليج المزجج وحوض الرخام." },
+        "orbitDistance": 3.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_arch",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/moroccan-riad/models/mr_arch_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_arch_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_lantern_star",
+      "role": "small",
+      "anchor": "ceiling_center",
+      "lod0": "themes/moroccan-riad/models/mr_lantern_star_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_lantern_star_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -0.96,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_banquette",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/moroccan-riad/models/mr_banquette_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_banquette_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [1.0, 0.44, 0.40],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_pouf",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/moroccan-riad/models/mr_pouf_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_pouf_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.22, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_teatray",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/moroccan-riad/models/mr_teatray_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_teatray_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_urns",
+      "role": "furniture",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/moroccan-riad/models/mr_urns_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_urns_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.46, 0.54, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_drum",
+      "role": "small",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/moroccan-riad/models/mr_drum_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_drum_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.24, 0.30, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_orange_tree",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/moroccan-riad/models/mr_orange_tree_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_orange_tree_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.85, 0.36],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
   "assets": [
     { "id": "preview", "type": "webp", "path": "themes/moroccan-riad/preview.webp", "source": "file", "license": "original", "status": "final" },
     { "id": "kit_wall", "type": "procedural", "path": "procedural/tiled-dado", "source": "procedural", "license": "original", "status": "final" },
@@ -241,10 +294,6 @@
     { "id": "kit_door", "type": "procedural", "path": "procedural/keyhole-arch", "source": "procedural", "license": "original", "status": "final" },
     { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
     { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_lantern", "type": "procedural", "path": "procedural/lantern-hanging", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_citrus", "type": "procedural", "path": "procedural/potted-plant", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_fountain", "type": "procedural", "path": "procedural/fountain", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_cushions", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
     { "id": "frame_carved_cedar", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
     { "id": "frame_hammered_brass", "type": "procedural", "path": "procedural/frame-ornate-carved", "source": "procedural", "license": "original", "status": "final" },
     { "id": "frame_zellige_tile", "type": "procedural", "path": "procedural/frame-tile-border", "source": "procedural", "license": "original", "status": "final" },

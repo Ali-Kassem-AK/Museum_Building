@@ -1,0 +1,28 @@
+{
+  "asset_id": "jp_garden",
+  "theme_id": "japanese-zen",
+  "asset_class": "hero",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    2.1,
+    1.56,
+    2.08
+  ],
+  "lod0_tris": 1850,
+  "lod1_tris": 1850,
+  "lod0_kb": 59.9,
+  "lod1_kb": 48.3,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 40000,
+  "budget_max_lod1_tris": 10000,
+  "budget_max_kb": 450,
+  "budget_max_lod1_kb": 130,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_garden_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_garden_closeup.png",
+  "elapsed_s": 12.23,
+  "reference_notes": [
+    "Japanese Zen B6.11 asset (jp_garden)."
+  ]
+}

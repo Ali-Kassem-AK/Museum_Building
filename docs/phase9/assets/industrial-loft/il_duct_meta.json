@@ -1,0 +1,28 @@
+{
+  "asset_id": "il_duct",
+  "theme_id": "industrial-loft",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    2.8,
+    0.517,
+    0.53
+  ],
+  "lod0_tris": 220,
+  "lod1_tris": 220,
+  "lod0_kb": 12.9,
+  "lod1_kb": 9.3,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_duct_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_duct_closeup.png",
+  "elapsed_s": 6.08,
+  "reference_notes": [
+    "Industrial Loft B6.6 asset (il_duct)."
+  ]
+}

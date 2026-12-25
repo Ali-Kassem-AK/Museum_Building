@@ -1,0 +1,36 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "metrics": [
+    {
+      "themeId": "japanese-zen",
+      "category": "cultural",
+      "previewKB": 14.5,
+      "meanWallLuminance": 0.71,
+      "heroPlaced": true,
+      "heroInFrustum": true,
+      "glbExpected": 10,
+      "glbLoaded": 10,
+      "glbFailed": 0,
+      "desktop": {
+        "drawCalls": 17,
+        "triangles": 8932,
+        "textures": 47,
+        "geometries": 26,
+        "heapMB": 15.4,
+        "avgFps": 3,
+        "propsPlaced": 0,
+        "propColliders": 14
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 16,
+        "triangles": 8674,
+        "textures": 18,
+        "heapMB": 15.4,
+        "avgFps": 4
+      }
+    }
+  ],
+  "violations": []
+}

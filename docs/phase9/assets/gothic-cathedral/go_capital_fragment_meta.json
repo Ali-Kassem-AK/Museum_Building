@@ -1,0 +1,28 @@
+{
+  "asset_id": "go_capital_fragment",
+  "theme_id": "gothic-cathedral",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.48,
+    0.48,
+    0.57
+  ],
+  "lod0_tris": 272,
+  "lod1_tris": 272,
+  "lod0_kb": 13.8,
+  "lod1_kb": 11.4,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_capital_fragment_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_capital_fragment_closeup.png",
+  "elapsed_s": 5.98,
+  "reference_notes": [
+    "Gothic Cathedral B6.4 asset (go_capital_fragment); no religious figures."
+  ]
+}

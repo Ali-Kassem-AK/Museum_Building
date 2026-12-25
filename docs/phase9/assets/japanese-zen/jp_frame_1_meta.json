@@ -1,0 +1,28 @@
+{
+  "asset_id": "jp_frame_1",
+  "theme_id": "japanese-zen",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.36,
+    0.057,
+    1.008
+  ],
+  "lod0_tris": 248,
+  "lod1_tris": 248,
+  "lod0_kb": 14.9,
+  "lod1_kb": 12.5,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_frame_1_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_frame_1_closeup.png",
+  "elapsed_s": 9.29,
+  "reference_notes": [
+    "Japanese Zen B6.11 asset (jp_frame_1)."
+  ]
+}

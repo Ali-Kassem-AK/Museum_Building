@@ -1,0 +1,28 @@
+{
+  "asset_id": "jp_bonsai",
+  "theme_id": "japanese-zen",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.858,
+    0.422,
+    0.84
+  ],
+  "lod0_tris": 824,
+  "lod1_tris": 288,
+  "lod0_kb": 29.1,
+  "lod1_kb": 15.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_bonsai_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_bonsai_closeup.png",
+  "elapsed_s": 12.59,
+  "reference_notes": [
+    "Japanese Zen B6.11 asset (jp_bonsai)."
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "asset_id": "sc_lamp",
+  "theme_id": "scandinavian-cozy",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.36,
+    0.36,
+    1.5
+  ],
+  "lod0_tris": 144,
+  "lod1_tris": 144,
+  "lod0_kb": 34.9,
+  "lod1_kb": 15.5,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_lamp_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_lamp_closeup.png",
+  "elapsed_s": 5.96,
+  "reference_notes": [
+    "Scandinavian Cozy B6.8 asset (sc_lamp)."
+  ]
+}
