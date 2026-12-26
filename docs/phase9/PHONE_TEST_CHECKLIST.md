@@ -13,11 +13,12 @@
   - [ ] Switch between **Smooth** and **Detailed** — scene updates cleanly without WebGL context loss.
   - [ ] Rotate phone between **Portrait** and **Landscape** — museum stays walkable in both orientations without clipping or stuck joystick.
 
-## 2. All 15 Themes (Look Step, 3D Preview & Walk)
-- [ ] In **Step 03 · Look**, scroll all 15 theme cards in **English** and **Arabic (RTL)**:
-  - [ ] Previews match the actual 3D room entered.
-  - [ ] Search bar (EN & AR), category tabs (`All / Classic / Modern / Cultural / Dreamy`), and empty-search reset work cleanly with one thumb.
+## 2. All 16 Themes (Look Step, 3D Preview, 360° Stability & Walk)
+- [ ] In **Step 03 · Look**, scroll all 16 theme cards (including **Turkish Palace / القصر التركي**) in **English** and **Arabic (RTL)**:
+  - [ ] Previews match the actual 3D room entered (hero statue/fountain, columns, architecture, and artworks visible).
+  - [ ] Search bar (EN & AR, e.g. `turkey` / `تركيا`), category tabs (`All / Classic / Modern / Cultural / Dreamy`), and empty-search reset work cleanly with one thumb.
 - [ ] Tap **Preview in 3D** — full-screen preview opens cleanly; prev/next arrows crossfade through the `#F7F4EE` veil; tapping **Use this theme** preserves photos, captions, and wall texts.
+- [ ] Inside a museum, spin 360° forward and back, look up/down, walk through all rooms, and return to the entrance — confirm **zero vanishing statues, props, frames, or architecture** and tap a sculpture to verify its EN/AR `"inspired by"` placard & close-up orbit.
 - [ ] Switch across 10+ themes consecutively — zero crash, zero WebGL context loss, flat memory.
 - [ ] Tap into the museum and confirm ambient WebAudio starts only after tap, respects the Menu volume slider & mute switch, ducks when speaking on voice chat, and pauses when switching apps/tabs.
 

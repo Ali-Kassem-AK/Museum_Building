@@ -47,7 +47,8 @@ def wait_for_diag(page: Page, predicate_js: str, timeout_ms: int = 20_000) -> An
         if last_val:
             return last_val
         page.wait_for_timeout(150)
-    raise AssertionError(f"Timed out waiting for diagnostics predicate: {predicate_js} (last={last_val})")
+    snap = page.evaluate("() => { const d = window.__WALK_DIAGNOSTICS__?.(); return d ? { mp: d.multiplayer?.status, gbCount: d.guestbook?.count, allow: d.guestbook?.allowGuestbook } : null; }")
+    raise AssertionError(f"Timed out waiting for diagnostics predicate: {predicate_js} (last={last_val}, snap={snap})")
 
 
 def position_facing_slot(page: Page, special: str, dist: float = 2.05) -> bool:
@@ -265,7 +266,8 @@ def run_e2e(base_url: str, api_url: str, screenshots_dir: Path | None) -> dict[s
             guest_page.goto(share_url, wait_until="networkidle")
             guest_page.get_by_test_id("guest-unwrap-btn").wait_for(timeout=25_000)
             guest_page.get_by_test_id("guest-unwrap-btn").click()
-            guest_page.get_by_test_id("guest-enter-3d-btn").wait_for(timeout=10_000)
+            # Phase 9 lazy-loads the 3D CharacterCustomizer + B10 avatar chunk over HTTPS (~11s cold)
+            guest_page.get_by_test_id("guest-enter-3d-btn").wait_for(timeout=25_000)
             guest_page.get_by_test_id("guest-enter-3d-btn").click()
             wait_for_diag(guest_page, "d.sceneSource === 'generated' && d.wallTexts && d.wallTexts.hasWelcomeWall", 25_000)
             wait_for_diag(guest_page, "d.multiplayer && d.multiplayer.status === 'connected'", 25_000)

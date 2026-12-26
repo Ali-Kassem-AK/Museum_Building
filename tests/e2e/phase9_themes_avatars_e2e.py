@@ -43,7 +43,7 @@ DEFAULT_WEB_URL = "https://aliiis-museum-web.static.hf.space"
 DEFAULT_API_URL = "https://our-museum-api.our-museum-realtime-edge.workers.dev"
 DEFAULT_RT_URL = "https://our-museum-realtime.our-museum-realtime-edge.workers.dev"
 
-ALL_15_THEME_IDS = [
+ALL_16_THEME_IDS = [
     "grand-gallery",
     "greek-roman-marble",
     "renaissance-palazzo",
@@ -59,6 +59,7 @@ ALL_15_THEME_IDS = [
     "cherry-blossom-garden",
     "starry-night",
     "cozy-cottage",
+    "ottoman-turkish-palace",
 ]
 
 
@@ -88,6 +89,9 @@ def http_json(
             body = json.loads(raw)
         except Exception:
             body = {"raw": raw}
+        ra = err.headers.get("Retry-After") if err.headers else None
+        if ra and isinstance(body, dict) and ra.isdigit():
+            body["_retryAfterSec"] = int(ra)
         return err.code, body
 
 
@@ -245,11 +249,11 @@ def run_suite(
 
         # 2. Live Groq AI theme routing smoke calls (<= 3 calls max per Section 6)
         if live_ai_smoke:
-            print("[2/9] Running 3 live Groq AI theme smoke calls...")
+            print("[2/9] Running 3 live Groq AI theme smoke calls (incl. Ottoman Turkish Palace)...")
             prompts = [
+                ("turkish", "An Ottoman Turkish palace pavilion in Istanbul with Iznik tiles and tulips."),
                 ("egyptian", "An ancient Egyptian pharaoh temple museum of our Cairo and Luxor photos."),
                 ("japanese", "A peaceful Japanese Zen garden museum from our Kyoto trip."),
-                ("art_deco", "A glamorous 1920s Art Deco brass and teal jazz anniversary museum."),
             ]
             ai_results = {}
             for label, purpose in prompts:
@@ -266,7 +270,7 @@ def run_suite(
                     if c.get("category") == "theme" and isinstance(c.get("payload"), dict)
                 ]
                 assert len(theme_ids) >= 1, f"No theme card returned for {label}: {cards}"
-                assert all(tid in ALL_15_THEME_IDS for tid in theme_ids), f"Invalid theme ID returned: {theme_ids}"
+                assert all(tid in ALL_16_THEME_IDS for tid in theme_ids), f"Invalid theme ID returned: {theme_ids}"
                 ai_results[label] = {
                     "source": body.get("source"),
                     "model": body.get("model"),
@@ -276,15 +280,23 @@ def run_suite(
         else:
             summary["checks"]["live_ai_smoke_3"] = {"status": "NOT TESTED"}
 
-        # 3. Verify API accepts museum creation + cleanup for ALL 15 theme IDs
+        # 3. Verify API accepts museum creation + cleanup for ALL 16 theme IDs (with 429 rate-limit backoff)
         if not skip_api_15:
-            print("[3/9] Verifying API create + delete across all 15 themes...")
-            for tid in ALL_15_THEME_IDS:
-                c_status, c_body = http_json(
-                    f"{api_url.rstrip('/')}/api/museums",
-                    method="POST",
-                    payload=make_minimal_museum_doc(tid),
-                )
+            print("[3/9] Verifying API create + delete across all 16 themes...")
+            for tid in ALL_16_THEME_IDS:
+                c_status, c_body = 0, {}
+                for attempt in range(4):
+                    c_status, c_body = http_json(
+                        f"{api_url.rstrip('/')}/api/museums",
+                        method="POST",
+                        payload=make_minimal_museum_doc(tid),
+                    )
+                    if c_status == 429:
+                        wait_s = int(c_body.get("_retryAfterSec") or c_body.get("retryAfterSec") or 65)
+                        print(f"    [429 rate-limit] waiting {wait_s}s before retrying create for {tid} (attempt {attempt + 1}/4)...")
+                        time.sleep(min(wait_s + 2, 3700))
+                        continue
+                    break
                 assert c_status in (200, 201) and c_body.get("ok") is True, f"Create failed for {tid}: {c_status} {c_body}"
                 mid = c_body["museumId"]
                 otok = c_body["ownerToken"]
@@ -297,10 +309,10 @@ def run_suite(
                 assert d_status == 200 and d_body.get("ok") is True, f"Delete failed for {tid}: {d_status}"
                 api_created_museums.pop()
                 summary["cleaned_museums"] += 1
-            summary["checks"]["all_15_themes_api_create_delete"] = {"status": "PASS", "count": len(ALL_15_THEME_IDS)}
+            summary["checks"]["all_16_themes_api_create_delete"] = {"status": "PASS", "count": len(ALL_16_THEME_IDS)}
         else:
-            print("[3/9] Skipping 15-theme API loop (--skip-api-15; already passed in prior run this hour)...")
-            summary["checks"]["all_15_themes_api_create_delete"] = {"status": "SKIPPED_RATE_LIMIT_GUARD", "count": 0}
+            print("[3/9] Skipping 16-theme API loop (--skip-api-15)...")
+            summary["checks"]["all_16_themes_api_create_delete"] = {"status": "SKIPPED_RATE_LIMIT_GUARD", "count": 0}
 
         # 4-9. Dual-context browser E2E
         fixture_jpg = out_dir / "phase9-synthetic-art.jpg"
@@ -328,8 +340,8 @@ def run_suite(
             attach_err("host", host_page)
             attach_err("guest", guest_page)
 
-            # 4. Verify all 15 themes live in Web Look picker & engine
-            print("[4/9] Checking Look picker (all 15 themes) and creating Egyptian Temple museum...")
+            # 4. Verify all 16 themes live in Web Look picker & engine
+            print("[4/9] Checking Look picker (all 16 themes) and creating Egyptian Temple museum...")
             host_page.goto(f"{web_url.rstrip('/')}/#create", wait_until="networkidle")
             host_page.wait_for_selector('[data-testid="creator-purpose-input"]', timeout=20000)
             host_page.fill('[data-testid="creator-purpose-input"]', "Our ancient Egyptian temple anniversary journey.")
@@ -382,7 +394,7 @@ def run_suite(
             guest_page.goto(share_url, wait_until="networkidle")
             guest_page.wait_for_selector('[data-testid="guest-unwrap-btn"]', timeout=30000)
             guest_page.click('[data-testid="guest-unwrap-btn"]')
-            guest_page.wait_for_selector('[data-testid="character-customizer"]', timeout=15000)
+            guest_page.wait_for_selector('[data-testid="character-customizer"]', timeout=45000)
             guest_page.click('[data-testid="guest-char-female"]')
             guest_page.click('[data-testid="avatar-tab-hair"]')
             guest_page.click('[data-testid="avatar-hair-style-f-hijab"]')
@@ -391,6 +403,7 @@ def run_suite(
             guest_page.click('[data-testid="avatar-outfit-style-f-abaya-modern"]')
             guest_page.click('[data-testid="avatar-outfit-color-2F4B6E"]')
             guest_page.fill('[data-testid="avatar-name-input"]', "Nour")
+            guest_page.wait_for_selector('[data-testid="guest-enter-3d-btn"]', timeout=25000)
             guest_page.click('[data-testid="guest-enter-3d-btn"]')
 
             wait_for_diag(
@@ -505,16 +518,16 @@ def run_suite(
             ]
             summary["checks"]["delete_and_revoke_verified"] = {"status": "PASS"}
 
-            # Verify all 15 themes load cleanly from live Web Space without fallback
+            # Verify all 16 themes load cleanly from live Web Space without fallback
             live_loaded: list[str] = []
-            host_page.goto(f"{web_url.rstrip('/')}/#walk?captureTheme={ALL_15_THEME_IDS[0]}&seed=202640&photos=4&hideHud=1", wait_until="networkidle")
-            wait_for_diag(host_page, f"d.theme && d.theme.activeId === '{ALL_15_THEME_IDS[0]}' && !d.theme.isFallback", timeout_s=25, label="live_theme_0")
-            live_loaded.append(ALL_15_THEME_IDS[0])
-            for tid in ALL_15_THEME_IDS[1:]:
+            host_page.goto(f"{web_url.rstrip('/')}/#walk?captureTheme={ALL_16_THEME_IDS[0]}&seed=202640&photos=4&hideHud=1", wait_until="networkidle")
+            wait_for_diag(host_page, f"d.theme && d.theme.activeId === '{ALL_16_THEME_IDS[0]}' && !d.theme.isFallback", timeout_s=30, label="live_theme_0")
+            live_loaded.append(ALL_16_THEME_IDS[0])
+            for tid in ALL_16_THEME_IDS[1:]:
                 host_page.evaluate("(id) => window.__WALK_DIAGNOSTICS__().setCaptureTheme(id)", tid)
-                wait_for_diag(host_page, f"d.theme && d.theme.activeId === '{tid}' && !d.theme.isFallback", timeout_s=15, label=f"live_theme_{tid}")
+                wait_for_diag(host_page, f"d.theme && d.theme.activeId === '{tid}' && !d.theme.isFallback", timeout_s=20, label=f"live_theme_{tid}")
                 live_loaded.append(tid)
-            summary["checks"]["all_15_themes_live_web_load"] = {"status": "PASS", "count": len(live_loaded)}
+            summary["checks"]["all_16_themes_live_web_load"] = {"status": "PASS", "count": len(live_loaded)}
 
             host_ctx.close()
             guest_ctx.close()

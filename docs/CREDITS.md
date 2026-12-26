@@ -24,7 +24,7 @@ Loaded lazily strictly for 3D gallery wall lettering (`apps/web/src/wallText/fon
 - **Lucide Icons** (`lucide-react`, tree-shaken per-icon imports, stroke width `1.5`) — Lucide Contributors (ISC License)
 
 ## Pre-Rendered Still Imagery & CC0 Gallery Plates (Tools / Blender 5.3 Cycles)
-- **Gallery Hero & Static Fallback Character Studio Portraits:** Original procedural 3D scenes authored in Python (`tools/blender/build_gallery.py`, `tools/blender/build_characters.py`, `tools/blender/render.py`, `tools/blender/export_images.mjs`) and rendered via Blender 5.3 Cycles. *(Note: As of Phase 9, all 15 Look-step theme card previews `apps/web/public/themes/<id>/preview.webp` are captured directly from the live Three.js/R3F engine via `scripts/capture-theme-previews.mjs`, replacing the earlier 5 Blender theme stills.)*
+- **Gallery Hero & Static Fallback Character Studio Portraits:** Original procedural 3D scenes authored in Python (`tools/blender/build_gallery.py`, `tools/blender/build_characters.py`, `tools/blender/render.py`, `tools/blender/export_images.mjs`) and rendered via Blender 5.3 Cycles. *(Note: As of Phase 9, all 16 Look-step theme card previews `apps/web/public/themes/<id>/preview.webp` are captured directly from the live Three.js/R3F engine via `scripts/capture-theme-previews.mjs`, replacing the earlier 5 Blender theme stills.)*
 - **CC0 Framed Plates** (`tools/blender/assets/cc0_plates/`, Public Domain / CC0 1.0 via Wikimedia Commons):
   - `plate_01_coast.jpg` — *Leigh-on-Sea beach sunset* by Joshua Fuller (CC0)
   - `plate_02_mountain.jpg` — *Amazing sunset* by Alexandre Godreau (CC0)

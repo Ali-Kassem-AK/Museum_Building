@@ -377,6 +377,8 @@ async function main() {
   const tiersArg = process.argv.find((a) => a.startsWith("--tiers="));
   const liveUrlArg = process.argv.find((a) => a.startsWith("--url="));
   const liveUrl = liveUrlArg ? liveUrlArg.slice("--url=".length).trim().replace(/\/+$/, "") : null;
+  const outArg = process.argv.find((a) => a.startsWith("--out="));
+  const outReportPath = outArg ? path.resolve(ROOT, outArg.slice("--out=".length).trim()) : OUT_REPORT;
 
   if (!liveUrl && !fs.existsSync(path.join(DIST_DIR, "index.html"))) {
     console.error("[test-walk-stability-360] apps/web/dist/index.html missing. Run `pnpm run build` first.");
@@ -430,7 +432,7 @@ async function main() {
     server?.close();
   }
 
-  fs.mkdirSync(path.dirname(OUT_REPORT), { recursive: true });
+  fs.mkdirSync(path.dirname(outReportPath), { recursive: true });
   const reportText = `${JSON.stringify(
     {
       checkedAt: new Date().toISOString(),
@@ -447,11 +449,11 @@ async function main() {
   )}\n`;
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      fs.writeFileSync(OUT_REPORT, reportText, "utf8");
+      fs.writeFileSync(outReportPath, reportText, "utf8");
       break;
     } catch (err) {
       if (attempt === 4) {
-        console.warn(`[stability-360] Warning: could not write ${OUT_REPORT}: ${err.message}`);
+        console.warn(`[stability-360] Warning: could not write ${outReportPath}: ${err.message}`);
       } else {
         await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
       }
