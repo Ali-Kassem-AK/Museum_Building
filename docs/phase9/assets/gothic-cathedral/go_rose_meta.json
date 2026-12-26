@@ -4,25 +4,33 @@
   "asset_class": "hero",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    3.259,
-    0.56,
-    3.48
+    3.875,
+    0.775,
+    5.045
   ],
-  "lod0_tris": 2504,
-  "lod1_tris": 2504,
-  "lod0_kb": 109.4,
-  "lod1_kb": 76.7,
-  "lod0_webp_quality": 80,
+  "lod0_tris": 28684,
+  "lod1_tris": 6302,
+  "lod0_kb": 439.0,
+  "lod1_kb": 112.8,
+  "lod0_webp_quality": 44,
   "lod1_webp_quality": 80,
-  "budget_max_lod0_tris": 40000,
-  "budget_max_lod1_tris": 10000,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
   "budget_max_kb": 450,
-  "budget_max_lod1_kb": 130,
+  "budget_max_lod1_kb": 115,
   "budget_ok": true,
+  "source_materials": [
+    "M_GLAZE_COBALTgo_blue",
+    "M_GOLD",
+    "M_GOLDgo_amber",
+    "M_LIMESTONEgo_deep",
+    "M_LIMESTONEgo_pale",
+    "M_VELVET_REDgo_ruby"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_rose_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_rose_closeup.png",
-  "elapsed_s": 6.59,
+  "elapsed_s": 37.42,
   "reference_notes": [
-    "Gothic Cathedral B6.4 asset (go_rose); no religious figures."
+    "Part 2 + B6.4 3.2 m Gothic rose window with 12 stone petals, 2 tracery rings & cobalt/ruby stained glass"
   ]
 }

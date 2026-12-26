@@ -202,9 +202,121 @@
       "smallRoomScale": 0.68,
       "colliderHalfExtents": [1.10, 1.50, 0.34],
       "inspectable": {
-        "name": { "en": "Stained Glass Rose Medallion", "ar": "نافذة الوردة الزجاجية" },
-        "note": { "en": "Inspired by medieval geometric rose windows set in carved limestone tracery.", "ar": "مستوحاة من نوافذ الوردة الهندسية في العمارة القوطية داخل إطار من الحجر الجيري." },
+        "name": { "en": "Stained Glass Rose Window", "ar": "نافذة الوردة الزجاجية" },
+        "note": { "en": "Inspired by 12th-century French Gothic pointed arches, rib vaults, and radial stone tracery.", "ar": "مستوحاة من الأقواس المدببة والأقبية المضلعة والزخارف الحجرية في العمارة القوطية بالقرن الثاني عشر في فرنسا." },
         "orbitDistance": 3.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_griffin_l",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/gothic-cathedral/models/go_griffin_l_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_griffin_l_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.68, 0.56],
+      "inspectable": {
+        "name": { "en": "Carved Stone Griffin (West)", "ar": "غريفون حجري منحوت (غرب)" },
+        "note": { "en": "Inspired by heraldic stone beasts with layered wings carved by medieval cathedral masons.", "ar": "مستوحى من المنحوتات الحجرية الأسطورية ذات الأجنحة المتدرجة التي أبدعها بنّاؤو العصور الوسطى." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_griffin_r",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/gothic-cathedral/models/go_griffin_r_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_griffin_r_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.68, 0.56],
+      "inspectable": {
+        "name": { "en": "Carved Stone Griffin (East)", "ar": "غريفون حجري منحوت (شرق)" },
+        "note": { "en": "Inspired by paired heraldic limestone guardians flanking arched medieval stone halls.", "ar": "مستوحى من أزواج التماثيل الحجرية الحارسة على جانبي القاعات القوطية المقوّسة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_gargoyles",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/gothic-cathedral/models/go_gargoyles_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_gargoyles_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.68, 0.78, 0.34],
+      "inspectable": {
+        "name": { "en": "Stone Gargoyles on Corbels", "ar": "منحوتات الجرجول الحجرية على كوابيل" },
+        "note": { "en": "Inspired by medieval architectural rainwater spouts and carved corbel grotesques.", "ar": "مستوحاة من المنحوتات المعمارية الحجرية التي كانت تزيّن المزاريب والكوابيل في العصور الوسطى." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_knight_armor",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_knight_armor_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_knight_armor_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.38, 1.02, 0.38],
+      "inspectable": {
+        "name": { "en": "Fluted Gothic Plate Armor", "ar": "درع فارس قوطي مضلّع" },
+        "note": { "en": "Inspired by 15th-century European fluted steel armor displayed on an oak stand.", "ar": "مستوحى من دروع الفولاذ المضلعة في القرن الخامس عشر المعروضة على قاعدة من خشب البلوط." },
+        "orbitDistance": 2.5
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_heraldic_lion",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_heraldic_lion_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_heraldic_lion_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.78, 0.44],
+      "inspectable": {
+        "name": { "en": "Heraldic Limestone Lion", "ar": "أسد الشعارات الحجري" },
+        "note": { "en": "Inspired by medieval civic stone lions supporting a shield with original geometric arms.", "ar": "مستوحى من الأسود الحجرية المدنية في العصور الوسطى التي تحمل درعاً بنقوش هندسية مبتكرة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_masons_table",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_masons_table_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_masons_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.64, 0.56, 0.38],
+      "inspectable": {
+        "name": { "en": "Stone Masons' Tools Table", "ar": "طاولة أدوات البنّائين الحجريين" },
+        "note": { "en": "Inspired by medieval master masons' workshops using compasses, squares, and chisels to lay out rib vaults.", "ar": "مستوحاة من ورش البنّائين في العصور الوسطى حيث استُخدمت الفرجارات والمطارق والأزاميل لنحت العقود المضلعة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_illuminated_book",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/gothic-cathedral/models/go_illuminated_book_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_illuminated_book_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.72, 0.30],
+      "inspectable": {
+        "name": { "en": "Illuminated Folio on Lectern", "ar": "مخطوطة مزخرفة على حامل خشبي" },
+        "note": { "en": "Inspired by medieval gilded parchment books decorated with purely abstract geometric borders.", "ar": "مستوحاة من المخطوطات المذهبة في العصور الوسطى والمزينة بإطارات هندسية مجردة بالكامل." },
+        "orbitDistance": 1.9
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
@@ -229,30 +341,14 @@
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
-      "id": "go_griffin_l",
-      "role": "statue",
-      "anchor": "doorway_flank_l",
-      "lod0": "themes/gothic-cathedral/models/go_griffin_l_lod0.glb",
-      "lod1": "themes/gothic-cathedral/models/go_griffin_l_lod1.glb",
+      "id": "go_iron_gate",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_iron_gate_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_iron_gate_lod1.glb",
       "scale": 1.0,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.34, 0.62, 0.50],
-      "inspectable": {
-        "name": { "en": "Carved Stone Griffin", "ar": "غريفون حجري منحوت" },
-        "note": { "en": "Inspired by heraldic stone beasts guarding arched medieval gallery portals.", "ar": "مستوحى من المنحوتات الحجرية الأسطورية التي تزين مداخل الأروقة القوطية." },
-        "orbitDistance": 2.2
-      },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
-    },
-    {
-      "id": "go_griffin_r",
-      "role": "statue",
-      "anchor": "doorway_flank_r",
-      "lod0": "themes/gothic-cathedral/models/go_griffin_r_lod0.glb",
-      "lod1": "themes/gothic-cathedral/models/go_griffin_r_lod1.glb",
-      "scale": 1.0,
-      "maxInstances": 2,
-      "colliderHalfExtents": [0.34, 0.62, 0.50],
+      "colliderHalfExtents": [0.68, 1.05, 0.14],
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
@@ -300,12 +396,56 @@
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
+      "id": "go_trefoil_relief",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_trefoil_relief_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_trefoil_relief_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.32, 0.78, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_oak_chest",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_oak_chest_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_oak_chest_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.68, 0.38, 0.32],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_brazier_iron",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/gothic-cathedral/models/go_brazier_iron_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_brazier_iron_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.68, 0.36],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
       "id": "go_capital_fragment",
       "role": "small",
       "anchor": "between_art",
       "lod0": "themes/gothic-cathedral/models/go_capital_fragment_lod0.glb",
       "lod1": "themes/gothic-cathedral/models/go_capital_fragment_lod1.glb",
       "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_vault",
+      "role": "arch_column",
+      "anchor": "ceiling_center",
+      "lod0": "themes/gothic-cathedral/models/go_vault_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_vault_lod1.glb",
+      "scale": 0.9,
+      "yOffset": -0.25,
       "maxInstances": 2,
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     }

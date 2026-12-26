@@ -273,7 +273,7 @@ def build_rp_drawing_stand() -> bpy.types.Object:
     parts.append(circ)
     for side in (-1.0, 1.0):
         sq_x = make_beveled_box(f"rp_ds_sqx_{side}", (0.36, 0.008, 0.006), (0, 0, 0), bevel=0.001, mat=m["bronze"])
-        parts.append(_place(sq_x, (0, side * 0.16, 1.138 - side * 0.08), (0.48, 0, 0)))
+        parts.append(_place(sq_x, (0, side * 0.16, 1.138 + side * 0.08), (0.48, 0, 0)))
         sq_y = make_beveled_box(f"rp_ds_sqy_{side}", (0.008, 0.36, 0.006), (0, 0, 0), bevel=0.001, mat=m["bronze"])
         parts.append(_place(sq_y, (side * 0.18, 0.0, 1.138), (0.48, 0, 0)))
     # Brass proportion compass calipers resting on tray ledge

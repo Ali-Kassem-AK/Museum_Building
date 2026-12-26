@@ -1,0 +1,36 @@
+{
+  "asset_id": "go_illuminated_book",
+  "theme_id": "gothic-cathedral",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.759,
+    0.672,
+    1.274
+  ],
+  "lod0_tris": 3776,
+  "lod1_tris": 3456,
+  "lod0_kb": 61.8,
+  "lod1_kb": 59.4,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_GLAZE_COBALTgo_blue",
+    "M_GOLD",
+    "M_LINEN",
+    "M_VELVET_RED",
+    "M_VELVET_REDgo_ruby",
+    "M_WALNUTgo_oak"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_illuminated_book_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_illuminated_book_closeup.png",
+  "elapsed_s": 12.69,
+  "reference_notes": [
+    "Part 2 carved oak lectern holding open illuminated folio with abstract geometric borders"
+  ]
+}

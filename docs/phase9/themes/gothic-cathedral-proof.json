@@ -5,29 +5,29 @@
     {
       "themeId": "gothic-cathedral",
       "category": "classic",
-      "previewKB": 21,
-      "meanWallLuminance": 0.405,
+      "previewKB": 41.6,
+      "meanWallLuminance": 0.362,
       "heroPlaced": true,
       "heroInFrustum": true,
-      "glbExpected": 10,
-      "glbLoaded": 10,
+      "glbExpected": 20,
+      "glbLoaded": 20,
       "glbFailed": 0,
       "desktop": {
-        "drawCalls": 22,
-        "triangles": 12580,
-        "textures": 49,
-        "geometries": 28,
-        "heapMB": 15.4,
+        "drawCalls": 27,
+        "triangles": 76321,
+        "textures": 76,
+        "geometries": 43,
+        "heapMB": 16.3,
         "avgFps": 2,
         "propsPlaced": 15,
-        "propColliders": 27
+        "propColliders": 45
       },
       "phone": {
         "tier": "low",
-        "drawCalls": 21,
-        "triangles": 13964,
-        "textures": 22,
-        "heapMB": 10.7,
+        "drawCalls": 23,
+        "triangles": 27528,
+        "textures": 26,
+        "heapMB": 15.4,
         "avgFps": 3
       }
     }

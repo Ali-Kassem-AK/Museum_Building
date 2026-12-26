@@ -184,16 +184,22 @@ async function testTier(browser, baseUrl, themes, tierSpec, liveUrl) {
     // Ensure graphics preference stays locked to the target tier (testing each tier explicitly)
     if (tierSpec.pref !== "auto") {
       await page.evaluate((p) => window.__WALK_DIAGNOSTICS__?.()?.setGraphicsPreference?.(p), tierSpec.pref);
-      await page.waitForTimeout(350);
+      await page.waitForTimeout(450);
     }
 
-    const init = await page.evaluate(() => {
+    // Snap exact canonical starting pose and let 2 frames settle before taking baseline snapshot
+    const init = await page.evaluate(async () => {
       const d = window.__WALK_DIAGNOSTICS__?.();
+      const x = d?.snapshot?.playerPos?.x ?? 0;
+      const z = d?.snapshot?.playerPos?.z ?? 0;
+      const yaw = d?.snapshot?.cameraYawRad ?? 0;
+      d?.setPlayerPose?.({ x, z, yawRad: yaw, pitchRad: 0 });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       return {
         tier: d?.quality?.effectiveTier,
-        x: d?.snapshot?.playerPos?.x ?? 0,
-        z: d?.snapshot?.playerPos?.z ?? 0,
-        yaw: d?.snapshot?.cameraYawRad ?? 0,
+        x,
+        z,
+        yaw,
         rooms: d?.layoutRooms ?? [],
         glbFailed: d?.theme?.glb?.failedIds ?? [],
         scene: d?.inspectScene?.(),
@@ -311,8 +317,10 @@ async function testTier(browser, baseUrl, themes, tierSpec, liveUrl) {
       (!sameTierWalk || maeWalk <= 8.0);
 
     if (!ok360) {
+      const missing = [...base.glbInFrustum].filter((k) => !after360.glbInFrustum.has(k));
+      const extra = [...after360.glbInFrustum].filter((k) => !base.glbInFrustum.has(k));
       failures.push(
-        `[${tierSpec.name}/${themeId}] 360 FAIL: minVis=${minVis360}/${base.glbCount} mae360=${mae360} frustumEq=${setsEqual(base.glbInFrustum, after360.glbInFrustum)} instEq=${countsEqual(base.instCounts, after360.instCounts)}`,
+        `[${tierSpec.name}/${themeId}] 360 FAIL: minVis=${minVis360}/${base.glbCount} mae360=${mae360} frustumEq=${setsEqual(base.glbInFrustum, after360.glbInFrustum)} missing=[${missing.join(",")}] extra=[${extra.join(",")}] instEq=${countsEqual(base.instCounts, after360.instCounts)}`,
       );
     }
     if (!okPitch) {
@@ -408,24 +416,32 @@ async function main() {
   }
 
   fs.mkdirSync(path.dirname(OUT_REPORT), { recursive: true });
-  fs.writeFileSync(
-    OUT_REPORT,
-    `${JSON.stringify(
-      {
-        checkedAt: new Date().toISOString(),
-        target: baseUrl,
-        themeCount: themes.length,
-        tiers: tiers.map((t) => t.name),
-        totalChecks: allResults.length,
-        passedChecks: allResults.filter((r) => r.pass).length,
-        failures: allFailures,
-        results: allResults,
-      },
-      null,
-      2,
-    )}\n`,
-    "utf8",
-  );
+  const reportText = `${JSON.stringify(
+    {
+      checkedAt: new Date().toISOString(),
+      target: baseUrl,
+      themeCount: themes.length,
+      tiers: tiers.map((t) => t.name),
+      totalChecks: allResults.length,
+      passedChecks: allResults.filter((r) => r.pass).length,
+      failures: allFailures,
+      results: allResults,
+    },
+    null,
+    2,
+  )}\n`;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      fs.writeFileSync(OUT_REPORT, reportText, "utf8");
+      break;
+    } catch (err) {
+      if (attempt === 4) {
+        console.warn(`[stability-360] Warning: could not write ${OUT_REPORT}: ${err.message}`);
+      } else {
+        await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+      }
+    }
+  }
 
   if (allFailures.length > 0) {
     console.error(`\n[stability-360] FAIL (${allFailures.length} issue(s)):`);

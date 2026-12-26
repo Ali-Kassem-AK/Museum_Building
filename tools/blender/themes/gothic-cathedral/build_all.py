@@ -13,12 +13,14 @@ if str(THIS_DIR) not in sys.path:
     sys.path.insert(0, str(THIS_DIR))
 
 import arch
+import enrich_part2
 import props_statues_frames
 
 
 def main() -> None:
     arch.main()
     props_statues_frames.main()
+    enrich_part2.main()
 
 
 if __name__ == "__main__":

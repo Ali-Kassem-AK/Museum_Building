@@ -52,7 +52,7 @@ Only `[NEON]` sets a row to `DONE` after inspecting evidence. All B0-rejected th
 | P9-040 | 4.1 | Theme 1 `grand-gallery` (Grand Classic Gallery / المعرض الكلاسيكي الكبير) built, captured, reviewed, fixed, measured | DONE | PASS obj=20/20 sculp=8/7 hero=28856 stat=9208 mat=10 dl=2012KB/881KB entTris=147914 dc=101 rooms=100% minVis=13/4; 360 3/3 PASS; preview=29.2KB lum=0.347 |
 | P9-041 | 4.2 | Theme 2 `greek-roman-marble` (Greek and Roman Marble / الرخام الإغريقي والروماني) built, captured, reviewed, fixed, measured | DONE | PASS obj=21/20 sculp=7/7 hero=28684 stat=11615 mat=47 dl=2017KB/908KB entTris=137249 dc=88 rooms=100% minVis=13/4; 360 3/3 PASS; preview=19.9KB lum=0.743 (776b051) |
 | P9-042 | 4.3 | Theme 3 `renaissance-palazzo` (Renaissance Palazzo / قصر عصر النهضة) built, captured, reviewed, fixed, measured | DONE | PASS obj=21/20 sculp=8/7 hero=28683 stat=11615 mat=13 dl=2267KB/975KB entTris=153276 dc=88 rooms=100% minVis=12/4; 360 3/3 PASS; preview=30.5KB lum=0.528 |
-| P9-043 | 4.4 | Theme 4 `gothic-cathedral` (Gothic Cathedral / الكاتدرائية القوطية) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
+| P9-043 | 4.4 | Theme 4 `gothic-cathedral` (Gothic Cathedral / الكاتدرائية القوطية) built, captured, reviewed, fixed, measured | DONE | PASS obj=20/20 sculp=7/7 hero=28684 stat=9142 mat=12 dl=1878KB/863KB entTris=149648 dc=80 rooms=100% minVis=12/4; 360 3/3 PASS (mae=0); preview=41.6KB lum=0.362 |
 | P9-044 | 4.5 | Theme 5 `white-cube` (White Cube / المكعب الأبيض) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
 | P9-045 | 4.6 | Theme 6 `industrial-loft` (Industrial Loft / المستودع الصناعي) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
 | P9-046 | 4.7 | Theme 7 `art-deco` (Art Deco / آرت ديكو) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
@@ -210,22 +210,22 @@ Only `[NEON]` sets a row to `DONE` after inspecting evidence. All B0-rejected th
 ### B6.4 Gothic Cathedral (`go_`)
 | ID | Asset | Class / Spec | Status | Evidence |
 |---|---|---|---|---|
-| A-GO-01 | `go_pier` | Arch module; core + 8 attached shafts, moulded base, foliage capital | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GO-02 | `go_vault` | Arch module; quadripartite swept ribs, carved bosses, stone webbing | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GO-03 | `go_lancet` | Arch module; paired pointed windows w/ trefoil tracery, abstract leaded glass, floor light patch | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GO-04 | `go_rose` | **HERO**; rose window 3.2 m, 12 petals, 2 tracery rings, real stone bars, emissive glass | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GO-05 | `go_griffin_l` | Statue; stone griffin 1.2 m, layered wings, talons | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GO-06 | `go_griffin_r` | Statue; paired stone griffin 1.2 m | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GO-07 | `go_chandelier` | Large; iron ring 1.6 m, 16 candles, 4 chains of real links | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GO-08 | `go_candle_stand` | Furniture; wrought iron candle stand | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GO-09 | `go_pew` | Furniture; oak pew w/ poppy-head ends | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GO-10 | `go_lectern` | Furniture; oak lectern w/ open blank book | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GO-11 | `go_capital_fragment` | Small; carved stone capital fragment | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GO-12 | `go_iron_gate` | Large; scrollwork wrought iron gate | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GO-13 | `go_floor` | Arch module; varied flagstones w/ mortar + inlaid stone circle maze | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GO-14 | `go_frame_1` | Frame (default, R7); dark oak w/ pointed crest | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GO-15 | `go_frame_2` | Frame (R7); wrought iron | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GO-16 | `go_frame_3` | Frame (R7); pale stone w/ quatrefoil corners | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
+| A-GO-01 | `go_pier` | Arch module; core + 8 attached shafts, moulded base, foliage capital | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GO-02 | `go_vault` | Arch module; quadripartite swept ribs, carved bosses, stone webbing | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GO-03 | `go_lancet` | Arch module; paired pointed windows w/ trefoil tracery, abstract leaded glass, floor light patch | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GO-04 | `go_rose` | **HERO**; rose window 3.2 m, 12 petals, 2 tracery rings, real stone bars, emissive glass | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GO-05 | `go_griffin_l` | Statue; stone griffin 1.2 m, layered wings, talons | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GO-06 | `go_griffin_r` | Statue; paired stone griffin 1.2 m | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GO-07 | `go_chandelier` | Large; iron ring 1.6 m, 16 candles, 4 chains of real links | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GO-08 | `go_candle_stand` | Furniture; wrought iron candle stand | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GO-09 | `go_pew` | Furniture; oak pew w/ poppy-head ends | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GO-10 | `go_lectern` | Furniture; oak lectern w/ open blank book | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GO-11 | `go_capital_fragment` | Small; carved stone capital fragment | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GO-12 | `go_iron_gate` | Large; scrollwork wrought iron gate | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GO-13 | `go_floor` | Arch module; varied flagstones w/ mortar + inlaid stone circle maze | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GO-14 | `go_frame_1` | Frame (default, R7); dark oak w/ pointed crest | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GO-15 | `go_frame_2` | Frame (R7); wrought iron | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GO-16 | `go_frame_3` | Frame (R7); pale stone w/ quatrefoil corners | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
 
 ### B6.5 White Cube (`wc_`)
 | ID | Asset | Class / Spec | Status | Evidence |
@@ -513,7 +513,7 @@ Only `[NEON]` sets a row to `DONE` after inspecting evidence. All B0-rejected th
 | P2-JP | japanese-zen | Enriched Zen garden hero (>=25k), samurai armor stand, 2 komainu guardians, crane pair, koi sculpture, tea set, taiko drum, sheathed sword rack, paper umbrella, maneki neko | DONE | PASS pagoda garden hero 28684t + samurai armor + komainu + 8 Part 2 objects; 360 3/3 PASS (f1caf11) |
 | P2-GG | grand-gallery | Real standing marble woman hero (>=25k, cancels Medici urn), seated scholar w/ book, 2 busts, marble hound, bronze horse & rider, globe on stand, medal display case | DONE | PASS real standing draped marble woman hero 28856t (cancels Medici urn) + scholar, 2 busts, hound, horse&rider, globe, medal case; 360 3/3 PASS |
 | P2-RP | renaissance-palazzo | Real contrapposto youth hero (>=25k, cancels candelabrum), draped muse, 2 lions, winged putto fountain, flying-machine model, anatomy-style drawing stand (no text), astrolabe, lute | DONE | PASS real contrapposto marble youth hero 28683t (cancels candelabrum) + draped muse, 2 lions, winged putto fountain, flying-machine, proportion stand (no text), astrolabe, patron bust, lute; 360 3/3 PASS |
-| P2-GO | gothic-cathedral | Enriched rose window hero (>=25k), griffin pair, gargoyles on corbels, knight armor stand, heraldic lion (invented arms), stone masons tools table, illuminated-style open book (abstract ornament, no religious figures) | TODO | Pending build & Part 4 gate |
+| P2-GO | gothic-cathedral | Enriched rose window hero (>=25k), griffin pair, gargoyles on corbels, knight armor stand, heraldic lion (invented arms), stone masons tools table, illuminated-style open book (abstract ornament, no religious figures) | DONE | PASS enriched rose window hero 28684t + griffin pair, grounded gargoyles, plate armor, heraldic lion, masons table, illuminated folio (zero religious figures); 360 3/3 PASS |
 | P2-IS | islamic-geometric-courtyard | Enriched star fountain hero (>=25k), brass celestial globe (no figures), water clock, astronomical quadrant, rosewater sprinklers, inlaid chest, pierced incense burners, tall glazed jars, mashrabiya model (zero people/animals/sacred text) | TODO | Pending build & Part 4 gate |
 | P2-MR | moroccan-riad | Enriched wall fountain hero (>=25k), giant brass teapot, pottery pyramid stall, carved cedar chest, spice cones in bowls, water-seller bells, gnawa drum & castanets, loom (zero statues of living beings) | TODO | Pending build & Part 4 gate |
 | P2-AD | art-deco | Real bronze & ivory dancer hero (>=25k, cancels fallback), leaping gazelles, seated black panther, sunburst mask, gramophone, vintage fan, skyscraper model | TODO | Pending build & Part 4 gate |
