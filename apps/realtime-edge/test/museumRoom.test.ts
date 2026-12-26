@@ -699,4 +699,376 @@ describe("Phase 6 — Authenticated Private Museum Durable Object Room", () => {
     });
     expect(guestA.sent[0]).toEqual(hostA.sent[0]);
   });
+
+  it("Phase 9: validates, rate-limits (1/2s), size-caps (1KB), stores, and replays avatar profiles on join & reconnect", async () => {
+    const h = createHarness();
+    const ctrl = h.makeController();
+    const museumId = "museum_phase9_avatar";
+
+    const host = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await h.mintTicket(museumId, "host"), protocolVersion: 2 }),
+    );
+
+    const hostAvatar = {
+      base: "male" as const,
+      presetId: "m-gallery-evening" as const,
+      skinTone: "#DDA87E" as const,
+      hairStyleId: "m-side-part" as const,
+      hairColor: "#141110" as const,
+      outfitId: "m-blazer" as const,
+      outfitColor: "#8E2F2F" as const,
+      displayName: "  Ali\u0007  ",
+      spoofedRole: "admin",
+    };
+
+    host.sent.length = 0;
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "profile", avatar: hostAvatar }),
+    );
+    const stateMsg = host.sent.find((m) => m.type === "state");
+    expect(stateMsg?.type).toBe("state");
+    if (stateMsg?.type === "state") {
+      expect(stateMsg.players[0]?.displayName).toBe("Ali");
+      expect(stateMsg.players[0]?.role).toBe("host");
+      expect(stateMsg.players[0]?.avatar).toMatchObject({
+        base: "male",
+        outfitId: "m-blazer",
+        outfitColor: "#8E2F2F",
+        displayName: "Ali",
+      });
+      expect("spoofedRole" in (stateMsg.players[0]?.avatar ?? {})).toBe(false);
+    }
+
+    // 1 per 2 s rate limit blocks rapid second profile update
+    host.sent.length = 0;
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "profile", characterBase: "female" }),
+    );
+    expect(host.sent[0]).toMatchObject({ type: "error", code: "rate_limited" });
+
+    // Over 1 KB profile frame rejected cleanly
+    h.advanceMs(2_500);
+    host.sent.length = 0;
+    const hugeProfile = JSON.stringify({
+      type: "profile",
+      characterBase: "male",
+      // Valid schema keys won't hit 1 KB unless padded with whitespace
+    }) + " ".repeat(1100);
+    await ctrl.handleMessage(host as unknown as WebSocket, hugeProfile);
+    expect(host.sent[0]).toMatchObject({ type: "error", code: "message_too_large" });
+
+    // Guest joins and immediately receives host's stored avatar in `welcome`
+    const guest = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await h.mintTicket(museumId, "guest"), protocolVersion: 2 }),
+    );
+    const guestWelcome = guest.sent.find((m) => m.type === "welcome");
+    expect(guestWelcome?.type).toBe("welcome");
+    if (guestWelcome?.type === "welcome") {
+      const hostSnap = guestWelcome.players.find((p) => p.role === "host");
+      expect(hostSnap?.avatar?.outfitId).toBe("m-blazer");
+      expect(hostSnap?.avatar?.outfitColor).toBe("#8E2F2F");
+    }
+
+    // Guest sends hijab avatar, disconnects, and reconnects -> avatar replays cleanly
+    const guestAvatar = {
+      base: "female" as const,
+      presetId: "f-winter" as const,
+      skinTone: "#DDA87E" as const,
+      hairStyleId: "f-hijab" as const,
+      hairColor: "#2E1F16" as const,
+      outfitId: "f-abaya-modern" as const,
+      outfitColor: "#2F4B6E" as const,
+      hijabColor: "#F2EEE6" as const,
+      displayName: "Nour",
+    };
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "profile", avatar: guestAvatar }),
+    );
+
+    // Simulate network drop -> SQLite stores avatar_json
+    ctrl.handleClose(guest as unknown as WebSocket, 4000, "network_drop");
+    h.advanceMs(5_000);
+    host.sent.length = 0;
+
+    // Guest reconnects -> restored welcome AND host's player_joined both replay avatar
+    const guest2 = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      guest2 as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await h.mintTicket(museumId, "guest"), protocolVersion: 2 }),
+    );
+    const guest2Welcome = guest2.sent.find((m) => m.type === "welcome");
+    expect(guest2Welcome?.type).toBe("welcome");
+    if (guest2Welcome?.type === "welcome") {
+      expect(guest2Welcome.restored).toBe(true);
+      const selfSnap = guest2Welcome.players.find((p) => p.role === "guest");
+      expect(selfSnap?.avatar).toMatchObject({
+        hairStyleId: "f-hijab",
+        hijabColor: "#F2EEE6",
+        outfitId: "f-abaya-modern",
+      });
+    }
+    const hostJoined = host.sent.find((m) => m.type === "player_joined");
+    expect(hostJoined?.type).toBe("player_joined");
+    if (hostJoined?.type === "player_joined") {
+      expect(hostJoined.player.avatar?.hairStyleId).toBe("f-hijab");
+      expect(hostJoined.player.avatar?.hijabColor).toBe("#F2EEE6");
+    }
+
+    // Legacy client sending characterBase-only profile after cooldown still works cleanly
+    h.advanceMs(2_500);
+    host.sent.length = 0;
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "profile", characterBase: "female" }),
+    );
+    const legacyState = host.sent.find((m) => m.type === "state");
+    expect(legacyState?.type).toBe("state");
+    if (legacyState?.type === "state") {
+      const hostAfter = legacyState.players.find((p) => p.role === "host");
+      expect(hostAfter?.characterBase).toBe("female");
+      expect(hostAfter?.avatar?.base).toBe("female");
+    }
+  });
+
+  it("Phase 9: enforces server-authoritative Hold hands (distance, LOS, crossing, timeout, rate limit, spoofed accept, auto-end, disconnect, legacy happy)", async () => {
+    const h = createHarness();
+    const ctrl = h.makeController();
+    const museumId = "museum_phase9_hold";
+
+    const host = h.connectClient(ctrl, museumId);
+    const guest = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await h.mintTicket(museumId, "host"), protocolVersion: 2 }),
+    );
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: await h.mintTicket(museumId, "guest"), protocolVersion: 2 }),
+    );
+    // Spawns are host=(1,1) and guest=(2,1) => 1.0 m apart (<= 1.6 m)
+
+    // 1. Legacy happy emote works with synchronized startedAt
+    host.sent.length = 0;
+    guest.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "emote", emoteId: "happy" }));
+    const happyMsg = guest.sent.find((m) => m.type === "emote");
+    expect(happyMsg).toMatchObject({ type: "emote", emoteId: "happy", startedAt: h.getNow() });
+
+    // 2. Malformed hold message rejected cleanly
+    host.sent.length = 0;
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "hold_respond", requestId: "", accept: "yes" }),
+    );
+    expect(host.sent[0]).toMatchObject({ type: "error", code: "invalid_message" });
+
+    // 3. Wall-blocked request rejected cleanly
+    host.sent.length = 0;
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "hold_request", losClear: false }),
+    );
+    expect(host.sent[0]).toMatchObject({ type: "hold_state", status: "idle", reason: "wall_blocked" });
+
+    // 4. Valid request within 1.6 m -> host sees requesting, guest sees incoming
+    host.sent.length = 0;
+    guest.sent.length = 0;
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "hold_request", losClear: true }),
+    );
+    const hostReq = host.sent.find((m) => m.type === "hold_state");
+    const guestInc = guest.sent.find((m) => m.type === "hold_state");
+    expect(hostReq).toMatchObject({ type: "hold_state", status: "requesting" });
+    expect(guestInc).toMatchObject({ type: "hold_state", status: "incoming" });
+    const reqId = guestInc?.type === "hold_state" ? guestInc.requestId : null;
+    expect(reqId).toBeTruthy();
+
+    // 5. Spoofed acceptance by requester is REJECTED (client can never declare partner accepted!)
+    host.sent.length = 0;
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({ type: "hold_respond", requestId: reqId, accept: true }),
+    );
+    expect(host.sent[0]).toMatchObject({ type: "error", code: "invalid_message" });
+
+    // 6. Crossing request from guest coalesces into single incoming request (never duplicates)
+    guest.sent.length = 0;
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "hold_request", losClear: true }),
+    );
+    expect(guest.sent[0]).toMatchObject({ type: "hold_state", status: "incoming", requestId: reqId });
+
+    // 7. Decline transitions both to idle with reason declined
+    host.sent.length = 0;
+    guest.sent.length = 0;
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "hold_respond", requestId: reqId, accept: false }),
+    );
+    expect(host.sent[0]).toMatchObject({ type: "hold_state", status: "idle", reason: "declined" });
+    expect(guest.sent[0]).toMatchObject({ type: "hold_state", status: "idle", reason: "declined" });
+
+    // 8. Request #2 + Cancel
+    host.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_request" }));
+    host.sent.length = 0;
+    guest.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_cancel" }));
+    expect(host.sent[0]).toMatchObject({ type: "hold_state", status: "idle", reason: "cancelled" });
+    expect(guest.sent[0]).toMatchObject({ type: "hold_state", status: "idle", reason: "cancelled" });
+
+    // 9. Request #3 + 15 s timeout expiry
+    host.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_request" }));
+    h.advanceMs(15_500);
+    host.sent.length = 0;
+    guest.sent.length = 0;
+    // Trigger lazy expiry check via move
+    await ctrl.handleMessage(
+      host as unknown as WebSocket,
+      JSON.stringify({
+        type: "move",
+        x: 1.05,
+        y: 0,
+        z: 1,
+        rotY: 0,
+        animState: "idle",
+        cameraMode: "first",
+        seq: 1,
+      }),
+    );
+    expect(host.sent.some((m) => m.type === "hold_state" && m.status === "idle" && m.reason === "timeout")).toBe(true);
+
+    // 10. Request #4 within 30 s hits rate limit (max 3 per 30 s)
+    host.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_request" }));
+    expect(host.sent.some((m) => m.type === "error" && m.code === "rate_limited")).toBe(true);
+    expect(host.sent.some((m) => m.type === "hold_state" && m.reason === "rate_limited")).toBe(true);
+
+    // 11. Advance past 30 s window -> move > 1.6 m -> request fails with too_far
+    h.advanceMs(31_000);
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({
+        type: "move",
+        x: 4.5,
+        y: 0,
+        z: 1,
+        rotY: 180,
+        animState: "idle",
+        cameraMode: "first",
+        seq: 1,
+      }),
+    );
+    host.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_request" }));
+    expect(host.sent[0]).toMatchObject({ type: "hold_state", status: "idle", reason: "too_far" });
+
+    // 12. Move back within 1.6 m -> request -> accept -> holding -> distance > 2.2 m for 0.8 s auto-ends
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({
+        type: "move",
+        x: 2.0,
+        y: 0,
+        z: 1,
+        rotY: 180,
+        animState: "idle",
+        cameraMode: "first",
+        seq: 2,
+      }),
+    );
+    guest.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_request" }));
+    const inc2 = guest.sent.find((m) => m.type === "hold_state");
+    const reqId2 = inc2?.type === "hold_state" ? inc2.requestId! : "";
+
+    host.sent.length = 0;
+    guest.sent.length = 0;
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "hold_respond", requestId: reqId2, accept: true, losClear: true }),
+    );
+    expect(host.sent[0]).toMatchObject({ type: "hold_state", status: "holding", reason: "accepted" });
+    expect(guest.sent[0]).toMatchObject({ type: "hold_state", status: "holding", reason: "accepted" });
+
+    // Move > 2.2 m away: at 0.3 s still holding, at 0.85 s auto-ended!
+    host.sent.length = 0;
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({
+        type: "move",
+        x: 4.0,
+        y: 0,
+        z: 1,
+        rotY: 180,
+        animState: "walk",
+        cameraMode: "first",
+        seq: 3,
+      }),
+    );
+    expect(host.sent.some((m) => m.type === "hold_state" && m.status === "idle")).toBe(false);
+    h.advanceMs(850);
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({
+        type: "move",
+        x: 4.1,
+        y: 0,
+        z: 1,
+        rotY: 180,
+        animState: "idle",
+        cameraMode: "first",
+        seq: 4,
+      }),
+    );
+    expect(host.sent.some((m) => m.type === "hold_state" && m.status === "idle" && m.reason === "too_far")).toBe(true);
+
+    // 13. Re-enter holding -> sit emote cancels holding; then re-enter -> wall_blocked & disconnect cancel holding
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({
+        type: "move",
+        x: 2.0,
+        y: 0,
+        z: 1,
+        rotY: 180,
+        animState: "idle",
+        cameraMode: "first",
+        seq: 5,
+      }),
+    );
+    h.advanceMs(31_000);
+    guest.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_request" }));
+    const reqId3 = (guest.sent.find((m) => m.type === "hold_state") as { requestId?: string })?.requestId ?? "";
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "hold_respond", requestId: reqId3, accept: true }),
+    );
+    host.sent.length = 0;
+    await ctrl.handleMessage(guest as unknown as WebSocket, JSON.stringify({ type: "emote", emoteId: "sit" }));
+    expect(host.sent.some((m) => m.type === "hold_state" && m.status === "idle" && m.reason === "emote_cancelled")).toBe(true);
+
+    // Re-enter holding -> disconnect ends holding cleanly
+    guest.sent.length = 0;
+    await ctrl.handleMessage(host as unknown as WebSocket, JSON.stringify({ type: "hold_request" }));
+    const reqId4 = (guest.sent.find((m) => m.type === "hold_state") as { requestId?: string })?.requestId ?? "";
+    await ctrl.handleMessage(
+      guest as unknown as WebSocket,
+      JSON.stringify({ type: "hold_respond", requestId: reqId4, accept: true }),
+    );
+    host.sent.length = 0;
+    ctrl.handleClose(guest as unknown as WebSocket, 1000, "client_leave");
+    expect(host.sent.some((m) => m.type === "hold_state" && m.status === "idle" && m.reason === "disconnected")).toBe(true);
+  });
 });

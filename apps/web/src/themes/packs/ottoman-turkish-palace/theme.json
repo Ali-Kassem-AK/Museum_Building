@@ -1,0 +1,622 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "ottoman-turkish-palace",
+  "version": "1.0.0",
+  "name": {
+    "en": "Turkish Palace",
+    "ar": "القصر التركي"
+  },
+  "description": {
+    "en": "Ivory stone arches, 16th-century Iznik floral tiles, marble garden fountain, mother-of-pearl walnut, and Bosphorus light.",
+    "ar": "أقواس حجر عاجي وبلاط إزنيك بالزنبق والقرنفل ونافورة رخامية مثمنة وخشب جوز مطعم بالصدف وضوء البوسفور."
+  },
+  "category": "cultural",
+  "tags": ["cultural", "turkey", "turkish", "ottoman", "istanbul", "iznik", "anatolia", "bosphorus", "tulip", "cappadocia", "palace", "marble"],
+  "tagsAr": ["ثقافي", "تركيا", "تركي", "عثماني", "اسطنبول", "إزنيك", "الأناضول", "قصر", "بوسفور", "توليب"],
+  "occasions": ["anniversary", "wedding", "eid", "birthday", "custom"],
+  "previewAssetId": "preview",
+  "preview": "themes/ottoman-turkish-palace/preview.webp",
+  "palette": {
+    "primary": "#EDE4D3",
+    "secondary": "#1C4E8A",
+    "accent": "#1F8A8C",
+    "wall": "#EDE4D3",
+    "floor": "#DFD4BE",
+    "ceiling": "#1C4E8A",
+    "text": "#231E1A",
+    "background": "#DDE7F0"
+  },
+  "materials": {
+    "wallRoughness": 0.78,
+    "floorRoughness": 0.42,
+    "ceilingRoughness": 0.76,
+    "trimRoughness": 0.46,
+    "trimMetalness": 0.28,
+    "secondaryFloorColor": "#A9493C",
+    "wainscotColor": "#1F8A8C",
+    "dadoColors": ["#1C4E8A", "#1F8A8C", "#B8392E", "#2E6B4A"],
+    "trimColor": "#C9A24E",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.18
+  },
+  "lighting": {
+    "ambient": { "color": "#FFF0D6", "intensity": 0.72 },
+    "key": { "color": "#FFD49A", "intensity": 1.12, "direction": [-0.38, -1, -0.32], "castShadows": false },
+    "artworkSpot": { "color": "#FFEAC4", "intensity": 2.2, "angleDeg": 38, "penumbra": 0.58 },
+    "artworkPool": { "color": "#FFE6B8", "intensity": 0.92, "radius": 1.35, "opacity": 0.30 },
+    "hemisphere": { "sky": "#EBF4FC", "ground": "#C9B99D", "intensity": 0.46 },
+    "floorDecalPattern": "lantern-pool",
+    "timeOfDay": ["day", "golden"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.1, "keyMultiplier": 0.98 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#9FC4E2", "colorBottom": "#F4E5CA" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#9FC4E2",
+    "horizonColor": "#F2DFC2",
+    "bottomColor": "#F4E5CA",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_sedir",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "tiled-dado",
+    "floorKit": "border-marble",
+    "ceilingKit": "barrel-painted",
+    "openingKit": "pointed-arch",
+    "columnKit": "slender-twin",
+    "baseboard": { "color": "#5A3A27", "height": 0.14, "depth": 0.03 },
+    "cornice": { "color": "#C9A24E", "height": 0.18 },
+    "wainscotHeight": 1.4,
+    "columnModuleM": 3.0,
+    "ceilingRibColor": "#C9A24E",
+    "furniture": ["fountain", "lantern-hanging", "rug"]
+  },
+  "frames": [
+    {
+      "id": "frame_tr_gilt_tulip",
+      "name": { "en": "Gilt Tulip Frame", "ar": "إطار مذهب بالزنبق" },
+      "assetId": "frame_tr_gilt_tulip",
+      "innerMargin": 0.04,
+      "default": true,
+      "profile": "ornate-carved",
+      "color": "#7D5A22",
+      "accentColor": "#C9A24E",
+      "matColor": "#F7F2E7",
+      "borderWidth": 0.06,
+      "depth": 0.048,
+      "roughness": 0.36,
+      "metalness": 0.58
+    },
+    {
+      "id": "frame_tr_iznik_tile",
+      "name": { "en": "Iznik Tile Border", "ar": "إطار بلاط إزنيك" },
+      "assetId": "frame_tr_iznik_tile",
+      "innerMargin": 0.04,
+      "profile": "tile-border",
+      "color": "#1C4E8A",
+      "accentColor": "#1F8A8C",
+      "matColor": "#FAF6EE",
+      "borderWidth": 0.062,
+      "depth": 0.044,
+      "roughness": 0.22,
+      "metalness": 0.08
+    },
+    {
+      "id": "frame_tr_walnut_pearl",
+      "name": { "en": "Walnut & Mother-of-Pearl", "ar": "جوز مطعم بالصدف" },
+      "assetId": "frame_tr_walnut_pearl",
+      "innerMargin": 0.038,
+      "profile": "bevel",
+      "color": "#5A3A27",
+      "accentColor": "#F2F0EA",
+      "matColor": "#F7F3EA",
+      "borderWidth": 0.052,
+      "depth": 0.042,
+      "roughness": 0.44,
+      "metalness": 0.1
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_sedir",
+      "kind": "bench",
+      "assetId": "prop_sedir",
+      "placement": "wallFloor",
+      "density": 0.85,
+      "maxPerRoom": 2,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#B8392E",
+      "accentColor": "#5A3A27",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_fountain",
+      "kind": "fountain",
+      "assetId": "prop_fountain",
+      "placement": "centerOfRoom",
+      "density": 0.9,
+      "maxPerRoom": 1,
+      "roomKinds": ["lobby", "hall"],
+      "color": "#EDE4D3",
+      "accentColor": "#1F8A8C",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_lantern",
+      "kind": "lantern-hanging",
+      "assetId": "prop_lantern",
+      "placement": "ceiling",
+      "density": 0.85,
+      "maxPerRoom": 2,
+      "roomKinds": ["lobby", "hall", "gallery", "nook"],
+      "color": "#B08D4F",
+      "accentColor": "#FFD49A",
+      "hasCollider": false
+    }
+  ],
+  "particles": [
+    {
+      "type": "dust-motes",
+      "count": 48,
+      "lowEndCount": 14,
+      "color": "#FFE6B5",
+      "size": 0.035,
+      "speed": 0.18
+    }
+  ],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.16,
+      "footstepStyle": "marble",
+      "noise": {
+        "color": "pink",
+        "filterType": "bandpass",
+        "filterHz": 720,
+        "q": 0.9,
+        "gain": 0.022,
+        "modHz": 0.18,
+        "modDepth": 0.42
+      },
+      "sequence": {
+        "scaleHz": [293.66, 311.13, 369.99, 392.0, 440.0, 466.16, 554.37, 587.33],
+        "wave": "triangle",
+        "minIntervalSec": 3.4,
+        "maxIntervalSec": 7.2,
+        "decaySec": 1.65,
+        "gain": 0.048,
+        "reverbTailSec": 0.95
+      },
+      "events": {
+        "kind": "drum",
+        "minIntervalSec": 4.2,
+        "maxIntervalSec": 8.6,
+        "gain": 0.036
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["hubSpoke", "rotunda"],
+    "roomHeight": 4.6,
+    "corridorWidth": 3.0,
+    "wallSpacingPerArtwork": 2.4,
+    "ceilingStyle": "vaulted",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["hubSpoke", "rotunda"],
+    "roomHeight": 4.6,
+    "corridorWidth": 3.0,
+    "artSpacing": 1.0,
+    "ceilingStyle": "barrel-painted",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 2950,
+    "textureMB": 78,
+    "triangles": 240000,
+    "drawCalls": 135
+  },
+  "models": [
+    {
+      "id": "tr_fountain",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_fountain_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_fountain_lod1.glb",
+      "scale": 0.88,
+      "smallRoomScale": 0.68,
+      "colliderHalfExtents": [1.18, 1.85, 1.18],
+      "inspectable": {
+        "name": { "en": "Octagonal Marble Sadirvan Fountain", "ar": "نافورة الشاذروان الرخامية المثمنة" },
+        "note": { "en": "Inspired by Ottoman palace courtyard fountains with carved tulip panels, brass spouts, and an eight-column canopy.", "ar": "مستوحاة من نوافير أفنية القصور العثمانية بألواح الزنبق المنحوتة وصنابير النحاس والمظلة ذات الأعمدة الثمانية." },
+        "orbitDistance": 3.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_column",
+      "role": "arch_column",
+      "anchor": "column_module",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_column_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_column_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 16,
+      "inspectable": {
+        "name": { "en": "Marble Column with Lozenge Capital", "ar": "عمود رخامي بتاج المعينات" },
+        "note": { "en": "Inspired by classical Ottoman pavilion columns ringed with bronze collars and faceted diamond capitals.", "ar": "مستوحى من أعمدة الأجنحة العثمانية الكلاسيكية المزينة بحلقات برونزية وتيجان المعينات." },
+        "orbitDistance": 3.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_arch",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_arch_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_arch_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 10,
+      "inspectable": {
+        "name": { "en": "Pointed Ottoman Archway", "ar": "قوس عثماني مدبب" },
+        "note": { "en": "Inspired by alternating ivory and red stone voussoir arches crowned with carved spandrel rosettes.", "ar": "مستوحى من الأقواس العثمانية بأحجار متناوبة عاجية وحمراء ووريدات منحوتة." },
+        "orbitDistance": 3.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_hittite_lions",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_hittite_lions_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_hittite_lions_lod1.glb",
+      "scale": 0.92,
+      "smallRoomScale": 0.72,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.76, 0.72, 0.62],
+      "inspectable": {
+        "name": { "en": "Anatolian Gate Lions", "ar": "أسدا البوابة الأناضوليان" },
+        "note": { "en": "Inspired by Bronze Age Hittite portal lions of central Anatolia, carved with blocky forms and incised spiral manes.", "ar": "مستوحيان من أسود البوابات الحيثية في وسط الأناضول بمنحوتات قوية ولبدات لولبية محفورة." },
+        "orbitDistance": 2.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_sun_disc",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_sun_disc_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_sun_disc_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.46, 0.96, 0.34],
+      "inspectable": {
+        "name": { "en": "Anatolian Bronze Sun Standard", "ar": "قرص الشمس البرونزي الأناضولي" },
+        "note": { "en": "Inspired by early Anatolian ceremonial bronze standards featuring openwork rings, solar rays, and a central stag.", "ar": "مستوحى من الألوية البرونزية الأناضولية القديمة بحلقات مفرّغة وأشعة شمس وأيل مركزي." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_horse",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_horse_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_horse_lod1.glb",
+      "scale": 0.95,
+      "smallRoomScale": 0.76,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.44, 0.85, 0.80],
+      "inspectable": {
+        "name": { "en": "Anatolian Ceremonial Horse", "ar": "الحصان الأناضولي المزخرف" },
+        "note": { "en": "Inspired by Anatolian equestrian traditions, draped in a crimson woven saddle cloth with gold tassels.", "ar": "مستوحى من تقاليد الفروسية الأناضولية ومغطى بسرج قرمزي منسوج بشرابات ذهبية." },
+        "orbitDistance": 2.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_cat_van",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_cat_van_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_cat_van_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.30, 0.68, 0.30],
+      "inspectable": {
+        "name": { "en": "Turkish Van Cat Sculpture", "ar": "تمثال قط وان التركي" },
+        "note": { "en": "Inspired by the white cats of Lake Van in eastern Anatolia, famed for pairing one amber eye with one blue eye.", "ar": "مستوحى من قطط بحيرة وان البيضاء في شرق الأناضول، المشهورة بعين كهرمانية وأخرى زرقاء." },
+        "orbitDistance": 1.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_whirling_dress_stand",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_whirling_dress_stand_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_whirling_dress_stand_lod1.glb",
+      "scale": 0.95,
+      "smallRoomScale": 0.78,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.58, 1.0, 0.58],
+      "inspectable": {
+        "name": { "en": "Ceremonial Skirt & Felt Hat Display", "ar": "عرض الرداء الأبيض والقلنسوة اللبادية" },
+        "note": { "en": "Inspired by Anatolian ceremonial textile heritage: a wide-pleated white linen skirt and tall camel-felt hat shown on a walnut stand.", "ar": "مستوحى من تراث الأزياء الاحتفالية الأناضولية: تنورة كتان بيضاء واسعة الثنيات وقلنسوة لبادية على حامل خشبي." },
+        "orbitDistance": 2.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_fairy_chimneys",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_fairy_chimneys_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_fairy_chimneys_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.80,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.62, 0.84, 0.50],
+      "inspectable": {
+        "name": { "en": "Cappadocia Valley Diorama", "ar": "مجسم مداخن كابادوكيا" },
+        "note": { "en": "Inspired by the volcanic tuff spires and sunrise hot-air balloons of Cappadocia in central Anatolia.", "ar": "مستوحى من المداخن الصخرية البركانية والمناطيد الملونة عند الشروق في كابادوكيا." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_galata_model",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_galata_model_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_galata_model_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.98, 0.34],
+      "inspectable": {
+        "name": { "en": "Galata Watchtower Scale Model", "ar": "نموذج برج غلطة الحجري" },
+        "note": { "en": "Inspired by the medieval stone watchtower overlooking the Golden Horn and Bosphorus in Istanbul.", "ar": "مستوحى من البرج الحجري التاريخي المطل على القرن الذهبي ومضيق البوسفور في إسطنبول." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_gulet",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_gulet_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_gulet_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.36, 0.92, 0.68],
+      "inspectable": {
+        "name": { "en": "Bodrum Wooden Gulet Model", "ar": "نموذج مركب الغوليت الخشبي" },
+        "note": { "en": "Inspired by traditional two-masted wooden sailing gulets handcrafted along the Aegean and Mediterranean coasts of Turkey.", "ar": "مستوحى من المراكب الشراعية الخشبية التقليدية ذات الصاريين المصنوعة يدوياً على السواحل التركية." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_mosaic_lamps",
+      "role": "furniture",
+      "anchor": "ceiling_center",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_mosaic_lamps_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_mosaic_lamps_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -1.30,
+      "maxInstances": 6,
+      "inspectable": {
+        "name": { "en": "Nine-Globe Mosaic Chandelier", "ar": "ثريا المصابيح الفسيفسائية التسعة" },
+        "note": { "en": "Inspired by hand-cut colored glass mosaic lanterns suspended on brass chains.", "ar": "مستوحاة من المصابيح الزجاجية الفسيفسائية الملونة المعلقة بسلاسل نحاسية." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_tile_dado",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_tile_dado_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_tile_dado_lod1.glb",
+      "scale": 0.72,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.92, 0.54, 0.14],
+      "inspectable": {
+        "name": { "en": "Iznik Floral Tile Panel", "ar": "لوحة بلاط إزنيك المزهر" },
+        "note": { "en": "Inspired by 16th-century Iznik glazed ceramics painted with tulips, carnations, serrated saz leaves, and cintemani patterns.", "ar": "مستوحاة من خزف إزنيك في القرن السادس عشر المزين بالزنبق والقرنفل وأوراق الساز ونقش الجنتماني." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_window",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_window_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_window_lod1.glb",
+      "scale": 0.90,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.76, 1.05, 0.28],
+      "inspectable": {
+        "name": { "en": "Bosphorus Lattice Window", "ar": "نافذة البوسفور الخشبية المشبّكة" },
+        "note": { "en": "Inspired by waterfront palace pavilions framing views of the Bosphorus strait, distant hills, and historic skyline.", "ar": "مستوحاة من نوافذ القصور المطلة على مضيق البوسفور والتلال البعيدة وأفق إسطنبول التاريخي." },
+        "orbitDistance": 2.5
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_door",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_door_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_door_lod1.glb",
+      "scale": 0.85,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.74, 1.08, 0.16],
+      "inspectable": {
+        "name": { "en": "Kundekari Walnut & Mother-of-Pearl Door", "ar": "باب خشب الجوز الكوندكاري المطعم بالصدف" },
+        "note": { "en": "Inspired by interlocking wooden kundekari joinery inlaid with luminous mother-of-pearl stars.", "ar": "مستوحى من فن النجارة الخشبية المتداخلة الكوندكاري المطعم بنجوم الصدف." },
+        "orbitDistance": 2.5
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_sedir",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_sedir_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_sedir_lod1.glb",
+      "scale": 0.95,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.94, 0.42, 0.40],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_sedef_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_sedef_table_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_sedef_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.38, 0.30, 0.38],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_mangal",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_mangal_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_mangal_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.74, 0.42],
+      "inspectable": {
+        "name": { "en": "Domed Brass Mangal Brazier", "ar": "منقل النحاس ذو القبة" },
+        "note": { "en": "Inspired by tall palace reception braziers chased in brass with a pierced domed chimney lid.", "ar": "مستوحى من مناقد القصور النحاسية الطويلة المزخرفة بغطاء مقبب مخرّم." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_saz",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_saz_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_saz_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.24, 0.68, 0.24],
+      "inspectable": {
+        "name": { "en": "Long-Necked Anatolian Saz", "ar": "آلة الساز الأناضولية" },
+        "note": { "en": "Inspired by the traditional long-necked plucked lute central to Anatolian folk poetry and music.", "ar": "مستوحاة من آلة الساز الوترية التقليدية ذات الرقبة الطويلة في الموسيقى الأناضولية." },
+        "orbitDistance": 1.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_kilims",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_kilims_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_kilims_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_tile_plates",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_tile_plates_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_tile_plates_lod1.glb",
+      "scale": 0.95,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.68, 0.72, 0.24],
+      "inspectable": {
+        "name": { "en": "Iznik Ceramic Plate Rack", "ar": "حامل أطباق خزف إزنيك" },
+        "note": { "en": "Inspired by 16th-century Iznik pottery workshops famed for vibrant cobalt, turquoise, and coral-red glazes.", "ar": "مستوحاة من ورش خزف إزنيك في القرن السادس عشر بألوان الكوبالت والفيروزي والأحمر المرجاني." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_tulip_planters",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_tulip_planters_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_tulip_planters_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.34, 0.56, 0.34],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_tea",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_tea_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_tea_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_coffee",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_coffee_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_coffee_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "tr_laledan",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/ottoman-turkish-palace/models/tr_laledan_lod0.glb",
+      "lod1": "themes/ottoman-turkish-palace/models/tr_laledan_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/ottoman-turkish-palace/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/tiled-dado", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/border-marble", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/barrel-painted", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/slender-twin", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/pointed-arch", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_sedir", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_fountain", "type": "procedural", "path": "procedural/fountain", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_lantern", "type": "procedural", "path": "procedural/lantern-hanging", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_tr_gilt_tulip", "type": "procedural", "path": "procedural/frame-ornate-carved", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_tr_iznik_tile", "type": "procedural", "path": "procedural/frame-tile-border", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_tr_walnut_pearl", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-ottoman", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

@@ -1,0 +1,528 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "renaissance-palazzo",
+  "version": "1.0.0",
+  "name": {
+    "en": "Renaissance Palazzo",
+    "ar": "قصر عصر النهضة"
+  },
+  "description": {
+    "en": "Ochre-rose limewash, checker marble floors, painted soft-blue ceilings with gilt ribs, and warm afternoon light.",
+    "ar": "جدران وردية ترابية وأرضية رخام مربعة وأسقف زرقاء ناعمة بأضلاع مذهبة في ضوء عصر دافئ."
+  },
+  "category": "classic",
+  "tags": ["classic", "renaissance", "palazzo", "italy", "italian", "florence", "venice", "ochre", "gilt", "palace", "romantic", "art"],
+  "tagsAr": ["كلاسيكي", "نهضة", "قصر", "إيطاليا", "فلورنسا", "مذهب", "فني", "رومانسي"],
+  "occasions": ["anniversary", "wedding", "valentine", "custom"],
+  "previewAssetId": "preview",
+  "preview": "themes/renaissance-palazzo/preview.webp",
+  "palette": {
+    "primary": "#C99572",
+    "secondary": "#E6D9C3",
+    "accent": "#C3A05A",
+    "wall": "#C99572",
+    "floor": "#E6D9C3",
+    "ceiling": "#9FB3BF",
+    "text": "#2B2018",
+    "background": "#E6D9C3"
+  },
+  "materials": {
+    "wallRoughness": 0.9,
+    "floorRoughness": 0.58,
+    "ceilingRoughness": 0.88,
+    "trimRoughness": 0.48,
+    "trimMetalness": 0.34,
+    "secondaryFloorColor": "#9C4F3A",
+    "trimColor": "#E6D9C3",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.18
+  },
+  "lighting": {
+    "ambient": { "color": "#FFEAD0", "intensity": 0.68 },
+    "key": { "color": "#FFD9A8", "intensity": 0.88, "direction": [-0.5, -1, -0.3], "castShadows": false },
+    "artworkSpot": { "color": "#FFEBCA", "intensity": 2.2, "angleDeg": 36, "penumbra": 0.55 },
+    "artworkPool": { "color": "#FFE7C2", "intensity": 0.92, "radius": 1.3, "opacity": 0.32 },
+    "hemisphere": { "sky": "#DFECF2", "ground": "#9E6A4E", "intensity": 0.36 },
+    "timeOfDay": ["golden", "day"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.1, "keyMultiplier": 0.96 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#9FB3BF", "colorBottom": "#F2DEC8" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#9FB3BF",
+    "bottomColor": "#F2DEC8",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_bench",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "limewash",
+    "floorKit": "checker-marble",
+    "ceilingKit": "barrel-painted",
+    "openingKit": "roman-arch",
+    "columnKit": "ionic-pilaster",
+    "baseboard": { "color": "#E6D9C3", "height": 0.16, "depth": 0.03 },
+    "cornice": { "color": "#C3A05A", "height": 0.2 },
+    "columnModuleM": 3.0,
+    "ceilingRibColor": "#C3A05A",
+    "furniture": ["candelabrum", "rug", "bench"]
+  },
+  "frames": [
+    {
+      "id": "frame_carved_gilt",
+      "name": { "en": "Carved Gilt", "ar": "مذهب منحوت" },
+      "assetId": "frame_carved_gilt",
+      "innerMargin": 0.044,
+      "default": true,
+      "profile": "ornate-carved",
+      "color": "#7E5C21",
+      "accentColor": "#C3A05A",
+      "matColor": "#F4EBDC",
+      "borderWidth": 0.07,
+      "depth": 0.052,
+      "roughness": 0.38,
+      "metalness": 0.56
+    },
+    {
+      "id": "frame_ebony_ogee",
+      "name": { "en": "Ebony Ogee", "ar": "أبنوسي منحوت" },
+      "assetId": "frame_ebony_ogee",
+      "innerMargin": 0.042,
+      "profile": "ogee",
+      "color": "#231E1B",
+      "accentColor": "#C3A05A",
+      "matColor": "#EFE5D6",
+      "borderWidth": 0.064,
+      "depth": 0.048,
+      "roughness": 0.44,
+      "metalness": 0.12
+    },
+    {
+      "id": "frame_tabernacle_gold",
+      "name": { "en": "Tabernacle Gold", "ar": "إطار قصر مذهب" },
+      "assetId": "frame_tabernacle_gold",
+      "innerMargin": 0.04,
+      "profile": "stepped",
+      "color": "#876325",
+      "accentColor": "#C3A05A",
+      "matColor": "#F4EBDC",
+      "borderWidth": 0.064,
+      "depth": 0.05,
+      "roughness": 0.38,
+      "metalness": 0.54,
+      "topMoulding": true
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_candelabrum",
+      "kind": "candelabrum",
+      "assetId": "prop_candelabrum",
+      "placement": "corner",
+      "density": 0.85,
+      "maxPerRoom": 2,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#7E5C21",
+      "accentColor": "#FFE4A8",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_rug",
+      "kind": "rug",
+      "assetId": "prop_rug",
+      "placement": "centerOfRoom",
+      "density": 0.9,
+      "maxPerRoom": 1,
+      "roomKinds": ["hall", "gallery"],
+      "color": "#9C4F3A",
+      "accentColor": "#C3A05A",
+      "hasCollider": false
+    },
+    {
+      "id": "prop_bench",
+      "kind": "bench",
+      "assetId": "prop_bench",
+      "placement": "wallFloor",
+      "density": 0.8,
+      "maxPerRoom": 1,
+      "roomKinds": ["lobby", "hall", "gallery", "nook"],
+      "color": "#5E3A25",
+      "accentColor": "#C3A05A",
+      "hasCollider": true
+    }
+  ],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.16,
+      "footstepStyle": "marble",
+      "sequence": {
+        "scaleHz": [220.0, 261.63, 293.66, 329.63, 392.0, 440.0],
+        "wave": "triangle",
+        "minIntervalSec": 4.2,
+        "maxIntervalSec": 8.5,
+        "decaySec": 1.8,
+        "gain": 0.052,
+        "arpeggio": true,
+        "reverbTailSec": 1.1
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["corridor", "grid"],
+    "roomHeight": 4.6,
+    "corridorWidth": 2.8,
+    "wallSpacingPerArtwork": 2.3,
+    "ceilingStyle": "vaulted",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["corridor", "grid"],
+    "roomHeight": 4.6,
+    "corridorWidth": 2.8,
+    "artSpacing": 0.9,
+    "ceilingStyle": "barrel-painted",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 48,
+    "triangles": 110000,
+    "drawCalls": 120
+  },
+  "models": [
+    {
+      "id": "rp_figure",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/renaissance-palazzo/models/rp_figure_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_figure_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [0.46, 1.25, 0.46],
+      "inspectable": {
+        "name": { "en": "Contrapposto Marble Youth", "ar": "تمثال رخامي متوازن من عصر النهضة" },
+        "note": { "en": "Inspired by Italian Renaissance contrapposto sculpture shaped by workshops studying classical proportion.", "ar": "مستوحى من منحوتات عصر النهضة الإيطالي المتوازنة التي أبدعتها الورش الفنية في دراسة التناسب الكلاسيكي." },
+        "orbitDistance": 3.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_muse",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/renaissance-palazzo/models/rp_muse_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_muse_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.40, 1.05, 0.40],
+      "inspectable": {
+        "name": { "en": "Draped Renaissance Muse", "ar": "تمثال الملهمة المكسوة بالأثواب" },
+        "note": { "en": "Inspired by marble allegories commissioned by Florentine and Venetian patrons for private palazzo halls.", "ar": "مستوحى من التماثيل الرخامية الرمزية التي كلّف بها رعاة الفنون في فلورنسا والبندقية لتزيين قاعات القصور." },
+        "orbitDistance": 2.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_lion_l",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/renaissance-palazzo/models/rp_lion_l_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_lion_l_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.48, 0.64],
+      "inspectable": {
+        "name": { "en": "Guardian Stone Lion", "ar": "أسد حجري حارس" },
+        "note": { "en": "Inspired by paired recumbent stone lions with layered manes guarding Italian palazzo stairways.", "ar": "مستوحى من الأسود الحجرية الرابضة ذات اللبد المتدرجة التي تحرس سلالم قصور عصر النهضة." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_lion_r",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/renaissance-palazzo/models/rp_lion_r_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_lion_r_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 5,
+      "colliderHalfExtents": [0.36, 0.48, 0.64],
+      "inspectable": {
+        "name": { "en": "Companion Stone Lion", "ar": "الأسد الحجري المرافق" },
+        "note": { "en": "Inspired by civic and palatial marble lions carved by Renaissance master workshops.", "ar": "مستوحى من الأسود الرخامية التي نحتتها ورش النحت في عصر النهضة." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_putto_fountain",
+      "role": "statue",
+      "anchor": "courtyard_center",
+      "lod0": "themes/renaissance-palazzo/models/rp_putto_fountain_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_putto_fountain_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.58, 0.90, 0.58],
+      "inspectable": {
+        "name": { "en": "Winged Putto Courtyard Fountain", "ar": "نافورة فناء عصر النهضة المجنحة" },
+        "note": { "en": "Inspired by bronze-and-marble courtyard fountains favored by Italian Renaissance patrons.", "ar": "مستوحاة من نوافير الأفنية البرونزية والرخامية التي أحبها رعاة الفنون في عصر النهضة." },
+        "orbitDistance": 2.5
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_flying_machine",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_flying_machine_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_flying_machine_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 5,
+      "colliderHalfExtents": [0.72, 0.85, 0.45],
+      "inspectable": {
+        "name": { "en": "Ornithopter Flying-Machine Model", "ar": "نموذج آلة الطيران من عصر النهضة" },
+        "note": { "en": "Inspired by Renaissance workshop studies of bird wings, timber ribs, and mechanical flight.", "ar": "مستوحى من دراسات ورش عصر النهضة لأجنحة الطيور والهياكل الخشبية والطيران الميكانيكي." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_drawing_stand",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_drawing_stand_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_drawing_stand_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 5,
+      "colliderHalfExtents": [0.52, 0.65, 0.42],
+      "inspectable": {
+        "name": { "en": "Proportion Study Drawing Stand", "ar": "طاولة رسم لدراسات التناسب" },
+        "note": { "en": "Inspired by Renaissance studio drafting stands used for geometric studies of proportion and anatomy.", "ar": "مستوحاة من طاولات الرسم في مراكز فنون عصر النهضة لدراسة الهندسة والتناسب." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_astrolabe",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/renaissance-palazzo/models/rp_astrolabe_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_astrolabe_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.90, 0.28],
+      "inspectable": {
+        "name": { "en": "Engraved Brass Astrolabe", "ar": "إسطرلاب نحاسي منقوش" },
+        "note": { "en": "Inspired by Renaissance astronomical instruments bridging Mediterranean science and workshop metalcraft.", "ar": "مستوحى من الأدوات الفلكية في عصر النهضة التي جمعت بين علوم المتوسط وحرفية المعادن." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_bust_patron",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_bust_patron_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_bust_patron_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.26, 0.80, 0.26],
+      "inspectable": {
+        "name": { "en": "Terracotta Patron Bust", "ar": "تمثال نصفي من الطين المحروق لراعي فنون" },
+        "note": { "en": "Inspired by Florentine terracotta portrait busts honoring civic patrons who funded artists and architects.", "ar": "مستوحى من التماثيل النصفية الفلورنسية المصنوعة من الطين المحروق تكريماً لرعاة الفنون والعمارة." },
+        "orbitDistance": 1.9
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_column",
+      "role": "arch_column",
+      "anchor": "column_module",
+      "lod0": "themes/renaissance-palazzo/models/rp_column_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_column_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 10,
+      "inspectable": {
+        "name": { "en": "Corinthian Rose Column", "ar": "عمود كورنثي من الرخام الوردي" },
+        "note": { "en": "Inspired by Italian palazzo pilasters topped with gilded acanthus leaves and corner volutes.", "ar": "مستوحى من أعمدة القصور الإيطالية المتوجة بأوراق الأقنثة المذهبة واللفائف الركنية." },
+        "orbitDistance": 3.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_niche",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/renaissance-palazzo/models/rp_niche_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_niche_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "inspectable": {
+        "name": { "en": "Shell-Fluted Archway", "ar": "قوس القصر المصدّف" },
+        "note": { "en": "Inspired by Renaissance semicircular arches trimmed with gilded pilasters and thirteen radiating flutes.", "ar": "مستوحى من أقواس عصر النهضة نصف الدائرية المزينة بإطارات مذهبة وثلاثة عشر ضلعاً." },
+        "orbitDistance": 3.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_balustrade",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_balustrade_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_balustrade_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.75, 0.45, 0.18],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_cassone",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_cassone_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_cassone_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.78, 0.36, 0.34],
+      "inspectable": {
+        "name": { "en": "Carved Walnut Cassone", "ar": "صندوق خشبي منحوت" },
+        "note": { "en": "Inspired by Florentine wedding chests with gilded relief panels, iron locks, and paw feet.", "ar": "مستوحى من الصناديق الفلورنسية المصنوعة من الجوز بألواح مذهبة وأقفال حديدية." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_chair",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/renaissance-palazzo/models/rp_chair_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_chair_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.32, 0.48, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_candelabrum",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/renaissance-palazzo/models/rp_candelabrum_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_candelabrum_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.86, 0.34],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_lute",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/renaissance-palazzo/models/rp_lute_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_lute_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.72, 0.28],
+      "inspectable": {
+        "name": { "en": "Renaissance Bowl-Back Lute", "ar": "عود عصر النهضة ذو الظهر المقوّس" },
+        "note": { "en": "Inspired by ribbed walnut lutes played in Italian courtly chambers and artists' salons.", "ar": "مستوحى من آلات العود المصنوعة من خشب الجوز التي كانت تُعزف في قاعات القصور الإيطالية." },
+        "orbitDistance": 1.9
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_terracotta_medallion",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_terracotta_medallion_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_terracotta_medallion_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.78, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_workshop_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_workshop_table_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_workshop_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.58, 0.44, 0.34],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_globe",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_globe_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_globe_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "inspectable": {
+        "name": { "en": "Brass Armillary Sphere", "ar": "كرة فلكية نحاسية" },
+        "note": { "en": "Inspired by scholarly Renaissance brass globes mounted on turned walnut stands.", "ar": "مستوحاة من الكرات الفلكية النحاسية العلمية في عصر النهضة على قواعد خشبية مخروطة." },
+        "orbitDistance": 1.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_majolica",
+      "role": "small",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/renaissance-palazzo/models/rp_majolica_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_majolica_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_rug",
+      "role": "furniture",
+      "anchor": "courtyard_center",
+      "lod0": "themes/renaissance-palazzo/models/rp_rug_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_rug_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/renaissance-palazzo/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/limewash", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/checker-marble", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/barrel-painted", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/ionic-pilaster", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/roman-arch", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_candelabrum", "type": "procedural", "path": "procedural/candelabrum", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_rug", "type": "procedural", "path": "procedural/rug", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_bench", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_carved_gilt", "type": "procedural", "path": "procedural/frame-ornate-carved", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_ebony_ogee", "type": "procedural", "path": "procedural/frame-ogee", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_tabernacle_gold", "type": "procedural", "path": "procedural/frame-stepped", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-plucked-strings", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

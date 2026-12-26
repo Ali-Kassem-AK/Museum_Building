@@ -1,0 +1,33 @@
+{
+  "asset_id": "egy_harp",
+  "theme_id": "egyptian-temple",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.661,
+    0.775,
+    1.54
+  ],
+  "lod0_tris": 2688,
+  "lod1_tris": 1152,
+  "lod0_kb": 35.8,
+  "lod1_kb": 25.9,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_CEDAR",
+    "M_GOLD",
+    "M_SANDSTONE"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_harp_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_harp_closeup.png",
+  "elapsed_s": 6.17,
+  "reference_notes": [
+    "New Kingdom arched cedar, lapis & gold ceremonial temple harp"
+  ]
+}

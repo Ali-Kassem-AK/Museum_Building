@@ -1,0 +1,34 @@
+{
+  "asset_id": "is_incense_burners",
+  "theme_id": "islamic-geometric-courtyard",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.261,
+    0.501,
+    1.63
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 140.2,
+  "lod1_kb": 60.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 24,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_GLAZE_COBALT",
+    "M_GOLD",
+    "M_LIMESTONEis_lime"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_incense_burners_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_incense_burners_closeup.png",
+  "elapsed_s": 17.82,
+  "reference_notes": [
+    "Part 2 pair of pierced geometric brass domed courtyard incense burners"
+  ]
+}

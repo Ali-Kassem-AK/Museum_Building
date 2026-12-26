@@ -1,0 +1,34 @@
+{
+  "asset_id": "mr_water_bells",
+  "theme_id": "moroccan-riad",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.742,
+    0.662,
+    1.76
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 182.9,
+  "lod1_kb": 61.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 22,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_CEDAR",
+    "M_GOLD",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_water_bells_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_water_bells_closeup.png",
+  "elapsed_s": 9.21,
+  "reference_notes": [
+    "Part 2 ornate brass water-seller stand displaying chiming bells & drinking cups"
+  ]
+}

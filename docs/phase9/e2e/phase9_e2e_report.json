@@ -1,0 +1,72 @@
+{
+  "web_url": "https://aliiis-museum-web.static.hf.space",
+  "api_url": "https://our-museum-api.our-museum-realtime-edge.workers.dev",
+  "rt_url": "https://our-museum-realtime.our-museum-realtime-edge.workers.dev",
+  "checks": {
+    "health": {
+      "status": "PASS",
+      "web_ok": true,
+      "groq_model": "qwen/qwen3.8-27b",
+      "groq_configured": true,
+      "voice_configured": true,
+      "realtime_ok": true
+    },
+    "live_ai_smoke_3": {
+      "status": "PASS",
+      "results": {
+        "egyptian": {
+          "source": "ai",
+          "model": "qwen/qwen3.8-27b",
+          "themes": [
+            "egyptian-temple"
+          ]
+        },
+        "japanese": {
+          "source": "ai",
+          "model": "qwen/qwen3.8-27b",
+          "themes": [
+            "japanese-zen"
+          ]
+        },
+        "art_deco": {
+          "source": "fallback",
+          "model": "rule-based-v1",
+          "themes": [
+            "art-deco"
+          ]
+        }
+      }
+    },
+    "all_15_themes_api_create_delete": {
+      "status": "SKIPPED_RATE_LIMIT_GUARD",
+      "count": 0
+    },
+    "creator_publish_and_theme": {
+      "status": "PASS",
+      "themeId": "egyptian-temple"
+    },
+    "guest_theme_and_avatar_sync": {
+      "status": "PASS",
+      "themeId": "egyptian-temple"
+    },
+    "reconnect_avatar_replay": {
+      "status": "PASS"
+    },
+    "all_5_emotes": {
+      "status": "PASS"
+    },
+    "hold_hands_flow": {
+      "status": "PASS"
+    },
+    "delete_and_revoke_verified": {
+      "status": "PASS"
+    },
+    "all_15_themes_live_web_load": {
+      "status": "PASS",
+      "count": 15
+    }
+  },
+  "console_errors": [],
+  "cleaned_museums": 1,
+  "overall": "PASS"
+}

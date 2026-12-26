@@ -1,0 +1,32 @@
+{
+  "asset_id": "egy_ceiling",
+  "theme_id": "egyptian-temple",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    3.0,
+    3.0,
+    0.363
+  ],
+  "lod0_tris": 1300,
+  "lod1_tris": 202,
+  "lod0_kb": 58.9,
+  "lod1_kb": 22.4,
+  "lod0_webp_quality": 44,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 200,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_ceiling_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_ceiling_closeup.png",
+  "elapsed_s": 1.76,
+  "reference_notes": [
+    "Deep lapis blue sky ceiling represents the night sky above the sanctuary.",
+    "Raised five-point gold stars repeat in a calm architectural grid.",
+    "Painted sandstone beams divide the ceiling into recessed coffers.",
+    "Geometric turquoise and ochre bands echo the wall frieze palette.",
+    "Matte plaster roughness keeps starlight soft without harsh specular glare."
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "asset_id": "tr_mangal",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.88,
+    0.88,
+    1.48
+  ],
+  "lod0_tris": 1312,
+  "lod1_tris": 1152,
+  "lod0_kb": 39.9,
+  "lod1_kb": 34.9,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 56,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_GOLD"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_mangal_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_mangal_closeup.png",
+  "elapsed_s": 5.94,
+  "reference_notes": [
+    "Part 3.4 tall chased brass brazier with domed pierced lid"
+  ]
+}

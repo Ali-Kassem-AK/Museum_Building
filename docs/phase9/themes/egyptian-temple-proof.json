@@ -1,0 +1,36 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "metrics": [
+    {
+      "themeId": "egyptian-temple",
+      "category": "cultural",
+      "previewKB": 40.3,
+      "meanWallLuminance": 0.505,
+      "heroPlaced": true,
+      "heroInFrustum": true,
+      "glbExpected": 20,
+      "glbLoaded": 20,
+      "glbFailed": 0,
+      "desktop": {
+        "drawCalls": 29,
+        "triangles": 115355,
+        "textures": 72,
+        "geometries": 48,
+        "heapMB": 15.4,
+        "avgFps": 2,
+        "propsPlaced": 15,
+        "propColliders": 42
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 19,
+        "triangles": 26366,
+        "textures": 24,
+        "heapMB": 11.3,
+        "avgFps": 4
+      }
+    }
+  ],
+  "violations": []
+}

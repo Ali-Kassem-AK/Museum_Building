@@ -1,0 +1,35 @@
+{
+  "asset_id": "cc_quilt_stand",
+  "theme_id": "cozy-cottage",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.989,
+    0.439,
+    1.0
+  ],
+  "lod0_tris": 11615,
+  "lod1_tris": 3456,
+  "lod0_kb": 133.6,
+  "lod1_kb": 60.4,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 24,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_OAKcc_honey",
+    "M_PLASTERcc_butter",
+    "M_PLASTERcc_moss",
+    "M_VELVET_REDcc_berry",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_quilt_stand_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_quilt_stand_closeup.png",
+  "elapsed_s": 7.7,
+  "reference_notes": [
+    "Part 2 honey-oak quilt rack draped with berry/moss/butter patchwork quilt"
+  ]
+}

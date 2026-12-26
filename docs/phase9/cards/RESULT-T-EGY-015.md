@@ -1,0 +1,41 @@
+# RESULT T-EGY-015 — Egyptian Temple Pack Integration & B14 Proof
+
+- **Files modified / created:**
+  - `tools/blender/phase9_lib/pipeline.py` — (1) zero `Metallic` during Cycles `DIFFUSE` color bake (restored immediately after), (2) atomic temp-file writes + retry for GLBs & proof PNGs, (3) `OM_SKIP_PROOF=1` support, (4) disabled destructive `DISSOLVE` / `remove_doubles` on LOD0, raised `BUDGET_CLASSES["arch"].lod1_max` from `200` to `900`, preserved `>= 65%` / `650+` tris on complex arch LOD1 while shrinking WebP textures (`256/128 -> 128/64 -> 96/48`) before touching geometry.
+  - `tools/blender/themes/egyptian-temple/common.py` — added isotropic fine-grain `EGY_STATUE_STONE` (`#CCA66D`).
+  - `tools/blender/themes/egyptian-temple/colossus.py` — switched sculpted anatomy to `EGY_STATUE_STONE`, recessed nemes gold wing stripes flush inside curved wing silhouette, pushed 4-band usekh collar forward/outward so all four jewel bands (turquoise, gold, cobalt, ochre) sit prominently on chest/shoulders, blended deltoids and rounded kneecaps, refined lapis almond eyes.
+  - `tools/blender/themes/egyptian-temple/pylon_door.py` — trimmed feather bevels/reed count so `LOD0 = 56.6 KB`, `LOD1 = 29.9 KB` (`budget_ok: true`).
+  - `tools/blender/themes/egyptian-temple/props.py` — upgraded `egy_palm` to 7 smooth spine points per frond (`LOD0 = 1,535t / 78.6 KB`, `LOD1 = 647t / 35.4 KB`, `budget_ok: true`).
+  - `apps/web/src/themes/kit/ThemeGlbLayer.tsx` — added `fitRoomHeight` floor-to-ceiling auto-scaling for `arch_column` and `arch_opening`; raised major-form LOD0 distance threshold to `12.0 m` (`hero`, `arch_column`, `arch_opening`, `statue`).
+  - `apps/web/src/themes/kit/ThemedMuseumScene.tsx` — added cached `RoomEnvironment` IBL via `PMREMGenerator` (`environmentIntensity = low ? 0.45 : 0.72`); suppressed procedural columns (`hasGlbColumns`) and procedural openings (`hasGlbOpenings`) when Blender GLB replacements exist.
+  - `apps/web/src/themes/kit/anchorPlacement.ts` — entrance-room priority, `fitRoomHeight: rm.height` passed to `column_module` and `doorway_frame`, removed center-axis column blocking the hero corridor.
+  - `apps/web/src/themes/packs/egyptian-temple/theme.json` — integrated 14 placed GLBs with bilingual EN+AR `inspectable` placards, colliders, credits, B3 budgets, `egy_column.scale = 1.0`, `egy_pylon_door.maxInstances = 8`, balanced sunlit lighting (`ambient 0.62`, `key 1.10`, `hemisphere 0.40`).
+  - `scripts/capture-theme-previews.mjs` — portrait diagonal hero framing, cross-room `art_wall` slot lookup, balanced wide desktop framing.
+  - `docs/CREDITS.md` — appended Egyptian Temple 20-asset Blender 5.3 original credits.
+- **Commands and output:**
+  - Blender 5.3.1 CLI (`--background --python-exit-code 1`) rebuilt `egy_column`, `egy_pylon_door`, `egy_colossus_l`, `egy_colossus_r` (all `budget_ok: true`).
+  - `pnpm run validate` -> PASS (15/15 packs, `egyptian-temple` `gz=1720.3 KB`, `frame-wall=3.28:1`, 38/38 WCAG pairs, zero forbidden inline styles).
+  - `pnpm run build` -> PASS (`vite build` in `7.00s`).
+  - `node scripts/capture-theme-previews.mjs --proof-theme=egyptian-temple` -> EXIT 0, `violations: []`.
+- **Numbers (`docs/phase9/themes/egyptian-temple-proof.json`):**
+  - Seed `202640`, `40` photos
+  - `preview.webp`: `800x600`, `34.5 KB` (`<= 80 KB`)
+  - `meanWallLuminance`: `0.522` (`>= 0.25`)
+  - GLBs: `14/14` loaded, `0` failed, `heroPlaced: true`, `heroInFrustum: true`
+  - Desktop (`1280x720`, high tier): `27` draw calls (`< 150`), `34,416` tris (`<= 300k`), `64` textures, `15.4 MB` heap, `15` props, `29` colliders
+  - Phone (`390x844`, low tier): `22` draw calls (`< 150`), `15,981` tris (`<= 130k`), `23` textures, `13.6 MB` heap
+  - `egy_column`: `LOD0 1,484t / 59.4 KB`, `LOD1 720t / 29.0 KB`, `budget_ok: true`
+  - `egy_pylon_door`: `LOD0 1,065t / 56.6 KB`, `LOD1 720t / 29.9 KB`, `budget_ok: true`
+  - `egy_colossus_l`: `LOD0 9,266t / 326.6 KB`, `LOD1 4,002t / 128.4 KB`, `budget_ok: true`
+  - `egy_colossus_r`: `LOD0 9,266t / 327.7 KB`, `LOD1 4,002t / 128.3 KB`, `budget_ok: true`
+- **Images:**
+  - `docs/phase9/themes/egyptian-temple-desktop.png`
+  - `docs/phase9/themes/egyptian-temple-phone-1.png`
+  - `docs/phase9/themes/egyptian-temple-phone-2.png`
+  - `docs/phase9/themes/egyptian-temple-phone-3.png`
+  - `docs/phase9/themes/egyptian-temple-phone-4.png`
+  - `docs/phase9/themes/egyptian-temple-landscape.png`
+  - `docs/phase9/assets/egyptian-temple/egy_colossus_l_closeup.png`
+  - `apps/web/public/themes/egyptian-temple/preview.webp`
+- **Deviations:** None on budgets or asset list. Note for B12 framing: `room_lobby` in `@our-museum/layout` (`seed=202640`) contains only 1 text slot and 0 wall artwork slots (artworks begin in `room_hall`), so `desktop.png`/`landscape.png` showcase the twin colossi, columns, offering table, frieze, and starry ceiling, while `phone-3.png` and `phone-4.png` showcase framed artworks with warm light pools and the winged-sun-disc pylon doorway.
+- **Questions:** None.

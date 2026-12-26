@@ -1,0 +1,28 @@
+{
+  "asset_id": "il_sofa",
+  "theme_id": "industrial-loft",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.92,
+    0.82,
+    0.86
+  ],
+  "lod0_tris": 864,
+  "lod1_tris": 864,
+  "lod0_kb": 29.4,
+  "lod1_kb": 21.4,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_max_lod1_kb": 40,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_sofa_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_sofa_closeup.png",
+  "elapsed_s": 6.57,
+  "reference_notes": [
+    "Industrial Loft B6.6 asset (il_sofa)."
+  ]
+}

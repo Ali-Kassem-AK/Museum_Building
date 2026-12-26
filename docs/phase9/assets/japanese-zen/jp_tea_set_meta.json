@@ -1,0 +1,35 @@
+{
+  "asset_id": "jp_tea_set",
+  "theme_id": "japanese-zen",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.86,
+    0.56,
+    0.668
+  ],
+  "lod0_tris": 1184,
+  "lod1_tris": 1184,
+  "lod0_kb": 22.0,
+  "lod1_kb": 21.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_EBONYjp_urushi",
+    "M_IRON",
+    "M_OAKjp_bamboo",
+    "M_TERRACOTTAjp_persim",
+    "M_WALNUTjp_wood"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_tea_set_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_tea_set_closeup.png",
+  "elapsed_s": 6.15,
+  "reference_notes": [
+    "Part 2 traditional chado tea ceremony set with tetsubin kettle & raku bowl"
+  ]
+}

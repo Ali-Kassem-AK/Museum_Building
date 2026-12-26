@@ -1,0 +1,28 @@
+{
+  "asset_id": "is_dado",
+  "theme_id": "islamic-geometric-courtyard",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    3.0,
+    0.227,
+    1.16
+  ],
+  "lod0_tris": 652,
+  "lod1_tris": 652,
+  "lod0_kb": 45.4,
+  "lod1_kb": 29.8,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_dado_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_dado_closeup.png",
+  "elapsed_s": 6.45,
+  "reference_notes": [
+    "Budget-tuned girih star dado <= 30 KB LOD1."
+  ]
+}

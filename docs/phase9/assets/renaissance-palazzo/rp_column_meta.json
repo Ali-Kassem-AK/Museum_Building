@@ -1,0 +1,28 @@
+{
+  "asset_id": "rp_column",
+  "theme_id": "renaissance-palazzo",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.76,
+    0.76,
+    4.6
+  ],
+  "lod0_tris": 1336,
+  "lod1_tris": 922,
+  "lod0_kb": 56.0,
+  "lod1_kb": 33.0,
+  "lod0_webp_quality": 24,
+  "lod1_webp_quality": 16,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": false,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_column_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_column_closeup.png",
+  "elapsed_s": 9.31,
+  "reference_notes": [
+    "Renaissance Palazzo B6.3 architecture (rp_column)."
+  ]
+}

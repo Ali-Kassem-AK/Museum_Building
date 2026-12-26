@@ -1,0 +1,463 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "white-cube",
+  "version": "1.0.0",
+  "name": {
+    "en": "White Cube",
+    "ar": "المكعب الأبيض"
+  },
+  "description": {
+    "en": "Clean plaster walls, polished concrete floors, and thin black steel frames with even daylight.",
+    "ar": "جدران جصية بيضاء وأرضية خرسانية مصقولة وإطارات فولاذية سوداء رفيعة بضوء نهاري متوازن."
+  },
+  "category": "modern",
+  "tags": ["modern", "minimal", "clean", "white", "gallery", "photography", "bright", "travel", "graduation", "contemporary"],
+  "tagsAr": ["عصري", "بسيط", "أبيض", "معرض", "تصوير", "حديث", "سفر", "تخرج"],
+  "occasions": ["graduation", "birthday", "custom", "none"],
+  "previewAssetId": "preview",
+  "preview": "themes/white-cube/preview.webp",
+  "palette": {
+    "primary": "#1B1B1B",
+    "secondary": "#E5E2DC",
+    "accent": "#1B1B1B",
+    "wall": "#F4F3F0",
+    "floor": "#BDB9B2",
+    "ceiling": "#FFFFFF",
+    "text": "#1D1B19",
+    "background": "#F4F3F0"
+  },
+  "materials": {
+    "wallRoughness": 0.9,
+    "floorRoughness": 0.72,
+    "ceilingRoughness": 0.94,
+    "trimRoughness": 0.48,
+    "trimMetalness": 0.28,
+    "secondaryFloorColor": "#AEAAA2",
+    "trimColor": "#1B1B1B",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.18
+  },
+  "lighting": {
+    "ambient": { "color": "#FFFFFF", "intensity": 0.85 },
+    "key": { "color": "#FFFFFF", "intensity": 0.75, "direction": [-0.25, -1, -0.25], "castShadows": false },
+    "artworkSpot": { "color": "#FFFDF8", "intensity": 2.0, "angleDeg": 40, "penumbra": 0.6 },
+    "artworkPool": { "color": "#FFFDF8", "intensity": 0.85, "radius": 1.25, "opacity": 0.24 },
+    "hemisphere": { "sky": "#FFFFFF", "ground": "#D8D4CD", "intensity": 0.42 },
+    "timeOfDay": ["day"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.05, "keyMultiplier": 0.96 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#EDF1F5", "colorBottom": "#FFFFFF" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#EDF1F5",
+    "bottomColor": "#FFFFFF",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_bench",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "plaster",
+    "floorKit": "polished-concrete",
+    "ceilingKit": "flat-skylight",
+    "openingKit": "steel-frame",
+    "columnKit": "none",
+    "baseboard": { "color": "#E4E1DB", "height": 0.08, "depth": 0.02 },
+    "ceilingRibColor": "#DDDAD3",
+    "furniture": ["bench"]
+  },
+  "frames": [
+    {
+      "id": "frame_thin_black_float",
+      "name": { "en": "Thin Black Float", "ar": "أسود رفيع عائم" },
+      "assetId": "frame_thin_black_float",
+      "innerMargin": 0.03,
+      "default": true,
+      "profile": "float",
+      "color": "#1B1B1B",
+      "accentColor": "#333333",
+      "matColor": "#FFFFFF",
+      "borderWidth": 0.022,
+      "depth": 0.034,
+      "roughness": 0.44,
+      "metalness": 0.2
+    },
+    {
+      "id": "frame_white_shadowbox",
+      "name": { "en": "White Shadowbox", "ar": "صندوق ظل أبيض" },
+      "assetId": "frame_white_shadowbox",
+      "innerMargin": 0.048,
+      "profile": "shadowbox",
+      "color": "#E8E6E1",
+      "matColor": "#FFFFFF",
+      "borderWidth": 0.032,
+      "depth": 0.058,
+      "roughness": 0.62,
+      "metalness": 0.04
+    },
+    {
+      "id": "frame_natural_ash",
+      "name": { "en": "Natural Ash", "ar": "خشب دردار طبيعي" },
+      "assetId": "frame_natural_ash",
+      "innerMargin": 0.036,
+      "profile": "flat",
+      "color": "#C4AF92",
+      "matColor": "#FAF9F6",
+      "borderWidth": 0.038,
+      "depth": 0.034,
+      "roughness": 0.66,
+      "metalness": 0.02
+    },
+    {
+      "id": "frame_none",
+      "name": { "en": "Frameless", "ar": "بدون إطار" },
+      "assetId": "frame_none",
+      "innerMargin": 0,
+      "profile": "none",
+      "color": "#1B1B1B"
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_bench",
+      "kind": "bench",
+      "assetId": "prop_bench",
+      "placement": "centerOfRoom",
+      "density": 0.85,
+      "maxPerRoom": 1,
+      "roomKinds": ["gallery", "hall", "lobby"],
+      "color": "#E6E3DC",
+      "accentColor": "#1B1B1B",
+      "hasCollider": true
+    }
+  ],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.1,
+      "footstepStyle": "concrete",
+      "noise": { "color": "pink", "filterType": "lowpass", "filterHz": 300, "gain": 0.012 }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["grid", "corridor"],
+    "roomHeight": 4.0,
+    "corridorWidth": 3.0,
+    "wallSpacingPerArtwork": 2.6,
+    "ceilingStyle": "flat",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["grid", "corridor"],
+    "roomHeight": 4.0,
+    "corridorWidth": 3.0,
+    "artSpacing": 1.4,
+    "ceilingStyle": "flat-skylight",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 44,
+    "triangles": 110000,
+    "drawCalls": 120
+  },
+  "models": [
+    {
+      "id": "wc_loop",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/white-cube/models/wc_loop_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_loop_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [0.52, 1.08, 0.52],
+      "inspectable": {
+        "name": { "en": "Marble Ribbon Loop", "ar": "شريط الرخام الملتف" },
+        "note": { "en": "Inspired by neutral 20th-century white-cube galleries designed to focus attention on pure sculptural form and light.", "ar": "مستوحى من صالات العرض الحديثة المحايدة المصممة لإبراز الشكل النحتي الخالص والضوء الطبيعي." },
+        "orbitDistance": 3.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_torso",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/white-cube/models/wc_torso_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_torso_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.88, 0.28],
+      "inspectable": {
+        "name": { "en": "Abstract Carrara Marble Torso", "ar": "جذع رخامي تجريدي أملس" },
+        "note": { "en": "Inspired by serene modernist carved marble forms presented on pale shadow-gap plinths in neutral galleries.", "ar": "مستوحى من الدراسات الرخامية الحديثة الهادئة المعروضة على قواعد رمادية محايدة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_plane_figure",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/white-cube/models/wc_plane_figure_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_plane_figure_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.96, 0.34],
+      "inspectable": {
+        "name": { "en": "Standing Figure Reduced to Planes", "ar": "تمثال واقف مختزل إلى أسطح هندسية" },
+        "note": { "en": "Inspired by early-20th-century modernist planar sculpture reducing the human figure to interlocking bronze and steel sheets.", "ar": "مستوحى من النحت الحديث الذي يختزل القامة الإنسانية إلى ألواح متقاطعة من البرونز والفولاذ." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_head_form",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/white-cube/models/wc_head_form_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_head_form_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 5,
+      "colliderHalfExtents": [0.28, 0.78, 0.28],
+      "inspectable": {
+        "name": { "en": "Minimalist Brass Head Form", "ar": "رأس نحاسي تجريدي مصقول" },
+        "note": { "en": "Inspired by modernist polished bronze ovoid heads distilled to quiet reflective curves on a pale timber pedestal.", "ar": "مستوحى من المنحوتات البرونزية البيضاوية المصقولة التي تختزل ملامح الرأس في منحنيات هادئة." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_balance",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/white-cube/models/wc_balance_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_balance_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 5,
+      "colliderHalfExtents": [0.38, 0.84, 0.38],
+      "inspectable": {
+        "name": { "en": "Bronze and Marble Balance Stack", "ar": "منحوتة التوازن من البرونز والرخام" },
+        "note": { "en": "Inspired by post-war minimalist equilibrium sculptures balancing contrasting weights of stone and metal.", "ar": "مستوحاة من منحوتات التوازن الحديثة التي تجمع بين كتل الحجر والمعدن في تناغم هادئ." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_mobile",
+      "role": "statue",
+      "anchor": "courtyard_center",
+      "lod0": "themes/white-cube/models/wc_mobile_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_mobile_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.46, 0.98, 0.46],
+      "inspectable": {
+        "name": { "en": "Balanced Kinetic Gallery Mobile", "ar": "منحوتة حركية متوازنة" },
+        "note": { "en": "Inspired by mid-century kinetic wire-arm mobiles poised in quiet equilibrium across white-walled galleries.", "ar": "مستوحاة من المنحوتات الحركية الحديثة ذات الأذرع المعدنية والأقراص المتوازنة في صالات العرض." },
+        "orbitDistance": 2.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_sphere_cluster",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/white-cube/models/wc_sphere_cluster_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_sphere_cluster_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 5,
+      "colliderHalfExtents": [0.44, 0.86, 0.44],
+      "inspectable": {
+        "name": { "en": "Intersecting Material Sphere Cluster", "ar": "تجمع الكرات المعدنية والرخامية" },
+        "note": { "en": "Inspired by contemporary minimalist studies pairing brushed steel, basalt, brass, and white marble spheres.", "ar": "مستوحى من الدراسات المعاصرة التي تجمع كرات الفولاذ والبازلت والرخام في تكوين نحتي واحد." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_arch_shell",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/white-cube/models/wc_arch_shell_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_arch_shell_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_track_light",
+      "role": "furniture",
+      "anchor": "ceiling_center",
+      "lod0": "themes/white-cube/models/wc_track_light_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_track_light_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -0.06,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_bench_a",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/white-cube/models/wc_bench_a_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_bench_a_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.84, 0.24, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_bench_b",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/white-cube/models/wc_bench_b_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_bench_b_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.84, 0.24, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_olive",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/white-cube/models/wc_olive_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_olive_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.32, 0.94, 0.32],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_plinth_catalog",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/white-cube/models/wc_plinth_catalog_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_plinth_catalog_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.30, 0.50, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_stone_monolith",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/white-cube/models/wc_stone_monolith_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_stone_monolith_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.24, 0.80, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_reception_desk",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/white-cube/models/wc_reception_desk_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_reception_desk_lod1.glb",
+      "scale": 0.9,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.78, 0.48, 0.32],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_sculpture_arch",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/white-cube/models/wc_sculpture_arch_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_sculpture_arch_lod1.glb",
+      "scale": 0.85,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.70, 0.68, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_glass_vitrine",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/white-cube/models/wc_glass_vitrine_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_glass_vitrine_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.78, 0.34],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_sound_cone",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/white-cube/models/wc_sound_cone_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_sound_cone_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.26, 0.60, 0.26],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_partition_bench",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/white-cube/models/wc_partition_bench_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_partition_bench_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.74, 0.26, 0.26],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_stones",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/white-cube/models/wc_stones_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_stones_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "wc_vessel",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/white-cube/models/wc_vessel_lod0.glb",
+      "lod1": "themes/white-cube/models/wc_vessel_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.24, 0.76, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/white-cube/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/plaster", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/polished-concrete", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/flat-skylight", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/steel-frame", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_bench", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_thin_black_float", "type": "procedural", "path": "procedural/frame-float", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_white_shadowbox", "type": "procedural", "path": "procedural/frame-shadowbox", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_natural_ash", "type": "procedural", "path": "procedural/frame-flat", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_none", "type": "procedural", "path": "procedural/frame-none", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-air", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

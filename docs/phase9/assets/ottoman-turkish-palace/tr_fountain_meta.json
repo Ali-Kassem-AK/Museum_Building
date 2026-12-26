@@ -1,0 +1,41 @@
+{
+  "asset_id": "tr_fountain",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "hero",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    2.919,
+    2.919,
+    4.3
+  ],
+  "lod0_tris": 25343,
+  "lod1_tris": 6302,
+  "lod0_kb": 515.1,
+  "lod1_kb": 191.4,
+  "lod0_webp_quality": 16,
+  "lod1_webp_quality": 16,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
+  "budget_max_kb": 450,
+  "budget_max_lod1_kb": 115,
+  "budget_ok": false,
+  "source_materials": [
+    "M_BRASS",
+    "M_BRONZE",
+    "M_GLAZE_TURQtr_turq",
+    "M_GOLD",
+    "M_LIMESTONEtr_ivory",
+    "M_MARBLE_WHITE",
+    "M_TERRACOTTAtr_coral",
+    "M_TERRACOTTAtr_red_stone",
+    "M_TR_IZNIK_TILE",
+    "M_WALNUT",
+    "M_WATER"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_fountain_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_fountain_closeup.png",
+  "elapsed_s": 22.29,
+  "reference_notes": [
+    "Part 3.3 octagonal marble sadirvan canopy fountain, tulip panels, 8 brass spouts, rippled water"
+  ]
+}

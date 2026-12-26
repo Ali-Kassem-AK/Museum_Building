@@ -1,0 +1,146 @@
+{
+  "lookPicker": {
+    "totalThemes": 16,
+    "egyptSearchCount": 1,
+    "emptySearchStateShown": true,
+    "culturalCount": 5
+  },
+  "themePreviewModal": {
+    "initialPreviewName": "DREAMY\n\nCherry Blossom Garden",
+    "nextPreviewName": "DREAMY\n\nStarry Night",
+    "switchedLive": true
+  },
+  "characterCustomizer": {
+    "savedInWalkBase": "male",
+    "savedInWalkHair": "m-curly",
+    "savedInWalkOutfit": "m-long-coat",
+    "savedInWalkColor": "#8E2F2F",
+    "savedInWalkName": "Ali"
+  },
+  "reactionsSheet": {
+    "tileCount": 6,
+    "holdReason": "Partner not here yet",
+    "triggeredWave": true
+  },
+  "responsiveMatrix": [
+    {
+      "viewport": "320x568-portrait",
+      "locale": "en",
+      "dir": "ltr",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "320x568-portrait",
+      "locale": "ar",
+      "dir": "rtl",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "360x800-portrait",
+      "locale": "en",
+      "dir": "ltr",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "360x800-portrait",
+      "locale": "ar",
+      "dir": "rtl",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "390x844-portrait",
+      "locale": "en",
+      "dir": "ltr",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "390x844-portrait",
+      "locale": "ar",
+      "dir": "rtl",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "430x932-portrait",
+      "locale": "en",
+      "dir": "ltr",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "430x932-portrait",
+      "locale": "ar",
+      "dir": "rtl",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "844x390-landscape",
+      "locale": "en",
+      "dir": "ltr",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "844x390-landscape",
+      "locale": "ar",
+      "dir": "rtl",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "768x1024-tablet",
+      "locale": "en",
+      "dir": "ltr",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "768x1024-tablet",
+      "locale": "ar",
+      "dir": "rtl",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "1280x800-desktop",
+      "locale": "en",
+      "dir": "ltr",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "1280x800-desktop",
+      "locale": "ar",
+      "dir": "rtl",
+      "overflowPx": 0,
+      "pass": true
+    }
+  ],
+  "axeAudits": [
+    {
+      "screen": "Look step (desktop EN)",
+      "totalViolations": 1,
+      "seriousOrCritical": 0,
+      "ids": []
+    },
+    {
+      "screen": "Character customizer (desktop EN)",
+      "totalViolations": 0,
+      "seriousOrCritical": 0,
+      "ids": []
+    }
+  ],
+  "tenSwitchHeap": {
+    "startHeapMB": 13.6,
+    "endHeapMB": 13.6,
+    "growthPct": 0,
+    "pass": true
+  },
+  "consoleErrors": []
+}

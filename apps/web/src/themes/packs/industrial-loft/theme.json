@@ -1,0 +1,488 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "industrial-loft",
+  "version": "1.0.0",
+  "name": {
+    "en": "Industrial Loft",
+    "ar": "المستودع الصناعي"
+  },
+  "description": {
+    "en": "Painted off-white brick, concrete panels, smoked wide-plank floors, steel trusses, and warm pendant lamps.",
+    "ar": "طوب مطلي أبيض دافئ وألواح خرسانية وأرضية خشب مدخن وعوارض فولاذية ومصابيح معلقة دافئة."
+  },
+  "category": "modern",
+  "tags": ["modern", "industrial", "loft", "brick", "concrete", "steel", "urban", "city", "studio", "friends", "street", "vinyl"],
+  "tagsAr": ["عصري", "صناعي", "مستودع", "طوب", "خرسانة", "فولاذ", "مدينة", "أستوديو", "أصدقاء"],
+  "occasions": ["birthday", "graduation", "newyear", "custom"],
+  "previewAssetId": "preview",
+  "preview": "themes/industrial-loft/preview.webp",
+  "palette": {
+    "primary": "#8F8B85",
+    "secondary": "#D8D0C4",
+    "accent": "#A4532F",
+    "wall": "#D8D0C4",
+    "floor": "#5B4636",
+    "ceiling": "#45484E",
+    "text": "#231F1D",
+    "background": "#C8C1B6"
+  },
+  "materials": {
+    "wallRoughness": 0.9,
+    "floorRoughness": 0.78,
+    "ceilingRoughness": 0.85,
+    "trimRoughness": 0.52,
+    "trimMetalness": 0.42,
+    "secondaryWallColor": "#8F8B85",
+    "secondaryFloorColor": "#473527",
+    "trimColor": "#2B2B2B",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.18
+  },
+  "lighting": {
+    "ambient": { "color": "#E6ECF2", "intensity": 0.72 },
+    "key": { "color": "#FFD096", "intensity": 0.96, "direction": [-0.3, -1, -0.35], "castShadows": false },
+    "artworkSpot": { "color": "#FFD9A6", "intensity": 2.2, "angleDeg": 40, "penumbra": 0.6 },
+    "artworkPool": { "color": "#FFD6A0", "intensity": 0.92, "radius": 1.35, "opacity": 0.34 },
+    "hemisphere": { "sky": "#D6E0EC", "ground": "#6B5646", "intensity": 0.46 },
+    "timeOfDay": ["day", "golden", "dusk"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.12, "keyMultiplier": 0.96 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#9BA8B8", "colorBottom": "#D8D3CC" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#9BA8B8",
+    "bottomColor": "#D8D3CC",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_bench",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "brick-painted",
+    "floorKit": "wide-plank",
+    "ceilingKit": "steel-truss",
+    "openingKit": "steel-frame",
+    "columnKit": "steel-i",
+    "baseboard": { "color": "#2B2B2B", "height": 0.12, "depth": 0.03 },
+    "columnModuleM": 3.0,
+    "ceilingRibColor": "#2B2B2B",
+    "furniture": ["pendant-industrial", "bench", "potted-plant"]
+  },
+  "frames": [
+    {
+      "id": "frame_black_steel",
+      "name": { "en": "Black Steel", "ar": "فولاذ أسود" },
+      "assetId": "frame_black_steel",
+      "innerMargin": 0.034,
+      "default": true,
+      "profile": "flat",
+      "color": "#222222",
+      "accentColor": "#3A3A3A",
+      "matColor": "#F5F2EC",
+      "borderWidth": 0.038,
+      "depth": 0.036,
+      "roughness": 0.44,
+      "metalness": 0.48
+    },
+    {
+      "id": "frame_raw_plywood",
+      "name": { "en": "Raw Plywood", "ar": "خشب رقائقي خام" },
+      "assetId": "frame_raw_plywood",
+      "innerMargin": 0.038,
+      "profile": "bevel",
+      "color": "#B9976B",
+      "matColor": "#F7F3EA",
+      "borderWidth": 0.048,
+      "depth": 0.04,
+      "roughness": 0.72,
+      "metalness": 0.02
+    },
+    {
+      "id": "frame_clip_float",
+      "name": { "en": "Clip Float", "ar": "إطار عائم بمشابك" },
+      "assetId": "frame_clip_float",
+      "innerMargin": 0.026,
+      "profile": "float",
+      "color": "#383838",
+      "matColor": "#FFFFFF",
+      "borderWidth": 0.02,
+      "depth": 0.032,
+      "roughness": 0.48,
+      "metalness": 0.35
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_bench",
+      "kind": "bench",
+      "assetId": "prop_bench",
+      "placement": "centerOfRoom",
+      "density": 0.85,
+      "maxPerRoom": 1,
+      "roomKinds": ["hall", "gallery", "lobby"],
+      "color": "#7A462C",
+      "accentColor": "#2B2B2B",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_plant",
+      "kind": "potted-plant",
+      "assetId": "prop_plant",
+      "placement": "corner",
+      "density": 0.85,
+      "maxPerRoom": 2,
+      "roomKinds": ["lobby", "hall", "gallery", "nook"],
+      "color": "#6E6A65",
+      "accentColor": "#506D4C",
+      "scale": 1.2,
+      "hasCollider": true
+    }
+  ],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.15,
+      "footstepStyle": "wood",
+      "noise": { "color": "brown", "filterType": "lowpass", "filterHz": 220, "gain": 0.02 },
+      "events": {
+        "kind": "vinyl",
+        "minIntervalSec": 1.0,
+        "maxIntervalSec": 3.5,
+        "gain": 0.028
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["grid", "hubSpoke"],
+    "roomHeight": 5.0,
+    "corridorWidth": 3.6,
+    "wallSpacingPerArtwork": 2.5,
+    "ceilingStyle": "flat",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["grid", "hubSpoke"],
+    "roomHeight": 5.0,
+    "corridorWidth": 3.6,
+    "artSpacing": 1.1,
+    "ceilingStyle": "steel-truss",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 48,
+    "triangles": 110000,
+    "drawCalls": 120
+  },
+  "models": [
+    {
+      "id": "il_gears",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/industrial-loft/models/il_gears_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_gears_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [0.86, 1.15, 0.44],
+      "inspectable": {
+        "name": { "en": "Kinetic Foundry Gear Machine", "ar": "منحوتة التروس الحركية الصناعية" },
+        "note": { "en": "Inspired by historic brick factories transformed into artists' studios celebrating mechanical craft.", "ar": "مستوحاة من المصانع الطوبية القديمة التي تحوّلت إلى مراسم فنية تحتفي بالحرفية الميكانيكية." },
+        "orbitDistance": 3.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_robot_figure",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/industrial-loft/models/il_robot_figure_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_robot_figure_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.38, 0.96, 0.38],
+      "inspectable": {
+        "name": { "en": "Machine-Parts Automaton Sculpture", "ar": "تمثال الآلي المصنوع من قطع الآلات" },
+        "note": { "en": "Inspired by loft metalworkers assembling discarded gauges, pistons, and gears into expressive figures.", "ar": "مستوحى من فناني الحدادة في المراسم الصناعية الذين يحولون قطع الآلات والمكابس إلى منحوتات تعبيرية." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_gear_horse",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/industrial-loft/models/il_gear_horse_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_gear_horse_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.85, 0.38],
+      "inspectable": {
+        "name": { "en": "Welded Gear Horse Bust", "ar": "تمثال نصفي لحصان ملحوم من التروس" },
+        "note": { "en": "Inspired by industrial foundry sculpture combining welded corten steel plates with interlocking brass gears.", "ar": "مستوحى من النحت الصناعي الذي يدمج ألواح الفولاذ الملحوم مع التروس النحاسية المتشابكة." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_steam_engine",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/industrial-loft/models/il_steam_engine_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_steam_engine_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.68, 0.88, 0.38],
+      "inspectable": {
+        "name": { "en": "Stationary Steam Engine Model", "ar": "نموذج محرك بخاري صناعي" },
+        "note": { "en": "Inspired by 19th-century stationary workshop steam engines that powered urban mills and printing floors.", "ar": "مستوحى من المحركات البخارية الثابتة في القرن التاسع عشر التي كانت تشغل المصانع والمطابع." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_printing_press",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/industrial-loft/models/il_printing_press_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_printing_press_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.50, 0.96, 0.44],
+      "inspectable": {
+        "name": { "en": "Cast-Iron Hand Printing Press", "ar": "مطبعة يدوية من الحديد الزهر" },
+        "note": { "en": "Inspired by iron hand-presses preserved in converted printshop lofts for fine-art relief printing.", "ar": "مستوحاة من المطابع الحديدية اليدوية المحفوظة في المراسم الصناعية لفنون الطباعة اليدوية." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_film_camera",
+      "role": "statue",
+      "anchor": "courtyard_center",
+      "lod0": "themes/industrial-loft/models/il_film_camera_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_film_camera_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.44, 0.88, 0.44],
+      "inspectable": {
+        "name": { "en": "Vintage 35mm Studio Film Camera", "ar": "كاميرا سينمائية كلاسيكية 35 ملم" },
+        "note": { "en": "Inspired by early-20th-century hand-cranked cinema cameras with twin magazines and brass turret lenses.", "ar": "مستوحاة من كاميرات السينما اليدوية في مطلع القرن العشرين ذات البكرتين والعدسات النحاسية." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_anvil",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/industrial-loft/models/il_anvil_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_anvil_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.34, 0.56, 0.34],
+      "inspectable": {
+        "name": { "en": "Blacksmith Anvil on Oak Block", "ar": "سندان حدادة على جذع بلوط" },
+        "note": { "en": "Inspired by forged iron workshop anvils mounted on iron-banded timber blocks in metalworking studios.", "ar": "مستوحى من سنادين الحديد المطروق المثبتة على جذوع خشبية مطوّقة بالحديد في ورش الحدادة." },
+        "orbitDistance": 1.9
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_column",
+      "role": "arch_column",
+      "anchor": "column_module",
+      "lod0": "themes/industrial-loft/models/il_column_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_column_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 10,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_window_wall",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/industrial-loft/models/il_window_wall_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_window_wall_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_truss",
+      "role": "furniture",
+      "anchor": "ceiling_center",
+      "lod0": "themes/industrial-loft/models/il_truss_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_truss_lod1.glb",
+      "scale": 0.9,
+      "yOffset": -0.35,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_duct",
+      "role": "furniture",
+      "anchor": "ceiling_center",
+      "lod0": "themes/industrial-loft/models/il_duct_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_duct_lod1.glb",
+      "scale": 0.85,
+      "yOffset": -0.45,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_pipes",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/industrial-loft/models/il_pipes_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_pipes_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_sofa",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/industrial-loft/models/il_sofa_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_sofa_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [1.0, 0.44, 0.46],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/industrial-loft/models/il_table_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.72, 0.25, 0.40],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_projector",
+      "role": "furniture",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/industrial-loft/models/il_projector_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_projector_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.72, 0.34],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_crates",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/industrial-loft/models/il_crates_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_crates_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.40, 0.36],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_monstera",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/industrial-loft/models/il_monstera_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_monstera_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.65, 0.36],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_pendant",
+      "role": "small",
+      "anchor": "ceiling_center",
+      "lod0": "themes/industrial-loft/models/il_pendant_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_pendant_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -0.44,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_bicycle",
+      "role": "furniture",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/industrial-loft/models/il_bicycle_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_bicycle_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.85, 0.48, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_drafting_desk",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/industrial-loft/models/il_drafting_desk_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_drafting_desk_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.64, 0.56, 0.42],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_tool_chest",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/industrial-loft/models/il_tool_chest_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_tool_chest_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.50, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_spotlight_tripod",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/industrial-loft/models/il_spotlight_tripod_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_spotlight_tripod_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.88, 0.36],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/industrial-loft/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/brick-painted", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/wide-plank", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/steel-truss", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/steel-i", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/steel-frame", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_bench", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_plant", "type": "procedural", "path": "procedural/potted-plant", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_black_steel", "type": "procedural", "path": "procedural/frame-flat", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_raw_plywood", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_clip_float", "type": "procedural", "path": "procedural/frame-float", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-city-vinyl", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

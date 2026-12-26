@@ -1,0 +1,38 @@
+{
+  "asset_id": "tr_sedir",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.96,
+    0.78,
+    0.773
+  ],
+  "lod0_tris": 1920,
+  "lod1_tris": 1152,
+  "lod0_kb": 49.6,
+  "lod1_kb": 35.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_GLAZE_COBALTtr_cobalt",
+    "M_GLAZE_TURQtr_turq",
+    "M_GOLD",
+    "M_TERRACOTTAtr_coral",
+    "M_TR_IZNIK_TILE",
+    "M_VELVET_GREENtr_emerald",
+    "M_VELVET_RED",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_sedir_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_sedir_closeup.png",
+  "elapsed_s": 6.28,
+  "reference_notes": [
+    "Part 3.4 low window divan with 10 patterned cushions & bolsters"
+  ]
+}

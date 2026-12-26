@@ -1,0 +1,34 @@
+{
+  "asset_id": "il_tool_chest",
+  "theme_id": "industrial-loft",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.9,
+    0.582,
+    0.995
+  ],
+  "lod0_tris": 1536,
+  "lod1_tris": 1152,
+  "lod0_kb": 25.1,
+  "lod1_kb": 22.8,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_IRON",
+    "M_STEEL_RUST",
+    "M_WALNUTil_wood"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_tool_chest_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_tool_chest_closeup.png",
+  "elapsed_s": 12.47,
+  "reference_notes": [
+    "Part 2 riveted rusted-steel rolling workshop machinist tool chest"
+  ]
+}

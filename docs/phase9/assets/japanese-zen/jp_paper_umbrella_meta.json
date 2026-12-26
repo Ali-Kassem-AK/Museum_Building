@@ -1,0 +1,33 @@
+{
+  "asset_id": "jp_paper_umbrella",
+  "theme_id": "japanese-zen",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.36,
+    1.36,
+    1.64
+  ],
+  "lod0_tris": 476,
+  "lod1_tris": 476,
+  "lod0_kb": 26.9,
+  "lod1_kb": 27.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_OAKjp_bamboo",
+    "M_TERRACOTTAjp_persim",
+    "M_WALNUTjp_wood"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_paper_umbrella_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_paper_umbrella_closeup.png",
+  "elapsed_s": 6.07,
+  "reference_notes": [
+    "Part 2 open ribbed vermilion wagasa oiled-paper umbrella on cedar stand"
+  ]
+}

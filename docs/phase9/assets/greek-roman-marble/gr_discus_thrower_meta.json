@@ -1,0 +1,33 @@
+{
+  "asset_id": "gr_discus_thrower",
+  "theme_id": "greek-roman-marble",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.935,
+    1.151,
+    2.038
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 151.3,
+  "lod1_kb": 59.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 30,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRONZE",
+    "M_MARBLE_WHITE",
+    "M_TRAVERTINE"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_discus_thrower_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_discus_thrower_closeup.png",
+  "elapsed_s": 8.61,
+  "reference_notes": [
+    "Part 2 discus thrower inspired coiled marble athlete holding bronze discus"
+  ]
+}

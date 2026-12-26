@@ -228,6 +228,20 @@
   max-width: 480px;
 }
 
+.om-hud-volume-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-1);
+  padding-block-start: var(--om-sp-2);
+}
+
+.om-hud-volume-slider {
+  width: 100%;
+  min-height: 44px;
+  accent-color: var(--om-accent);
+  cursor: pointer;
+}
+
 .om-hud-banner {
   pointer-events: auto;
   max-width: 480px;
@@ -1102,11 +1116,239 @@
   gap: var(--om-sp-3);
 }
 
+/* Phase 9 — Compact Reactions Bottom Sheet (Section 8.3, max 40% height, 3x2 grid of 72px tiles) */
+.om-reactions-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(29, 27, 25, 0.32);
+}
+
+.om-reactions-sheet {
+  inline-size: 100%;
+  max-inline-size: 480px;
+  max-block-size: 40dvh;
+  background: var(--om-surface);
+  color: var(--om-ink);
+  border-block-start: 1px solid var(--om-line);
+  border-inline: 1px solid var(--om-line);
+  border-start-start-radius: var(--om-r-card);
+  border-start-end-radius: var(--om-r-card);
+  padding-block: var(--om-sp-3) calc(var(--om-sp-4) + env(safe-area-inset-bottom, 0px));
+  padding-inline: var(--om-sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-3);
+  overflow-y: auto;
+}
+
+.om-reactions-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-2);
+}
+
+.om-reactions-sheet-title {
+  margin: 0;
+}
+
+.om-reactions-sheet-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-control);
+  background: var(--om-surface);
+  color: var(--om-ink);
+  cursor: pointer;
+}
+
+.om-reactions-sheet-close:hover {
+  background: var(--om-surface-2);
+}
+
+.om-reactions-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--om-sp-2);
+}
+
+.om-reactions-sheet-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-block-size: 72px;
+  padding-block: var(--om-sp-2);
+  padding-inline: var(--om-sp-1);
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-control);
+  background: var(--om-surface);
+  color: var(--om-ink);
+  cursor: pointer;
+  text-align: center;
+}
+
+.om-reactions-sheet-tile:hover:not(:disabled) {
+  background: var(--om-surface-2);
+}
+
+.om-reactions-sheet-tile.is-active {
+  background: var(--om-accent-soft);
+  border-color: var(--om-accent);
+}
+
+.om-reactions-sheet-tile:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+.om-reactions-sheet-tile:focus-visible {
+  outline: var(--om-focus);
+  outline-offset: var(--om-focus-offset);
+}
+
+/* ── Phase 9 B9 Sculpture / Feature Inspection Placard ───────────────────── */
+.om-sculpture-closer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  touch-action: none;
+  cursor: grab;
+}
+
+.om-sculpture-closer-backdrop:active {
+  cursor: grabbing;
+}
+
+.om-sculpture-closer {
+  position: fixed;
+  inset-block-end: max(var(--om-sp-5), env(safe-area-inset-bottom));
+  inset-inline: var(--om-sp-4);
+  z-index: 45;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.om-sculpture-closer-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--om-ink-3);
+}
+
+.om-sculpture-closer-card {
+  pointer-events: auto;
+  width: min(100%, 420px);
+  padding: var(--om-sp-4);
+  border-radius: var(--om-r-card);
+  background: var(--om-paper);
+  color: var(--om-ink);
+  border: 1px solid var(--om-line-strong);
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+}
+
+.om-sculpture-closer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-2);
+}
+
+.om-sculpture-closer-title {
+  margin: 0;
+  font-family: var(--om-font-display);
+  font-size: 1.2rem;
+  line-height: 1.25;
+}
+
+.om-sculpture-closer-note {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--om-ink-2);
+}
+
+.om-reactions-sheet-label {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.om-reactions-sheet-reason {
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--om-ink-2);
+}
+
+/* Phase 9 — Hold Hands non-blocking bottom chips & incoming invite card (Section 8.2) */
+.om-hold-bottom-slot {
+  position: fixed;
+  inset-block-end: max(76px, calc(env(safe-area-inset-bottom) + 72px));
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  pointer-events: auto;
+  max-inline-size: min(360px, calc(100vw - 32px));
+}
+
+[dir="rtl"] .om-hold-bottom-slot {
+  transform: translateX(50%);
+}
+
+.om-hold-incoming-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-3);
+  padding-block: var(--om-sp-3);
+  padding-inline: var(--om-sp-4);
+  background: var(--om-surface);
+  color: var(--om-ink);
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-card);
+  box-shadow: var(--om-shadow-overlay);
+}
+
+.om-hold-countdown-track {
+  inline-size: 100%;
+  block-size: 2px;
+  background: var(--om-line);
+  overflow: hidden;
+}
+
+.om-hold-countdown-fill {
+  block-size: 100%;
+  background: var(--om-accent);
+  transition: width 100ms linear;
+}
+
+.om-hold-incoming-text {
+  margin: 0;
+  color: var(--om-ink);
+}
+
+.om-hold-incoming-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--om-sp-2);
+}
+
 /* Reduced motion & low-end adaptations */
 @media (prefers-reduced-motion: reduce) {
   .om-walk-loading,
   .om-hud-layer,
-  .om-hud-autohide {
+  .om-hud-autohide,
+  .om-hold-countdown-fill {
     transition: none;
   }
   .om-speaking-dot {

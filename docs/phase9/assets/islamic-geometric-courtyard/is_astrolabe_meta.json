@@ -1,0 +1,28 @@
+{
+  "asset_id": "is_astrolabe",
+  "theme_id": "islamic-geometric-courtyard",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.472,
+    0.312,
+    0.817
+  ],
+  "lod0_tris": 812,
+  "lod1_tris": 287,
+  "lod0_kb": 39.1,
+  "lod1_kb": 23.2,
+  "lod0_webp_quality": 44,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_astrolabe_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_astrolabe_closeup.png",
+  "elapsed_s": 6.65,
+  "reference_notes": [
+    "Islamic Geometric Courtyard B6.10 asset (is_astrolabe); pure geometry only."
+  ]
+}

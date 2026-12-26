@@ -1,0 +1,39 @@
+{
+  "asset_id": "tr_window",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.84,
+    0.54,
+    2.36
+  ],
+  "lod0_tris": 3756,
+  "lod1_tris": 795,
+  "lod0_kb": 85.0,
+  "lod1_kb": 34.7,
+  "lod0_webp_quality": 68,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_GLAZE_COBALTtr_cobalt",
+    "M_GLAZE_TURQtr_turq",
+    "M_LIMESTONEtr_ivory",
+    "M_PLASTERtr_hills",
+    "M_PLASTERtr_sky",
+    "M_PORCELAINtr_pearl",
+    "M_TERRACOTTAtr_coral",
+    "M_WALNUT",
+    "M_WATER"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_window_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_window_closeup.png",
+  "elapsed_s": 7.15,
+  "reference_notes": [
+    "Part 3.2 walnut lattice window with layered Bosphorus skyline backdrop & gulls"
+  ]
+}

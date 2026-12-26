@@ -1,0 +1,489 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "islamic-geometric-courtyard",
+  "version": "1.0.0",
+  "name": {
+    "en": "Islamic Geometric Courtyard",
+    "ar": "فناء الزخارف الهندسية"
+  },
+  "description": {
+    "en": "Sunlit open courtyard with warm limestone, turquoise and cobalt geometric tilework, twin columns, and octagonal fountain.",
+    "ar": "فناء مشمس من الحجر الجيري الدافئ وبلاط هندسي فيروزي وكوبالت وأعمدة مزدوجة ونافورة ثمانية."
+  },
+  "category": "cultural",
+  "tags": ["cultural", "islamic", "geometric", "courtyard", "andalusia", "fountain", "turquoise", "cobalt", "eid", "ramadan", "arabesque", "mashrabiya"],
+  "tagsAr": ["ثقافي", "إسلامي", "هندسي", "زخارف", "فناء", "نافورة", "أندلسي", "رمضان", "عيد", "مشربية"],
+  "occasions": ["eid", "ramadan", "wedding", "anniversary"],
+  "previewAssetId": "preview",
+  "preview": "themes/islamic-geometric-courtyard/preview.webp",
+  "palette": {
+    "primary": "#1F7A7A",
+    "secondary": "#E7DCC6",
+    "accent": "#B8924A",
+    "wall": "#E7DCC6",
+    "floor": "#E7DCC6",
+    "ceiling": "#DFD1B8",
+    "text": "#26201A",
+    "background": "#CFE1EF"
+  },
+  "materials": {
+    "wallRoughness": 0.88,
+    "floorRoughness": 0.62,
+    "ceilingRoughness": 0.9,
+    "trimRoughness": 0.56,
+    "trimMetalness": 0.24,
+    "secondaryFloorColor": "#1F7A7A",
+    "dadoColors": ["#1F7A7A", "#1F4E79", "#E7DCC6"],
+    "trimColor": "#D8C9AE",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.18
+  },
+  "lighting": {
+    "ambient": { "color": "#FFF6E6", "intensity": 0.72 },
+    "key": { "color": "#FFE4B5", "intensity": 0.92, "direction": [-0.35, -1, -0.3], "castShadows": false },
+    "artworkSpot": { "color": "#FFF3D8", "intensity": 2.1, "angleDeg": 38, "penumbra": 0.6 },
+    "artworkPool": { "color": "#FFF1CE", "intensity": 0.85, "radius": 1.25, "opacity": 0.28 },
+    "hemisphere": { "sky": "#C7DEEE", "ground": "#CBBCA2", "intensity": 0.45 },
+    "floorDecalPattern": "mashrabiya",
+    "floorDecalTints": ["#1F4E79", "#B8924A"],
+    "timeOfDay": ["day", "golden"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.06, "keyMultiplier": 0.96 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#8CB8DA", "colorBottom": "#F4ECD8" },
+  "sky": {
+    "type": "gradient",
+    "topColor": "#8CB8DA",
+    "horizonColor": "#D7E6EF",
+    "bottomColor": "#F4ECD8",
+    "outdoor": true
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "kit_cinema",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "tiled-dado",
+    "floorKit": "star-tile",
+    "ceilingKit": "muqarnas-lite",
+    "openingKit": "horseshoe-arch",
+    "columnKit": "slender-twin",
+    "baseboard": { "color": "#1F4E79", "height": 0.14, "depth": 0.03 },
+    "cornice": { "color": "#B8924A", "height": 0.18 },
+    "wainscotHeight": 0.92,
+    "columnModuleM": 3.0,
+    "ceilingRibColor": "#B8924A",
+    "furniture": ["fountain", "lantern-hanging", "screen"]
+  },
+  "frames": [
+    {
+      "id": "frame_brass_geometric",
+      "name": { "en": "Brass Geometric", "ar": "نحاسي هندسي رفيع" },
+      "assetId": "frame_brass_geometric",
+      "innerMargin": 0.038,
+      "default": true,
+      "profile": "stepped",
+      "color": "#7E5F24",
+      "accentColor": "#B8924A",
+      "matColor": "#F6F0E4",
+      "borderWidth": 0.044,
+      "depth": 0.04,
+      "roughness": 0.38,
+      "metalness": 0.56
+    },
+    {
+      "id": "frame_dark_cedar",
+      "name": { "en": "Dark Cedar", "ar": "خشب أرز داكن" },
+      "assetId": "frame_dark_cedar",
+      "innerMargin": 0.04,
+      "profile": "bevel",
+      "color": "#4A301F",
+      "matColor": "#F4ECDC",
+      "borderWidth": 0.054,
+      "depth": 0.042,
+      "roughness": 0.62,
+      "metalness": 0.06
+    },
+    {
+      "id": "frame_turquoise_tile",
+      "name": { "en": "Turquoise Tile Border", "ar": "إطار بلاط فيروزي" },
+      "assetId": "frame_turquoise_tile",
+      "innerMargin": 0.038,
+      "profile": "tile-border",
+      "color": "#1F7A7A",
+      "accentColor": "#B8924A",
+      "matColor": "#F7F2E8",
+      "borderWidth": 0.064,
+      "depth": 0.042,
+      "roughness": 0.44,
+      "metalness": 0.14
+    }
+  ],
+  "props": [],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.16,
+      "footstepStyle": "marble",
+      "noise": {
+        "color": "pink",
+        "filterType": "bandpass",
+        "filterHz": 1250,
+        "q": 1.1,
+        "gain": 0.02,
+        "modHz": 0.25,
+        "modDepth": 0.3
+      },
+      "events": {
+        "kind": "oud-pluck",
+        "minIntervalSec": 4.2,
+        "maxIntervalSec": 9.5,
+        "gain": 0.05
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["hubSpoke", "rotunda"],
+    "roomHeight": 4.4,
+    "corridorWidth": 2.8,
+    "wallSpacingPerArtwork": 2.4,
+    "ceilingStyle": "open-sky",
+    "outdoorFeel": true
+  },
+  "layout": {
+    "shapes": ["hubSpoke", "rotunda"],
+    "roomHeight": 4.4,
+    "corridorWidth": 2.8,
+    "artSpacing": 1.0,
+    "ceilingStyle": "muqarnas-lite",
+    "indoor": false
+  },
+  "budgets": {
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1400,
+    "textureMB": 48,
+    "triangles": 120000,
+    "drawCalls": 120
+  },
+  "models": [
+    {
+      "id": "is_fountain",
+      "role": "hero",
+      "anchor": "courtyard_center",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_fountain_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_fountain_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [1.05, 0.72, 1.05],
+      "inspectable": {
+        "name": { "en": "Eight-Point Star Marble Fountain", "ar": "نافورة النجمة الثمانية الرخامية" },
+        "note": { "en": "Inspired by courtyard water engineering and Andalusian carved marble star basins with turquoise inlay.", "ar": "مستوحاة من هندسة المياه في الأفنية الكلاسيكية وأحواض الرخام النجمية المطعّمة بالفيروز." },
+        "orbitDistance": 3.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_celestial_globe",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_celestial_globe_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_celestial_globe_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.85, 0.34],
+      "inspectable": {
+        "name": { "en": "Brass Celestial Globe", "ar": "الكرة السماوية النحاسية" },
+        "note": { "en": "Inspired by medieval Islamic astronomical star globes engraved with pure meridian geometry and inlaid star points.", "ar": "مستوحاة من الكرات الفلكية النحاسية في العصر الذهبي المزينة بدوائر الطول الفلكية ونقاط النجوم المرصعة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_water_clock",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_water_clock_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_water_clock_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.58, 1.18, 0.42],
+      "inspectable": {
+        "name": { "en": "Geared Brass Water Clock", "ar": "ساعة مائية نحاسية بمسننات" },
+        "note": { "en": "Inspired by classical Islamic hydraulic engineering treatises detailing siphons, floats, and geared timekeepers.", "ar": "مستوحاة من مخطوطات الهندسة الميكانيكية المائية التي ابتكرت الساعات المائية بالأنابيب والمسننات النحاسية." },
+        "orbitDistance": 2.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_quadrant",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_quadrant_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_quadrant_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.40, 0.90, 0.36],
+      "inspectable": {
+        "name": { "en": "Brass Astronomical Quadrant", "ar": "ربع الدائرة الفلكي النحاسي" },
+        "note": { "en": "Inspired by observatory brass quadrants used to measure solar altitude and geometric trigonometric arcs.", "ar": "مستوحى من أرباع الدائرة الفلكية النحاسية التي استُخدمت في المراصد لقياس ارتفاع الشمس والزوايا الهندسية." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_rosewater_sprinklers",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_rosewater_sprinklers_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_rosewater_sprinklers_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.72, 0.34],
+      "inspectable": {
+        "name": { "en": "Carved Rosewater Sprinklers", "ar": "مرشّات ماء الورد المنقوشة" },
+        "note": { "en": "Inspired by slender chased-brass and cobalt-glazed qumqum vessels offered in traditional courtyard hospitality.", "ar": "مستوحاة من مرشّات ماء الورد النحاسية والخزفية المزججة التي ترمز لحسن الضيافة في الأفنية التراثية." },
+        "orbitDistance": 1.9
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_inlaid_chest",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_inlaid_chest_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_inlaid_chest_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.68, 0.42, 0.34],
+      "inspectable": {
+        "name": { "en": "Mother-of-Pearl Inlaid Chest", "ar": "صندوق أرز مطعّم بالصدف" },
+        "note": { "en": "Inspired by Levantine cedar joinery inlaid with mathematically symmetrical eight-point star marquetry.", "ar": "مستوحى من فنون النجارة الشامية بخشب الأرز المطعّم بالنجوم الهندسية الثمانية والصدف." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_incense_burners",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_incense_burners_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_incense_burners_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.62, 0.80, 0.28],
+      "inspectable": {
+        "name": { "en": "Pierced Brass Incense Burners", "ar": "مباخر نحاسية مخرّمة" },
+        "note": { "en": "Inspired by open-work metalcraft domes crafted to diffuse fragrant smoke through geometric latticework.", "ar": "مستوحاة من المباخر النحاسية ذات القباب المخرّمة بالزخارف الهندسية لتوزيع العطر." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_tall_jars",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_tall_jars_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_tall_jars_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.76, 0.78, 0.30],
+      "inspectable": {
+        "name": { "en": "Glazed Cobalt and Turquoise Jars", "ar": "جرار خزفية مزججة بالكوبالت والفيروز" },
+        "note": { "en": "Inspired by monumental wing-handled glazed amphorae displayed in Andalusian marble courtyards.", "ar": "مستوحاة من الجرار الخزفية الكبيرة ذات المقابض المجنحة التي زينت الأفنية الرخامية الأندلسية." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_mashrabiya_model",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_mashrabiya_model_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_mashrabiya_model_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.60, 0.88, 0.36],
+      "inspectable": {
+        "name": { "en": "Turned-Wood Mashrabiya Model", "ar": "نموذج مشربية من الخشب المخروط" },
+        "note": { "en": "Inspired by historic interlocking turned-wood lattice screens engineered for shade, privacy, and natural airflow.", "ar": "مستوحى من المشربيات الخشبية المخروطة المتشابكة المصممة لتوفير الظل والخصوصية وتبريد الهواء طبيعياً." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_arcade",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_arcade_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_arcade_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_muqarnas_corner",
+      "role": "furniture",
+      "anchor": "ceiling_center",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_muqarnas_corner_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_muqarnas_corner_lod1.glb",
+      "scale": 0.42,
+      "yOffset": -0.32,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_screen",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_screen_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_screen_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.65, 1.05, 0.14],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_lantern_l",
+      "role": "small",
+      "anchor": "ceiling_center",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_lantern_l_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_lantern_l_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -0.96,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_lantern_m",
+      "role": "small",
+      "anchor": "ceiling_center",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_lantern_m_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_lantern_m_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -0.96,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_lantern_s",
+      "role": "small",
+      "anchor": "ceiling_center",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_lantern_s_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_lantern_s_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -0.86,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_astrolabe",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_astrolabe_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_astrolabe_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.24, 0.42, 0.24],
+      "inspectable": {
+        "name": { "en": "Brass Planispheric Astrolabe", "ar": "أسطرلاب نحاسي مستوٍ" },
+        "note": { "en": "Inspired by classical brass astronomical instruments crafted for navigation and sky study.", "ar": "مستوحى من أدوات الفلك النحاسية الكلاسيكية للملاحة ودراسة النجوم." },
+        "orbitDistance": 1.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_vase_pair",
+      "role": "furniture",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_vase_pair_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_vase_pair_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.46, 0.52, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_table_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.44, 0.30, 0.44],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_cushions",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_cushions_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_cushions_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_carpet",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_carpet_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_carpet_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_palm",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_palm_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_palm_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 1.0, 0.42],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_jasmine",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_jasmine_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_jasmine_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.42, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/islamic-geometric-courtyard/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/tiled-dado", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/star-tile", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/muqarnas-lite", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/slender-twin", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/horseshoe-arch", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_brass_geometric", "type": "procedural", "path": "procedural/frame-stepped", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_dark_cedar", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_turquoise_tile", "type": "procedural", "path": "procedural/frame-tile-border", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-fountain-oud", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

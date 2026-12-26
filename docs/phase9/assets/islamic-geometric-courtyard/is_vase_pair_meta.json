@@ -1,0 +1,28 @@
+{
+  "asset_id": "is_vase_pair",
+  "theme_id": "islamic-geometric-courtyard",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.92,
+    0.4,
+    0.98
+  ],
+  "lod0_tris": 640,
+  "lod1_tris": 640,
+  "lod0_kb": 52.5,
+  "lod1_kb": 25.5,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_max_lod1_kb": 40,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_vase_pair_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_vase_pair_closeup.png",
+  "elapsed_s": 6.54,
+  "reference_notes": [
+    "Islamic Geometric Courtyard B6.10 asset (is_vase_pair); pure geometry only."
+  ]
+}

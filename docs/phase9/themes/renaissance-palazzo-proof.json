@@ -1,0 +1,36 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "metrics": [
+    {
+      "themeId": "renaissance-palazzo",
+      "category": "classic",
+      "previewKB": 30.5,
+      "meanWallLuminance": 0.528,
+      "heroPlaced": true,
+      "heroInFrustum": true,
+      "glbExpected": 21,
+      "glbLoaded": 21,
+      "glbFailed": 0,
+      "desktop": {
+        "drawCalls": 28,
+        "triangles": 87587,
+        "textures": 75,
+        "geometries": 50,
+        "heapMB": 17.4,
+        "avgFps": 2,
+        "propsPlaced": 18,
+        "propColliders": 43
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 20,
+        "triangles": 27247,
+        "textures": 23,
+        "heapMB": 16.3,
+        "avgFps": 4
+      }
+    }
+  ],
+  "violations": []
+}

@@ -1,7 +1,9 @@
 import {
   ArtworkSchema,
+  AvatarAppearanceSchema,
   OCCASION_TEMPLATE_IDS,
   WallTextSchema,
+  type AvatarAppearance,
   type LocalizedText,
   type MuseumArtwork,
   type MuseumLayout,
@@ -126,6 +128,8 @@ export interface CreatorDraft {
   }>;
   /** Phase 8 — Optional accepted AI arrange mode hint (`date` | `color` | `story` | `shuffle`). */
   aiSuggestedArrangeMode?: "date" | "color" | "story" | "shuffle";
+  /** Phase 9 — Creator's customized host avatar persisted via autosave & publish. */
+  hostCharacter?: AvatarAppearance;
 }
 
 export interface SizeValidationResult {
@@ -256,6 +260,11 @@ export function sanitizeLoadedDraft(raw: unknown): CreatorDraft | null {
     obj.aiSuggestedArrangeMode === "shuffle"
       ? { aiSuggestedArrangeMode: obj.aiSuggestedArrangeMode }
       : {}),
+    ...(() => {
+      if (!obj.hostCharacter || typeof obj.hostCharacter !== "object") return {};
+      const parsed = AvatarAppearanceSchema.safeParse(obj.hostCharacter);
+      return parsed.success ? { hostCharacter: parsed.data } : {};
+    })(),
   };
 }
 

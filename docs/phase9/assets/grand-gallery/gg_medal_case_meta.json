@@ -1,0 +1,36 @@
+{
+  "asset_id": "gg_medal_case",
+  "theme_id": "grand-gallery",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.219,
+    0.719,
+    1.251
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 115.2,
+  "lod1_kb": 59.4,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_BRONZE",
+    "M_GLAZE_COBALT",
+    "M_GOLD",
+    "M_VELVET_RED",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_medal_case_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_medal_case_closeup.png",
+  "elapsed_s": 6.76,
+  "reference_notes": [
+    "Part 2 mahogany & brass vitrine displaying 12 gilded collector medals on red velvet"
+  ]
+}

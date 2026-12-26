@@ -1,0 +1,28 @@
+{
+  "asset_id": "il_column",
+  "theme_id": "industrial-loft",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.56,
+    0.56,
+    4.8
+  ],
+  "lod0_tris": 1012,
+  "lod1_tris": 720,
+  "lod0_kb": 47.4,
+  "lod1_kb": 28.9,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_column_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_column_closeup.png",
+  "elapsed_s": 7.0,
+  "reference_notes": [
+    "Industrial Loft B6.6 asset (il_column)."
+  ]
+}

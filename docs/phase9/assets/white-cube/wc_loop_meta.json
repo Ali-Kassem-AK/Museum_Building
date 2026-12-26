@@ -1,0 +1,34 @@
+{
+  "asset_id": "wc_loop",
+  "theme_id": "white-cube",
+  "asset_class": "hero",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.28,
+    1.159,
+    2.348
+  ],
+  "lod0_tris": 28683,
+  "lod1_tris": 9119,
+  "lod0_kb": 371.6,
+  "lod1_kb": 110.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 44,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
+  "budget_max_kb": 450,
+  "budget_max_lod1_kb": 115,
+  "budget_ok": true,
+  "source_materials": [
+    "M_IRON",
+    "M_IRONwc_steel",
+    "M_LIMESTONEwc_conc",
+    "M_MARBLE_WHITE"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_loop_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_loop_closeup.png",
+  "elapsed_s": 10.38,
+  "reference_notes": [
+    "Part 2 + B6.5 continuous twisting white marble ribbon loop 2.2 m on shadow-gap plinth"
+  ]
+}

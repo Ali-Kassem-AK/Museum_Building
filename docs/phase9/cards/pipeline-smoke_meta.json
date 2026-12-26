@@ -1,0 +1,31 @@
+{
+  "asset_id": "pipeline-smoke",
+  "theme_id": "smoke",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.661,
+    0.661,
+    1.758
+  ],
+  "lod0_tris": 3456,
+  "lod1_tris": 1152,
+  "lod0_kb": 88.2,
+  "lod1_kb": 51.5,
+  "lod0_webp_quality": 44,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\cards\\pipeline-smoke_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\cards\\pipeline-smoke_closeup.png",
+  "elapsed_s": 7.85,
+  "reference_notes": [
+    "Classic museum pedestal-mounted lidded urn proportion (~1:1 plinth-to-urn height).",
+    "Double-curved belly swells to ~0.50 m diameter above narrow waisted stem.",
+    "Beveled scroll handles anchor cleanly between shoulder and flared lip.",
+    "4-panel recessed plinth die mirrors classical gallery proportions.",
+    "Cobalt glaze contrasts warm gold mounts and veined white marble."
+  ]
+}

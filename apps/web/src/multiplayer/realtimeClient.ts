@@ -1,9 +1,11 @@
 import {
   MUSEUM_RT_MAX_PLAYERS,
+  MUSEUM_RT_PROFILE_COOLDOWN_MS,
   MUSEUM_RT_SEND_INTERVAL_MS,
   MUSEUM_RT_TRANSITION_MIN_INTERVAL_MS,
   normalizeAngleDeg,
   shortestAngleDeltaDeg,
+  type AvatarAppearance,
   type MuseumAnimState,
   type MuseumCameraMode,
   type MuseumCharacterBase,
@@ -13,6 +15,7 @@ import {
   type MuseumRtErrorCode,
   type MuseumRtFollowState,
   type MuseumRtGuestbookEntry,
+  type MuseumRtHoldState,
   type MuseumRtPlayerSnapshot,
   type MuseumRtPointedArtwork,
   type MuseumRtPoseDelta,
@@ -53,6 +56,7 @@ export interface MultiplayerSessionConfig {
   selfRole: MuseumRealtimeRole;
   displayName: string;
   characterBase: MuseumCharacterBase;
+  avatar?: AvatarAppearance;
   fetchTicket: (prefs?: {
     characterBase?: MuseumCharacterBase;
     displayName?: string;
@@ -89,6 +93,8 @@ export interface MultiplayerClientState {
   /** All currently connected remote visitors (supports 2..32 players seamlessly). */
   remotePlayers: MuseumRtPlayerSnapshot[];
   followState: MuseumRtFollowState;
+  holdState: MuseumRtHoldState;
+  holdEventNonce: number;
   pointedArtwork: MuseumRtPointedArtwork | null;
   chatMessages: MuseumRtChatItem[];
   lastHeart: {
@@ -103,6 +109,7 @@ export interface MultiplayerClientState {
     senderParticipantId?: string;
     senderName: string;
     emoteId: MuseumEmoteId;
+    startedAt: number;
     ts: number;
     nonce: number;
   } | null;
@@ -139,6 +146,14 @@ const DEFAULT_FOLLOW: MuseumRtFollowState = {
   updatedAt: 0,
 };
 
+const DEFAULT_HOLD: MuseumRtHoldState = {
+  status: "idle",
+  requestId: null,
+  requesterParticipantId: null,
+  targetParticipantId: null,
+  expiresAt: null,
+};
+
 function toWebSocketBase(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, "");
   if (trimmed.startsWith("https://")) return `wss://${trimmed.slice(8)}`;
@@ -150,6 +165,22 @@ function getPlayerKey(p: Pick<MuseumRtPlayerSnapshot, "participantId" | "role">)
   return p.participantId && p.participantId.length > 0 ? p.participantId : p.role;
 }
 
+function hasAvatarChanged(a?: AvatarAppearance, b?: AvatarAppearance): boolean {
+  if (!a && !b) return false;
+  if (!a || !b) return true;
+  return (
+    a.base !== b.base ||
+    a.presetId !== b.presetId ||
+    a.skinTone !== b.skinTone ||
+    a.hairStyleId !== b.hairStyleId ||
+    a.hairColor !== b.hairColor ||
+    a.outfitId !== b.outfitId ||
+    a.outfitColor !== b.outfitColor ||
+    a.hijabColor !== b.hijabColor ||
+    a.displayName !== b.displayName
+  );
+}
+
 function hasHudMetadataChanged(
   prev: MuseumRtPlayerSnapshot | undefined,
   next: MuseumRtPlayerSnapshot,
@@ -159,6 +190,7 @@ function hasHudMetadataChanged(
     prev.role !== next.role ||
     prev.displayName !== next.displayName ||
     prev.characterBase !== next.characterBase ||
+    hasAvatarChanged(prev.avatar, next.avatar) ||
     prev.cameraMode !== next.cameraMode ||
     prev.emoteId !== next.emoteId ||
     prev.emoteUntilMs !== next.emoteUntilMs ||
@@ -189,6 +221,15 @@ export class MuseumMultiplayerClient {
   private rttSamples: number[] = [];
   private currentCharacterBase: MuseumCharacterBase;
   private currentDisplayName: string;
+  private currentAvatar: AvatarAppearance | null;
+  private lastProfileSentAt = 0;
+  private pendingProfileTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingProfilePayload: {
+    characterBase?: MuseumCharacterBase;
+    displayName?: string;
+    cameraMode?: MuseumCameraMode;
+    avatar?: AvatarAppearance;
+  } | null = null;
   private eventNonce = 0;
 
   /** Mutable hot-path store of latest remote player poses (updated without triggering React re-renders). */
@@ -210,6 +251,7 @@ export class MuseumMultiplayerClient {
   ) {
     this.currentCharacterBase = config.characterBase;
     this.currentDisplayName = config.displayName;
+    this.currentAvatar = config.avatar ?? null;
     this.state = {
       status: "idle",
       selfRole: config.selfRole,
@@ -219,6 +261,8 @@ export class MuseumMultiplayerClient {
       partner: null,
       remotePlayers: [],
       followState: { ...DEFAULT_FOLLOW },
+      holdState: { ...DEFAULT_HOLD },
+      holdEventNonce: 0,
       pointedArtwork: null,
       chatMessages: [],
       lastHeart: null,
@@ -507,6 +551,7 @@ export class MuseumMultiplayerClient {
         restored: msg.restored,
         ...roster,
         followState: msg.followState,
+        holdState: msg.holdState ?? { ...DEFAULT_HOLD },
         pointedArtwork: msg.pointedArtwork,
         lastError: null,
         reconnectCount: wasReconnecting ? this.state.reconnectCount + 1 : this.state.reconnectCount,
@@ -518,6 +563,16 @@ export class MuseumMultiplayerClient {
       this.listeners.onRemoteRosterSync?.(roster.remotePlayers, msg.serverTime);
       this.listeners.onRemotePlayerSnapshot?.(roster.partner, msg.serverTime);
       this.listeners.onRoomSynced?.(wasReconnecting);
+      // Post-auth validated profile sync (Section 7.5): replays full avatar on join & reconnect
+      if (this.currentAvatar) {
+        this.lastProfileSentAt = Date.now();
+        this.rawSend({
+          type: "profile",
+          characterBase: this.currentAvatar.base,
+          ...(this.currentAvatar.displayName ? { displayName: this.currentAvatar.displayName } : {}),
+          avatar: this.currentAvatar,
+        });
+      }
       this.startPingLoop();
       return;
     }
@@ -589,15 +644,33 @@ export class MuseumMultiplayerClient {
 
     if (msg.type === "emote") {
       this.eventNonce += 1;
+      const startedAt = msg.startedAt ?? msg.ts;
       this.emitState({
         lastEmote: {
           senderRole: msg.senderRole,
           ...(msg.senderParticipantId ? { senderParticipantId: msg.senderParticipantId } : {}),
           senderName: msg.senderName,
           emoteId: msg.emoteId,
+          startedAt,
           ts: msg.ts,
           nonce: this.eventNonce,
         },
+      });
+      return;
+    }
+
+    if (msg.type === "hold_state") {
+      this.eventNonce += 1;
+      this.emitState({
+        holdState: {
+          status: msg.status,
+          requestId: msg.requestId,
+          requesterParticipantId: msg.requesterParticipantId ?? null,
+          targetParticipantId: msg.targetParticipantId ?? null,
+          expiresAt: msg.expiresAt ?? null,
+          ...(msg.reason ? { reason: msg.reason } : {}),
+        },
+        holdEventNonce: this.eventNonce,
       });
       return;
     }
@@ -716,6 +789,10 @@ export class MuseumMultiplayerClient {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
+    if (this.pendingProfileTimer !== null) {
+      clearTimeout(this.pendingProfileTimer);
+      this.pendingProfileTimer = null;
+    }
   }
 
   private rawSend(payload: unknown): boolean {
@@ -814,10 +891,41 @@ export class MuseumMultiplayerClient {
     characterBase?: MuseumCharacterBase;
     displayName?: string;
     cameraMode?: MuseumCameraMode;
+    avatar?: AvatarAppearance;
   }): boolean {
-    if (update.characterBase) this.currentCharacterBase = update.characterBase;
-    if (update.displayName) this.currentDisplayName = update.displayName;
+    if (update.avatar) {
+      this.currentAvatar = update.avatar;
+      this.currentCharacterBase = update.avatar.base;
+      if (update.avatar.displayName) this.currentDisplayName = update.avatar.displayName;
+    } else {
+      if (update.characterBase) this.currentCharacterBase = update.characterBase;
+      if (update.displayName) this.currentDisplayName = update.displayName;
+    }
     if (this.state.status !== "connected") return false;
+
+    const isIdentityChange =
+      update.avatar !== undefined ||
+      update.characterBase !== undefined ||
+      update.displayName !== undefined;
+    const now = Date.now();
+    if (isIdentityChange && now - this.lastProfileSentAt < MUSEUM_RT_PROFILE_COOLDOWN_MS) {
+      // Queue latest profile update so rapid edits respect the server 1/2s rate limit without dropping changes
+      this.pendingProfilePayload = { ...(this.pendingProfilePayload ?? {}), ...update };
+      if (this.pendingProfileTimer === null) {
+        const waitMs = Math.max(50, MUSEUM_RT_PROFILE_COOLDOWN_MS - (now - this.lastProfileSentAt) + 40);
+        this.pendingProfileTimer = setTimeout(() => {
+          this.pendingProfileTimer = null;
+          const queued = this.pendingProfilePayload;
+          this.pendingProfilePayload = null;
+          if (queued && this.state.status === "connected") {
+            this.lastProfileSentAt = Date.now();
+            this.rawSend({ type: "profile", ...queued });
+          }
+        }, waitMs);
+      }
+      return true;
+    }
+    if (isIdentityChange) this.lastProfileSentAt = now;
     return this.rawSend({ type: "profile", ...update });
   }
 
@@ -830,6 +938,31 @@ export class MuseumMultiplayerClient {
   public sendEmote(emoteId: MuseumEmoteId): boolean {
     if (this.state.status !== "connected") return false;
     return this.rawSend({ type: "emote", emoteId });
+  }
+
+  public cancelEmote(): boolean {
+    if (this.state.status !== "connected") return false;
+    return this.rawSend({ type: "emote_cancel" });
+  }
+
+  public requestHoldHands(losClear = true): boolean {
+    if (this.state.status !== "connected") return false;
+    return this.rawSend({ type: "hold_request", losClear });
+  }
+
+  public respondHoldHands(requestId: string, accept: boolean, losClear = true): boolean {
+    if (this.state.status !== "connected") return false;
+    return this.rawSend({ type: "hold_respond", requestId, accept, losClear });
+  }
+
+  public cancelHoldHands(): boolean {
+    if (this.state.status !== "connected") return false;
+    return this.rawSend({ type: "hold_cancel" });
+  }
+
+  public endHoldHands(reason: "user" | "wall_blocked" = "user"): boolean {
+    if (this.state.status !== "connected") return false;
+    return this.rawSend({ type: "hold_end", reason });
   }
 
   public sendHeart(): boolean {

@@ -1,0 +1,40 @@
+{
+  "asset_id": "tr_fairy_chimneys",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.322,
+    1.048,
+    1.788
+  ],
+  "lod0_tris": 9712,
+  "lod1_tris": 2388,
+  "lod0_kb": 212.0,
+  "lod1_kb": 64.6,
+  "lod0_webp_quality": 44,
+  "lod1_webp_quality": 16,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": false,
+  "source_materials": [
+    "M_BRASS",
+    "M_GLAZE_COBALTtr_cobalt",
+    "M_GLAZE_TURQtr_turq",
+    "M_GOLD",
+    "M_LIMESTONEtr_ivory",
+    "M_SANDSTONE",
+    "M_TERRACOTTAtr_coral",
+    "M_TERRACOTTAtr_red_stone",
+    "M_VELVET_GREENtr_emerald",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_fairy_chimneys_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_fairy_chimneys_closeup.png",
+  "elapsed_s": 12.23,
+  "reference_notes": [
+    "Part 3.4 Cappadocia tuff fairy chimney diorama with tiny floating hot-air balloons"
+  ]
+}

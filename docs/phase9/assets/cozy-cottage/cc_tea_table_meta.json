@@ -1,0 +1,28 @@
+{
+  "asset_id": "cc_tea_table",
+  "theme_id": "cozy-cottage",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.96,
+    0.945,
+    0.75
+  ],
+  "lod0_tris": 188,
+  "lod1_tris": 188,
+  "lod0_kb": 19.5,
+  "lod1_kb": 12.9,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_max_lod1_kb": 40,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_tea_table_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_tea_table_closeup.png",
+  "elapsed_s": 5.94,
+  "reference_notes": [
+    "Cozy Cottage B6.15 asset (cc_tea_table)."
+  ]
+}

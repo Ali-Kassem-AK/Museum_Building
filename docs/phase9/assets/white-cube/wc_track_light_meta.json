@@ -1,0 +1,31 @@
+{
+  "asset_id": "wc_track_light",
+  "theme_id": "white-cube",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    2.4,
+    0.204,
+    0.178
+  ],
+  "lod0_tris": 492,
+  "lod1_tris": 492,
+  "lod0_kb": 11.7,
+  "lod1_kb": 11.8,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_IRON"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_track_light_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_track_light_closeup.png",
+  "elapsed_s": 6.03,
+  "reference_notes": [
+    "B6.5 gallery ceiling lighting track with 6 articulated spot heads"
+  ]
+}

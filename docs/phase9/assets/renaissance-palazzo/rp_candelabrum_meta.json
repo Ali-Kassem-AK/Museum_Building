@@ -1,0 +1,28 @@
+{
+  "asset_id": "rp_candelabrum",
+  "theme_id": "renaissance-palazzo",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.712,
+    0.621,
+    1.71
+  ],
+  "lod0_tris": 2984,
+  "lod1_tris": 1152,
+  "lod0_kb": 84.5,
+  "lod1_kb": 39.7,
+  "lod0_webp_quality": 68,
+  "lod1_webp_quality": 44,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_max_lod1_kb": 40,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_candelabrum_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_candelabrum_closeup.png",
+  "elapsed_s": 6.53,
+  "reference_notes": [
+    "Polished Classic batch asset (rp_candelabrum)."
+  ]
+}

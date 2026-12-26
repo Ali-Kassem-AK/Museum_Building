@@ -1,0 +1,33 @@
+{
+  "asset_id": "tr_sun_disc",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.04,
+    0.524,
+    2.02
+  ],
+  "lod0_tris": 9712,
+  "lod1_tris": 2388,
+  "lod0_kb": 211.8,
+  "lod1_kb": 73.3,
+  "lod0_webp_quality": 24,
+  "lod1_webp_quality": 16,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": false,
+  "source_materials": [
+    "M_BRONZE",
+    "M_GOLD",
+    "M_LIMESTONEtr_ivory"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_sun_disc_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_sun_disc_closeup.png",
+  "elapsed_s": 12.88,
+  "reference_notes": [
+    "Part 3.4 Hittite-inspired bronze solar disc standard with stag & rays on plinth"
+  ]
+}

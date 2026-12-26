@@ -1,0 +1,33 @@
+{
+  "asset_id": "sn_meteorite",
+  "theme_id": "starry-night",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.843,
+    0.843,
+    1.442
+  ],
+  "lod0_tris": 11615,
+  "lod1_tris": 3456,
+  "lod0_kb": 139.3,
+  "lod1_kb": 59.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 24,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_GOLDsn_gold",
+    "M_IRON",
+    "M_MARBLE_BLACKsn_mid"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_meteorite_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_meteorite_closeup.png",
+  "elapsed_s": 12.43,
+  "reference_notes": [
+    "Part 2 sculpted regmaglypt-pitted iron meteorite specimen on brass cradle & indigo plinth"
+  ]
+}

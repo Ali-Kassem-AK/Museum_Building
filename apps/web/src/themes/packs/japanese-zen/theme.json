@@ -1,0 +1,498 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "japanese-zen",
+  "version": "1.0.0",
+  "name": {
+    "en": "Japanese Zen",
+    "ar": "سكينة يابانية"
+  },
+  "description": {
+    "en": "Calm plaster between dark timber slats, woven tatami mats, shoji screens, bamboo, and diffuse paper-screen light.",
+    "ar": "جص هادئ بين ألواح خشبية داكنة وحصائر تاتامي وإطارات شوجي وخيزران بضوء ورقي ناعم."
+  },
+  "category": "cultural",
+  "tags": ["cultural", "japanese", "japan", "kyoto", "tokyo", "zen", "tatami", "shoji", "bamboo", "calm", "minimal", "tea", "quiet"],
+  "tagsAr": ["ثقافي", "ياباني", "اليابان", "كيوتو", "طوكيو", "تاتامي", "شوجي", "خيزران", "سكينة", "هادئ"],
+  "occasions": ["anniversary", "missYou", "custom"],
+  "previewAssetId": "preview",
+  "preview": "themes/japanese-zen/preview.webp",
+  "palette": {
+    "primary": "#4A3A2C",
+    "secondary": "#E9E4D8",
+    "accent": "#C4622D",
+    "wall": "#E9E4D8",
+    "floor": "#B9B183",
+    "ceiling": "#DDD5C5",
+    "text": "#2A241E",
+    "background": "#EFECE4"
+  },
+  "materials": {
+    "wallRoughness": 0.9,
+    "floorRoughness": 0.88,
+    "ceilingRoughness": 0.9,
+    "trimRoughness": 0.68,
+    "trimMetalness": 0.04,
+    "secondaryFloorColor": "#9C9468",
+    "trimColor": "#4A3A2C",
+    "aoBandHeightM": 0.22,
+    "aoDarkenAmount": 0.16
+  },
+  "lighting": {
+    "ambient": { "color": "#FFF6E5", "intensity": 0.72 },
+    "key": { "color": "#FFF2D9", "intensity": 0.76, "direction": [-0.25, -1, -0.3], "castShadows": false },
+    "artworkSpot": { "color": "#FFF7E8", "intensity": 1.9, "angleDeg": 42, "penumbra": 0.65 },
+    "artworkPool": { "color": "#FFF6E4", "intensity": 0.78, "radius": 1.2, "opacity": 0.24 },
+    "hemisphere": { "sky": "#FFF8EC", "ground": "#9A906E", "intensity": 0.4 },
+    "timeOfDay": ["day", "golden"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.06, "keyMultiplier": 0.96 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#E2DFD5", "colorBottom": "#F7F3EA" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#E2DFD5",
+    "bottomColor": "#F7F3EA",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "kit_cinema",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "wood-slats",
+    "floorKit": "tatami",
+    "ceilingKit": "lattice-wood",
+    "openingKit": "shoji-frame",
+    "columnKit": "timber-post",
+    "baseboard": { "color": "#4A3A2C", "height": 0.1, "depth": 0.025 },
+    "columnModuleM": 3.0,
+    "walkwayColor": "#4A3A2C",
+    "ceilingRibColor": "#4A3A2C",
+    "furniture": ["stone-lantern", "bamboo", "screen"]
+  },
+  "frames": [
+    {
+      "id": "frame_hanging_scroll",
+      "name": { "en": "Hanging Scroll Mount", "ar": "تعليق لفيفة قماشية" },
+      "assetId": "frame_hanging_scroll",
+      "innerMargin": 0.032,
+      "default": true,
+      "profile": "scroll-mount",
+      "color": "#4A3A2C",
+      "accentColor": "#C4622D",
+      "matColor": "#F1ECE2",
+      "borderWidth": 0.02,
+      "depth": 0.024,
+      "roughness": 0.78,
+      "metalness": 0.02
+    },
+    {
+      "id": "frame_thin_dark_wood",
+      "name": { "en": "Thin Dark Wood", "ar": "خشب داكن رفيع" },
+      "assetId": "frame_thin_dark_wood",
+      "innerMargin": 0.034,
+      "profile": "flat",
+      "color": "#3D2F23",
+      "matColor": "#F5F1E8",
+      "borderWidth": 0.026,
+      "depth": 0.03,
+      "roughness": 0.64,
+      "metalness": 0.04
+    },
+    {
+      "id": "frame_natural_hinoki",
+      "name": { "en": "Natural Hinoki", "ar": "خشب هينوكي طبيعي" },
+      "assetId": "frame_natural_hinoki",
+      "innerMargin": 0.036,
+      "profile": "float",
+      "color": "#B69B72",
+      "matColor": "#FAF7F0",
+      "borderWidth": 0.024,
+      "depth": 0.032,
+      "roughness": 0.68,
+      "metalness": 0.02
+    }
+  ],
+  "props": [],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.15,
+      "footstepStyle": "tatami",
+      "noise": {
+        "color": "pink",
+        "filterType": "lowpass",
+        "filterHz": 420,
+        "gain": 0.015,
+        "modHz": 0.12,
+        "modDepth": 0.45
+      },
+      "events": {
+        "kind": "bell",
+        "minIntervalSec": 9.0,
+        "maxIntervalSec": 18.0,
+        "gain": 0.042
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["loop", "corridor"],
+    "roomHeight": 3.2,
+    "corridorWidth": 2.4,
+    "wallSpacingPerArtwork": 2.8,
+    "ceilingStyle": "flat",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["loop", "corridor"],
+    "roomHeight": 3.2,
+    "corridorWidth": 2.4,
+    "artSpacing": 1.5,
+    "ceilingStyle": "lattice-wood",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 2100,
+    "textureMB": 64,
+    "triangles": 240000,
+    "drawCalls": 135
+  },
+  "models": [
+    {
+      "id": "jp_garden",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/japanese-zen/models/jp_garden_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_garden_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [1.05, 1.08, 0.90],
+      "inspectable": {
+        "name": { "en": "Zen Garden & Five-Tier Pagoda Lantern", "ar": "حديقة الزِن وفانوس الباغودا الخماسي" },
+        "note": { "en": "Inspired by Japanese karesansui dry-landscape gardens where raked gravel grooves, mossy stones, and tiered granite lanterns invite calm reflection.", "ar": "مستوحاة من حدائق الكاريسانسوي اليابانية الجافة ذات الحصى الممشّط والصخور والفانوس الحجري المتدرج." },
+        "orbitDistance": 3.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_shoji",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/japanese-zen/models/jp_shoji_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_shoji_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 10,
+      "inspectable": {
+        "name": { "en": "Shoji Lattice Screen Portal", "ar": "بوابة الشوجي الخشبية المشبّكة" },
+        "note": { "en": "Inspired by Japanese timber craft joinery framing translucent washi paper screens without exposed nails.", "ar": "مستوحاة من فنون النجارة اليابانية التقليدية التي تجمع الألواح الخشبية وورق الواشي الشفاف." },
+        "orbitDistance": 3.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_post_beam",
+      "role": "arch_column",
+      "anchor": "column_module",
+      "lod0": "themes/japanese-zen/models/jp_post_beam_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_post_beam_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 14,
+      "inspectable": {
+        "name": { "en": "Hinoki Post-and-Beam Column", "ar": "عمود خشب الهينوكي المعشّق" },
+        "note": { "en": "Inspired by traditional Japanese wooden architecture joined by precision interlocking mortise pegs.", "ar": "مستوحى من العمارة الخشبية اليابانية التقليدية القائمة على التعشيق الدقيق بالأوتاد الخشبية." },
+        "orbitDistance": 3.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_samurai_armor",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/japanese-zen/models/jp_samurai_armor_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_samurai_armor_lod1.glb",
+      "scale": 0.96,
+      "smallRoomScale": 0.78,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.96, 0.36],
+      "inspectable": {
+        "name": { "en": "Lacquered Samurai Armor Stand", "ar": "درع الساموراي المطلي بالورنيش" },
+        "note": { "en": "Inspired by Edo-period ceremonial lacquer-plate armor (gusoku) and horned kabuto helmets displayed on a storage chest.", "ar": "مستوحى من دروع الساموراي الاحتفالية المطلية بالورنيش وخوذة الكابوتو المعروضة على صندوق خشبي." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_komainu_l",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/japanese-zen/models/jp_komainu_l_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_komainu_l_lod1.glb",
+      "scale": 0.96,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.76, 0.44],
+      "inspectable": {
+        "name": { "en": "Guardian Stone Komainu (Left)", "ar": "تمثال الكوماينو الحارس (يسار)" },
+        "note": { "en": "Inspired by paired carved stone guardian lion-dogs placed beside traditional Japanese temple gates.", "ar": "مستوحى من تماثيل الأسود الحجرية المزدوجة التي تحرس بوابات المعابد اليابانية التقليدية." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_komainu_r",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/japanese-zen/models/jp_komainu_r_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_komainu_r_lod1.glb",
+      "scale": 0.96,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.36, 0.76, 0.44],
+      "inspectable": {
+        "name": { "en": "Guardian Stone Komainu (Right)", "ar": "تمثال الكوماينو الحارس (يمين)" },
+        "note": { "en": "Inspired by paired carved granite komainu statues with curled manes and upright flame tails.", "ar": "مستوحى من تماثيل الكوماينو الحجرية المزدوجة بلبدتها المجعدة وذيلها المرفوع." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_crane_pair",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/japanese-zen/models/jp_crane_pair_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_crane_pair_lod1.glb",
+      "scale": 0.95,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.48, 0.74, 0.34],
+      "inspectable": {
+        "name": { "en": "Bronze Garden Crane Pair", "ar": "زوج طيور الكركي البرونزية" },
+        "note": { "en": "Inspired by classical Japanese cast-bronze garden cranes symbolizing peace, longevity, and harmony with nature.", "ar": "مستوحى من منحوتات الكركي البرونزية اليابانية التقليدية التي ترمز إلى السلام وطول العمر." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_koi_sculpture",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/japanese-zen/models/jp_koi_sculpture_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_koi_sculpture_lod1.glb",
+      "scale": 0.96,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.32, 0.80, 0.36],
+      "inspectable": {
+        "name": { "en": "Leaping Bronze Koi Sculpture", "ar": "تمثال سمكة الكوي البرونزية" },
+        "note": { "en": "Inspired by Japanese metalwork celebrating ornamental koi carp leaping gracefully above garden water waves.", "ar": "مستوحى من فنون النحت المعدني الياباني التي تصوّر أسماك الكوي وهي تقفز فوق أمواج الحدائق." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_maneki_neko",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/japanese-zen/models/jp_maneki_neko_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_maneki_neko_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.26, 0.70, 0.26],
+      "inspectable": {
+        "name": { "en": "Porcelain Maneki-Neko Figure", "ar": "تمثال القط الملوّح الخزفي" },
+        "note": { "en": "Inspired by Edo-period glazed ceramic beckoning cats crafted as welcoming emblems of good fortune.", "ar": "مستوحى من تماثيل القطط الخزفية المزججة التي تُصنع رمزاً للترحيب والحظ السعيد في اليابان." },
+        "orbitDistance": 1.9
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_tea_set",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/japanese-zen/models/jp_tea_set_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_tea_set_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.46, 0.36, 0.30],
+      "inspectable": {
+        "name": { "en": "Chado Tea Ceremony Set", "ar": "طقم مراسم الشاي الياباني" },
+        "note": { "en": "Inspired by the Japanese Way of Tea (chado), uniting an iron tetsubin kettle, hand-thrown raku bowl, and bamboo whisk.", "ar": "مستوحى من مراسم الشاي اليابانية التي تجمع إبريق الحديد المصبوب وكوب الراكو وخفاقة الخيزران." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_taiko_drum",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/japanese-zen/models/jp_taiko_drum_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_taiko_drum_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.56, 0.42],
+      "inspectable": {
+        "name": { "en": "Barrel Taiko Festival Drum", "ar": "طبل التايكو الياباني التقليدي" },
+        "note": { "en": "Inspired by carved hardwood taiko drums with riveted drumheads and wooden bachi beaters used in seasonal festivals.", "ar": "مستوحى من طبول التايكو الخشبية المنحوتة ذات المسامير المعدنية التي تُقرع في المهرجانات اليابانية." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_sword_rack",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/japanese-zen/models/jp_sword_rack_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_sword_rack_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.54, 0.62, 0.24],
+      "inspectable": {
+        "name": { "en": "Sheathed Display Sword Rack", "ar": "حامل السيوف المغمدة للعرض" },
+        "note": { "en": "Inspired by lacquered katanakake wooden display racks holding paired ceremonial blades safely in their scabbards.", "ar": "مستوحى من حوامل الكاتاناكاكي الخشبية المطلية بالورنيش التي تعرض السيوف الاحتفالية داخل أغمادها." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_paper_umbrella",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/japanese-zen/models/jp_paper_umbrella_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_paper_umbrella_lod1.glb",
+      "scale": 0.94,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.52, 0.88, 0.52],
+      "inspectable": {
+        "name": { "en": "Vermilion Wagasa Paper Umbrella", "ar": "مظلة الواغاسا الورقية القرمزية" },
+        "note": { "en": "Inspired by handcrafted Kyoto oiled-paper wagasa parasols built over fine split-bamboo rib joinery.", "ar": "مستوحاة من مظلات الواغاسا المصنوعة يدوياً من الورق المزيت وعيدان الخيزران الدقيقة في كيوتو." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_bonsai",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/japanese-zen/models/jp_bonsai_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_bonsai_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.30, 0.36, 0.22],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_tsukubai",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/japanese-zen/models/jp_tsukubai_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_tsukubai_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.30, 0.32, 0.30],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_andon",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/japanese-zen/models/jp_andon_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_andon_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.22, 0.44, 0.22],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/japanese-zen/models/jp_table_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.64, 0.24, 0.38],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_byobu",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/japanese-zen/models/jp_byobu_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_byobu_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.82, 0.78, 0.16],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_bamboo",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/japanese-zen/models/jp_bamboo_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_bamboo_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.24, 0.96, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_tokonoma",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/japanese-zen/models/jp_tokonoma_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_tokonoma_lod1.glb",
+      "scale": 0.92,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.64, 0.95, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_bridge",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/japanese-zen/models/jp_bridge_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_bridge_lod1.glb",
+      "scale": 0.85,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.70, 0.28, 0.42],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "jp_zabuton",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/japanese-zen/models/jp_zabuton_lod0.glb",
+      "lod1": "themes/japanese-zen/models/jp_zabuton_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/japanese-zen/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/wood-slats", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/tatami", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/lattice-wood", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/timber-post", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/shoji-frame", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_hanging_scroll", "type": "procedural", "path": "procedural/frame-scroll-mount", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_thin_dark_wood", "type": "procedural", "path": "procedural/frame-flat", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_natural_hinoki", "type": "procedural", "path": "procedural/frame-float", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-zen-bell", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

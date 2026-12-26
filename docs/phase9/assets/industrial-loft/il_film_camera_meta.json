@@ -1,0 +1,34 @@
+{
+  "asset_id": "il_film_camera",
+  "theme_id": "industrial-loft",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.861,
+    0.837,
+    1.881
+  ],
+  "lod0_tris": 11615,
+  "lod1_tris": 2388,
+  "lod0_kb": 212.7,
+  "lod1_kb": 60.1,
+  "lod0_webp_quality": 30,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_IRON",
+    "M_OAK",
+    "M_WALNUTil_wood"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_film_camera_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_film_camera_closeup.png",
+  "elapsed_s": 13.18,
+  "reference_notes": [
+    "Part 2 vintage 35mm cinema film camera with twin reels & turret lenses on tripod"
+  ]
+}

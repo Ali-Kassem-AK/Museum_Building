@@ -1,0 +1,34 @@
+{
+  "asset_id": "ad_club_chair",
+  "theme_id": "art-deco",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.82,
+    0.73,
+    0.89
+  ],
+  "lod0_tris": 744,
+  "lod1_tris": 744,
+  "lod0_kb": 18.2,
+  "lod1_kb": 17.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_GOLD",
+    "M_VELVET_GREENad_emerald",
+    "M_VELVET_GREENad_teal"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_club_chair_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_club_chair_closeup.png",
+  "elapsed_s": 6.33,
+  "reference_notes": [
+    "1920s emerald velvet & brass Art Deco club armchair"
+  ]
+}

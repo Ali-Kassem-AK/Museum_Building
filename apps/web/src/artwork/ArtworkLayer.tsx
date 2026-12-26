@@ -10,6 +10,11 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { MuseumArtwork, MuseumLayout } from "@our-museum/shared";
 import type { BoxInstanceSpec } from "../walk/generatedLayoutMeshData.js";
+import {
+  downscaleCanvasToMaxEdge,
+  getQualityTierConfig,
+  type QualityTier,
+} from "../walk/qualityTier.js";
 import type { WalkStepSnapshot } from "../walk/walkController.js";
 import {
   buildArtworkSceneData,
@@ -104,19 +109,22 @@ interface InstancedBoxLayerProps {
   items: readonly BoxInstanceSpec[];
   roughness: number;
   metalness: number;
+  useLambert?: boolean;
 }
 
-function ArtworkInstancedBoxes({ items, roughness, metalness }: InstancedBoxLayerProps) {
+function ArtworkInstancedBoxes({ items, roughness, metalness, useLambert = false }: InstancedBoxLayerProps) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const geometry = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
   const material = useMemo(
     () =>
-      new THREE.MeshStandardMaterial({
-        color: "#ffffff",
-        roughness,
-        metalness,
-      }),
-    [roughness, metalness],
+      useLambert
+        ? new THREE.MeshLambertMaterial({ color: "#ffffff" })
+        : new THREE.MeshStandardMaterial({
+            color: "#ffffff",
+            roughness,
+            metalness,
+          }),
+    [roughness, metalness, useLambert],
   );
 
   useEffect(() => {
@@ -146,16 +154,20 @@ function ArtworkInstancedBoxes({ items, roughness, metalness }: InstancedBoxLaye
 
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [items]);
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
+  }, [items, geometry, material]);
 
   if (items.length === 0) return null;
 
   return (
     <instancedMesh
       key={items.length}
+      name="artwork_instanced_boxes"
       ref={meshRef}
-      args={[geometry, material, items.length]}
-      frustumCulled={false}
+      args={[undefined, undefined, items.length]}
+      geometry={geometry}
+      material={material}
     />
   );
 }
@@ -218,16 +230,20 @@ function InstancedSpotlightCones({ placed }: { placed: readonly PlacedArtworkSpe
     }
 
     mesh.instanceMatrix.needsUpdate = true;
-  }, [coneItems]);
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
+  }, [coneItems, geometry, material]);
 
   if (coneItems.length === 0) return null;
 
   return (
     <instancedMesh
       key={coneItems.length}
+      name="artwork_spotlight_cones"
       ref={meshRef}
-      args={[geometry, material, coneItems.length]}
-      frustumCulled={false}
+      args={[undefined, undefined, coneItems.length]}
+      geometry={geometry}
+      material={material}
     />
   );
 }
@@ -310,6 +326,10 @@ export interface ArtworkLayerProps {
   themeFrames?: readonly ThemeFrameEntry[];
   themeDefaultFrameId?: string;
   spotlightColor?: string;
+  /** Phase 9 Step 1.2 quality tier (controls 768px cap, Lambert materials & spotlight pooling). */
+  qualityTier?: QualityTier;
+  /** When true, suppresses legacy overhead spotlight canister fixtures (theme renders light-pool decals). */
+  hideOverheadSpotlights?: boolean;
   /** Optional Phase 4/5 media resolver (loads real local/remote media Blobs instead of procedural demo art). */
   mediaResolver?: ArtworkMediaResolver;
   walkStateRef: MutableRefObject<WalkStepSnapshot>;
@@ -324,6 +344,8 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   themeFrames,
   themeDefaultFrameId,
   spotlightColor = "#FFF6E8",
+  qualityTier = "high",
+  hideOverheadSpotlights = false,
   mediaResolver,
   walkStateRef,
   bridgeRef,
@@ -331,6 +353,11 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   onNearbyVideoChange,
 }: ArtworkLayerProps) {
   const { camera, gl } = useThree();
+  const qualityConfig = getQualityTierConfig(qualityTier);
+  const useLambert = qualityConfig.useLambertMaterials;
+  const maxArtworkTexturePx = qualityConfig.maxArtworkTexturePx;
+  const enableDynamicSpotlights = qualityConfig.enableDynamicSpotlights;
+  const unloadScale = qualityConfig.unloadDistanceScale;
 
   const sceneData = useMemo(
     () =>
@@ -349,12 +376,14 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   const sharedCinemaBezelGeometry = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
   const sharedCinemaBezelMaterial = useMemo(
     () =>
-      new THREE.MeshStandardMaterial({
-        color: "#1B1624",
-        roughness: 0.55,
-        metalness: 0.25,
-      }),
-    [],
+      useLambert
+        ? new THREE.MeshLambertMaterial({ color: "#1B1624" })
+        : new THREE.MeshStandardMaterial({
+            color: "#1B1624",
+            roughness: 0.55,
+            metalness: 0.25,
+          }),
+    [useLambert],
   );
 
   useEffect(() => {
@@ -385,7 +414,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
 
   // Imperative refs to per-artwork surface meshes & materials
   const surfaceMeshMapRef = useRef<Map<string, THREE.Mesh>>(new Map());
-  const surfaceMatMapRef = useRef<Map<string, THREE.MeshStandardMaterial>>(new Map());
+  const surfaceMatMapRef = useRef<Map<string, THREE.MeshBasicMaterial>>(new Map());
   const videoPosterTexMapRef = useRef<Map<string, THREE.CanvasTexture>>(new Map());
   const videoBlobUrlMapRef = useRef<Map<string, string>>(new Map());
   const cinemaEmptyTexRef = useRef<THREE.CanvasTexture | null>(null);
@@ -405,18 +434,16 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   onSelectRef.current = onSelectArtwork;
   onNearbyVideoRef.current = onNearbyVideoChange;
 
-  // Allocate one lightweight MeshStandardMaterial per artwork surface and dispose cleanly on layout swap/unmount
+  // Allocate one unlit/neutral-lit material per artwork surface (Part B, B7):
+  // photos and videos keep true crisp color and are never tinted or darkened by theme lighting.
   const artworkMaterials = useMemo(() => {
-    const mats = new Map<string, THREE.MeshStandardMaterial>();
+    const mats = new Map<string, THREE.MeshBasicMaterial>();
     for (const p of sceneData.placedArtworks) {
       mats.set(
         p.artwork.id,
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshBasicMaterial({
           color: p.blurhashHex,
-          roughness: p.artwork.media.kind === "video" ? 0.45 : 0.72,
-          metalness: 0.02,
-          emissive: p.artwork.media.kind === "video" ? new THREE.Color("#181224") : new THREE.Color("#000000"),
-          emissiveIntensity: p.artwork.media.kind === "video" ? 0.35 : 0,
+          toneMapped: false,
         }),
       );
     }
@@ -426,12 +453,9 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         : "__cinema_empty__";
       mats.set(
         cId,
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshBasicMaterial({
           color: "#ffffff",
-          roughness: 0.35,
-          metalness: 0.02,
-          emissive: new THREE.Color("#221C30"),
-          emissiveIntensity: 0.42,
+          toneMapped: false,
         }),
       );
     }
@@ -499,6 +523,15 @@ export const ArtworkLayer = memo(function ArtworkLayer({
 
     const streamer = new TextureStreamManager<THREE.Texture>({
       entries: imageEntries,
+      config:
+        unloadScale < 1
+          ? {
+              thumbEnterDistM: 15.0 * unloadScale,
+              thumbExitDistM: 19.0 * unloadScale,
+              full1kEnterDistM: 7.5 * unloadScale,
+              full1kExitDistM: 10.5 * unloadScale,
+            }
+          : undefined,
       loader: {
         createBlurHashTexture: (artId) => {
           const art = artworkBySurfaceId.get(artId);
@@ -520,10 +553,14 @@ export const ArtworkLayer = memo(function ArtworkLayer({
             const customCanvas = await mediaResolver.loadImageCanvas(art, tier, signal);
             if (signal.aborted) throw new DOMException("Aborted", "AbortError");
             if (customCanvas) {
-              return createCanvasThreeTexture(customCanvas, tier === "full1k");
+              const capped =
+                tier === "full1k"
+                  ? downscaleCanvasToMaxEdge(customCanvas, maxArtworkTexturePx)
+                  : customCanvas;
+              return createCanvasThreeTexture(capped, tier === "full1k");
             }
           }
-          const canvas = renderProceduralArtworkCanvas(art, tier);
+          const canvas = renderProceduralArtworkCanvas(art, tier, maxArtworkTexturePx);
           return createCanvasThreeTexture(canvas, tier === "full1k");
         },
       },
@@ -813,13 +850,11 @@ export const ArtworkLayer = memo(function ArtworkLayer({
           if (videoTex && (state === "playing" || state === "paused")) {
             mat.map = videoTex;
             mat.color.set("#ffffff");
-            mat.emissiveIntensity = state === "playing" ? 0.52 : 0.3;
           } else {
             // Fall back cleanly to poster texture when far, preparing, or on error
             const poster = getOrCreateVideoPoster(entryId);
             mat.map = poster;
             mat.color.set("#ffffff");
-            mat.emissiveIntensity = 0.25;
           }
           mat.needsUpdate = true;
         },
@@ -853,7 +888,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
       lastNearbyVideoKeyRef.current = "";
       onNearbyVideoRef.current(null, null);
     };
-  }, [sceneData, artworkBySurfaceId, walkStateRef, mediaResolver]);
+  }, [sceneData, artworkBySurfaceId, walkStateRef, mediaResolver, maxArtworkTexturePx, unloadScale]);
 
   // Attach pooled SpotLight targets cleanly to the scene
   useEffect(() => {
@@ -1055,9 +1090,11 @@ export const ArtworkLayer = memo(function ArtworkLayer({
     streamManagerRef.current?.update(px, 1.5, pz);
     videoManagerRef.current?.update(px, 1.5, pz);
 
-    // Re-aim the 3 pooled real shadow-less SpotLights at the closest artworks to the visitor
+    // Re-aim the 3 pooled real shadow-less SpotLights only on high tier (P-03: disabled on low/medium)
     const placed = sceneData.placedArtworks;
-    if (placed.length > 0) {
+    if (!enableDynamicSpotlights) {
+      activeSpotCountRef.current = 0;
+    } else if (placed.length > 0) {
       // Find top-3 nearest without allocating full sorted copy on 500 artworks
       const bestIdx: number[] = [];
       const bestDist: number[] = [];
@@ -1104,15 +1141,19 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   return (
     <group name="phase3-artwork-layer">
       {/* Batched static frame architecture (low draw calls even at 500 artworks) */}
-      <ArtworkInstancedBoxes items={sceneData.frameBarsStandard} roughness={0.62} metalness={0.08} />
-      <ArtworkInstancedBoxes items={sceneData.frameBarsMetallic} roughness={0.32} metalness={0.68} />
-      <ArtworkInstancedBoxes items={sceneData.matBoards} roughness={0.82} metalness={0.02} />
-      <ArtworkInstancedBoxes items={sceneData.cornerAccents} roughness={0.44} metalness={0.32} />
-      <ArtworkInstancedBoxes items={sceneData.spotlightFixtures} roughness={0.45} metalness={0.35} />
-      <InstancedSpotlightCones placed={sceneData.placedArtworks} />
+      <ArtworkInstancedBoxes items={sceneData.frameBarsStandard} roughness={0.62} metalness={0.08} useLambert={useLambert} />
+      <ArtworkInstancedBoxes items={sceneData.frameBarsMetallic} roughness={0.32} metalness={0.68} useLambert={useLambert} />
+      <ArtworkInstancedBoxes items={sceneData.matBoards} roughness={0.82} metalness={0.02} useLambert={useLambert} />
+      <ArtworkInstancedBoxes items={sceneData.cornerAccents} roughness={0.44} metalness={0.32} useLambert={useLambert} />
+      {!hideOverheadSpotlights && (
+        <>
+          <ArtworkInstancedBoxes items={sceneData.spotlightFixtures} roughness={0.45} metalness={0.35} useLambert={useLambert} />
+          <InstancedSpotlightCones placed={sceneData.placedArtworks} />
+        </>
+      )}
 
-      {/* Pooled real shadow-less gallery SpotLights dynamically aimed at nearest 3 artworks */}
-      {Array.from({ length: POOLED_SPOTLIGHT_COUNT }).map((_, i) => (
+      {/* Pooled real shadow-less gallery SpotLights dynamically aimed at nearest 3 artworks (high tier only per P-03) */}
+      {enableDynamicSpotlights && Array.from({ length: POOLED_SPOTLIGHT_COUNT }).map((_, i) => (
         <group key={`pooled_spot_${i}`}>
           <spotLight
             ref={(el) => {

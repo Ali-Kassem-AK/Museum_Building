@@ -1,0 +1,34 @@
+{
+  "asset_id": "sc_bird",
+  "theme_id": "scandinavian-cozy",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.524,
+    0.615,
+    1.8
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 145.8,
+  "lod1_kb": 59.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 42,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_LINENsc_birch",
+    "M_OAKsc_oak",
+    "M_PINE_PALE"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_bird_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_bird_closeup.png",
+  "elapsed_s": 14.23,
+  "reference_notes": [
+    "Part 2 + B6.8 carved pale-oak Nordic shorebird 0.9 m on oak pedestal"
+  ]
+}

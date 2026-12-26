@@ -1,0 +1,36 @@
+{
+  "asset_id": "is_inlaid_chest",
+  "theme_id": "islamic-geometric-courtyard",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.339,
+    0.664,
+    0.789
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 2387,
+  "lod0_kb": 214.6,
+  "lod1_kb": 54.4,
+  "lod0_webp_quality": 34,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_CEDAR",
+    "M_GLAZE_TURQ",
+    "M_GOLD",
+    "M_PORCELAIN",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_inlaid_chest_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_inlaid_chest_closeup.png",
+  "elapsed_s": 20.82,
+  "reference_notes": [
+    "Part 2 cedar & mother-of-pearl 8-point star marquetry treasure chest"
+  ]
+}

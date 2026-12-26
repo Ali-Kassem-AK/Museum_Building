@@ -1,0 +1,36 @@
+{
+  "asset_id": "il_robot_figure",
+  "theme_id": "industrial-loft",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.821,
+    0.821,
+    1.99
+  ],
+  "lod0_tris": 11615,
+  "lod1_tris": 2388,
+  "lod0_kb": 173.9,
+  "lod1_kb": 59.5,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_GOLD",
+    "M_IRON",
+    "M_IRONil_steel",
+    "M_STEEL_RUST",
+    "M_WALNUTil_wood"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_robot_figure_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_robot_figure_closeup.png",
+  "elapsed_s": 10.81,
+  "reference_notes": [
+    "Part 2 articulated industrial sculptor's automaton figure welded from machine parts"
+  ]
+}

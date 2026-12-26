@@ -1,0 +1,28 @@
+{
+  "asset_id": "is_carpet",
+  "theme_id": "islamic-geometric-courtyard",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    2.4,
+    1.6,
+    0.028
+  ],
+  "lod0_tris": 276,
+  "lod1_tris": 276,
+  "lod0_kb": 24.1,
+  "lod1_kb": 16.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_max_lod1_kb": 40,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_carpet_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_carpet_closeup.png",
+  "elapsed_s": 6.17,
+  "reference_notes": [
+    "Islamic Geometric Courtyard B6.10 asset (is_carpet); pure geometry only."
+  ]
+}

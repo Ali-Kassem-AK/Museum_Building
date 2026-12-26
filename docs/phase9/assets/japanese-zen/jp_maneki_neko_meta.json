@@ -1,0 +1,35 @@
+{
+  "asset_id": "jp_maneki_neko",
+  "theme_id": "japanese-zen",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.524,
+    0.524,
+    1.389
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 132.0,
+  "lod1_kb": 61.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 34,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_GOLD",
+    "M_PINE_PALEjp_hinoki",
+    "M_PORCELAIN",
+    "M_VELVET_REDjp_crimson",
+    "M_WALNUTjp_wood"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_maneki_neko_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_maneki_neko_closeup.png",
+  "elapsed_s": 7.32,
+  "reference_notes": [
+    "Part 2 glazed porcelain beckoning cat on hinoki stand with silk collar & bell"
+  ]
+}

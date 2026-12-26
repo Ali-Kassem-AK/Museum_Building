@@ -16,6 +16,7 @@ const TARGET_DIRS = [
   path.join(ROOT, "apps", "web", "src", "debug"),
   path.join(ROOT, "apps", "web", "src", "landing"),
   path.join(ROOT, "apps", "web", "src", "guest"),
+  path.join(ROOT, "apps", "web", "src", "avatar"),
 ];
 
 const TARGET_FILES = [
@@ -24,6 +25,7 @@ const TARGET_FILES = [
   path.join(ROOT, "apps", "web", "src", "creator", "components", "StepStory.tsx"),
   path.join(ROOT, "apps", "web", "src", "creator", "components", "StepSize.tsx"),
   path.join(ROOT, "apps", "web", "src", "creator", "components", "StepLook.tsx"),
+  path.join(ROOT, "apps", "web", "src", "creator", "components", "ThemePreviewModal.tsx"),
   path.join(ROOT, "apps", "web", "src", "creator", "components", "StepPhotos.tsx"),
   path.join(ROOT, "apps", "web", "src", "creator", "components", "StepArrange.tsx"),
   path.join(ROOT, "apps", "web", "src", "creator", "components", "ArtworkInspector.tsx"),
@@ -35,6 +37,7 @@ const TARGET_FILES = [
   path.join(ROOT, "apps", "web", "src", "creator", "components", "AiSuggestionsSheet.tsx"),
   path.join(ROOT, "apps", "web", "src", "walk", "WalkDemo.tsx"),
   path.join(ROOT, "apps", "web", "src", "walk", "HudMenuSheet.tsx"),
+  path.join(ROOT, "apps", "web", "src", "walk", "ReactionsSheet.tsx"),
   path.join(ROOT, "apps", "web", "src", "walk", "TouchControls.tsx"),
   path.join(ROOT, "apps", "web", "src", "walk", "LandscapeGate.tsx"),
   path.join(ROOT, "apps", "web", "src", "multiplayer", "MultiplayerHud.tsx"),

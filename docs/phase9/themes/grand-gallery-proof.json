@@ -1,0 +1,36 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "metrics": [
+    {
+      "themeId": "grand-gallery",
+      "category": "classic",
+      "previewKB": 29.2,
+      "meanWallLuminance": 0.347,
+      "heroPlaced": true,
+      "heroInFrustum": true,
+      "glbExpected": 20,
+      "glbLoaded": 20,
+      "glbFailed": 0,
+      "desktop": {
+        "drawCalls": 31,
+        "triangles": 87675,
+        "textures": 82,
+        "geometries": 55,
+        "heapMB": 15.4,
+        "avgFps": 3,
+        "propsPlaced": 12,
+        "propColliders": 42
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 22,
+        "triangles": 30736,
+        "textures": 19,
+        "heapMB": 12.8,
+        "avgFps": 2
+      }
+    }
+  ],
+  "violations": []
+}

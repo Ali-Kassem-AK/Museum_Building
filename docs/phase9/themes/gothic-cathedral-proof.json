@@ -1,0 +1,36 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "metrics": [
+    {
+      "themeId": "gothic-cathedral",
+      "category": "classic",
+      "previewKB": 41.6,
+      "meanWallLuminance": 0.362,
+      "heroPlaced": true,
+      "heroInFrustum": true,
+      "glbExpected": 20,
+      "glbLoaded": 20,
+      "glbFailed": 0,
+      "desktop": {
+        "drawCalls": 27,
+        "triangles": 76321,
+        "textures": 76,
+        "geometries": 43,
+        "heapMB": 16.3,
+        "avgFps": 2,
+        "propsPlaced": 15,
+        "propColliders": 45
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 23,
+        "triangles": 27528,
+        "textures": 26,
+        "heapMB": 15.4,
+        "avgFps": 3
+      }
+    }
+  ],
+  "violations": []
+}

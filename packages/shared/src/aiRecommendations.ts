@@ -7,6 +7,7 @@ import {
   type LocalizedText,
   type Occasion,
 } from "./primitives.js";
+import { THEME_MANIFEST } from "./generated/themeManifest.js";
 import {
   OCCASION_TEMPLATE_IDS,
   OccasionTemplateIdSchema,
@@ -40,17 +41,20 @@ export const AI_TEXT_MAX_LENGTH = 1_000;
 export const AI_PROVIDER_TIMEOUT_MS = 6_500;
 export const AI_MAX_OUTPUT_TOKENS = 950;
 
-/** Exact theme IDs currently implemented in `apps/web/src/creator/themeCatalog.ts`. */
-export const AVAILABLE_THEME_IDS = [
-  "cherry-blossom-garden",
-  "grand-gallery",
-  "white-cube",
-  "starry-night",
-  "cozy-cottage",
-] as const;
+/** All theme IDs derived dynamically from the build-time generated theme manifest (Section 6). */
+export const AVAILABLE_THEME_IDS: readonly string[] = THEME_MANIFEST.map((t) => t.themeId);
 
-export type AvailableThemeId = (typeof AVAILABLE_THEME_IDS)[number];
-export const AvailableThemeIdSchema = z.enum(AVAILABLE_THEME_IDS);
+export type AvailableThemeId = string;
+
+const AVAILABLE_THEME_ID_SET = new Set<string>(AVAILABLE_THEME_IDS);
+
+export const AvailableThemeIdSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .refine((id) => AVAILABLE_THEME_ID_SET.has(id), {
+    message: "Unknown themeId not present in theme manifest",
+  });
 
 export const AI_ARRANGE_MODES = ["date", "color", "story", "shuffle"] as const;
 export type AiArrangeMode = (typeof AI_ARRANGE_MODES)[number];
@@ -341,7 +345,46 @@ export function validateModelRecommendationPayload(
   allowedStyles: readonly WallTextStyleId[] = WALL_TEXT_STYLE_IDS,
   allowedFonts: readonly WallTextFontId[] = WALL_TEXT_FONT_IDS,
 ): { ok: true; data: AiModelPayload } | { ok: false; errors: string[] } {
-  const parsed = AiModelPayloadSchema.safeParse(rawJson);
+  const themeSet = new Set<string>(allowedThemes.length > 0 ? allowedThemes : AVAILABLE_THEME_IDS);
+  const styleSet = new Set<string>(allowedStyles.length > 0 ? allowedStyles : WALL_TEXT_STYLE_IDS);
+  const fontSet = new Set<string>(allowedFonts.length > 0 ? allowedFonts : WALL_TEXT_FONT_IDS);
+
+  // Drop any theme cards pointing to nonexistent/disallowed theme IDs before strict schema parse
+  // (Section 6: "The model can never return a nonexistent ID; invalid ones are dropped.")
+  // If the model supplied theme cards and ALL of them were invalid/disallowed, reject so caller falls back cleanly.
+  let candidateJson: unknown = rawJson;
+  const droppedThemeIds: string[] = [];
+  if (rawJson && typeof rawJson === "object" && Array.isArray((rawJson as { cards?: unknown }).cards)) {
+    const rawObj = rawJson as { cards: unknown[]; [k: string]: unknown };
+    let inputThemeCount = 0;
+    let validThemeCount = 0;
+    const filteredCards = rawObj.cards.filter((card) => {
+      if (
+        card &&
+        typeof card === "object" &&
+        (card as { category?: unknown }).category === "theme"
+      ) {
+        inputThemeCount += 1;
+        const tid = (card as { payload?: { themeId?: unknown } }).payload?.themeId;
+        if (typeof tid === "string" && themeSet.has(tid)) {
+          validThemeCount += 1;
+          return true;
+        }
+        droppedThemeIds.push(String(tid ?? "unknown"));
+        return false;
+      }
+      return true;
+    });
+    if (inputThemeCount > 0 && validThemeCount === 0) {
+      return {
+        ok: false,
+        errors: droppedThemeIds.map((tid) => `disallowed or unknown themeId ${tid}`),
+      };
+    }
+    candidateJson = { ...rawObj, cards: filteredCards };
+  }
+
+  const parsed = AiModelPayloadSchema.safeParse(candidateJson);
   if (!parsed.success) {
     return {
       ok: false,
@@ -349,9 +392,6 @@ export function validateModelRecommendationPayload(
     };
   }
 
-  const themeSet = new Set<string>(allowedThemes.length > 0 ? allowedThemes : AVAILABLE_THEME_IDS);
-  const styleSet = new Set<string>(allowedStyles.length > 0 ? allowedStyles : WALL_TEXT_STYLE_IDS);
-  const fontSet = new Set<string>(allowedFonts.length > 0 ? allowedFonts : WALL_TEXT_FONT_IDS);
   const errors: string[] = [];
 
   for (const card of parsed.data.cards) {
@@ -841,13 +881,9 @@ const INTENT_RULES: readonly IntentRule[] = [
   },
 ];
 
-const THEME_LABELS: Record<AvailableThemeId, AiLocalizedText> = {
-  "cherry-blossom-garden": { en: "Cherry Blossom Garden", ar: "حديقة أزهار الكرز" },
-  "grand-gallery": { en: "Grand Classic Gallery", ar: "القاعة الكلاسيكية الفاخرة" },
-  "white-cube": { en: "Modern White Cube", ar: "المعرض العصري الأبيض" },
-  "starry-night": { en: "Starry Night Pavilion", ar: "جناح الليلة المرصعة بالنجوم" },
-  "cozy-cottage": { en: "Cozy Keepsake Cottage", ar: "كوخ الذكريات الدافئ" },
-};
+const THEME_LABELS: Record<string, AiLocalizedText> = Object.fromEntries(
+  THEME_MANIFEST.map((entry) => [entry.themeId, entry.name]),
+);
 
 function mapOccasionToTemplate(occ: Occasion | undefined): OccasionTemplateId | undefined {
   if (!occ || occ === "none") return undefined;
@@ -913,6 +949,38 @@ export function generateRuleBasedRecommendations(
     if (rule.occasion && score > bestOccasionScore) {
       bestOccasion = rule.occasion;
       bestOccasionScore = score;
+    }
+  }
+
+  // Manifest-driven EN + AR tag & name matching across ALL theme packs (Section 6)
+  // Specific pack tags (e.g. egyptian, japanese, moroccan, gothic, art-deco, renaissance,
+  // greek/roman, industrial, scandinavian, islamic) boost that theme cleanly without hardcoding IDs.
+  const GENERIC_TAGS = new Set([
+    "classic", "modern", "cultural", "dreamy", "warm", "calm", "bright", "dark", "art",
+    "gallery", "minimal", "romantic", "cozy", "home", "كلاسيكي", "عصري", "ثقافي", "حالم", "دافئ", "هادئ",
+  ]);
+  for (const entry of THEME_MANIFEST) {
+    if (!themeScores.has(entry.themeId)) continue;
+    let packBoost = 0;
+    const enNameLower = entry.name.en.toLowerCase();
+    const arNameLower = entry.name.ar.toLowerCase();
+    if (lower.includes(enNameLower) || lower.includes(arNameLower) || lower.includes(entry.themeId)) {
+      packBoost += 14;
+    }
+    for (const tag of entry.tags) {
+      const t = tag.toLowerCase();
+      if (t.length >= 3 && lower.includes(t)) {
+        packBoost += GENERIC_TAGS.has(t) ? 1.5 : 8;
+      }
+    }
+    for (const tagAr of entry.tagsAr) {
+      const t = tagAr.toLowerCase();
+      if (t.length >= 2 && lower.includes(t)) {
+        packBoost += GENERIC_TAGS.has(t) ? 1.5 : 8;
+      }
+    }
+    if (packBoost > 0) {
+      themeScores.set(entry.themeId, (themeScores.get(entry.themeId) ?? 1) + packBoost);
     }
   }
 
@@ -1265,7 +1333,7 @@ export function generateRuleBasedRecommendations(
     ];
   }
 
-  const themeLabel = THEME_LABELS[topThemeId];
+  const themeLabel = THEME_LABELS[topThemeId] ?? { en: topThemeId, ar: topThemeId };
   const cards: AiRecommendationCard[] = [
     {
       id: "rec_theme_1",

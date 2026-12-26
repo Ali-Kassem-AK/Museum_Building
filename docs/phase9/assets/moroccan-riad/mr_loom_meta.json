@@ -1,0 +1,39 @@
+{
+  "asset_id": "mr_loom",
+  "theme_id": "moroccan-riad",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.259,
+    0.559,
+    1.759
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 109.1,
+  "lod1_kb": 59.9,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_CEDAR",
+    "M_GLAZE_COBALTmr_maj",
+    "M_GOLDmr_saffron",
+    "M_LIMESTONEmr_plast",
+    "M_LINEN",
+    "M_TERRACOTTAmr_terra",
+    "M_VELVET_GREENmr_green",
+    "M_VELVET_REDmr_paprika",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_loom_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_loom_closeup.png",
+  "elapsed_s": 7.4,
+  "reference_notes": [
+    "Part 2 upright Atlas wooden carpet-weaving loom with woven geometric bands"
+  ]
+}

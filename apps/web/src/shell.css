@@ -114,11 +114,7 @@
   }
 }
 
-.om-h1-focusable:focus {
-  outline: none;
-}
-
+.om-h1-focusable:focus,
 .om-h1-focusable:focus-visible {
-  outline: var(--om-focus);
-  outline-offset: var(--om-focus-offset);
+  outline: none;
 }

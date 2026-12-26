@@ -1,0 +1,500 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "grand-gallery",
+  "version": "1.0.0",
+  "name": {
+    "en": "Grand Classic Gallery",
+    "ar": "المعرض الكلاسيكي الكبير"
+  },
+  "description": {
+    "en": "Deep sage plaster, cream wainscot, oak herringbone floors, and antique brass detailing.",
+    "ar": "جدران مريمية هادئة مع إزار كريمي وأرضية بلوط متعرجة ولمسات نحاسية كلاسيكية."
+  },
+  "category": "classic",
+  "tags": ["classic", "gallery", "museum", "elegant", "sage", "gold", "brass", "formal", "timeless", "wedding", "anniversary"],
+  "tagsAr": ["كلاسيكي", "معرض", "فخم", "ذهبي", "نحاسي", "زفاف", "ذكرى", "أنيق"],
+  "occasions": ["wedding", "anniversary", "graduation", "eid"],
+  "previewAssetId": "preview",
+  "preview": "themes/grand-gallery/preview.webp",
+  "palette": {
+    "primary": "#5E6B5C",
+    "secondary": "#E9E0CC",
+    "accent": "#B08D4F",
+    "wall": "#5E6B5C",
+    "floor": "#9A6B42",
+    "ceiling": "#EFE8D8",
+    "text": "#23211E",
+    "background": "#EFE8D8"
+  },
+  "materials": {
+    "wallRoughness": 0.9,
+    "floorRoughness": 0.78,
+    "ceilingRoughness": 0.94,
+    "trimRoughness": 0.56,
+    "trimMetalness": 0.22,
+    "secondaryFloorColor": "#7E5330",
+    "wainscotColor": "#E9E0CC",
+    "corniceColor": "#EFE8D8",
+    "trimColor": "#E9E0CC",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.18
+  },
+  "lighting": {
+    "ambient": { "color": "#FFF1DC", "intensity": 0.72 },
+    "key": { "color": "#FFE3B3", "intensity": 1.05, "direction": [-0.45, -1, -0.35], "castShadows": false },
+    "artworkSpot": { "color": "#FFF2D8", "intensity": 2.2, "angleDeg": 38, "penumbra": 0.6 },
+    "artworkPool": { "color": "#FFF0D0", "intensity": 0.95, "radius": 1.3, "opacity": 0.34 },
+    "hemisphere": { "sky": "#FFF5E4", "ground": "#7A5536", "intensity": 0.46 },
+    "timeOfDay": ["day", "golden"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.12, "keyMultiplier": 0.98 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#E5DBC6", "colorBottom": "#F4EFE4" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#E5DBC6",
+    "bottomColor": "#F4EFE4",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_bench",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "plaster",
+    "floorKit": "herringbone",
+    "ceilingKit": "coffered",
+    "openingKit": "rect-moulded",
+    "columnKit": "ionic-pilaster",
+    "baseboard": { "color": "#E9E0CC", "height": 0.16, "depth": 0.03 },
+    "cornice": { "color": "#EFE8D8", "height": 0.22 },
+    "wainscotHeight": 0.92,
+    "columnModuleM": 3.0,
+    "ceilingRibColor": "#DDD3BE",
+    "furniture": ["bench", "plinth-vase"]
+  },
+  "frames": [
+    {
+      "id": "frame_ornate_gold",
+      "name": { "en": "Ornate Gold", "ar": "ذهبي مزخرف" },
+      "assetId": "frame_ornate_gold",
+      "innerMargin": 0.045,
+      "default": true,
+      "profile": "ornate-carved",
+      "color": "#B08D4F",
+      "accentColor": "#D8B979",
+      "matColor": "#F6F0E4",
+      "borderWidth": 0.068,
+      "depth": 0.048,
+      "roughness": 0.38,
+      "metalness": 0.56
+    },
+    {
+      "id": "frame_walnut_bevel",
+      "name": { "en": "Dark Walnut Bevel", "ar": "جوزي داكن مشطوف" },
+      "assetId": "frame_walnut_bevel",
+      "innerMargin": 0.04,
+      "profile": "bevel",
+      "color": "#3F291D",
+      "accentColor": "#5C3D2B",
+      "matColor": "#EFE8D8",
+      "borderWidth": 0.056,
+      "depth": 0.042,
+      "roughness": 0.54,
+      "metalness": 0.06
+    },
+    {
+      "id": "frame_thin_brass",
+      "name": { "en": "Thin Brass", "ar": "نحاسي رفيع" },
+      "assetId": "frame_thin_brass",
+      "innerMargin": 0.035,
+      "profile": "float",
+      "color": "#B08D4F",
+      "accentColor": "#C9A86A",
+      "matColor": "#F7F2E6",
+      "borderWidth": 0.024,
+      "depth": 0.034,
+      "roughness": 0.36,
+      "metalness": 0.62
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_bench",
+      "kind": "bench",
+      "assetId": "prop_bench",
+      "placement": "centerOfRoom",
+      "density": 0.9,
+      "maxPerRoom": 1,
+      "roomKinds": ["hall", "gallery", "lobby"],
+      "color": "#6E2B2B",
+      "accentColor": "#B08D4F",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_plinth_vase",
+      "kind": "plinth-vase",
+      "assetId": "prop_plinth_vase",
+      "placement": "corner",
+      "density": 0.85,
+      "maxPerRoom": 2,
+      "roomKinds": ["hall", "gallery"],
+      "color": "#EFE8D8",
+      "accentColor": "#B08D4F",
+      "hasCollider": true
+    }
+  ],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.16,
+      "footstepStyle": "wood",
+      "noise": { "color": "pink", "filterType": "lowpass", "filterHz": 340, "gain": 0.014 },
+      "sequence": {
+        "scaleHz": [261.63, 293.66, 329.63, 392.0, 440.0, 523.25],
+        "wave": "triangle",
+        "minIntervalSec": 4.0,
+        "maxIntervalSec": 9.0,
+        "decaySec": 2.4,
+        "gain": 0.055,
+        "reverbTailSec": 1.2
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["hubSpoke", "grid"],
+    "roomHeight": 4.6,
+    "corridorWidth": 3.2,
+    "wallSpacingPerArtwork": 2.4,
+    "ceilingStyle": "flat",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["hubSpoke", "grid"],
+    "roomHeight": 4.6,
+    "corridorWidth": 3.2,
+    "artSpacing": 1.0,
+    "ceilingStyle": "coffered",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 2300,
+    "textureMB": 72,
+    "triangles": 240000,
+    "drawCalls": 135
+  },
+  "models": [
+    {
+      "id": "gg_figure",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/grand-gallery/models/gg_figure_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_figure_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [0.54, 1.25, 0.54],
+      "inspectable": {
+        "name": { "en": "Draped Marble Woman with Laurel", "ar": "تمثال المرأة الرخامية مع إكليل الغار" },
+        "note": { "en": "Inspired by 18th- and 19th-century European public picture galleries, where neoclassical marble figures anchored the grand enfilade.", "ar": "مستوحى من المعارض العامة الأوروبية في القرنين الثامن عشر والتاسع عشر حيث تتوسط التماثيل الرخامية القاعات الكبرى." },
+        "orbitDistance": 3.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_column",
+      "role": "arch_column",
+      "anchor": "column_module",
+      "lod0": "themes/grand-gallery/models/gg_column_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_column_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 14,
+      "inspectable": {
+        "name": { "en": "Ionic Fluted Column", "ar": "عمود أيوني مخدّد" },
+        "note": { "en": "Inspired by neoclassical museum orders featuring Attic bases, gilded echinus rings, and spiral volutes.", "ar": "مستوحى من الأعمدة الكلاسيكية الجديدة بحلزونات مذهبة وتاج أيوني." },
+        "orbitDistance": 3.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_door",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/grand-gallery/models/gg_door_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_door_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 10,
+      "inspectable": {
+        "name": { "en": "Pedimented Gallery Doorway", "ar": "بوابة المعرض المتوجة" },
+        "note": { "en": "Inspired by grand 19th-century museum portals with three-fascia architraves, console brackets, and a triangular pediment.", "ar": "مستوحاة من بوابات المتاحف الكلاسيكية بإطار ثلاثي وجملون مثلث." },
+        "orbitDistance": 3.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_scholar",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/grand-gallery/models/gg_scholar_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_scholar_lod1.glb",
+      "scale": 0.94,
+      "smallRoomScale": 0.78,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.48, 0.88, 0.50],
+      "inspectable": {
+        "name": { "en": "Seated Marble Scholar with Folio", "ar": "تمثال العالم الرخامي الجالس مع كتاب" },
+        "note": { "en": "Inspired by Enlightenment-era library and museum sculptures honoring historians, writers, and public learning.", "ar": "مستوحى من تماثيل المكتبات والمتاحف في عصر التنوير التي تكرّم العلماء والأدباء." },
+        "orbitDistance": 2.5
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_horse_rider",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/grand-gallery/models/gg_horse_rider_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_horse_rider_lod1.glb",
+      "scale": 0.92,
+      "smallRoomScale": 0.74,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.40, 1.15, 0.74],
+      "inspectable": {
+        "name": { "en": "Bronze Equestrian Statue", "ar": "تمثال الفارس والحصان البرونزي" },
+        "note": { "en": "Inspired by classical European bronze equestrian gallery studies mounted on veined marble pedestals.", "ar": "مستوحى من منحوتات الفرسان البرونزية الكلاسيكية المعروضة على قواعد رخامية في القاعات الأوروبية." },
+        "orbitDistance": 2.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_bust_a",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/grand-gallery/models/gg_bust_a_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_bust_a_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.30, 0.88, 0.30],
+      "inspectable": {
+        "name": { "en": "Classical Marble Portrait Bust", "ar": "تمثال نصفي رخامي كلاسيكي" },
+        "note": { "en": "Inspired by 18th-century European portrait busts displayed along public picture gallery wings.", "ar": "مستوحى من التماثيل النصفية الكلاسيكية المعروضة في أجنحة المعارض الأوروبية." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_bust_b",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/grand-gallery/models/gg_bust_b_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_bust_b_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.30, 0.88, 0.30],
+      "inspectable": {
+        "name": { "en": "Bearded Scholar Rose-Marble Bust", "ar": "تمثال نصفي لعالم من الرخام الوردي" },
+        "note": { "en": "Inspired by neoclassical European salon casts crafted in warm rose-veined marble.", "ar": "مستوحى من تماثيل الصالونات الكلاسيكية المنحوتة من الرخام الوردي الدافئ." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_hound",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_hound_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_hound_lod1.glb",
+      "scale": 0.96,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.32, 0.68, 0.56],
+      "inspectable": {
+        "name": { "en": "White Marble Gallery Hound", "ar": "تمثال كلب الصيد الرخامي" },
+        "note": { "en": "Inspired by 18th-century European estate sculpture pairs carved in white marble with gilded collars.", "ar": "مستوحى من تماثيل الكلاب الرخامية الأوروبية المنحوتة في القرن الثامن عشر." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_globe",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_globe_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_globe_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.66, 0.42],
+      "inspectable": {
+        "name": { "en": "Library Terrestrial Globe on Stand", "ar": "كرة أرضية نحاسية على حامل جوز" },
+        "note": { "en": "Inspired by 18th-century European library globes set in calibrated brass meridian rings and walnut stands.", "ar": "مستوحاة من الكرات الأرضية التاريخية في المكتبات الأوروبية بحلقات نحاسية وحامل من خشب الجوز." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_medal_case",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_medal_case_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_medal_case_lod1.glb",
+      "scale": 0.95,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.64, 0.64, 0.38],
+      "inspectable": {
+        "name": { "en": "Collector Medallion Display Case", "ar": "خزانة عرض الميداليات التاريخية" },
+        "note": { "en": "Inspired by 19th-century European museum numismatic vitrines displaying commemorative bronze and gold medals on velvet.", "ar": "مستوحاة من خزائن المتاحف الأوروبية في القرن التاسع عشر لعرض الميداليات الذهبية والبرونزية على المخمل." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_urn",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/grand-gallery/models/gg_urn_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_urn_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.28, 0.48, 0.28],
+      "inspectable": {
+        "name": { "en": "Cobalt and Gold Porcelain Urn", "ar": "إناء خزفي أزرق ومذهب" },
+        "note": { "en": "Inspired by glazed cobalt display vases mounted with gilt bronze handles and finials.", "ar": "مستوحى من الأواني الخزفية المزججة باللازوردي والمزينة بالبرونز المذهب." },
+        "orbitDistance": 1.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_bench",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_bench_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_bench_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.80, 0.24, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_chandelier",
+      "role": "furniture",
+      "anchor": "ceiling_center",
+      "lod0": "themes/grand-gallery/models/gg_chandelier_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_chandelier_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -1.10,
+      "maxInstances": 6,
+      "inspectable": {
+        "name": { "en": "Eight-Arm Brass Chandelier", "ar": "ثريا نحاسية بثماني أذرع" },
+        "note": { "en": "Inspired by classic salon chandeliers with scrolled arms, wax tapers, and faceted drops.", "ar": "مستوحاة من ثريات الصالونات الكلاسيكية بأذرع منحنية وبلورات متدلية." },
+        "orbitDistance": 2.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_console_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_console_table_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_console_table_lod1.glb",
+      "scale": 0.94,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.68, 0.56, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_easel",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/grand-gallery/models/gg_easel_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_easel_lod1.glb",
+      "scale": 0.96,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.46, 0.90, 0.36],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_candelabra",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/grand-gallery/models/gg_candelabra_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_candelabra_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.28, 0.92, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_catalog_lectern",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_catalog_lectern_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_catalog_lectern_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.62, 0.26],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_picture_light",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_picture_light_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_picture_light_lod1.glb",
+      "scale": 1.0,
+      "yOffset": 2.35,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_stanchion",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_stanchion_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_stanchion_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_cornice",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_cornice_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_cornice_lod1.glb",
+      "scale": 0.72,
+      "yOffset": 3.85,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/grand-gallery/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/plaster", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/herringbone", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/coffered", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/ionic-pilaster", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/rect-moulded", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_bench", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_plinth_vase", "type": "procedural", "path": "procedural/plinth-vase", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_ornate_gold", "type": "procedural", "path": "procedural/frame-ornate-carved", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_walnut_bevel", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_thin_brass", "type": "procedural", "path": "procedural/frame-float", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-piano-room", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

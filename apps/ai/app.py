@@ -16,6 +16,7 @@ import re
 import time
 from collections import deque
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Literal, Optional, Sequence, Union
 
 from fastapi import FastAPI, Request, Response
@@ -33,13 +34,23 @@ AI_TEXT_MAX_LENGTH = 1000
 AI_PROVIDER_TIMEOUT_SEC = 6.5
 AI_MAX_OUTPUT_TOKENS = 950
 
-AVAILABLE_THEME_IDS = (
-    "cherry-blossom-garden",
-    "grand-gallery",
-    "white-cube",
-    "starry-night",
-    "cozy-cottage",
-)
+def _load_theme_manifest() -> list[dict[str, Any]]:
+    here = Path(__file__).resolve().parent
+    candidates = [
+        here.parent.parent / "packages" / "shared" / "src" / "generated" / "themeManifest.json",
+        here / "theme_manifest.json",
+    ]
+    for cand in candidates:
+        if cand.is_file():
+            data = json.loads(cand.read_text(encoding="utf-8"))
+            if isinstance(data, list) and len(data) > 0:
+                return data
+    raise RuntimeError("themeManifest.json not found for apps/ai")
+
+
+THEME_MANIFEST: list[dict[str, Any]] = _load_theme_manifest()
+AVAILABLE_THEME_IDS: tuple[str, ...] = tuple(str(entry["themeId"]) for entry in THEME_MANIFEST)
+AVAILABLE_THEME_ID_SET: set[str] = set(AVAILABLE_THEME_IDS)
 WALL_TEXT_STYLE_IDS = (
     "golden-engraved",
     "neon",
@@ -98,13 +109,7 @@ CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*([\s\S]*?)\s*```$", re.IGNORECASE)
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 CARD_ID_RE = re.compile(r"^[A-Za-z0-9_-]{2,48}$")
 
-ThemeIdLiteral = Literal[
-    "cherry-blossom-garden",
-    "grand-gallery",
-    "white-cube",
-    "starry-night",
-    "cozy-cottage",
-]
+ThemeIdLiteral = str
 StyleIdLiteral = Literal[
     "golden-engraved",
     "neon",
@@ -237,6 +242,16 @@ class AiRecommendRequest(StrictModel):
             raise ValueError(f"Description must be at most {AI_TEXT_MAX_LENGTH} characters")
         return cleaned
 
+    @field_validator("availableThemeIds")
+    @classmethod
+    def validate_available_themes(cls, v: Optional[list[str]]) -> Optional[list[str]]:
+        if v is None:
+            return None
+        for tid in v:
+            if tid not in AVAILABLE_THEME_ID_SET:
+                raise ValueError(f"Unknown themeId: {tid}")
+        return v
+
 
 class CardBase(StrictModel):
     id: str
@@ -258,6 +273,13 @@ class ThemeCardPayload(StrictModel):
     themeId: ThemeIdLiteral
     occasionTemplateId: OccasionLiteral
     suggestedTitle: Optional[ShortLocalizedTextModel] = None
+
+    @field_validator("themeId")
+    @classmethod
+    def validate_theme_id(cls, v: str) -> str:
+        if v not in AVAILABLE_THEME_ID_SET:
+            raise ValueError(f"Unknown themeId: {v}")
+        return v
 
 
 class ThemeCard(CardBase):
@@ -705,9 +727,40 @@ def generate_rule_based_recommendations(
             best_score = score
             best_profile = prof
 
-    # Respect explicit atmosphere modifiers (minimalist/modern/dreamy/elegant)
+    # Manifest-driven EN + AR tag & name matching across ALL theme packs (Section 6)
+    generic_tags = {
+        "classic", "modern", "cultural", "dreamy", "warm", "calm", "bright", "dark",
+        "art", "gallery", "minimal", "romantic", "cozy", "home",
+        "كلاسيكي", "عصري", "ثقافي", "حالم", "دافئ", "هادئ",
+    }
+    best_manifest_id: Optional[str] = None
+    best_manifest_score = 0.0
+    for entry in THEME_MANIFEST:
+        tid = str(entry["themeId"])
+        if tid not in allowed_themes:
+            continue
+        score = 0.0
+        name_en = str(entry.get("name", {}).get("en", "")).lower()
+        name_ar = str(entry.get("name", {}).get("ar", "")).lower()
+        if (name_en and name_en in text_lower) or (name_ar and name_ar in text_lower) or tid in text_lower:
+            score += 14.0
+        for tag in entry.get("tags", []):
+            tl = str(tag).lower()
+            if len(tl) >= 3 and tl in text_lower:
+                score += 1.5 if tl in generic_tags else 8.0
+        for tag_ar in entry.get("tagsAr", []):
+            tl = str(tag_ar).lower()
+            if len(tl) >= 2 and tl in text_lower:
+                score += 1.5 if tl in generic_tags else 8.0
+        if score > best_manifest_score:
+            best_manifest_score = score
+            best_manifest_id = tid
+
+    # Respect explicit atmosphere modifiers or specific manifest pack tag matches
     theme_id = best_profile.theme_id
-    if any(w in text_lower for w in ("minimal", "modern", "clean", "عصري", "بسيط")):
+    if best_manifest_id and best_manifest_score >= 6.0:
+        theme_id = best_manifest_id
+    elif any(w in text_lower for w in ("minimal", "modern", "clean", "عصري", "بسيط")):
         theme_id = "white-cube"
     elif any(w in text_lower for w in ("night", "stars", "dreamy", "نجوم", "حالم", "ليل")):
         theme_id = "starry-night"
@@ -1000,6 +1053,24 @@ class GroqSdkProvider:
                 return None, "invalid_output"
             cleaned = extract_json_from_model_text(content)
             parsed_json = json.loads(cleaned)
+            # Drop nonexistent/disallowed theme cards cleanly (Section 6)
+            if isinstance(parsed_json, dict) and isinstance(parsed_json.get("cards"), list):
+                allowed_theme_set = set(allowed_themes)
+                input_theme_cards = 0
+                valid_theme_cards = 0
+                kept_cards = []
+                for card in parsed_json["cards"]:
+                    if isinstance(card, dict) and card.get("category") == "theme":
+                        input_theme_cards += 1
+                        tid = card.get("payload", {}).get("themeId") if isinstance(card.get("payload"), dict) else None
+                        if isinstance(tid, str) and tid in allowed_theme_set:
+                            valid_theme_cards += 1
+                            kept_cards.append(card)
+                    else:
+                        kept_cards.append(card)
+                if input_theme_cards > 0 and valid_theme_cards == 0:
+                    return None, "invalid_output"
+                parsed_json = {**parsed_json, "cards": kept_cards}
             validated = AiModelPayload.model_validate(parsed_json)
             if not _validate_registry_membership(
                 validated,

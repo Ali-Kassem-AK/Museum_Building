@@ -1,0 +1,38 @@
+{
+  "asset_id": "sn_orrery",
+  "theme_id": "starry-night",
+  "asset_class": "hero",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    2.318,
+    2.318,
+    1.909
+  ],
+  "lod0_tris": 28684,
+  "lod1_tris": 6303,
+  "lod0_kb": 446.1,
+  "lod1_kb": 113.5,
+  "lod0_webp_quality": 54,
+  "lod1_webp_quality": 44,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
+  "budget_max_kb": 450,
+  "budget_max_lod1_kb": 115,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_BRONZE",
+    "M_GLAZE_TURQ",
+    "M_GOLDsn_gold",
+    "M_IRONsn_silver",
+    "M_MARBLE_BLACKsn_mid",
+    "M_PORCELAIN",
+    "M_TERRACOTTA"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_orrery_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_orrery_closeup.png",
+  "elapsed_s": 37.9,
+  "reference_notes": [
+    "Part 2 + B6.14 2.4 m brass geared grand orrery with sun, 6 planets, Saturn rings & moons"
+  ]
+}

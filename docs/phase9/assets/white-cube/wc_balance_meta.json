@@ -1,0 +1,35 @@
+{
+  "asset_id": "wc_balance",
+  "theme_id": "white-cube",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.036,
+    0.76,
+    1.789
+  ],
+  "lod0_tris": 11168,
+  "lod1_tris": 3454,
+  "lod0_kb": 119.1,
+  "lod1_kb": 61.4,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 56,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BASALT",
+    "M_BRONZE",
+    "M_GOLD",
+    "M_LIMESTONEwc_conc",
+    "M_MARBLE_WHITE"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_balance_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_balance_closeup.png",
+  "elapsed_s": 8.12,
+  "reference_notes": [
+    "Part 2 + B6.5 blackened-bronze & marble cantilevered balance equilibrium sculpture"
+  ]
+}

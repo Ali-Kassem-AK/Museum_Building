@@ -1,0 +1,497 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "scandinavian-cozy",
+  "version": "1.0.0",
+  "name": {
+    "en": "Scandinavian Cozy",
+    "ar": "الدفء الإسكندنافي"
+  },
+  "description": {
+    "en": "Warm limewash and pale oak slats, light plank floors, exposed pale timber beams, and soft north daylight.",
+    "ar": "جدران جيرية دافئة وشرائح خشب فاتح وأرضية بلوط وعوارض خشبية تحت ضوء نهاري ناعم."
+  },
+  "category": "modern",
+  "tags": ["modern", "scandinavian", "nordic", "hygge", "oak", "wood", "sage", "cozy", "bright", "calm", "home", "minimal"],
+  "tagsAr": ["عصري", "إسكندنافي", "خشب", "بلوط", "دافئ", "هادئ", "منزل", "بسيط"],
+  "occasions": ["birthday", "christmas", "anniversary", "custom"],
+  "previewAssetId": "preview",
+  "preview": "themes/scandinavian-cozy/preview.webp",
+  "palette": {
+    "primary": "#D2B48C",
+    "secondary": "#EEEAE2",
+    "accent": "#8A9A86",
+    "wall": "#EEEAE2",
+    "floor": "#C9A77C",
+    "ceiling": "#F4F0E8",
+    "text": "#2A2724",
+    "background": "#EDF1F4"
+  },
+  "materials": {
+    "wallRoughness": 0.9,
+    "floorRoughness": 0.78,
+    "ceilingRoughness": 0.92,
+    "trimRoughness": 0.7,
+    "trimMetalness": 0.04,
+    "secondaryWallColor": "#D2B48C",
+    "secondaryFloorColor": "#B79367",
+    "trimColor": "#CBB08A",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.16
+  },
+  "lighting": {
+    "ambient": { "color": "#EDF3F7", "intensity": 0.74 },
+    "key": { "color": "#FFF4DF", "intensity": 0.78, "direction": [-0.3, -1, -0.35], "castShadows": false },
+    "artworkSpot": { "color": "#FFF5E2", "intensity": 2.0, "angleDeg": 40, "penumbra": 0.6 },
+    "artworkPool": { "color": "#FFF2D8", "intensity": 0.82, "radius": 1.2, "opacity": 0.26 },
+    "hemisphere": { "sky": "#EDF3F7", "ground": "#B5956F", "intensity": 0.42 },
+    "timeOfDay": ["day", "golden"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.06, "keyMultiplier": 0.96 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#DCE7F0", "colorBottom": "#F4F1EA" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#DCE7F0",
+    "bottomColor": "#F4F1EA",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_bench",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "limewash",
+    "floorKit": "wide-plank",
+    "ceilingKit": "beams-timber",
+    "openingKit": "post-and-lintel",
+    "columnKit": "none",
+    "baseboard": { "color": "#D2B48C", "height": 0.12, "depth": 0.025 },
+    "ceilingRibColor": "#CBB08A",
+    "furniture": ["lamp-floor", "rug", "potted-plant", "bench"]
+  },
+  "frames": [
+    {
+      "id": "frame_pale_oak_float",
+      "name": { "en": "Pale Oak Float", "ar": "بلوط فاتح عائم" },
+      "assetId": "frame_pale_oak_float",
+      "innerMargin": 0.036,
+      "default": true,
+      "profile": "float",
+      "color": "#8A6D4B",
+      "accentColor": "#B59670",
+      "matColor": "#FAF8F4",
+      "borderWidth": 0.026,
+      "depth": 0.036,
+      "roughness": 0.64,
+      "metalness": 0.02
+    },
+    {
+      "id": "frame_white_bevel",
+      "name": { "en": "White Bevel", "ar": "أبيض مشطوف" },
+      "assetId": "frame_white_bevel",
+      "innerMargin": 0.04,
+      "profile": "bevel",
+      "color": "#F8F6F2",
+      "matColor": "#FFFFFF",
+      "borderWidth": 0.044,
+      "depth": 0.038,
+      "roughness": 0.62,
+      "metalness": 0.02
+    },
+    {
+      "id": "frame_thin_black",
+      "name": { "en": "Thin Black", "ar": "أسود رفيع" },
+      "assetId": "frame_thin_black",
+      "innerMargin": 0.032,
+      "profile": "flat",
+      "color": "#232220",
+      "matColor": "#FAF9F6",
+      "borderWidth": 0.024,
+      "depth": 0.032,
+      "roughness": 0.48,
+      "metalness": 0.14
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_lamp",
+      "kind": "lamp-floor",
+      "assetId": "prop_lamp",
+      "placement": "corner",
+      "density": 0.85,
+      "maxPerRoom": 1,
+      "roomKinds": ["lobby", "hall", "gallery", "nook"],
+      "color": "#C9A77C",
+      "accentColor": "#FFF0D4",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_rug",
+      "kind": "rug",
+      "assetId": "prop_rug",
+      "placement": "centerOfRoom",
+      "density": 0.9,
+      "maxPerRoom": 1,
+      "roomKinds": ["lobby", "hall", "gallery", "nook"],
+      "color": "#DED8CE",
+      "accentColor": "#8A9A86",
+      "hasCollider": false
+    },
+    {
+      "id": "prop_plant",
+      "kind": "potted-plant",
+      "assetId": "prop_plant",
+      "placement": "besideDoor",
+      "density": 0.8,
+      "maxPerRoom": 1,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#D8D2C8",
+      "accentColor": "#6F846B",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_bench",
+      "kind": "bench",
+      "assetId": "prop_bench",
+      "placement": "wallFloor",
+      "density": 0.8,
+      "maxPerRoom": 1,
+      "roomKinds": ["hall", "gallery", "nook"],
+      "color": "#C9A77C",
+      "accentColor": "#8A9A86",
+      "hasCollider": true
+    }
+  ],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.15,
+      "footstepStyle": "wood",
+      "noise": {
+        "color": "pink",
+        "filterType": "lowpass",
+        "filterHz": 420,
+        "gain": 0.016,
+        "modHz": 0.14,
+        "modDepth": 0.35
+      },
+      "sequence": {
+        "scaleHz": [293.66, 329.63, 392.0, 440.0, 523.25],
+        "wave": "sine",
+        "minIntervalSec": 5.0,
+        "maxIntervalSec": 10.5,
+        "decaySec": 1.6,
+        "gain": 0.045
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["hubSpoke", "loop"],
+    "roomHeight": 3.6,
+    "corridorWidth": 3.0,
+    "wallSpacingPerArtwork": 2.3,
+    "ceilingStyle": "flat",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["hubSpoke", "loop"],
+    "roomHeight": 3.6,
+    "corridorWidth": 3.0,
+    "artSpacing": 1.0,
+    "ceilingStyle": "beams-timber",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 44,
+    "triangles": 110000,
+    "drawCalls": 120
+  },
+  "models": [
+    {
+      "id": "sc_stove",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/scandinavian-cozy/models/sc_stove_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_stove_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [0.54, 1.20, 0.54],
+      "inspectable": {
+        "name": { "en": "Nordic Tiled Kakelugn Stove", "ar": "مدفأة خزفية إسكندنافية" },
+        "note": { "en": "Inspired by 18th-century Swedish tiled masonry stoves designed to store warmth through long Nordic winters.", "ar": "مستوحاة من المواقد الخزفية السويدية الطويلة التي صُممت لحفظ الدفء خلال فصول الشتاء الإسكندنافية الطويلة." },
+        "orbitDistance": 3.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_bird",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/scandinavian-cozy/models/sc_bird_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_bird_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.26, 0.85, 0.26],
+      "inspectable": {
+        "name": { "en": "Carved Pale-Oak Nordic Bird", "ar": "طائر إسكندنافي منحوت من البلوط الفاتح" },
+        "note": { "en": "Inspired by minimalist Scandinavian carved wooden shorebird figures celebrating quiet northern wood craft.", "ar": "مستوحى من منحوتات الطيور الخشبية الإسكندنافية البسيطة التي تحتفي بحرفية الخشب الشمالية." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_wooden_horse",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/scandinavian-cozy/models/sc_wooden_horse_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_wooden_horse_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.32, 0.72, 0.56],
+      "inspectable": {
+        "name": { "en": "Carved Nordic Dala Horse", "ar": "حصان خشبي إسكندنافي منحوت" },
+        "note": { "en": "Inspired by Swedish wooden Dala horses traditionally whittled by forest craftspeople during long winter evenings.", "ar": "مستوحى من أحصنة دالا الخشبية السويدية التي كان الحرفيون ينحتونها خلال ليالي الشتاء الطويلة." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_reindeer",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_reindeer_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_reindeer_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.36, 0.88, 0.68],
+      "inspectable": {
+        "name": { "en": "Nordic Carved Reindeer", "ar": "تمثال الرنة الإسكندنافي المنحوت" },
+        "note": { "en": "Inspired by northern wood-and-brass wildlife carvings honoring Arctic herding heritage.", "ar": "مستوحى من المنحوتات الشمالية الخشبية والنحاسية التي تكرم تراث الحياة البرية القطبية." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_viking_longship",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_viking_longship_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_viking_longship_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.34, 0.90, 0.70],
+      "inspectable": {
+        "name": { "en": "Clinker-Built Viking Longship Model", "ar": "نموذج سفينة الفايكنج الخشبية" },
+        "note": { "en": "Inspired by medieval Nordic clinker-planked vessels built for flexible coastal and open-sea voyaging.", "ar": "مستوحى من السفن الشمالية الكلاسيكية ذات الألواح المتراكبة المصممة للإبحار في البحار الشمالية." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_loom",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_loom_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_loom_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.64, 0.90, 0.34],
+      "inspectable": {
+        "name": { "en": "Nordic Birch Tapestry Loom", "ar": "نول النسيج الإسكندنافي من خشب البتولا" },
+        "note": { "en": "Inspired by upright Scandinavian home looms used to weave wool textiles through winter months.", "ar": "مستوحى من أنوال النسيج المنزلية الإسكندنافية لنسج المنسوجات الصوفية خلال فصل الشتاء." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_carved_chest",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/scandinavian-cozy/models/sc_carved_chest_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_carved_chest_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.68, 0.42, 0.34],
+      "inspectable": {
+        "name": { "en": "Carved Nordic Pine Chest", "ar": "صندوق الصنوبر الإسكندنافي المنحوت" },
+        "note": { "en": "Inspired by folk-carved Scandinavian timber chests banded with hand-forged iron straps.", "ar": "مستوحى من الصناديق الخشبية الإسكندنافية المنحوتة يدوياً والمقوّاة بأشرطة الحديد المطروق." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_door",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/scandinavian-cozy/models/sc_door_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_door_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_lounge",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/scandinavian-cozy/models/sc_lounge_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_lounge_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.40, 0.48, 0.38],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_bench",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/scandinavian-cozy/models/sc_bench_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_bench_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.84, 0.24, 0.26],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_rug",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_rug_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_rug_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_lamp",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/scandinavian-cozy/models/sc_lamp_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_lamp_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.24, 0.76, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_paper_pendant",
+      "role": "small",
+      "anchor": "ceiling_center",
+      "lod0": "themes/scandinavian-cozy/models/sc_paper_pendant_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_paper_pendant_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -0.82,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_shelf",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/scandinavian-cozy/models/sc_shelf_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_shelf_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.54, 0.88, 0.22],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_birch",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/scandinavian-cozy/models/sc_birch_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_birch_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.92, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_figtree",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/scandinavian-cozy/models/sc_figtree_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_figtree_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.92, 0.34],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_throw",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_throw_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_throw_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_window",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_window_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_window_lod1.glb",
+      "scale": 0.65,
+      "yOffset": 1.1,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_candle_crown",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/scandinavian-cozy/models/sc_candle_crown_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_candle_crown_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.26, 0.72, 0.26],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_ceramic_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_ceramic_table_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_ceramic_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.45, 0.36],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/scandinavian-cozy/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/limewash", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/wide-plank", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/beams-timber", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/post-and-lintel", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_lamp", "type": "procedural", "path": "procedural/lamp-floor", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_rug", "type": "procedural", "path": "procedural/rug", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_plant", "type": "procedural", "path": "procedural/potted-plant", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_bench", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_pale_oak_float", "type": "procedural", "path": "procedural/frame-float", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_white_bevel", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_thin_black", "type": "procedural", "path": "procedural/frame-flat", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-nordic-mallet", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

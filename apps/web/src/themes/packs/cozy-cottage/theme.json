@@ -1,0 +1,463 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "cozy-cottage",
+  "version": "1.0.0",
+  "name": {
+    "en": "Cozy Cottage",
+    "ar": "كوخ دافئ"
+  },
+  "description": {
+    "en": "Butter cream limewash, muted green wainscot, honey wood planks, timber beams, and a warm hearth.",
+    "ar": "جدران كريمية دافئة وإزار أخضر هادئ وأرضية خشبية عسلية وعوارض خشبية مع مدفأة مريحة."
+  },
+  "category": "dreamy",
+  "tags": ["cozy", "cottage", "warm", "home", "family", "hearth", "fireplace", "birthday", "christmas", "winter", "rain", "intimate"],
+  "tagsAr": ["دافئ", "كوخ", "عائلة", "منزل", "مدفأة", "مطر", "شتاء", "عيد ميلاد", "كريسماس"],
+  "occasions": ["birthday", "christmas", "anniversary", "missYou", "custom"],
+  "previewAssetId": "preview",
+  "preview": "themes/cozy-cottage/preview.webp",
+  "palette": {
+    "primary": "#6F7F63",
+    "secondary": "#EFE3C8",
+    "accent": "#8C3B45",
+    "wall": "#EFE3C8",
+    "floor": "#A9713F",
+    "ceiling": "#E5D7BC",
+    "text": "#2E241C",
+    "background": "#EFE3C8"
+  },
+  "materials": {
+    "wallRoughness": 0.92,
+    "floorRoughness": 0.78,
+    "ceilingRoughness": 0.92,
+    "trimRoughness": 0.72,
+    "trimMetalness": 0.04,
+    "secondaryFloorColor": "#8E5B30",
+    "wainscotColor": "#6F7F63",
+    "trimColor": "#704B2E",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.18
+  },
+  "lighting": {
+    "ambient": { "color": "#FFF0DB", "intensity": 0.66 },
+    "key": { "color": "#FFB36B", "intensity": 0.84, "direction": [-0.35, -1, -0.3], "castShadows": false },
+    "artworkSpot": { "color": "#FFEAD0", "intensity": 2.1, "angleDeg": 40, "penumbra": 0.6 },
+    "artworkPool": { "color": "#FFDFB2", "intensity": 0.9, "radius": 1.2, "opacity": 0.3 },
+    "hemisphere": { "sky": "#FFF5E6", "ground": "#7B502C", "intensity": 0.38 },
+    "timeOfDay": ["day", "golden", "dusk"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.1, "keyMultiplier": 0.95 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#DECAB0", "colorBottom": "#F7EBD8" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#DECAB0",
+    "bottomColor": "#F7EBD8",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "kit_cinema",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "limewash",
+    "floorKit": "wide-plank",
+    "ceilingKit": "pitched-cottage",
+    "openingKit": "timber-cottage",
+    "columnKit": "timber-post",
+    "baseboard": { "color": "#6F7F63", "height": 0.14, "depth": 0.03 },
+    "wainscotHeight": 0.9,
+    "columnModuleM": 3.0,
+    "ceilingRibColor": "#6F4C30",
+    "furniture": ["fireplace", "armchair", "bookshelf", "potted-plant", "rug"]
+  },
+  "frames": [
+    {
+      "id": "frame_distressed_wood",
+      "name": { "en": "Distressed Wood", "ar": "خشب عتيق" },
+      "assetId": "frame_distressed_wood",
+      "innerMargin": 0.04,
+      "default": true,
+      "profile": "bevel",
+      "color": "#6A472C",
+      "accentColor": "#8A6140",
+      "matColor": "#FBF5E8",
+      "borderWidth": 0.056,
+      "depth": 0.042,
+      "roughness": 0.72,
+      "metalness": 0.03
+    },
+    {
+      "id": "frame_white_ogee",
+      "name": { "en": "Painted White Ogee", "ar": "أبيض منحوت" },
+      "assetId": "frame_white_ogee",
+      "innerMargin": 0.044,
+      "profile": "ogee",
+      "color": "#FAF6EE",
+      "matColor": "#F4EBD9",
+      "borderWidth": 0.06,
+      "depth": 0.046,
+      "roughness": 0.6,
+      "metalness": 0.02
+    },
+    {
+      "id": "frame_small_brass",
+      "name": { "en": "Small Brass", "ar": "نحاسي صغير" },
+      "assetId": "frame_small_brass",
+      "innerMargin": 0.036,
+      "profile": "stepped",
+      "color": "#9A7738",
+      "accentColor": "#C8A45D",
+      "matColor": "#F8F1E3",
+      "borderWidth": 0.044,
+      "depth": 0.04,
+      "roughness": 0.38,
+      "metalness": 0.52
+    }
+  ],
+  "props": [],
+  "particles": [
+    {
+      "type": "dust-motes",
+      "count": 44,
+      "color": "#FFE7BF",
+      "size": 0.036,
+      "speed": 0.22,
+      "lowEndCount": 16
+    }
+  ],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.17,
+      "footstepStyle": "wood",
+      "noise": {
+        "color": "pink",
+        "filterType": "bandpass",
+        "filterHz": 1150,
+        "q": 0.7,
+        "gain": 0.022,
+        "modHz": 0.12,
+        "modDepth": 0.25
+      },
+      "events": {
+        "kind": "crackle",
+        "minIntervalSec": 0.7,
+        "maxIntervalSec": 2.4,
+        "gain": 0.04
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["single", "corridor", "loop"],
+    "roomHeight": 3.0,
+    "corridorWidth": 2.2,
+    "wallSpacingPerArtwork": 2.0,
+    "ceilingStyle": "flat",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["single", "corridor", "loop"],
+    "roomHeight": 3.0,
+    "corridorWidth": 2.2,
+    "artSpacing": 0.7,
+    "ceilingStyle": "pitched-cottage",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 48,
+    "triangles": 110000,
+    "drawCalls": 120
+  },
+  "models": [
+    {
+      "id": "cc_fireplace",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/cozy-cottage/models/cc_fireplace_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_fireplace_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.80,
+      "colliderHalfExtents": [0.95, 1.20, 0.44],
+      "inspectable": {
+        "name": { "en": "Stone Cottage Hearth", "ar": "مدفأة الكوخ الحجرية" },
+        "note": { "en": "Inspired by rural cottage fireplaces built from rounded fieldstones and a hand-hewn oak mantel for home crafts and warmth.", "ar": "مستوحاة من مواقد الأكواخ الريفية المبنية من الحجر الطبيعي ورف من خشب البلوط لدفء المنزل وحرفه." },
+        "orbitDistance": 3.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_cat",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/cozy-cottage/models/cc_cat_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_cat_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.24, 0.34],
+      "inspectable": {
+        "name": { "en": "Sleeping Hearthside Cat", "ar": "قطة نائمة بجانب المدفأة" },
+        "note": { "en": "Inspired by cozy countryside cottage hearths where a sleeping cat curls up on a hand-braided wool rug.", "ar": "مستوحاة من أجواء الأكواخ الريفية الدافئة حيث تستريح قطة نائمة على بساط صوفي مضفور يدوياً." },
+        "orbitDistance": 1.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_owl",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/cozy-cottage/models/cc_owl_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_owl_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.72, 0.28],
+      "inspectable": {
+        "name": { "en": "Hand-Carved Cottage Owl", "ar": "بومة خشبية منحوتة يدوياً" },
+        "note": { "en": "Inspired by rural woodland woodcarvings made with gouges and honey-stained oak for village home crafts.", "ar": "مستوحاة من المنحوتات الخشبية الريفية المصنوعة يدوياً من خشب البلوط الدافئ." },
+        "orbitDistance": 1.9
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_fox_hare",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_fox_hare_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_fox_hare_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.54, 0.56, 0.32],
+      "inspectable": {
+        "name": { "en": "Carved Woodland Fox and Hare", "ar": "تمثالا الثعلب والأرنب البري المنحوتان" },
+        "note": { "en": "Inspired by countryside folk carvings depicting woodland wildlife paired on a mossy timber plinth.", "ar": "مستوحى من المنحوتات الشعبية الريفية التي تصوّر حيوانات الغابة على قاعدة خشبية." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_spinning_wheel",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_spinning_wheel_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_spinning_wheel_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.46, 0.62, 0.28],
+      "inspectable": {
+        "name": { "en": "Cottage Saxony Spinning Wheel", "ar": "مغزل الصوف الخشبي الريفي" },
+        "note": { "en": "Inspired by historic treadle spinning wheels used in cottage home crafts to twist raw wool into yarn.", "ar": "مستوحى من مغازل الصوف الخشبية التقليدية المستخدمة في الحرف المنزلية لغزل الخيوط." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_butter_churn",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/cozy-cottage/models/cc_butter_churn_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_butter_churn_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.26, 0.66, 0.26],
+      "inspectable": {
+        "name": { "en": "Coopered Oak Butter Churn", "ar": "مخضّة الزبدة الخشبية التقليدية" },
+        "note": { "en": "Inspired by iron-hooped oak stave butter churns crafted by village coopers for everyday farmhouse dairying.", "ar": "مستوحاة من مخضّات الزبدة المصنوعة من ألواح البلوط وأطواق الحديد في المزارع الريفية." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_quilt_stand",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_quilt_stand_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_quilt_stand_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.50, 0.52, 0.24],
+      "inspectable": {
+        "name": { "en": "Heirloom Patchwork Quilt Stand", "ar": "حامل اللحاف المرقّع اليدوي" },
+        "note": { "en": "Inspired by home-crafted patchwork quilts pieced from berry, moss, and cream fabrics on a turned timber rack.", "ar": "مستوحى من ألحفة الترقيع المصنوعة يدوياً بألوان التوت والطحلب والكريم على حامل خشبي مخروط." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_rocking_horse",
+      "role": "statue",
+      "anchor": "courtyard_center",
+      "lod0": "themes/cozy-cottage/models/cc_rocking_horse_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_rocking_horse_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.26, 0.54, 0.64],
+      "inspectable": {
+        "name": { "en": "Carved Wooden Rocking Horse", "ar": "حصان هزاز خشبي منحوت" },
+        "note": { "en": "Inspired by traditional hand-carved wooden rocking horses built on curved bow rockers in cottage workshops.", "ar": "مستوحى من الأحصنة الخشبية الهزازة المنحوتة يدوياً على أقواس خشبية في الورش المنزلية." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_door",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/cozy-cottage/models/cc_door_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_door_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_wingback",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_wingback_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_wingback_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.46, 0.54, 0.44],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_bookshelf",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/cozy-cottage/models/cc_bookshelf_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_bookshelf_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.58, 0.92, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_clock",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/cozy-cottage/models/cc_clock_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_clock_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.30, 1.04, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_tea_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_tea_table_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_tea_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.40, 0.28, 0.40],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_rocker",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/cozy-cottage/models/cc_rocker_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_rocker_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.50, 0.46],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_braided_rug",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_braided_rug_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_braided_rug_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_herbs",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_herbs_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_herbs_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.46, 0.66, 0.22],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_window",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_window_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_window_lod1.glb",
+      "scale": 0.62,
+      "yOffset": 1.05,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_jugs",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/cozy-cottage/models/cc_jugs_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_jugs_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.24, 0.34, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_logbasket",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/cozy-cottage/models/cc_logbasket_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_logbasket_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.24, 0.26],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_oil_lamp",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_oil_lamp_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_oil_lamp_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.18, 0.28, 0.18],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/cozy-cottage/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/limewash", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/wide-plank", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/pitched-cottage", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/timber-post", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/timber-cottage", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_distressed_wood", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_white_ogee", "type": "procedural", "path": "procedural/frame-ogee", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_small_brass", "type": "procedural", "path": "procedural/frame-stepped", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-hearth-rain", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

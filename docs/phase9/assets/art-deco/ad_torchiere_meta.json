@@ -1,0 +1,32 @@
+{
+  "asset_id": "ad_torchiere",
+  "theme_id": "art-deco",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.48,
+    0.48,
+    1.86
+  ],
+  "lod0_tris": 464,
+  "lod1_tris": 464,
+  "lod0_kb": 19.5,
+  "lod1_kb": 19.5,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_GOLDad_glass"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_torchiere_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_torchiere_closeup.png",
+  "elapsed_s": 5.92,
+  "reference_notes": [
+    "Part 2 tall fluted brass & amber-glass Art Deco floor torchiere"
+  ]
+}

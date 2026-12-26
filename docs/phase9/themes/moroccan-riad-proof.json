@@ -1,0 +1,36 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "metrics": [
+    {
+      "themeId": "moroccan-riad",
+      "category": "cultural",
+      "previewKB": 47,
+      "meanWallLuminance": 0.423,
+      "heroPlaced": true,
+      "heroInFrustum": true,
+      "glbExpected": 20,
+      "glbLoaded": 20,
+      "glbFailed": 0,
+      "desktop": {
+        "drawCalls": 27,
+        "triangles": 80729,
+        "textures": 72,
+        "geometries": 46,
+        "heapMB": 14.5,
+        "avgFps": 2,
+        "propsPlaced": 0,
+        "propColliders": 24
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 19,
+        "triangles": 26606,
+        "textures": 24,
+        "heapMB": 10.7,
+        "avgFps": 3
+      }
+    }
+  ],
+  "violations": []
+}

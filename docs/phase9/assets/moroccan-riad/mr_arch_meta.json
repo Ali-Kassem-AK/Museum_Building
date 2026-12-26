@@ -1,0 +1,28 @@
+{
+  "asset_id": "mr_arch",
+  "theme_id": "moroccan-riad",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    3.0,
+    0.44,
+    3.71
+  ],
+  "lod0_tris": 752,
+  "lod1_tris": 752,
+  "lod0_kb": 30.8,
+  "lod1_kb": 22.8,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_arch_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_arch_closeup.png",
+  "elapsed_s": 6.43,
+  "reference_notes": [
+    "Flush plaster piers into green frieze."
+  ]
+}

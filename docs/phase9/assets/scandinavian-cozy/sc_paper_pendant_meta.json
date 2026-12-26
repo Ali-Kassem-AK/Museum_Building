@@ -1,0 +1,28 @@
+{
+  "asset_id": "sc_paper_pendant",
+  "theme_id": "scandinavian-cozy",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.68,
+    0.67,
+    0.9
+  ],
+  "lod0_tris": 120,
+  "lod1_tris": 120,
+  "lod0_kb": 19.6,
+  "lod1_kb": 13.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_paper_pendant_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_paper_pendant_closeup.png",
+  "elapsed_s": 5.6,
+  "reference_notes": [
+    "Scandinavian Cozy B6.8 asset (sc_paper_pendant)."
+  ]
+}

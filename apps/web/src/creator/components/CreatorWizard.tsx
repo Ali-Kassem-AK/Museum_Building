@@ -2,6 +2,10 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from "react-dom";
 import { Redo2, Undo2 } from "lucide-react";
 import {
+  resolveAvatarAppearance,
+  type ResolvedAvatarAppearance,
+} from "@our-museum/shared";
+import {
   Button,
   Card,
   Dialog,
@@ -36,6 +40,7 @@ import {
 import { saveDraftBeforePreview } from "../creatorPersistence.js";
 import { createLocalDraftMediaResolver } from "../localMediaResolver.js";
 import { getThemePackById } from "../themeCatalog.js";
+import { defaultThemeRegistry } from "../../themes/runtime/registry.js";
 import { useAiSuggestions } from "../hooks/useAiSuggestions.js";
 import { useCreatorDraft } from "../hooks/useCreatorDraft.js";
 import { useOwnerGuestbook } from "../hooks/useOwnerGuestbook.js";
@@ -60,6 +65,12 @@ const StepPhotos = lazy(() => import("./StepPhotos.js").then((m) => ({ default: 
 const StepArrange = lazy(() => import("./StepArrange.js").then((m) => ({ default: m.StepArrange })));
 const StepWords = lazy(() => import("./StepWords.js").then((m) => ({ default: m.StepWords })));
 const StepShare = lazy(() => import("./StepShare.js").then((m) => ({ default: m.StepShare })));
+const ThemePreviewModal = lazy(() =>
+  import("./ThemePreviewModal.js").then((m) => ({ default: m.ThemePreviewModal })),
+);
+const CharacterCustomizer = lazy(() =>
+  import("../../avatar/CharacterCustomizer.js").then((m) => ({ default: m.CharacterCustomizer })),
+);
 
 const STEP_HEADING_KEYS: Record<CreatorStepId, MessageKey> = {
   purpose: "creator.purposeHeading",
@@ -93,6 +104,8 @@ export function CreatorWizard() {
   const apiBaseUrl = useMemo(() => getApiBaseUrl(), []);
 
   const [confirmStartFreshRemote, setConfirmStartFreshRemote] = useState(false);
+  const [themePreviewOpen, setThemePreviewOpen] = useState(false);
+  const [characterModalOpen, setCharacterModalOpen] = useState(false);
   const [transitionDir, setTransitionDir] = useState<"fwd" | "back">("fwd");
   const [stepAnnouncement, setStepAnnouncement] = useState("");
   const [topbarTarget, setTopbarTarget] = useState<HTMLElement | null>(null);
@@ -267,8 +280,14 @@ export function CreatorWizard() {
       }
       const mediaResolver = createLocalDraftMediaResolver(creator.storage, voiceMediaByNoteId);
       const rtEndpoints = getRealtimeEndpoints();
+      const hostAvatar = resolveAvatarAppearance(
+        latestDraft.hostCharacter ?? { base: "male" },
+        "male",
+      );
       const hostDisplayName =
-        latestDraft.title.trim().slice(0, 24) || t(locale, "guest.characterHim");
+        hostAvatar.displayName ||
+        latestDraft.title.trim().slice(0, 24) ||
+        t(locale, "guest.characterHim");
       const remotePub = publish.remotePublish;
       const multiplayer =
         apiBaseUrl && rtEndpoints && remotePub && remotePub.active
@@ -277,7 +296,8 @@ export function CreatorWizard() {
               realtimeWsBaseUrl: rtEndpoints.wsUrl.replace(/\/ws$/, ""),
               selfRole: "host" as const,
               displayName: hostDisplayName,
-              characterBase: "male" as const,
+              characterBase: hostAvatar.base,
+              avatar: hostAvatar,
               fetchTicket: (prefs?: { characterBase?: "female" | "male"; displayName?: string }) =>
                 requestOwnerRealtimeTicket(apiBaseUrl, remotePub.museumId, remotePub.ownerToken, prefs),
               fetchVoiceTicket: (displayName?: string) =>
@@ -301,7 +321,15 @@ export function CreatorWizard() {
           themeFrames: theme.frames,
           spotlightColor: theme.lighting.artworkSpot.color,
           mediaResolver,
-          initialCharacter: "male",
+          initialCharacter: hostAvatar.base,
+          initialAvatar: hostAvatar,
+          onSaveLocalAvatar: (next: ResolvedAvatarAppearance) => {
+            creator.commitUndoableDraft("update-character", (prev) => ({
+              ...prev,
+              hostCharacter: next,
+              updatedAt: new Date().toISOString(),
+            }));
+          },
           museumTitle: latestDraft.title.trim() || t(locale, "app.name"),
           ...(multiplayer ? { multiplayer } : {}),
           ...(saveFailed ? { draftFallback: reconciledDraft } : {}),
@@ -604,6 +632,7 @@ export function CreatorWizard() {
                         : { ...prev, themeId, updatedAt: new Date().toISOString() },
                     )
                   }
+                  onOpenPreview3D={activeLayout ? () => setThemePreviewOpen(true) : undefined}
                 />
               )}
 
@@ -673,6 +702,7 @@ export function CreatorWizard() {
                   thumbUrls={creator.thumbUrls}
                   usingMemoryFallback={creator.usingMemoryFallback}
                   onWalkIn3D={() => void handleWalkIn3D()}
+                  onOpenCharacterCustomizer={() => setCharacterModalOpen(true)}
                   apiAvailable={Boolean(apiBaseUrl)}
                   remotePublish={publish.remotePublish}
                   publishState={publish.publishState}
@@ -694,7 +724,7 @@ export function CreatorWizard() {
         </div>
       </div>
 
-      {/* Sticky Bottom Action Bar (Back hidden on Step 1; Continue 65% / Back 35% on phones) */}
+      {/* Sticky Bottom Action Bar (Back hidden on Step 1; Look step shows Theme · Preview in 3D · Continue) */}
       <div className="om-wizard-actionbar">
         <div
           className={
@@ -709,45 +739,155 @@ export function CreatorWizard() {
                 {disabledReason}
               </p>
             )}
-            <div className="om-wizard-actionbar-row">
-              {prevStepId ? (
-                <Button
-                  variant="ghost"
-                  size="md"
-                  className="om-wizard-back-btn"
-                  data-testid="creator-back-btn"
-                  onClick={() => navigateStep(prevStepId)}
-                >
-                  {t(locale, "creator.back")}
-                </Button>
-              ) : null}
+            <div
+              className={
+                draft.currentStep === "theme"
+                  ? "om-wizard-actionbar-row om-wizard-actionbar-row--look"
+                  : "om-wizard-actionbar-row"
+              }
+            >
+              {draft.currentStep === "theme" ? (
+                <>
+                  <div className="om-look-sticky-summary">
+                    <button
+                      type="button"
+                      className="om-ai-text-btn om-look-sticky-back"
+                      data-testid="creator-back-btn"
+                      onClick={() => navigateStep("size")}
+                    >
+                      {t(locale, "creator.back")}
+                    </button>
+                    <span className="om-small om-look-sticky-name" data-testid="look-selected-name">
+                      {(() => {
+                        const th = getThemePackById(draft.themeId);
+                        return locale === "ar" ? th.name.ar ?? th.name.en : th.name.en;
+                      })()}
+                    </span>
+                  </div>
+                  <div className="om-look-sticky-actions">
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      data-testid="theme-preview-3d-btn"
+                      disabled={!activeLayout}
+                      onClick={() => setThemePreviewOpen(true)}
+                    >
+                      {t(locale, "creator.themePreviewBtn")}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      data-testid="creator-next-btn"
+                      onPointerEnter={preloadNextStep}
+                      onTouchStart={preloadNextStep}
+                      onClick={() => navigateStep("upload")}
+                    >
+                      {t(locale, "creator.next")}
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {prevStepId ? (
+                    <Button
+                      variant="ghost"
+                      size="md"
+                      className="om-wizard-back-btn"
+                      data-testid="creator-back-btn"
+                      onClick={() => navigateStep(prevStepId)}
+                    >
+                      {t(locale, "creator.back")}
+                    </Button>
+                  ) : null}
 
-              {nextStepId ? (
-                <Button
-                  variant={
-                    draft.currentStep === "upload" && draft.artworks.length === 0
-                      ? "secondary"
-                      : "primary"
-                  }
-                  size="lg"
-                  disabled={!canGoNext}
-                  className={
-                    prevStepId
-                      ? "om-wizard-next-btn"
-                      : "om-wizard-next-btn om-wizard-next-btn--solo"
-                  }
-                  data-testid="creator-next-btn"
-                  onPointerEnter={preloadNextStep}
-                  onTouchStart={preloadNextStep}
-                  onClick={() => navigateStep(nextStepId)}
-                >
-                  {t(locale, "creator.next")}
-                </Button>
-              ) : null}
+                  {nextStepId ? (
+                    <Button
+                      variant={
+                        draft.currentStep === "upload" && draft.artworks.length === 0
+                          ? "secondary"
+                          : "primary"
+                      }
+                      size="lg"
+                      disabled={!canGoNext}
+                      className={
+                        prevStepId
+                          ? "om-wizard-next-btn"
+                          : "om-wizard-next-btn om-wizard-next-btn--solo"
+                      }
+                      data-testid="creator-next-btn"
+                      onPointerEnter={preloadNextStep}
+                      onTouchStart={preloadNextStep}
+                      onClick={() => navigateStep(nextStepId)}
+                    >
+                      {t(locale, "creator.next")}
+                    </Button>
+                  ) : null}
+                </>
+              )}
             </div>
           </div>
         </div>
       </div>
+
+      {/* Live 3D Theme Preview Modal (Section 5.2 — single lazy WebGL context) */}
+      {themePreviewOpen && activeLayout && (
+        <Suspense fallback={null}>
+          <ThemePreviewModal
+            open={themePreviewOpen}
+            locale={locale}
+            themes={defaultThemeRegistry.getManifestEntries()}
+            initialThemeId={draft.themeId}
+            layout={activeLayout}
+            artworks={buildMuseumArtworksFromDraft({
+              ...draft,
+              layout: activeLayout,
+              artworks: reconcileArtworksWithLayout(draft.artworks, activeLayout),
+            })}
+            mediaResolver={createLocalDraftMediaResolver(creator.storage, {})}
+            onUseTheme={(nextId) => {
+              creator.commitUndoableDraft("select-theme", (prev) =>
+                prev.themeId === nextId
+                  ? prev
+                  : { ...prev, themeId: nextId, updatedAt: new Date().toISOString() },
+              );
+            }}
+            onClose={() => setThemePreviewOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* Creator Character Customizer Modal (Section 7.4 — single lazy WebGL context, portaled above app header) */}
+      {characterModalOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="om-avatar-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t(locale, "avatar.yourCharacter")}
+          >
+            <div className="om-avatar-modal-frame">
+              <Suspense fallback={<StepLoadingFallback label={t(locale, "avatar.yourCharacter")} />}>
+                <CharacterCustomizer
+                  locale={locale}
+                  mode="creator"
+                  initialValue={resolveAvatarAppearance(draft.hostCharacter ?? { base: "male" }, "male")}
+                  subtitle={t(locale, "avatar.customizeHint")}
+                  onClose={() => setCharacterModalOpen(false)}
+                  onConfirm={(next) => {
+                    creator.commitUndoableDraft("update-character", (prev) => ({
+                      ...prev,
+                      hostCharacter: next,
+                      updatedAt: new Date().toISOString(),
+                    }));
+                    setCharacterModalOpen(false);
+                  }}
+                />
+              </Suspense>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {/* Confirmation Dialog before discarding local recovery credentials for a published cloud museum */}
       <Dialog

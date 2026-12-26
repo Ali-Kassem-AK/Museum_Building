@@ -1,0 +1,28 @@
+{
+  "asset_id": "gg_wall",
+  "theme_id": "grand-gallery",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    3.0,
+    0.27,
+    4.6
+  ],
+  "lod0_tris": 528,
+  "lod1_tris": 528,
+  "lod0_kb": 32.6,
+  "lod1_kb": 24.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_wall_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_wall_closeup.png",
+  "elapsed_s": 8.07,
+  "reference_notes": [
+    "Grand Classic Gallery B6.1 architectural module (gg_wall)."
+  ]
+}

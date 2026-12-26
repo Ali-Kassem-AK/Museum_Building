@@ -1,0 +1,469 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "gothic-cathedral",
+  "version": "1.0.0",
+  "name": {
+    "en": "Gothic Cathedral",
+    "ar": "الكاتدرائية القوطية"
+  },
+  "description": {
+    "en": "Tall ashlar stone nave, ribbed vaults, pointed arches, abstract geometric stained glass, and warm art pools.",
+    "ar": "قاعة حجرية شاهقة بأقواس مدببة وقبوات مضلعة وزجاج هندسي ملون وإضاءة دافئة على الصور."
+  },
+  "category": "classic",
+  "tags": ["classic", "gothic", "cathedral", "stone", "arches", "stained-glass", "dramatic", "medieval", "vault", "europe", "dark"],
+  "tagsAr": ["كلاسيكي", "قوطي", "كاتدرائية", "حجر", "أقواس", "زجاج ملون", "أوروبا", "تاريخي"],
+  "occasions": ["anniversary", "christmas", "custom"],
+  "previewAssetId": "preview",
+  "preview": "themes/gothic-cathedral/preview.webp",
+  "palette": {
+    "primary": "#8D877E",
+    "secondary": "#5F5A54",
+    "accent": "#2F4B7C",
+    "wall": "#8D877E",
+    "floor": "#5F5A54",
+    "ceiling": "#7A7671",
+    "text": "#23211E",
+    "background": "#56534F"
+  },
+  "materials": {
+    "wallRoughness": 0.92,
+    "floorRoughness": 0.86,
+    "ceilingRoughness": 0.94,
+    "trimRoughness": 0.84,
+    "trimMetalness": 0.08,
+    "secondaryFloorColor": "#4D4842",
+    "trimColor": "#756F67",
+    "aoBandHeightM": 0.28,
+    "aoDarkenAmount": 0.2
+  },
+  "lighting": {
+    "ambient": { "color": "#DCE5F2", "intensity": 0.72 },
+    "key": { "color": "#F0F2F8", "intensity": 0.92, "direction": [-0.35, -1, -0.4], "castShadows": false },
+    "artworkSpot": { "color": "#FFF0CE", "intensity": 2.5, "angleDeg": 36, "penumbra": 0.58 },
+    "artworkPool": { "color": "#FFEDC4", "intensity": 1.15, "radius": 1.4, "opacity": 0.42 },
+    "hemisphere": { "sky": "#CCD8EA", "ground": "#666058", "intensity": 0.48 },
+    "floorDecalPattern": "stained-glass",
+    "floorDecalTints": ["#2F4B7C", "#7E2634", "#D8A54B"],
+    "timeOfDay": ["day", "dusk"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.18, "keyMultiplier": 1.0 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#3B4A66", "colorBottom": "#8C98AB" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#3B4A66",
+    "bottomColor": "#8C98AB",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_bench",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "stone-ashlar",
+    "floorKit": "flagstone",
+    "ceilingKit": "vault-ribbed",
+    "openingKit": "pointed-arch",
+    "columnKit": "compound-gothic",
+    "baseboard": { "color": "#5F5A54", "height": 0.18, "depth": 0.04 },
+    "cornice": { "color": "#6E6A66", "height": 0.24 },
+    "columnModuleM": 3.0,
+    "ceilingRibColor": "#4F4B47",
+    "stainedGlassColors": ["#2F4B7C", "#7E2634"],
+    "furniture": ["candelabrum", "bench"]
+  },
+  "frames": [
+    {
+      "id": "frame_dark_oak_pointed",
+      "name": { "en": "Dark Oak", "ar": "بلوط داكن" },
+      "assetId": "frame_dark_oak_pointed",
+      "innerMargin": 0.042,
+      "default": true,
+      "profile": "bevel",
+      "color": "#2E2219",
+      "accentColor": "#4B3829",
+      "matColor": "#ECE6DA",
+      "borderWidth": 0.06,
+      "depth": 0.046,
+      "roughness": 0.66,
+      "metalness": 0.06,
+      "topMoulding": true
+    },
+    {
+      "id": "frame_iron_flat",
+      "name": { "en": "Iron Flat", "ar": "حديد مسطح" },
+      "assetId": "frame_iron_flat",
+      "innerMargin": 0.036,
+      "profile": "flat",
+      "color": "#343538",
+      "matColor": "#EAE6DF",
+      "borderWidth": 0.042,
+      "depth": 0.036,
+      "roughness": 0.52,
+      "metalness": 0.44
+    },
+    {
+      "id": "frame_pale_stone",
+      "name": { "en": "Pale Stone", "ar": "حجر فاتح" },
+      "assetId": "frame_pale_stone",
+      "innerMargin": 0.04,
+      "profile": "stepped",
+      "color": "#CEC7BC",
+      "matColor": "#F5F2EC",
+      "borderWidth": 0.056,
+      "depth": 0.044,
+      "roughness": 0.84,
+      "metalness": 0.02
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_candelabrum",
+      "kind": "candelabrum",
+      "assetId": "prop_candelabrum",
+      "placement": "corner",
+      "density": 0.85,
+      "maxPerRoom": 2,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#343538",
+      "accentColor": "#FFE4A8",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_bench",
+      "kind": "bench",
+      "assetId": "prop_bench",
+      "placement": "centerOfRoom",
+      "density": 0.85,
+      "maxPerRoom": 1,
+      "roomKinds": ["hall", "gallery", "lobby"],
+      "color": "#4A3525",
+      "accentColor": "#2E2219",
+      "hasCollider": true
+    }
+  ],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.16,
+      "footstepStyle": "stone",
+      "drone": { "freqs": [98.0, 146.83, 196.0], "wave": "sine", "filterHz": 320, "gain": 0.042 },
+      "noise": { "color": "brown", "filterType": "lowpass", "filterHz": 260, "gain": 0.015 }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["corridor", "hubSpoke"],
+    "roomHeight": 6.0,
+    "corridorWidth": 3.0,
+    "wallSpacingPerArtwork": 2.7,
+    "ceilingStyle": "vaulted",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["corridor", "hubSpoke"],
+    "roomHeight": 6.0,
+    "corridorWidth": 3.0,
+    "artSpacing": 1.3,
+    "ceilingStyle": "vault-ribbed",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 44,
+    "triangles": 110000,
+    "drawCalls": 120
+  },
+  "models": [
+    {
+      "id": "go_rose",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/gothic-cathedral/models/go_rose_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_rose_lod1.glb",
+      "scale": 0.86,
+      "smallRoomScale": 0.68,
+      "colliderHalfExtents": [1.10, 1.50, 0.34],
+      "inspectable": {
+        "name": { "en": "Stained Glass Rose Window", "ar": "نافذة الوردة الزجاجية" },
+        "note": { "en": "Inspired by 12th-century French Gothic pointed arches, rib vaults, and radial stone tracery.", "ar": "مستوحاة من الأقواس المدببة والأقبية المضلعة والزخارف الحجرية في العمارة القوطية بالقرن الثاني عشر في فرنسا." },
+        "orbitDistance": 3.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_griffin_l",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/gothic-cathedral/models/go_griffin_l_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_griffin_l_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.68, 0.56],
+      "inspectable": {
+        "name": { "en": "Carved Stone Griffin (West)", "ar": "غريفون حجري منحوت (غرب)" },
+        "note": { "en": "Inspired by heraldic stone beasts with layered wings carved by medieval cathedral masons.", "ar": "مستوحى من المنحوتات الحجرية الأسطورية ذات الأجنحة المتدرجة التي أبدعها بنّاؤو العصور الوسطى." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_griffin_r",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/gothic-cathedral/models/go_griffin_r_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_griffin_r_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.68, 0.56],
+      "inspectable": {
+        "name": { "en": "Carved Stone Griffin (East)", "ar": "غريفون حجري منحوت (شرق)" },
+        "note": { "en": "Inspired by paired heraldic limestone guardians flanking arched medieval stone halls.", "ar": "مستوحى من أزواج التماثيل الحجرية الحارسة على جانبي القاعات القوطية المقوّسة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_gargoyles",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/gothic-cathedral/models/go_gargoyles_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_gargoyles_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.68, 0.78, 0.34],
+      "inspectable": {
+        "name": { "en": "Stone Gargoyles on Corbels", "ar": "منحوتات الجرجول الحجرية على كوابيل" },
+        "note": { "en": "Inspired by medieval architectural rainwater spouts and carved corbel grotesques.", "ar": "مستوحاة من المنحوتات المعمارية الحجرية التي كانت تزيّن المزاريب والكوابيل في العصور الوسطى." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_knight_armor",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_knight_armor_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_knight_armor_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.38, 1.02, 0.38],
+      "inspectable": {
+        "name": { "en": "Fluted Gothic Plate Armor", "ar": "درع فارس قوطي مضلّع" },
+        "note": { "en": "Inspired by 15th-century European fluted steel armor displayed on an oak stand.", "ar": "مستوحى من دروع الفولاذ المضلعة في القرن الخامس عشر المعروضة على قاعدة من خشب البلوط." },
+        "orbitDistance": 2.5
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_heraldic_lion",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_heraldic_lion_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_heraldic_lion_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.36, 0.78, 0.44],
+      "inspectable": {
+        "name": { "en": "Heraldic Limestone Lion", "ar": "أسد الشعارات الحجري" },
+        "note": { "en": "Inspired by medieval civic stone lions supporting a shield with original geometric arms.", "ar": "مستوحى من الأسود الحجرية المدنية في العصور الوسطى التي تحمل درعاً بنقوش هندسية مبتكرة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_masons_table",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_masons_table_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_masons_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.64, 0.56, 0.38],
+      "inspectable": {
+        "name": { "en": "Stone Masons' Tools Table", "ar": "طاولة أدوات البنّائين الحجريين" },
+        "note": { "en": "Inspired by medieval master masons' workshops using compasses, squares, and chisels to lay out rib vaults.", "ar": "مستوحاة من ورش البنّائين في العصور الوسطى حيث استُخدمت الفرجارات والمطارق والأزاميل لنحت العقود المضلعة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_illuminated_book",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/gothic-cathedral/models/go_illuminated_book_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_illuminated_book_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.72, 0.30],
+      "inspectable": {
+        "name": { "en": "Illuminated Folio on Lectern", "ar": "مخطوطة مزخرفة على حامل خشبي" },
+        "note": { "en": "Inspired by medieval gilded parchment books decorated with purely abstract geometric borders.", "ar": "مستوحاة من المخطوطات المذهبة في العصور الوسطى والمزينة بإطارات هندسية مجردة بالكامل." },
+        "orbitDistance": 1.9
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_pier",
+      "role": "arch_column",
+      "anchor": "column_module",
+      "lod0": "themes/gothic-cathedral/models/go_pier_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_pier_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 10,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_lancet",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/gothic-cathedral/models/go_lancet_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_lancet_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_iron_gate",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_iron_gate_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_iron_gate_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.68, 1.05, 0.14],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_chandelier",
+      "role": "furniture",
+      "anchor": "ceiling_center",
+      "lod0": "themes/gothic-cathedral/models/go_chandelier_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_chandelier_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -0.96,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_candle_stand",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/gothic-cathedral/models/go_candle_stand_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_candle_stand_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.28, 0.80, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_pew",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_pew_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_pew_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.84, 0.55, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_lectern",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/gothic-cathedral/models/go_lectern_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_lectern_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.32, 0.62, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_trefoil_relief",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_trefoil_relief_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_trefoil_relief_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.32, 0.78, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_oak_chest",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_oak_chest_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_oak_chest_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.68, 0.38, 0.32],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_brazier_iron",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/gothic-cathedral/models/go_brazier_iron_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_brazier_iron_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.68, 0.36],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_capital_fragment",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/gothic-cathedral/models/go_capital_fragment_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_capital_fragment_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "go_vault",
+      "role": "arch_column",
+      "anchor": "ceiling_center",
+      "lod0": "themes/gothic-cathedral/models/go_vault_lod0.glb",
+      "lod1": "themes/gothic-cathedral/models/go_vault_lod1.glb",
+      "scale": 0.9,
+      "yOffset": -0.25,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/gothic-cathedral/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/stone-ashlar", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/flagstone", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/vault-ribbed", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/compound-gothic", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/pointed-arch", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_candelabrum", "type": "procedural", "path": "procedural/candelabrum", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_bench", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_dark_oak_pointed", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_iron_flat", "type": "procedural", "path": "procedural/frame-flat", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_pale_stone", "type": "procedural", "path": "procedural/frame-stepped", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-stone-drone", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

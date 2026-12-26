@@ -1,0 +1,28 @@
+{
+  "asset_id": "mr_teatray",
+  "theme_id": "moroccan-riad",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.72,
+    0.72,
+    0.68
+  ],
+  "lod0_tris": 222,
+  "lod1_tris": 222,
+  "lod0_kb": 22.0,
+  "lod1_kb": 14.6,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_teatray_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_teatray_closeup.png",
+  "elapsed_s": 5.79,
+  "reference_notes": [
+    "Moroccan Riad B6.12 asset (mr_teatray); no statues."
+  ]
+}

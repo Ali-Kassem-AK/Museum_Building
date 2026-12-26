@@ -1,0 +1,28 @@
+{
+  "asset_id": "ad_frame_3",
+  "theme_id": "art-deco",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.212,
+    0.082,
+    0.912
+  ],
+  "lod0_tris": 352,
+  "lod1_tris": 352,
+  "lod0_kb": 23.8,
+  "lod1_kb": 17.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_frame_3_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_frame_3_closeup.png",
+  "elapsed_s": 6.05,
+  "reference_notes": [
+    "Art Deco B6.7 asset (ad_frame_3)."
+  ]
+}

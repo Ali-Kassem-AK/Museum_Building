@@ -107,13 +107,38 @@
       "required": ["base"],
       "properties": {
         "base": { "enum": ["male", "female"] },
-        "presetId": { "$ref": "#/$defs/id" },
-        "skinTone": { "$ref": "#/$defs/color" },
-        "hairStyleId": { "$ref": "#/$defs/id" },
-        "hairColor": { "$ref": "#/$defs/color" },
-        "outfitId": { "$ref": "#/$defs/id" },
-        "outfitColor": { "$ref": "#/$defs/color" },
-        "displayName": { "type": "string", "maxLength": 30 }
+        "presetId": {
+          "enum": [
+            "m-gallery-evening", "m-weekend", "m-classic", "m-soft", "m-bold", "m-winter",
+            "f-gallery-evening", "f-weekend", "f-classic", "f-soft", "f-bold", "f-winter",
+            "boy_01", "girl_01"
+          ]
+        },
+        "skinTone": {
+          "enum": ["#F6D9C4", "#EBC2A0", "#DDA87E", "#C68B62", "#A86F4C", "#8A5538", "#6B3F2A", "#4A2C1E"]
+        },
+        "hairStyleId": {
+          "enum": [
+            "m-short-crop", "m-side-part", "m-curly", "m-waves-medium", "m-buzz",
+            "f-long-straight", "f-bob", "f-ponytail", "f-curly-full", "f-bun", "f-hijab"
+          ]
+        },
+        "hairColor": {
+          "enum": ["#141110", "#2E1F16", "#5A3A24", "#8A5A32", "#B98B4E", "#D9BE86", "#8E3B22", "#9A9790"]
+        },
+        "outfitId": {
+          "enum": [
+            "m-knit-trousers", "m-blazer", "m-shirt-rolled", "m-long-coat", "m-hoodie",
+            "f-midi-dress", "f-blouse-trousers", "f-long-coat", "f-knit-skirt", "f-abaya-modern"
+          ]
+        },
+        "outfitColor": {
+          "enum": ["#1D1B19", "#F2EEE6", "#8E2F2F", "#2F4B6E", "#3F5E4A", "#B07D3A", "#6D5A7E", "#A8626A", "#5C6B73", "#C9B79C"]
+        },
+        "hijabColor": {
+          "enum": ["#1D1B19", "#F2EEE6", "#8E2F2F", "#2F4B6E", "#3F5E4A", "#B07D3A", "#6D5A7E", "#A8626A", "#5C6B73", "#C9B79C"]
+        },
+        "displayName": { "type": "string", "maxLength": 24 }
       }
     },
 

@@ -1,0 +1,33 @@
+{
+  "asset_id": "egy_sphinx",
+  "theme_id": "egyptian-temple",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.935,
+    2.106,
+    1.482
+  ],
+  "lod0_tris": 11615,
+  "lod1_tris": 3455,
+  "lod0_kb": 153.6,
+  "lod1_kb": 60.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 30,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_GLAZE_COBALTegy_lapis",
+    "M_GOLD",
+    "M_SANDSTONE"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_sphinx_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_sphinx_closeup.png",
+  "elapsed_s": 16.42,
+  "reference_notes": [
+    "Part 2 + B6.9 couchant 1.8 m royal sandstone sphinx with striped nemes"
+  ]
+}

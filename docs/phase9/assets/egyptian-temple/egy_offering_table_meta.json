@@ -1,0 +1,28 @@
+{
+  "asset_id": "egy_offering_table",
+  "theme_id": "egyptian-temple",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.08,
+    0.82,
+    0.82
+  ],
+  "lod0_tris": 968,
+  "lod1_tris": 408,
+  "lod0_kb": 45.1,
+  "lod1_kb": 22.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_max_lod1_kb": 40,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_offering_table_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_offering_table_closeup.png",
+  "elapsed_s": 1.28,
+  "reference_notes": [
+    "Original Egyptian Temple stylized-realism asset (egy_offering_table) following Part B6.9."
+  ]
+}

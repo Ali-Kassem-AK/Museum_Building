@@ -1,0 +1,36 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "metrics": [
+    {
+      "themeId": "cozy-cottage",
+      "category": "dreamy",
+      "previewKB": 29,
+      "meanWallLuminance": 0.617,
+      "heroPlaced": true,
+      "heroInFrustum": true,
+      "glbExpected": 20,
+      "glbLoaded": 20,
+      "glbFailed": 0,
+      "desktop": {
+        "drawCalls": 22,
+        "triangles": 79483,
+        "textures": 75,
+        "geometries": 36,
+        "heapMB": 15.4,
+        "avgFps": 2,
+        "propsPlaced": 0,
+        "propColliders": 33
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 16,
+        "triangles": 18283,
+        "textures": 20,
+        "heapMB": 14.5,
+        "avgFps": 4
+      }
+    }
+  ],
+  "violations": []
+}

@@ -1,0 +1,28 @@
+{
+  "asset_id": "go_iron_gate",
+  "theme_id": "gothic-cathedral",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.6,
+    0.062,
+    1.84
+  ],
+  "lod0_tris": 486,
+  "lod1_tris": 486,
+  "lod0_kb": 20.3,
+  "lod1_kb": 16.5,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 6000,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 90,
+  "budget_max_lod1_kb": 40,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_iron_gate_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_iron_gate_closeup.png",
+  "elapsed_s": 6.14,
+  "reference_notes": [
+    "Gothic Cathedral B6.4 asset (go_iron_gate); no religious figures."
+  ]
+}

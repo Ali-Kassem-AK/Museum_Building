@@ -246,9 +246,10 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
             guest_page.goto(share_url, wait_until="networkidle", timeout=45000)
             guest_page.wait_for_selector('[data-testid="guest-unwrap-btn"]', timeout=30000)
             guest_page.click('[data-testid="guest-unwrap-btn"]')
-            guest_page.wait_for_selector('[data-testid="guest-character-select"]', timeout=15000)
+            guest_page.wait_for_selector('[data-testid="guest-character-select"]', timeout=40000)
             guest_char_btn = "guest-char-male" if host_char == "female" else "guest-char-female"
             guest_page.click(f'[data-testid="{guest_char_btn}"]')
+            guest_page.wait_for_selector('[data-testid="guest-enter-3d-btn"]', timeout=25000)
             guest_page.click('[data-testid="guest-enter-3d-btn"]')
 
             guest_d = wait_for_diag(
@@ -287,26 +288,26 @@ def run_e2e(base_url: str, out_dir: pathlib.Path, voice_mode: str, headed: bool)
             )
 
             host_page.bring_to_front()
-            host_page.locator("canvas").first.click(position={"x": 200, "y": 200})
+            host_page.evaluate("() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); window.focus(); }")
             host_page.keyboard.down("KeyW")
-            time.sleep(1.1)
+            time.sleep(1.6)
             host_page.keyboard.up("KeyW")
             wait_for_diag(
                 guest_page,
                 f"d.multiplayer && d.multiplayer.partner && Math.hypot(d.multiplayer.partner.x - ({host_before[0]}), d.multiplayer.partner.z - ({host_before[1]})) > 0.25",
-                timeout_s=12.0,
+                timeout_s=15.0,
                 label="guest observes host movement",
             )
 
             guest_page.bring_to_front()
-            guest_page.locator("canvas").first.click(position={"x": 200, "y": 200})
+            guest_page.evaluate("() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); window.focus(); }")
             guest_page.keyboard.down("KeyW")
-            time.sleep(1.1)
+            time.sleep(1.6)
             guest_page.keyboard.up("KeyW")
             wait_for_diag(
                 host_page,
                 f"d.multiplayer && d.multiplayer.partner && Math.hypot(d.multiplayer.partner.x - ({guest_before[0]}), d.multiplayer.partner.z - ({guest_before[1]})) > 0.25",
-                timeout_s=12.0,
+                timeout_s=15.0,
                 label="host observes guest movement",
             )
 

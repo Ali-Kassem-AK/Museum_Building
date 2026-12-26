@@ -1,0 +1,34 @@
+{
+  "asset_id": "tr_saz",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.36,
+    0.34,
+    1.3
+  ],
+  "lod0_tris": 2272,
+  "lod1_tris": 1152,
+  "lod0_kb": 55.1,
+  "lod1_kb": 36.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_CEDAR",
+    "M_LIMESTONEtr_ivory",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_saz_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_saz_closeup.png",
+  "elapsed_s": 5.83,
+  "reference_notes": [
+    "Part 3.4 long-necked lute (saz) on walnut display stand"
+  ]
+}

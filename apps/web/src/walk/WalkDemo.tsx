@@ -11,17 +11,39 @@ import {
 } from "react";
 import { ArrowLeft, Eye, Menu, Mic, MicOff, X } from "lucide-react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import type * as THREE from "three";
-import type {
-  GuestbookEntry,
-  MuseumArtwork,
-  MuseumCollider,
-  MuseumEmoteId,
-  MuseumWallText,
+import * as THREE from "three";
+import {
+  HOLD_HANDS_REQUEST_MAX_DIST_M,
+  MUSEUM_EMOTE_DURATIONS_MS,
+  MUSEUM_RT_EMOTE_COOLDOWN_MS,
+  resolveAvatarAppearance,
+  switchAvatarBase,
+  type GuestbookEntry,
+  type MuseumArtwork,
+  type MuseumCollider,
+  type MuseumEmoteId,
+  type MuseumRtHoldState,
+  type MuseumWallText,
+  type ResolvedAvatarAppearance,
 } from "@our-museum/shared";
-import { Button, ProgressBar, t, useLowEndMode } from "@our-museum/ui";
-import { useAppStore } from "../store.js";
+import { Button, InlineAlert, ProgressBar, t, useLowEndMode } from "@our-museum/ui";
+import { generateLayout } from "@our-museum/layout";
+import { useAppStore, type GeneratedWalkSession } from "../store.js";
 import "./hud.css";
+import { generateDemoArtworksForLayout } from "../artwork/demoArtworks.js";
+import { resolveHostSpawn } from "./generatedLayoutMeshData.js";
+import { buildThemePropsAndColliders, type BenchSeatSpec } from "../themes/kit/props.js";
+import { resolveThemeAnchorPlacements } from "../themes/kit/anchorPlacement.js";
+import type { GlbModelPlacement } from "../themes/kit/ThemeGlbLayer.js";
+import {
+  computeInspectCameraPosition,
+  SculptureCloserModal,
+  type InspectOrbitState,
+} from "./SculptureCloserModal.js";
+import { hasClearLineOfSight, SIT_STANDUP_SEC } from "../avatar/emoteAnimations.js";
+import { ThemeAudioEngine } from "../themes/runtime/audioEngine.js";
+import { useThemePack } from "../themes/runtime/loader.js";
+import { getThemeGlbDiagnostics } from "../themes/runtime/glbAssetLoader.js";
 import type {
   ArtworkDiagnosticsSnapshot,
   ArtworkSystemBridge,
@@ -99,6 +121,12 @@ const GuestbookModal = lazy(() =>
     default: m.GuestbookModal,
   })),
 );
+
+const CharacterCustomizer = lazy(() =>
+  import("../avatar/CharacterCustomizer.js").then((m) => ({
+    default: m.CharacterCustomizer,
+  })),
+);
 import { copyText } from "../lib/clipboard.js";
 import { average } from "../lib/endpoints.js";
 import {
@@ -111,11 +139,25 @@ import {
   type CharacterAnimState,
   type CharacterPose,
 } from "./characterAnimation.js";
-import { CharacterRig } from "./CharacterRig.js";
+import {
+  CharacterRig,
+  type HoldHandsPoseContext,
+  type LocalEmotePlaybackState,
+} from "./CharacterRig.js";
 import { HudMenuSheet } from "./HudMenuSheet.js";
+import { ReactionsSheet, type HoldHandsDisableReason } from "./ReactionsSheet.js";
 import { PHASE1_TEST_ROOM } from "./testRoomFixture.js";
+import {
+  AdaptiveQualityMonitor,
+  detectDeviceQualityTier,
+  getQualityTierConfig,
+  loadGraphicsPreference,
+  resolveEffectiveQualityTier,
+  saveGraphicsPreference,
+  type GraphicsPreference,
+  type QualityTier,
+} from "./qualityTier.js";
 import { TouchJoystick } from "./TouchControls.js";
-import { WalkAudioEngine } from "./walkAudio.js";
 import {
   MOUSE_LOOK_SENSITIVITY,
   TOUCH_LOOK_SENSITIVITY,
@@ -191,6 +233,14 @@ declare global {
       snapshot: WalkStepSnapshot;
       animState: CharacterAnimState;
       characterBase: CharacterBase;
+      localAvatar?: ResolvedAvatarAppearance;
+      localEmote?: MuseumEmoteId | null;
+      holdState?: MuseumRtHoldState | null;
+      triggerEmote?: (emoteId: MuseumEmoteId) => void;
+      requestHoldHands?: () => void;
+      respondHoldHands?: (requestId: string, accept: boolean) => void;
+      cancelHoldHands?: () => void;
+      endHoldHands?: () => void;
       audio: { muted: boolean; unlocked: boolean; footstepsPlayed: number };
       perf: WalkPerfSnapshot;
       pointerLocked: boolean;
@@ -209,6 +259,29 @@ declare global {
         seed: number | string;
       } | null;
       artwork: ArtworkDiagnosticsSnapshot | null;
+      theme?: {
+        requestedId: string;
+        activeId: string;
+        status: string;
+        isFallback: boolean;
+        propCount: number;
+        skippedPropCount: number;
+        propColliderCount: number;
+        heroPlaced?: boolean;
+        heroPosition?: [number, number, number] | null;
+        heroInFrustum?: boolean;
+        glb?: ReturnType<typeof getThemeGlbDiagnostics>;
+      } | null;
+      setCaptureTheme?: (themeId: string) => void;
+      quality?: {
+        preference: GraphicsPreference;
+        detectedTier: QualityTier;
+        effectiveTier: QualityTier;
+        dpr: [number, number];
+        maxArtworkTexturePx: number;
+        useLambertMaterials: boolean;
+        adaptiveDrops: number;
+      };
       lookCloserOpen: boolean;
       wallTexts?: WallTextDiagnosticsSnapshot | null;
       guestbook?: {
@@ -220,12 +293,50 @@ declare global {
       openGuestbook?: () => void;
       layoutSlots?: Array<{
         id: string;
+        roomId?: string;
         kind: string;
         special?: string;
         position: [number, number, number];
         rotationY: number;
       }>;
-      setPlayerPose?: (pose: { x: number; z: number; yawRad?: number }) => void;
+      layoutRooms?: Array<{
+        id: string;
+        kind: string;
+        minX: number;
+        maxX: number;
+        minZ: number;
+        maxZ: number;
+        height: number;
+      }>;
+      layoutDoors?: Array<{
+        position: [number, number, number];
+        width: number;
+        roomIds: string[];
+      }>;
+      setPlayerPose?: (pose: { x: number; z: number; yawRad?: number; pitchRad?: number }) => void;
+      setGraphicsPreference?: (pref: GraphicsPreference) => void;
+      inspectScene?: () => {
+        cameraPos: [number, number, number];
+        totalMeshes: number;
+        visibleMeshes: Array<{
+          name: string;
+          type: string;
+          count: number;
+          inFrustum: boolean;
+          frustumCulled: boolean;
+          hasBoundingSphere: boolean;
+          sphereRadius: number;
+          triangles: number;
+        }>;
+        glbGroups: Array<{
+          name: string;
+          visible: boolean;
+          scale: number;
+          meshCount: number;
+          inFrustum: boolean;
+          worldDist: number;
+        }>;
+      } | null;
       openArtworkById?: (artworkId: string) => boolean;
       toggleVideoPlay?: (surfaceId: string) => boolean;
       toggleVideoMute?: (surfaceId: string) => boolean;
@@ -374,6 +485,8 @@ function TestRoomGeometry() {
 
 function WalkRigLoop({
   characterBase,
+  localAvatar,
+  useLambertMaterials,
   targetFov,
   targetFar,
   colliders,
@@ -383,46 +496,79 @@ function WalkRigLoop({
   audioRef,
   walkStateRef,
   animPoseRef,
+  localEmoteRef,
+  holdPoseRef,
+  benchesRef,
+  onEmoteAutoEnded,
+  onHoldWallBlocked,
+  holdStatusRef,
+  remoteRegistryRef,
+  layoutWallsRef,
+  layoutDoorsRef,
   perfRef,
   debugOpen,
   onPerfSample,
   mpClientRef,
   forceLocalVisibleRef,
   sceneBridgeRef,
+  inspectOrbitRef,
+  captureEyeHeightM,
   onFirstFrame,
+  adaptiveMonitorRef,
+  onAdaptiveStepDown,
 }: {
   characterBase: CharacterBase;
+  localAvatar: ResolvedAvatarAppearance;
+  useLambertMaterials: boolean;
   targetFov: number;
   targetFar: number;
   colliders: readonly MuseumCollider[];
   controllerRef: MutableRefObject<WalkController>;
   inputRef: MutableRefObject<WalkInputController>;
   animatorRef: MutableRefObject<CharacterAnimator>;
-  audioRef: MutableRefObject<WalkAudioEngine>;
+  audioRef: MutableRefObject<ThemeAudioEngine>;
   walkStateRef: MutableRefObject<WalkStepSnapshot>;
   animPoseRef: MutableRefObject<CharacterPose>;
+  localEmoteRef: MutableRefObject<LocalEmotePlaybackState>;
+  holdPoseRef: MutableRefObject<HoldHandsPoseContext>;
+  benchesRef: MutableRefObject<readonly BenchSeatSpec[]>;
+  onEmoteAutoEnded: () => void;
+  onHoldWallBlocked: () => void;
+  holdStatusRef: MutableRefObject<MuseumRtHoldState["status"]>;
+  remoteRegistryRef: MutableRefObject<RemotePlayersRegistry>;
+  layoutWallsRef: MutableRefObject<readonly import("@our-museum/shared").MuseumLayout["walls"][number][]>;
+  layoutDoorsRef: MutableRefObject<readonly import("@our-museum/shared").MuseumLayout["doors"][number][]>;
   perfRef: MutableRefObject<WalkPerfSnapshot>;
   debugOpen: boolean;
   onPerfSample: (sample: WalkPerfSnapshot) => void;
   mpClientRef: MutableRefObject<MuseumMultiplayerClient | null>;
   forceLocalVisibleRef: MutableRefObject<boolean>;
-  sceneBridgeRef: MutableRefObject<{ gl: THREE.WebGLRenderer; scene: THREE.Scene } | null>;
+  sceneBridgeRef: MutableRefObject<{ gl: THREE.WebGLRenderer; scene: THREE.Scene; camera?: THREE.Camera } | null>;
+  inspectOrbitRef: MutableRefObject<InspectOrbitState>;
+  captureEyeHeightM?: number | null;
   onFirstFrame?: () => void;
+  adaptiveMonitorRef?: MutableRefObject<AdaptiveQualityMonitor>;
+  onAdaptiveStepDown?: (nextTier: QualityTier) => void;
 }) {
   const { camera, gl, scene } = useThree();
   const samplesRef = useRef<number[]>([]);
   const frameCountRef = useRef(0);
   const startedAtRef = useRef(performance.now());
   const lastReportRef = useRef(performance.now());
+  const lastHoldWallCheckRef = useRef(0);
   const allTimeMinRef = useRef(Number.POSITIVE_INFINITY);
   const firstFrameFiredRef = useRef(false);
+  const standUpInputGateRef = useRef({
+    getMovementIntent: () => ({ right: 0, forward: 0, run: false }),
+    consumeLookDelta: () => inputRef.current.consumeLookDelta(),
+  });
 
   useEffect(() => {
-    sceneBridgeRef.current = { gl, scene };
+    sceneBridgeRef.current = { gl, scene, camera };
     return () => {
       sceneBridgeRef.current = null;
     };
-  }, [gl, scene, sceneBridgeRef]);
+  }, [gl, scene, camera, sceneBridgeRef]);
 
   // Apply responsive FOV and far-clip cleanly when viewport or scene scale changes
   useEffect(() => {
@@ -443,13 +589,78 @@ function WalkRigLoop({
       onFirstFrame?.();
     }
     if (typeof document !== "undefined" && document.hidden) return;
+    // 0. Adaptive quality step-down monitor (4 s rolling window > 36 ms drops 1 tier, never up)
+    const steppedTier = adaptiveMonitorRef?.current.recordFrame(delta) ?? null;
+    if (steppedTier && onAdaptiveStepDown) {
+      onAdaptiveStepDown(steppedTier);
+    }
+    // 0b. Emote lifecycle: walking cancels one-shots/loops; from sit, stand up cleanly over 350 ms first
+    const intent = inputRef.current.getMovementIntent();
+    const wantsMove = Math.abs(intent.right) > 0.05 || Math.abs(intent.forward) > 0.05;
+    const em = localEmoteRef.current;
+    let gateLocomotionForStandUp = false;
+    if (em.emoteId !== null) {
+      const durMs = MUSEUM_EMOTE_DURATIONS_MS[em.emoteId];
+      if (durMs > 0 && Date.now() - em.startedAtMs >= durMs) {
+        em.emoteId = null;
+        em.standUpProgress = 0;
+        onEmoteAutoEnded();
+      } else if (em.emoteId === "sit") {
+        if (wantsMove || em.standUpProgress > 0) {
+          em.standUpProgress += Math.min(0.05, delta) / SIT_STANDUP_SEC;
+          if (em.standUpProgress >= 1) {
+            em.emoteId = null;
+            em.standUpProgress = 0;
+            mpClientRef.current?.cancelEmote();
+            onEmoteAutoEnded();
+          } else {
+            gateLocomotionForStandUp = true;
+          }
+        }
+      } else if (wantsMove) {
+        em.emoteId = null;
+        em.standUpProgress = 0;
+        mpClientRef.current?.cancelEmote();
+        onEmoteAutoEnded();
+      }
+    }
+
     // 1. Step movement, collision & dual camera controller (zero React state updates)
     const snap = controllerRef.current.step(
       delta,
-      inputRef.current,
+      gateLocomotionForStandUp
+        ? (standUpInputGateRef.current as unknown as WalkInputController)
+        : inputRef.current,
       colliders,
     );
     walkStateRef.current = snap;
+
+    // 1b. Update Hold hands pose context & wall separation check (zero React state updates)
+    const isHolding = holdStatusRef.current === "holding";
+    const partnerState = remoteRegistryRef.current.getPrimaryState();
+    if (isHolding && partnerState && partnerState.visible) {
+      holdPoseRef.current.holding = true;
+      holdPoseRef.current.partnerX = partnerState.x;
+      holdPoseRef.current.partnerY = partnerState.y;
+      holdPoseRef.current.partnerZ = partnerState.z;
+      const nowWallCheck = performance.now();
+      if (nowWallCheck - lastHoldWallCheckRef.current >= 220) {
+        lastHoldWallCheckRef.current = nowWallCheck;
+        const losClear = hasClearLineOfSight(
+          snap.playerPos.x,
+          snap.playerPos.z,
+          partnerState.x,
+          partnerState.z,
+          layoutWallsRef.current,
+          layoutDoorsRef.current,
+        );
+        if (!losClear) {
+          onHoldWallBlocked();
+        }
+      }
+    } else {
+      holdPoseRef.current.holding = false;
+    }
 
     // 2. Step character animation state machine & trigger procedural footsteps
     const pose = animatorRef.current.update(delta, snap.actualSpeed, characterBase);
@@ -459,8 +670,20 @@ function WalkRigLoop({
     }
 
     // 3. Apply resolved camera position & orientation directly to Three.js camera
-    camera.position.set(snap.cameraPos.x, snap.cameraPos.y, snap.cameraPos.z);
-    camera.lookAt(snap.cameraLookAt.x, snap.cameraLookAt.y, snap.cameraLookAt.z);
+    // (or B9 sculpture inspection orbit when active — reuses single WebGL context)
+    if (inspectOrbitRef.current.active) {
+      const orbitPos = computeInspectCameraPosition(inspectOrbitRef.current);
+      const tgt = inspectOrbitRef.current.target;
+      camera.position.set(orbitPos[0], orbitPos[1], orbitPos[2]);
+      camera.lookAt(tgt[0], tgt[1], tgt[2]);
+    } else if (captureEyeHeightM != null && snap.cameraMode === "first") {
+      const dy = captureEyeHeightM - snap.cameraPos.y;
+      camera.position.set(snap.cameraPos.x, captureEyeHeightM, snap.cameraPos.z);
+      camera.lookAt(snap.cameraLookAt.x, snap.cameraLookAt.y + dy, snap.cameraLookAt.z);
+    } else {
+      camera.position.set(snap.cameraPos.x, snap.cameraPos.y, snap.cameraPos.z);
+      camera.lookAt(snap.cameraLookAt.x, snap.cameraLookAt.y, snap.cameraLookAt.z);
+    }
 
     // 3b. Phase 6 multiplayer ~20 Hz active movement + velocity sync (zero React state updates)
     const now = performance.now();
@@ -522,8 +745,13 @@ function WalkRigLoop({
   return (
     <CharacterRig
       base={characterBase}
+      appearance={localAvatar}
+      useLambert={useLambertMaterials}
       walkStateRef={walkStateRef}
       animPoseRef={animPoseRef}
+      localEmoteRef={localEmoteRef}
+      holdPoseRef={holdPoseRef}
+      benchesRef={benchesRef}
       forceVisibleRef={forceLocalVisibleRef}
     />
   );
@@ -546,12 +774,79 @@ const INITIAL_PERF: WalkPerfSnapshot = {
 
 const WALK_HINT_STORAGE_KEY = "om_walk_hint_seen_v2";
 
+function parseCaptureParams(): {
+  themeId: string;
+  seed: number;
+  photoCount: number;
+  hideHud: boolean;
+} | null {
+  if (typeof window === "undefined") return null;
+  const search = window.location.search || "";
+  const hashQ = window.location.hash.includes("?")
+    ? window.location.hash.slice(window.location.hash.indexOf("?"))
+    : "";
+  const params = new URLSearchParams(search || hashQ);
+  const themeId = params.get("captureTheme");
+  if (!themeId) return null;
+  const seed = Number.parseInt(params.get("seed") || "202640", 10);
+  const photoCount = Number.parseInt(params.get("photos") || "40", 10);
+  return {
+    themeId,
+    seed: Number.isFinite(seed) ? seed : 202640,
+    photoCount: Number.isFinite(photoCount) ? Math.max(1, Math.min(200, photoCount)) : 40,
+    hideHud: params.get("hideHud") === "1",
+  };
+}
+
 export function WalkDemo() {
   const locale = useAppStore((s) => s.locale);
   const setLocale = useAppStore((s) => s.setLocale);
   const exitWalk = useAppStore((s) => s.exitWalk);
-  const walkSession = useAppStore((s) => s.walkSession);
-  const activeColliders = walkSession ? walkSession.layout.colliders : PHASE1_TEST_ROOM.colliders;
+  const storeWalkSession = useAppStore((s) => s.walkSession);
+  const [captureOverrideTheme, setCaptureOverrideTheme] = useState<string | null>(null);
+  const captureParams = useMemo(() => parseCaptureParams(), []);
+  const captureSession = useMemo<GeneratedWalkSession | null>(() => {
+    if (storeWalkSession || !captureParams) return null;
+    const layout = generateLayout(
+      { photoCount: captureParams.photoCount, videosEnabled: false, videoCount: 0 },
+      undefined,
+      captureParams.seed,
+    );
+    const spawn = resolveHostSpawn(layout);
+    const artworks = generateDemoArtworksForLayout(layout, { useThemeDefaultFrames: true });
+    return {
+      layout,
+      spawn,
+      artworks,
+      themeId: captureOverrideTheme ?? captureParams.themeId,
+      museumTitle: "Our Museum",
+    };
+  }, [storeWalkSession, captureParams, captureOverrideTheme]);
+  const walkSession = storeWalkSession ?? captureSession;
+  const hideHudForCapture = Boolean(captureParams?.hideHud);
+
+  const requestedThemeId = walkSession?.themeId ?? "white-cube";
+  const themeState = useThemePack(walkSession ? requestedThemeId : undefined);
+  const activeThemePack = walkSession ? themeState.pack : null;
+  const themePropsData = useMemo(
+    () => (walkSession && activeThemePack ? buildThemePropsAndColliders(walkSession.layout, activeThemePack) : null),
+    [walkSession, activeThemePack],
+  );
+  const themeAnchorData = useMemo(
+    () => (walkSession && activeThemePack ? resolveThemeAnchorPlacements(walkSession.layout, activeThemePack) : null),
+    [walkSession, activeThemePack],
+  );
+  const activeColliders = useMemo<readonly MuseumCollider[]>(() => {
+    if (!walkSession) return PHASE1_TEST_ROOM.colliders;
+    const extra: MuseumCollider[] = [];
+    if (themePropsData && themePropsData.colliders.length > 0 && !(activeThemePack?.models?.length)) {
+      extra.push(...themePropsData.colliders);
+    }
+    if (themeAnchorData && themeAnchorData.colliders.length > 0) {
+      extra.push(...themeAnchorData.colliders);
+    }
+    return extra.length > 0 ? [...walkSession.layout.colliders, ...extra] : walkSession.layout.colliders;
+  }, [walkSession, themePropsData, themeAnchorData, activeThemePack]);
   const activeSpawn = walkSession ? walkSession.spawn : PHASE1_TEST_ROOM.spawn;
   const viewport = useMobileViewport();
   const { isLowEnd } = useLowEndMode();
@@ -563,11 +858,72 @@ export function WalkDemo() {
   );
   const [debugOpen, setDebugOpen] = useState<boolean>(false);
   const [cameraMode, setCameraMode] = useState<CameraMode>("first");
-  const [characterBase, setCharacterBase] = useState<CharacterBase>("female");
-  const [muted, setMuted] = useState(false);
+  const [localAvatar, setLocalAvatar] = useState<ResolvedAvatarAppearance>(() =>
+    resolveAvatarAppearance(
+      walkSession?.initialAvatar ?? { base: walkSession?.initialCharacter ?? "female" },
+      walkSession?.initialCharacter ?? "female",
+    ),
+  );
+  const characterBase: CharacterBase = localAvatar.base;
+  const [characterModalOpen, setCharacterModalOpen] = useState(false);
+  const audioRef = useRef<ThemeAudioEngine>(new ThemeAudioEngine());
+  const [muted, setMuted] = useState<boolean>(() => audioRef.current.isMuted());
+  const [audioVolume, setAudioVolume] = useState<number>(() => audioRef.current.getVolume());
+  const [detectedTier] = useState<QualityTier>(() => detectDeviceQualityTier());
+  const [graphicsPreference, setGraphicsPreference] = useState<GraphicsPreference>(() =>
+    loadGraphicsPreference(),
+  );
+  const [adaptiveDrops, setAdaptiveDrops] = useState(0);
+  const effectiveQualityTier = useMemo(
+    () => resolveEffectiveQualityTier(graphicsPreference, detectedTier, adaptiveDrops),
+    [graphicsPreference, detectedTier, adaptiveDrops],
+  );
+  const qualityConfig = useMemo(
+    () => getQualityTierConfig(effectiveQualityTier),
+    [effectiveQualityTier],
+  );
+  const adaptiveMonitorRef = useRef<AdaptiveQualityMonitor>(
+    new AdaptiveQualityMonitor(detectedTier),
+  );
+  const qualityDiagRef = useRef({
+    preference: graphicsPreference,
+    detectedTier,
+    effectiveTier: effectiveQualityTier,
+    dpr: qualityConfig.dpr,
+    maxArtworkTexturePx: qualityConfig.maxArtworkTexturePx,
+    useLambertMaterials: qualityConfig.useLambertMaterials,
+    adaptiveDrops,
+  });
+  qualityDiagRef.current = {
+    preference: graphicsPreference,
+    detectedTier,
+    effectiveTier: effectiveQualityTier,
+    dpr: qualityConfig.dpr,
+    maxArtworkTexturePx: qualityConfig.maxArtworkTexturePx,
+    useLambertMaterials: qualityConfig.useLambertMaterials,
+    adaptiveDrops,
+  };
+  const handleChangeGraphicsPreference = useCallback(
+    (nextPref: GraphicsPreference) => {
+      setGraphicsPreference(nextPref);
+      saveGraphicsPreference(nextPref);
+      setAdaptiveDrops(0);
+      adaptiveMonitorRef.current.resetToTier(
+        resolveEffectiveQualityTier(nextPref, detectedTier, 0),
+      );
+    },
+    [detectedTier],
+  );
+  const handleAdaptiveStepDown = useCallback(() => {
+    if (graphicsPreference !== "auto") return;
+    setAdaptiveDrops((prev) => Math.min(2, prev + 1));
+  }, [graphicsPreference]);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [copied, setCopied] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [reactionsOpen, setReactionsOpen] = useState(false);
+  const [activeLocalEmote, setActiveLocalEmote] = useState<MuseumEmoteId | null>(null);
+  const [holdDisabledReason, setHoldDisabledReason] = useState<HoldHandsDisableReason>("no_partner");
   const [chatOpen, setChatOpen] = useState(false);
   const [keepsakesOpen, setKeepsakesOpen] = useState(false);
   const [tabHidden, setTabHidden] = useState<boolean>(() =>
@@ -587,6 +943,43 @@ export function WalkDemo() {
   });
   const [perfDisplay, setPerfDisplay] = useState<WalkPerfSnapshot>(INITIAL_PERF);
   const [lookCloser, setLookCloser] = useState<LookCloserArtworkContext | null>(null);
+  const [inspectedPlacement, setInspectedPlacement] = useState<GlbModelPlacement | null>(null);
+  const inspectOrbitRef = useRef<InspectOrbitState>({
+    active: false,
+    target: [0, 1.2, 0],
+    yaw: 0,
+    pitch: 0.16,
+    distance: 2.6,
+    minDist: 1.1,
+    maxDist: 4.6,
+  });
+  const handleInspectPlacement = useCallback((placement: GlbModelPlacement) => {
+    const ext = placement.model.colliderHalfExtents;
+    const halfH = ext ? ext[1] * placement.scale : 1.0 * placement.scale;
+    const tx = placement.position[0];
+    const ty = placement.position[1] + halfH;
+    const tz = placement.position[2];
+    const camPos = walkStateRef.current.cameraPos;
+    const dx = camPos.x - tx;
+    const dz = camPos.z - tz;
+    const rawDist = Math.hypot(dx, dz);
+    const yaw = rawDist > 0.05 ? Math.atan2(dx, dz) : placement.rotationY;
+    const distance = Math.max(1.8, Math.min(3.4, rawDist || 2.6));
+    inspectOrbitRef.current = {
+      active: true,
+      target: [tx, ty, tz],
+      yaw,
+      pitch: 0.16,
+      distance,
+      minDist: 1.1,
+      maxDist: 4.6,
+    };
+    setInspectedPlacement(placement);
+  }, []);
+  const handleCloseInspection = useCallback(() => {
+    inspectOrbitRef.current.active = false;
+    setInspectedPlacement(null);
+  }, []);
   const [nearbyVideo, setNearbyVideo] = useState<{
     snapshot: VideoItemSnapshot;
     artwork: MuseumArtwork;
@@ -642,7 +1035,7 @@ export function WalkDemo() {
   const voiceClientRef = useRef<MuseumVoiceClient | null>(null);
   const remoteRegistryRef = useRef<RemotePlayersRegistry>(new RemotePlayersRegistry());
   const forceLocalVisibleRef = useRef<boolean>(false);
-  const sceneBridgeRef = useRef<{ gl: THREE.WebGLRenderer; scene: THREE.Scene } | null>(null);
+  const sceneBridgeRef = useRef<{ gl: THREE.WebGLRenderer; scene: THREE.Scene; camera?: THREE.Camera } | null>(null);
   const keepsakeStorageRef = useRef<CreatorStorageAdapter | null>(null);
   const mpStateRef = useRef<MultiplayerClientState | null>(null);
   const voiceStateRef = useRef<VoiceClientSnapshot>(voiceState);
@@ -689,7 +1082,6 @@ export function WalkDemo() {
     }),
   );
   const animatorRef = useRef<CharacterAnimator>(new CharacterAnimator());
-  const audioRef = useRef<WalkAudioEngine>(new WalkAudioEngine({ initialMuted: false }));
   const walkStateRef = useRef<WalkStepSnapshot>(controllerRef.current.getSnapshot());
   const animPoseRef = useRef<CharacterPose>({
     state: "idle",
@@ -713,9 +1105,37 @@ export function WalkDemo() {
   const gateActiveRef = useRef(false);
   const walkSessionRef = useRef(walkSession);
   const activeCollidersRef = useRef(activeColliders);
+  const themeStateRef = useRef(themeState);
+  const themePropsRef = useRef(themePropsData);
+  const themeAnchorRef = useRef(themeAnchorData);
   const interactedMoveRef = useRef(false);
   const interactedLookRef = useRef(false);
 
+  const localEmoteRef = useRef<LocalEmotePlaybackState>({
+    emoteId: null,
+    startedAtMs: 0,
+    standUpProgress: 0,
+  });
+  const lastLocalEmoteAtRef = useRef<number>(0);
+  const holdPoseRef = useRef<HoldHandsPoseContext>({
+    holding: false,
+    partnerX: 0,
+    partnerY: 0,
+    partnerZ: 0,
+  });
+  const benchesRef = useRef<readonly BenchSeatSpec[]>([]);
+  benchesRef.current = themePropsData?.benches ?? [];
+  const holdStatusRef = useRef<MuseumRtHoldState["status"]>("idle");
+  holdStatusRef.current = mpState?.holdState?.status ?? "idle";
+  const layoutWallsRef = useRef(walkSession?.layout.walls ?? []);
+  layoutWallsRef.current = walkSession?.layout.walls ?? [];
+  const layoutDoorsRef = useRef(walkSession?.layout.doors ?? []);
+  layoutDoorsRef.current = walkSession?.layout.doors ?? [];
+  const menuLongPressTimerRef = useRef<number | null>(null);
+  const menuLongPressTriggeredRef = useRef<boolean>(false);
+
+  const localAvatarRef = useRef<ResolvedAvatarAppearance>(localAvatar);
+  localAvatarRef.current = localAvatar;
   characterBaseRef.current = characterBase;
   pointerLockedRef.current = pointerLocked;
   canUsePointerLockRef.current = viewport.canUsePointerLock;
@@ -723,6 +1143,9 @@ export function WalkDemo() {
   gateActiveRef.current = false;
   walkSessionRef.current = walkSession;
   activeCollidersRef.current = activeColliders;
+  themeStateRef.current = themeState;
+  themePropsRef.current = themePropsData;
+  themeAnchorRef.current = themeAnchorData;
   hudIdleRef.current = hudIdle;
 
   // Cleanly reset controller, animation, camera mode, Look Closer, and input when switching
@@ -738,10 +1161,15 @@ export function WalkDemo() {
     });
     walkStateRef.current = snap;
     setCameraMode("first");
-    if (walkSession?.initialCharacter) {
-      setCharacterBase(walkSession.initialCharacter);
+    if (walkSession?.initialAvatar) {
+      setLocalAvatar(resolveAvatarAppearance(walkSession.initialAvatar, walkSession.initialAvatar.base));
+    } else if (walkSession?.initialCharacter) {
+      setLocalAvatar(resolveAvatarAppearance({ base: walkSession.initialCharacter }, walkSession.initialCharacter));
     }
+    setCharacterModalOpen(false);
     setLookCloser(null);
+    inspectOrbitRef.current.active = false;
+    setInspectedPlacement(null);
     setNearbyVideo(null);
     setGuestbookEntries(walkSession?.guestbookEntries ?? []);
     setAllowGuestbook(walkSession?.allowGuestbook ?? true);
@@ -789,6 +1217,8 @@ export function WalkDemo() {
     () => getResponsiveCameraFraming(viewport.width, viewport.height),
     [viewport.width, viewport.height],
   );
+  const effectiveFov = captureParams ? 60 : framing.fov;
+  const captureEyeHeightM = captureParams ? 1.55 : null;
 
   useEffect(() => {
     controllerRef.current.setThirdPersonFraming({
@@ -840,12 +1270,29 @@ export function WalkDemo() {
     return () => window.clearTimeout(hudTimer);
   }, [loadingPhase, isLowEnd]);
 
-  // Pause 3D render loop when tab is hidden (Section 2A.4, R-048)
+  // Pause 3D render loop & suspend WebAudio when tab is hidden (Section 2A.4, Section 4)
   useEffect(() => {
-    const onVis = () => setTabHidden(document.hidden);
+    const onVis = () => {
+      const hidden = document.hidden;
+      setTabHidden(hidden);
+      audioRef.current.setTabHidden(hidden);
+    };
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
   }, []);
+
+  // Crossfade (1.5s) theme declarative audio soundscape whenever active theme changes
+  useEffect(() => {
+    if (!activeThemePack) return;
+    audioRef.current.setThemeRecipe(activeThemePack.themeId, activeThemePack.audio?.recipe);
+  }, [activeThemePack]);
+
+  // Duck theme audio to 30% while voice chat is active (Section 4)
+  useEffect(() => {
+    const voiceActive =
+      voiceState.status === "connected" && (!voiceState.muted || voiceState.remoteSpeaking);
+    audioRef.current.setVoiceDucking(voiceActive);
+  }, [voiceState.status, voiceState.muted, voiceState.remoteSpeaking]);
 
   // Auto-dismiss first-use hint after 6 seconds (Section 8.2, R-165)
   useEffect(() => {
@@ -856,7 +1303,15 @@ export function WalkDemo() {
 
   // HUD Auto-Hide after 4s idle while walking; paused when any overlay/sheet/modal is open (R-164, R-242)
   const overlayBlocksAutoHide =
-    menuOpen || chatOpen || guestbookOpen || Boolean(lookCloser) || Boolean(selfiePreview) || keepsakesOpen;
+    menuOpen ||
+    reactionsOpen ||
+    chatOpen ||
+    guestbookOpen ||
+    characterModalOpen ||
+    Boolean(lookCloser) ||
+    Boolean(inspectedPlacement) ||
+    Boolean(selfiePreview) ||
+    keepsakesOpen;
 
   useEffect(() => {
     if (overlayBlocksAutoHide) {
@@ -936,7 +1391,7 @@ export function WalkDemo() {
 
     const client = new MuseumMultiplayerClient(mpConfig, {
       onStateChange: (next) => {
-        const urgentKey = `${next.status}|${next.chatMessages.length}|${next.followState.status}|${next.pointedArtwork?.artworkId ?? ""}|${next.lastEmote?.nonce ?? 0}|${next.lastHeart?.nonce ?? 0}`;
+        const urgentKey = `${next.status}|${next.chatMessages.length}|${next.followState.status}|${next.holdState.status}|${next.holdEventNonce}|${next.pointedArtwork?.artworkId ?? ""}|${next.lastEmote?.nonce ?? 0}|${next.lastHeart?.nonce ?? 0}`;
         const now = performance.now();
         if (urgentKey !== prevUrgentKey || now - lastMpCommit >= 250) {
           prevUrgentKey = urgentKey;
@@ -1036,12 +1491,128 @@ export function WalkDemo() {
     mpClientRef.current?.sendProfile({ cameraMode: next });
   }, [ensureAudioUnlocked]);
 
+  const computeHoldHandsContext = useCallback((): {
+    disabledReason: HoldHandsDisableReason;
+    losClear: boolean;
+  } => {
+    const liveMp = mpClientRef.current?.getLiveState() ?? mpStateRef.current;
+    const partnerSnap = remoteRegistryRef.current.getPrimaryState();
+    const partner = partnerSnap && partnerSnap.visible ? partnerSnap : liveMp?.partner;
+    if (!liveMp || liveMp.status !== "connected" || !partner) {
+      return { disabledReason: "no_partner", losClear: false };
+    }
+    const localPos = walkStateRef.current.playerPos;
+    const dist = Math.hypot(localPos.x - partner.x, localPos.z - partner.z);
+    if (dist > HOLD_HANDS_REQUEST_MAX_DIST_M) {
+      return { disabledReason: "move_closer", losClear: true };
+    }
+    const losClear = hasClearLineOfSight(
+      localPos.x,
+      localPos.z,
+      partner.x,
+      partner.z,
+      layoutWallsRef.current,
+      layoutDoorsRef.current,
+    );
+    if (!losClear) {
+      return { disabledReason: "wall_blocked", losClear: false };
+    }
+    return { disabledReason: null, losClear: true };
+  }, []);
+
+  const handleOpenReactions = useCallback(() => {
+    inputRef.current.clearAll();
+    if (document.pointerLockElement) document.exitPointerLock?.();
+    setHoldDisabledReason(computeHoldHandsContext().disabledReason);
+    setReactionsOpen(true);
+  }, [computeHoldHandsContext]);
+
+  // Refresh Hold hands eligibility every 250 ms while ReactionsSheet is open
+  useEffect(() => {
+    if (!reactionsOpen) return;
+    const sync = () => setHoldDisabledReason(computeHoldHandsContext().disabledReason);
+    sync();
+    const id = window.setInterval(sync, 250);
+    return () => window.clearInterval(id);
+  }, [reactionsOpen, computeHoldHandsContext]);
+
+  const handleTriggerLocalEmote = useCallback(
+    (emoteId: MuseumEmoteId) => {
+      ensureAudioUnlocked();
+      const now = Date.now();
+      // Toggle sit off gracefully via 350 ms stand-up if already sitting
+      if (emoteId === "sit" && localEmoteRef.current.emoteId === "sit") {
+        if (localEmoteRef.current.standUpProgress === 0) {
+          localEmoteRef.current.standUpProgress = 0.01;
+        }
+        return;
+      }
+      if (now - lastLocalEmoteAtRef.current < MUSEUM_RT_EMOTE_COOLDOWN_MS) {
+        return;
+      }
+      lastLocalEmoteAtRef.current = now;
+      localEmoteRef.current = {
+        emoteId,
+        startedAtMs: now,
+        standUpProgress: 0,
+      };
+      setActiveLocalEmote(emoteId);
+      mpClientRef.current?.sendEmote(emoteId);
+    },
+    [ensureAudioUnlocked],
+  );
+
+  const handleTriggerHoldHands = useCallback(() => {
+    ensureAudioUnlocked();
+    const client = mpClientRef.current;
+    if (!client) return;
+    const hs = client.getLiveState().holdState;
+    if (hs.status === "holding") {
+      client.endHoldHands("user");
+      return;
+    }
+    if (hs.status === "requesting") {
+      client.cancelHoldHands();
+      return;
+    }
+    if (hs.status === "incoming" && hs.requestId) {
+      const ctx = computeHoldHandsContext();
+      client.respondHoldHands(hs.requestId, true, ctx.losClear);
+      return;
+    }
+    const ctx = computeHoldHandsContext();
+    if (ctx.disabledReason === null) {
+      client.requestHoldHands(ctx.losClear);
+    }
+  }, [computeHoldHandsContext, ensureAudioUnlocked]);
+
+  const handleRespondHoldHands = useCallback(
+    (requestId: string, accept: boolean) => {
+      ensureAudioUnlocked();
+      const ctx = computeHoldHandsContext();
+      mpClientRef.current?.respondHoldHands(requestId, accept, ctx.losClear);
+    },
+    [computeHoldHandsContext, ensureAudioUnlocked],
+  );
+
+  const handleEmoteAutoEnded = useCallback(() => {
+    setActiveLocalEmote(null);
+  }, []);
+
+  const handleHoldWallBlocked = useCallback(() => {
+    mpClientRef.current?.endHoldHands("wall_blocked");
+  }, []);
+
   const handleToggleCharacter = useCallback(() => {
     ensureAudioUnlocked();
-    setCharacterBase((prev) => {
-      const next = prev === "female" ? "male" : "female";
-      mpClientRef.current?.sendProfile({ characterBase: next });
-      return next;
+    const nextBase: CharacterBase = localAvatarRef.current.base === "female" ? "male" : "female";
+    const updated = switchAvatarBase(localAvatarRef.current, nextBase);
+    setLocalAvatar(updated);
+    walkSessionRef.current?.onSaveLocalAvatar?.(updated);
+    mpClientRef.current?.sendProfile({
+      characterBase: nextBase,
+      ...(updated.displayName ? { displayName: updated.displayName } : {}),
+      avatar: updated,
     });
   }, [ensureAudioUnlocked]);
 
@@ -1182,10 +1753,31 @@ export function WalkDemo() {
     (next: CharacterBase) => {
       if (next === characterBase) return;
       ensureAudioUnlocked();
-      setCharacterBase(next);
-      mpClientRef.current?.sendProfile({ characterBase: next });
+      const updated = switchAvatarBase(localAvatarRef.current, next);
+      setLocalAvatar(updated);
+      walkSessionRef.current?.onSaveLocalAvatar?.(updated);
+      mpClientRef.current?.sendProfile({
+        characterBase: next,
+        ...(updated.displayName ? { displayName: updated.displayName } : {}),
+        avatar: updated,
+      });
     },
     [characterBase, ensureAudioUnlocked],
+  );
+
+  const handleSaveCustomAvatar = useCallback(
+    (next: ResolvedAvatarAppearance) => {
+      ensureAudioUnlocked();
+      setLocalAvatar(next);
+      setCharacterModalOpen(false);
+      walkSessionRef.current?.onSaveLocalAvatar?.(next);
+      mpClientRef.current?.sendProfile({
+        characterBase: next.base,
+        ...(next.displayName ? { displayName: next.displayName } : {}),
+        avatar: next,
+      });
+    },
+    [ensureAudioUnlocked],
   );
 
   const handleSetMuted = useCallback(
@@ -1193,6 +1785,16 @@ export function WalkDemo() {
       ensureAudioUnlocked();
       audioRef.current.setMuted(nextMuted);
       setMuted(nextMuted);
+    },
+    [ensureAudioUnlocked],
+  );
+
+  const handleChangeAudioVolume = useCallback(
+    (nextVolume: number) => {
+      ensureAudioUnlocked();
+      audioRef.current.setVolume(nextVolume);
+      setAudioVolume(audioRef.current.getVolume());
+      setMuted(audioRef.current.isMuted());
     },
     [ensureAudioUnlocked],
   );
@@ -1370,6 +1972,33 @@ export function WalkDemo() {
         handleToggleCharacter();
         return;
       }
+      // Phase 9 desktop reaction keys 1 to 6 (Section 8.3)
+      if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (k === "1") {
+          handleTriggerLocalEmote("wave");
+          return;
+        }
+        if (k === "2") {
+          handleTriggerLocalEmote("heart");
+          return;
+        }
+        if (k === "3") {
+          handleTriggerLocalEmote("happy");
+          return;
+        }
+        if (k === "4") {
+          handleTriggerLocalEmote("dance");
+          return;
+        }
+        if (k === "5") {
+          handleTriggerLocalEmote("sit");
+          return;
+        }
+        if (k === "6") {
+          handleTriggerHoldHands();
+          return;
+        }
+      }
       if (
         k === "w" ||
         k === "a" ||
@@ -1446,7 +2075,15 @@ export function WalkDemo() {
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [ensureAudioUnlocked, handleToggleCamera, handleToggleCharacter, handleToggleMute, markInteracted]);
+  }, [
+    ensureAudioUnlocked,
+    handleToggleCamera,
+    handleToggleCharacter,
+    handleToggleMute,
+    handleTriggerHoldHands,
+    handleTriggerLocalEmote,
+    markInteracted,
+  ]);
 
   // Dispose Web Audio cleanly on unmount
   useEffect(() => {
@@ -1490,6 +2127,21 @@ export function WalkDemo() {
         snapshot: walkStateRef.current,
         animState: animPoseRef.current.state,
         characterBase: characterBaseRef.current,
+        localAvatar: localAvatarRef.current,
+        localEmote: localEmoteRef.current.emoteId,
+        holdState: mpClientRef.current?.getLiveState().holdState ?? mpStateRef.current?.holdState ?? null,
+        triggerEmote: handleTriggerLocalEmote,
+        requestHoldHands: () => {
+          const ctx = computeHoldHandsContext();
+          mpClientRef.current?.requestHoldHands(ctx.losClear);
+        },
+        respondHoldHands: handleRespondHoldHands,
+        cancelHoldHands: () => {
+          mpClientRef.current?.cancelHoldHands();
+        },
+        endHoldHands: () => {
+          mpClientRef.current?.endHoldHands("user");
+        },
         audio: {
           muted: audioRef.current.isMuted(),
           unlocked: audioRef.current.isUnlocked(),
@@ -1516,6 +2168,37 @@ export function WalkDemo() {
             }
           : null,
         artwork: artworkBridgeRef.current?.getDiagnostics() ?? null,
+        theme: walkSessionRef.current
+          ? {
+              requestedId: walkSessionRef.current.themeId ?? "white-cube",
+              activeId: themeStateRef.current.pack.themeId,
+              status: themeStateRef.current.status,
+              isFallback: themeStateRef.current.isFallback,
+              propCount: themePropsRef.current?.placedCount ?? 0,
+              skippedPropCount: themePropsRef.current?.skippedCount ?? 0,
+              propColliderCount:
+                (themePropsRef.current?.colliders.length ?? 0) +
+                (themeAnchorRef.current?.colliders.length ?? 0),
+              heroPlaced: themeAnchorRef.current?.heroPlaced ?? false,
+              heroPosition: themeAnchorRef.current?.heroPosition ?? null,
+              heroInFrustum: (() => {
+                const hp = themeAnchorRef.current?.heroPosition;
+                const cam = sceneBridgeRef.current?.camera;
+                if (!hp || !cam) return false;
+                cam.updateMatrixWorld();
+                const frustum = new THREE.Frustum();
+                const projScreenMatrix = new THREE.Matrix4().multiplyMatrices(
+                  cam.projectionMatrix,
+                  cam.matrixWorldInverse,
+                );
+                frustum.setFromProjectionMatrix(projScreenMatrix);
+                return frustum.containsPoint(new THREE.Vector3(hp[0], hp[1] + 1.15, hp[2]));
+              })(),
+              glb: getThemeGlbDiagnostics(themeStateRef.current.pack.themeId),
+            }
+          : null,
+        setCaptureTheme: (nextThemeId: string) => setCaptureOverrideTheme(nextThemeId),
+        quality: qualityDiagRef.current,
         lookCloserOpen: lookCloserRef.current !== null,
         wallTexts: wallTextDiagRef.current,
         guestbook: {
@@ -1531,20 +2214,159 @@ export function WalkDemo() {
         layoutSlots: sess
           ? sess.layout.slots.map((s) => ({
               id: s.id,
+              roomId: s.roomId,
               kind: s.kind,
               special: s.special,
               position: [s.position[0], s.position[1], s.position[2]] as [number, number, number],
               rotationY: s.rotationY,
             }))
           : undefined,
-        setPlayerPose: (pose: { x: number; z: number; yawRad?: number }) => {
+        layoutRooms: sess
+          ? sess.layout.rooms.map((r) => {
+              let minX = Number.POSITIVE_INFINITY;
+              let maxX = Number.NEGATIVE_INFINITY;
+              let minZ = Number.POSITIVE_INFINITY;
+              let maxZ = Number.NEGATIVE_INFINITY;
+              for (const [fx, fz] of r.footprint) {
+                if (fx < minX) minX = fx;
+                if (fx > maxX) maxX = fx;
+                if (fz < minZ) minZ = fz;
+                if (fz > maxZ) maxZ = fz;
+              }
+              return { id: r.id, kind: r.kind, minX, maxX, minZ, maxZ, height: r.height };
+            })
+          : undefined,
+        layoutDoors: sess
+          ? sess.layout.doors.map((d) => ({
+              position: [d.position[0], d.position[1], d.position[2]] as [number, number, number],
+              width: d.width,
+              roomIds: [...d.roomIds],
+            }))
+          : undefined,
+        setPlayerPose: (pose: { x: number; z: number; yawRad?: number; pitchRad?: number }) => {
           const snap = controllerRef.current.resetPose({
             x: pose.x,
             z: pose.z,
             yawRad: pose.yawRad ?? walkStateRef.current.cameraYawRad,
+            pitchRad: pose.pitchRad ?? walkStateRef.current.cameraPitchRad,
             mode: walkStateRef.current.cameraMode,
           });
           walkStateRef.current = snap;
+          const cam = sceneBridgeRef.current?.camera;
+          if (cam) {
+            const camY =
+              captureEyeHeightM != null && snap.cameraMode === "first"
+                ? captureEyeHeightM
+                : snap.cameraPos.y;
+            const dy = camY - snap.cameraPos.y;
+            cam.position.set(snap.cameraPos.x, camY, snap.cameraPos.z);
+            cam.lookAt(snap.cameraLookAt.x, snap.cameraLookAt.y + dy, snap.cameraLookAt.z);
+            cam.updateMatrixWorld(true);
+          }
+        },
+        setGraphicsPreference: handleChangeGraphicsPreference,
+        inspectScene: () => {
+          const bridge = sceneBridgeRef.current;
+          if (!bridge || !bridge.camera) return null;
+          const { scene, camera } = bridge;
+          scene.updateMatrixWorld(true);
+          camera.updateMatrixWorld(true);
+          const frustum = new THREE.Frustum();
+          const projScreen = new THREE.Matrix4().multiplyMatrices(
+            camera.projectionMatrix,
+            camera.matrixWorldInverse,
+          );
+          frustum.setFromProjectionMatrix(projScreen);
+          const visibleMeshes: Array<{
+            name: string;
+            type: string;
+            count: number;
+            inFrustum: boolean;
+            frustumCulled: boolean;
+            hasBoundingSphere: boolean;
+            sphereRadius: number;
+            triangles: number;
+          }> = [];
+          const glbGroups: Array<{
+            name: string;
+            visible: boolean;
+            scale: number;
+            meshCount: number;
+            inFrustum: boolean;
+            worldDist: number;
+          }> = [];
+          let totalMeshes = 0;
+
+          const isHierarchyVisible = (o: THREE.Object3D): boolean => {
+            let cur: THREE.Object3D | null = o;
+            while (cur) {
+              if (!cur.visible) return false;
+              cur = cur.parent;
+            }
+            return true;
+          };
+
+          scene.traverse((obj) => {
+            if (obj.name.startsWith("glb_")) {
+              let meshCount = 0;
+              let anyInFrustum = false;
+              obj.traverse((child) => {
+                if (child instanceof THREE.Mesh && isHierarchyVisible(child)) {
+                  meshCount += 1;
+                  if (!child.frustumCulled || frustum.intersectsObject(child)) {
+                    anyInFrustum = true;
+                  }
+                }
+              });
+              const wp = new THREE.Vector3();
+              obj.getWorldPosition(wp);
+              glbGroups.push({
+                name: obj.name,
+                visible: isHierarchyVisible(obj),
+                scale: Math.round(obj.scale.x * 1000) / 1000,
+                meshCount,
+                inFrustum: anyInFrustum,
+                worldDist: Math.round(wp.distanceTo(camera.position) * 100) / 100,
+              });
+            }
+            if (!(obj instanceof THREE.Mesh)) return;
+            totalMeshes += 1;
+            if (!isHierarchyVisible(obj)) return;
+            const isInst = obj instanceof THREE.InstancedMesh;
+            const count = isInst ? obj.count : 1;
+            const bs = isInst ? obj.boundingSphere : obj.geometry?.boundingSphere;
+            const inFrustum = !obj.frustumCulled || frustum.intersectsObject(obj);
+            const idx = obj.geometry?.index;
+            const pos = obj.geometry?.attributes?.position;
+            const baseTris = idx ? idx.count / 3 : pos ? pos.count / 3 : 0;
+            // Derive a readable name including nearest named ancestor
+            let label = obj.name || "";
+            if (!label) {
+              let p = obj.parent;
+              while (p && !p.name) p = p.parent;
+              label = `${p?.name ?? "scene"}/${obj.type}`;
+            }
+            visibleMeshes.push({
+              name: label,
+              type: isInst ? "InstancedMesh" : "Mesh",
+              count,
+              inFrustum,
+              frustumCulled: obj.frustumCulled,
+              hasBoundingSphere: Boolean(bs),
+              sphereRadius: bs ? Math.round(bs.radius * 100) / 100 : -1,
+              triangles: Math.round(baseTris * count),
+            });
+          });
+          return {
+            cameraPos: [
+              Math.round(camera.position.x * 100) / 100,
+              Math.round(camera.position.y * 100) / 100,
+              Math.round(camera.position.z * 100) / 100,
+            ],
+            totalMeshes,
+            visibleMeshes,
+            glbGroups,
+          };
         },
         ...(artworkBridgeRef.current
           ? {
@@ -1593,7 +2415,7 @@ export function WalkDemo() {
     return () => {
       delete window.__WALK_DIAGNOSTICS__;
     };
-  }, [buildReport]);
+  }, [buildReport, captureEyeHeightM, computeHoldHandsContext, handleChangeGraphicsPreference, handleRespondHoldHands, handleTriggerLocalEmote]);
 
   const handleCopy = async () => {
     const ok = await copyText(buildReport());
@@ -1699,21 +2521,35 @@ export function WalkDemo() {
         className="om-walk-surface"
       >
         <Canvas
-          frameloop={tabHidden ? "never" : "always"}
-          dpr={[1, 2]}
-          camera={{ fov: framing.fov, near: 0.1, far: walkSession ? 220 : 60 }}
+          frameloop={tabHidden || characterModalOpen ? "never" : "always"}
+          shadows={false}
+          dpr={qualityConfig.dpr}
+          gl={{
+            antialias: effectiveQualityTier !== "low",
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: 1.05,
+          }}
+          camera={{ fov: effectiveFov, near: 0.1, far: walkSession ? 220 : 60 }}
         >
           {walkSession ? (
             <Suspense fallback={null}>
               <GeneratedLayoutGeometry
                 layout={walkSession.layout}
                 occupiedSlotIds={occupiedSlotIds}
+                qualityTier={effectiveQualityTier}
+                themePack={activeThemePack}
+                precomputedProps={themePropsData ?? undefined}
+                glbPlacements={themeAnchorData?.placements}
+                inspectedModelId={inspectedPlacement?.model.id ?? null}
+                onInspectModel={handleInspectPlacement}
               />
               <ArtworkLayer
                 layout={walkSession.layout}
                 artworks={walkSession.artworks ?? EMPTY_ARTWORKS}
-                themeFrames={walkSession.themeFrames}
-                spotlightColor={walkSession.spotlightColor}
+                themeFrames={activeThemePack?.frames ?? walkSession.themeFrames}
+                spotlightColor={activeThemePack?.lighting.artworkSpot.color ?? walkSession.spotlightColor}
+                qualityTier={effectiveQualityTier}
+                hideOverheadSpotlights={Boolean(activeThemePack)}
                 mediaResolver={walkSession.mediaResolver}
                 walkStateRef={walkStateRef}
                 bridgeRef={artworkBridgeRef}
@@ -1741,10 +2577,15 @@ export function WalkDemo() {
                         key={pid}
                         interpolator={remoteRegistryRef.current.getOrCreate(pid)}
                         characterBase={remote.characterBase}
+                        avatar={remote.avatar ?? null}
+                        useLambert={qualityConfig.useLambertMaterials}
                         badgeLabel={`${remote.displayName} · ${remote.cameraMode === "first" ? "1P" : "3P"}`}
                         voiceSpeaking={Boolean(remote.voiceSpeaking)}
                         activeEmote={remote.emoteId ?? null}
                         heartBurstNonce={heartNoncesById[pid] ?? 0}
+                        holdingHandsWithLocal={mpState.holdState.status === "holding"}
+                        localWalkStateRef={walkStateRef}
+                        benchesRef={benchesRef}
                       />
                     );
                   })}
@@ -1761,7 +2602,9 @@ export function WalkDemo() {
           )}
           <WalkRigLoop
             characterBase={characterBase}
-            targetFov={framing.fov}
+            localAvatar={localAvatar}
+            useLambertMaterials={qualityConfig.useLambertMaterials}
+            targetFov={effectiveFov}
             targetFar={walkSession ? 220 : 60}
             colliders={activeColliders}
             controllerRef={controllerRef}
@@ -1770,13 +2613,26 @@ export function WalkDemo() {
             audioRef={audioRef}
             walkStateRef={walkStateRef}
             animPoseRef={animPoseRef}
+            localEmoteRef={localEmoteRef}
+            holdPoseRef={holdPoseRef}
+            benchesRef={benchesRef}
+            onEmoteAutoEnded={handleEmoteAutoEnded}
+            onHoldWallBlocked={handleHoldWallBlocked}
+            holdStatusRef={holdStatusRef}
+            remoteRegistryRef={remoteRegistryRef}
+            layoutWallsRef={layoutWallsRef}
+            layoutDoorsRef={layoutDoorsRef}
             perfRef={perfRef}
             debugOpen={debugMode && debugOpen}
             onPerfSample={setPerfDisplay}
             mpClientRef={mpClientRef}
             forceLocalVisibleRef={forceLocalVisibleRef}
             sceneBridgeRef={sceneBridgeRef}
+            inspectOrbitRef={inspectOrbitRef}
+            captureEyeHeightM={captureEyeHeightM}
             onFirstFrame={handleFirstFrame}
+            adaptiveMonitorRef={graphicsPreference === "auto" ? adaptiveMonitorRef : undefined}
+            onAdaptiveStepDown={handleAdaptiveStepDown}
           />
         </Canvas>
       </div>
@@ -1799,6 +2655,7 @@ export function WalkDemo() {
       <div className="om-hud-top-scrim" aria-hidden="true" />
 
       {/* Quiet-gallery HUD Layer (fades in 240ms after 600ms delay; auto-hides after 4s idle) */}
+      {!hideHudForCapture && (
       <div
         className={[
           "om-hud-layer",
@@ -1808,6 +2665,15 @@ export function WalkDemo() {
           .filter(Boolean)
           .join(" ")}
       >
+        {walkSession && themeState.isFallback && (
+          <div className="om-hud-alerts">
+            <div className="om-hud-alert-card">
+              <InlineAlert tone="warning" testId="theme-fallback-alert">
+                {t(locale, "walk.themeFallbackAlert")}
+              </InlineAlert>
+            </div>
+          </div>
+        )}
         {/* Persistent Top HUD Row (max 4 phone controls: Exit, Mic, Menu, Chat; R-075, R-160) */}
         <div data-walk-hud="topbar" className="om-hud-top">
           <div className="om-hud-cluster">
@@ -1882,13 +2748,40 @@ export function WalkDemo() {
               <Eye size={20} strokeWidth={1.5} aria-hidden="true" />
             </button>
 
-            {/* Menu Sheet button */}
+            {/* Menu Sheet button (long-press 450 ms shortcut opens Reactions sheet; max 4 persistent phone buttons) */}
             <button
               type="button"
               data-testid="hud-menu-btn"
               aria-label={t(locale, "walk.menuOpen")}
               aria-expanded={menuOpen}
+              onPointerDown={() => {
+                menuLongPressTriggeredRef.current = false;
+                if (menuLongPressTimerRef.current !== null) {
+                  window.clearTimeout(menuLongPressTimerRef.current);
+                }
+                menuLongPressTimerRef.current = window.setTimeout(() => {
+                  menuLongPressTimerRef.current = null;
+                  menuLongPressTriggeredRef.current = true;
+                  handleOpenReactions();
+                }, 450);
+              }}
+              onPointerUp={() => {
+                if (menuLongPressTimerRef.current !== null) {
+                  window.clearTimeout(menuLongPressTimerRef.current);
+                  menuLongPressTimerRef.current = null;
+                }
+              }}
+              onPointerCancel={() => {
+                if (menuLongPressTimerRef.current !== null) {
+                  window.clearTimeout(menuLongPressTimerRef.current);
+                  menuLongPressTimerRef.current = null;
+                }
+              }}
               onClick={() => {
+                if (menuLongPressTriggeredRef.current) {
+                  menuLongPressTriggeredRef.current = false;
+                  return;
+                }
                 inputRef.current.clearAll();
                 if (document.pointerLockElement) document.exitPointerLock?.();
                 setMenuOpen(true);
@@ -2044,6 +2937,13 @@ export function WalkDemo() {
               onStopFollow={() => {
                 mpClientRef.current?.stopFollow();
               }}
+              onRespondHoldHands={handleRespondHoldHands}
+              onCancelHoldHands={() => {
+                mpClientRef.current?.cancelHoldHands();
+              }}
+              onEndHoldHands={() => {
+                mpClientRef.current?.endHoldHands("user");
+              }}
               onFaceLeader={handleFaceLeader}
               onLookAtPointedArtwork={handleLookAtPointedArtwork}
               onOpenPointedArtwork={(artworkId) => {
@@ -2074,6 +2974,7 @@ export function WalkDemo() {
           </Suspense>
         )}
       </div>
+      )}
 
       {/* Unified Menu Sheet (Section 8.2, R-161, R-162) */}
       <HudMenuSheet
@@ -2088,8 +2989,17 @@ export function WalkDemo() {
         onRequestPointerLock={handleRequestPointerLock}
         muted={muted}
         onChangeMuted={handleSetMuted}
+        audioVolume={audioVolume}
+        onChangeAudioVolume={handleChangeAudioVolume}
+        graphicsPreference={graphicsPreference}
+        onChangeGraphicsPreference={handleChangeGraphicsPreference}
         characterBase={characterBase}
         onSelectCharacter={handleSelectCharacter}
+        onOpenCharacterCustomizer={() => {
+          inputRef.current.clearAll();
+          if (document.pointerLockElement) document.exitPointerLock?.();
+          setCharacterModalOpen(true);
+        }}
         hasGuestbook={Boolean(walkSession)}
         guestbookCount={guestbookEntries.length}
         onOpenGuestbook={handleOpenGuestbookModal}
@@ -2107,10 +3017,12 @@ export function WalkDemo() {
         onStopFollow={() => {
           mpClientRef.current?.stopFollow();
         }}
+        onOpenReactions={handleOpenReactions}
         onSendEmote={(emoteId: MuseumEmoteId) => {
-          mpClientRef.current?.sendEmote(emoteId);
+          handleTriggerLocalEmote(emoteId);
         }}
         onSendHeart={() => {
+          handleTriggerLocalEmote("heart");
           mpClientRef.current?.sendHeart();
         }}
         onSetPtt={(active) => {
@@ -2125,6 +3037,40 @@ export function WalkDemo() {
           void voiceClientRef.current?.toggleMute();
         }}
       />
+
+      {/* Phase 9 Compact Reactions Bottom Sheet (Section 8.3) */}
+      <ReactionsSheet
+        open={reactionsOpen}
+        onClose={() => setReactionsOpen(false)}
+        locale={locale}
+        activeEmote={activeLocalEmote}
+        holdStatus={mpState?.holdState.status ?? "idle"}
+        holdDisabledReason={holdDisabledReason}
+        onTriggerEmote={handleTriggerLocalEmote}
+        onTriggerHoldHands={handleTriggerHoldHands}
+      />
+
+      {/* Phase 9 Walk Character Customizer Modal (Section 7.4) */}
+      {characterModalOpen && (
+        <div
+          className="om-avatar-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(locale, "avatar.yourCharacter")}
+        >
+          <div className="om-avatar-modal-frame">
+            <Suspense fallback={null}>
+              <CharacterCustomizer
+                locale={locale}
+                mode="creator"
+                initialValue={localAvatar}
+                onClose={() => setCharacterModalOpen(false)}
+                onConfirm={handleSaveCustomAvatar}
+              />
+            </Suspense>
+          </div>
+        </div>
+      )}
 
       {/* Phase 7 Persistent Guestbook Wall companion modal */}
       {walkSession && guestbookOpen && (
@@ -2212,6 +3158,16 @@ export function WalkDemo() {
             }
           />
         </Suspense>
+      )}
+
+      {/* Phase 9 Part B9 close-up sculpture/architectural feature inspection placard */}
+      {walkSession && inspectedPlacement && (
+        <SculptureCloserModal
+          model={inspectedPlacement.model}
+          locale={locale}
+          orbitRef={inspectOrbitRef}
+          onClose={handleCloseInspection}
+        />
       )}
 
       {/* Phase 3/4 "Look Closer" artwork detail modal (EN + AR RTL, accessible, pauses walk controls) */}

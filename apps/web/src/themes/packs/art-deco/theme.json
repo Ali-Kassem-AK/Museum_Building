@@ -1,0 +1,483 @@
+{
+  "schemaVersion": "1.0.0",
+  "themeId": "art-deco",
+  "version": "1.0.0",
+  "name": {
+    "en": "Art Deco",
+    "ar": "آرت ديكو"
+  },
+  "description": {
+    "en": "Deep teal lacquer panels with brass pinstripes, black-and-ivory chevron floors, stepped ceilings, and warm sconces.",
+    "ar": "ألواح تركواز داكن بخطوط نحاسية وأرضية شيفرون سوداء وعاجية وأسقف متدرجة وإضاءة دافئة."
+  },
+  "category": "modern",
+  "tags": ["modern", "art-deco", "deco", "jazz", "gatsby", "1920s", "teal", "brass", "gold", "luxury", "glamour", "newyear", "party"],
+  "tagsAr": ["عصري", "آرت ديكو", "ديكو", "جاز", "نحاسي", "فاخر", "سهرة", "سنة جديدة"],
+  "occasions": ["newyear", "anniversary", "wedding", "birthday"],
+  "previewAssetId": "preview",
+  "preview": "themes/art-deco/preview.webp",
+  "palette": {
+    "primary": "#265C58",
+    "secondary": "#E8DFC8",
+    "accent": "#C9A14A",
+    "wall": "#316F6A",
+    "floor": "#161616",
+    "ceiling": "#1F4B47",
+    "text": "#F2ECE0",
+    "background": "#163A38"
+  },
+  "materials": {
+    "wallRoughness": 0.68,
+    "floorRoughness": 0.44,
+    "ceilingRoughness": 0.84,
+    "trimRoughness": 0.36,
+    "trimMetalness": 0.6,
+    "secondaryFloorColor": "#E8DFC8",
+    "trimColor": "#163D3A",
+    "aoBandHeightM": 0.25,
+    "aoDarkenAmount": 0.18
+  },
+  "lighting": {
+    "ambient": { "color": "#FFF0D6", "intensity": 1.12 },
+    "key": { "color": "#FFE8C2", "intensity": 1.28, "direction": [-0.3, -1, -0.35], "castShadows": false },
+    "artworkSpot": { "color": "#FFE9BD", "intensity": 2.4, "angleDeg": 36, "penumbra": 0.58 },
+    "artworkPool": { "color": "#FFE6B5", "intensity": 1.15, "radius": 1.35, "opacity": 0.42 },
+    "hemisphere": { "sky": "#FFF2DA", "ground": "#4F7D78", "intensity": 0.78 },
+    "timeOfDay": ["dusk", "night"],
+    "shadows": false,
+    "mobile": { "ambientBoost": 1.22, "keyMultiplier": 1.04 }
+  },
+  "skybox": { "type": "gradient", "colorTop": "#102626", "colorBottom": "#234949" },
+  "sky": {
+    "type": "interior-clerestory",
+    "topColor": "#102626",
+    "bottomColor": "#234949",
+    "outdoor": false
+  },
+  "kit": {
+    "wall": "kit_wall",
+    "floor": "kit_floor",
+    "ceiling": "kit_ceiling",
+    "column": "kit_column",
+    "doorOpen": "kit_door",
+    "baseboard": "kit_baseboard",
+    "bench": "prop_bench",
+    "cinemaScreen": "kit_cinema"
+  },
+  "architecture": {
+    "wallKit": "lacquer-panels",
+    "floorKit": "chevron-inlay",
+    "ceilingKit": "stepped-deco",
+    "openingKit": "stepped-deco",
+    "columnKit": "fluted-deco",
+    "baseboard": { "color": "#161616", "height": 0.16, "depth": 0.03 },
+    "cornice": { "color": "#C9A14A", "height": 0.16 },
+    "columnModuleM": 3.0,
+    "ceilingRibColor": "#C9A14A",
+    "furniture": ["lamp-wall", "urn", "bench"]
+  },
+  "frames": [
+    {
+      "id": "frame_stepped_brass",
+      "name": { "en": "Stepped Brass", "ar": "نحاسي متدرج" },
+      "assetId": "frame_stepped_brass",
+      "innerMargin": 0.04,
+      "default": true,
+      "profile": "stepped",
+      "color": "#C9A14A",
+      "accentColor": "#E5C474",
+      "matColor": "#F5EFE0",
+      "borderWidth": 0.06,
+      "depth": 0.048,
+      "roughness": 0.34,
+      "metalness": 0.64
+    },
+    {
+      "id": "frame_black_lacquer_brass",
+      "name": { "en": "Black Lacquer and Brass", "ar": "لاكر أسود مع نحاس" },
+      "assetId": "frame_black_lacquer_brass",
+      "innerMargin": 0.04,
+      "profile": "bevel",
+      "color": "#161616",
+      "accentColor": "#C9A14A",
+      "matColor": "#EFE8D6",
+      "borderWidth": 0.056,
+      "depth": 0.044,
+      "roughness": 0.36,
+      "metalness": 0.22
+    },
+    {
+      "id": "frame_ivory_sunburst",
+      "name": { "en": "Ivory Sunburst", "ar": "عاجي بأشعة هندسية" },
+      "assetId": "frame_ivory_sunburst",
+      "innerMargin": 0.042,
+      "profile": "ornate-carved",
+      "color": "#E8DFC8",
+      "accentColor": "#C9A14A",
+      "matColor": "#FAF6EC",
+      "borderWidth": 0.064,
+      "depth": 0.048,
+      "roughness": 0.5,
+      "metalness": 0.18
+    }
+  ],
+  "props": [
+    {
+      "id": "prop_sconce",
+      "kind": "lamp-wall",
+      "assetId": "prop_sconce",
+      "placement": "besideDoor",
+      "density": 0.85,
+      "maxPerRoom": 2,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#C9A14A",
+      "accentColor": "#FFE9C4",
+      "hasCollider": false
+    },
+    {
+      "id": "prop_urn",
+      "kind": "urn",
+      "assetId": "prop_urn",
+      "placement": "corner",
+      "density": 0.85,
+      "maxPerRoom": 2,
+      "roomKinds": ["lobby", "hall", "gallery"],
+      "color": "#161616",
+      "accentColor": "#C9A14A",
+      "hasCollider": true
+    },
+    {
+      "id": "prop_bench",
+      "kind": "bench",
+      "assetId": "prop_bench",
+      "placement": "centerOfRoom",
+      "density": 0.9,
+      "maxPerRoom": 1,
+      "roomKinds": ["hall", "gallery", "lobby"],
+      "color": "#1F5B48",
+      "accentColor": "#C9A14A",
+      "hasCollider": true
+    }
+  ],
+  "particles": [{ "type": "none", "count": 0 }],
+  "audio": {
+    "ambient": "audio_ambient",
+    "recipe": {
+      "masterGain": 0.16,
+      "footstepStyle": "marble",
+      "drone": { "freqs": [196.0, 246.94, 293.66, 369.99], "wave": "sine", "filterHz": 520, "gain": 0.026 },
+      "noise": {
+        "color": "white",
+        "filterType": "bandpass",
+        "filterHz": 2400,
+        "q": 1.6,
+        "gain": 0.01,
+        "modHz": 1.35,
+        "modDepth": 0.65
+      }
+    }
+  },
+  "fonts": {
+    "heading": "Fraunces",
+    "body": "Inter",
+    "arabicHeading": "Amiri",
+    "arabicBody": "IBM Plex Sans Arabic"
+  },
+  "layoutPreferences": {
+    "preferredShapes": ["hubSpoke", "grid"],
+    "roomHeight": 4.4,
+    "corridorWidth": 3.0,
+    "wallSpacingPerArtwork": 2.4,
+    "ceilingStyle": "flat",
+    "outdoorFeel": false
+  },
+  "layout": {
+    "shapes": ["hubSpoke", "grid"],
+    "roomHeight": 4.4,
+    "corridorWidth": 3.0,
+    "artSpacing": 1.0,
+    "ceilingStyle": "stepped-deco",
+    "indoor": true
+  },
+  "budgets": {
+    "maxTriangles": 300000,
+    "maxTextureMemoryMB": 192,
+    "maxDownloadMB": 3.5,
+    "maxDrawCalls": 150,
+    "downloadKB": 1200,
+    "textureMB": 44,
+    "triangles": 110000,
+    "drawCalls": 120
+  },
+  "models": [
+    {
+      "id": "ad_dancer",
+      "role": "hero",
+      "anchor": "end_wall_hero",
+      "lod0": "themes/art-deco/models/ad_dancer_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_dancer_lod1.glb",
+      "scale": 1.0,
+      "smallRoomScale": 0.78,
+      "colliderHalfExtents": [0.54, 1.15, 0.54],
+      "inspectable": {
+        "name": { "en": "Bronze and Ivory Fan Dancer", "ar": "تمثال راقصة المروحة من البرونز والعاج" },
+        "note": { "en": "Inspired by the 1920s and 1930s Art Deco style of speed, sunburst geometry, and chryselephantine sculpture.", "ar": "مستوحى من أسلوب آرت ديكو في عشرينيات وثلاثينيات القرن العشرين القائم على الهندسة والانسيابية والبرونز والعاج." },
+        "orbitDistance": 3.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_gazelles",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/art-deco/models/ad_gazelles_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_gazelles_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.58, 0.58, 0.34],
+      "inspectable": {
+        "name": { "en": "Leaping Bronze Gazelles", "ar": "غزالان برونزيان واثبان" },
+        "note": { "en": "Inspired by streamlined 1920s Art Deco bronze animal sculptures celebrating motion and clean geometry.", "ar": "مستوحى من تماثيل الحيوانات البرونزية الانسيابية في حقبة آرت ديكو التي تحتفي بالحركة والخطوط الهندسية." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_panther",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/art-deco/models/ad_panther_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_panther_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.36, 0.72, 0.58],
+      "inspectable": {
+        "name": { "en": "Seated Black-Marble Panther", "ar": "نمر الرخام الأسود الجالس" },
+        "note": { "en": "Inspired by sleek 1930s black-stone Art Deco animaliers paired with stepped ivory and brass bases.", "ar": "مستوحى من منحوتات الحيوانات المصقولة بالحجر الأسود في ثلاثينيات آرت ديكو على قواعد متدرجة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_sunburst_mask",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/art-deco/models/ad_sunburst_mask_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_sunburst_mask_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 5,
+      "colliderHalfExtents": [0.30, 0.90, 0.28],
+      "inspectable": {
+        "name": { "en": "Art Deco Sunburst Mask", "ar": "قناع أشعة الشمس على طراز آرت ديكو" },
+        "note": { "en": "Inspired by 1920s theatrical bronze-and-ivory masks radiating stylized brass sunbeams.", "ar": "مستوحى من الأقنعة المسرحية المزخرفة بأشعة الشمس النحاسية في حقبة آرت ديكو." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_gramophone",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/art-deco/models/ad_gramophone_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_gramophone_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 5,
+      "colliderHalfExtents": [0.32, 0.78, 0.32],
+      "inspectable": {
+        "name": { "en": "Brass-Horn Gramophone", "ar": "فونوغراف ببوق نحاسي" },
+        "note": { "en": "Inspired by 1920s jazz-age walnut cabinet gramophones accented with horizontal brass speed-lines.", "ar": "مستوحى من أجهزة الفونوغراف الكلاسيكية في عشرينيات القرن العشرين ذات البوق النحاسي والخطوط المذهبة." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_vintage_fan",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/art-deco/models/ad_vintage_fan_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_vintage_fan_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 5,
+      "colliderHalfExtents": [0.28, 0.78, 0.28],
+      "inspectable": {
+        "name": { "en": "Streamlined 1930s Brass Fan", "ar": "مروحة نحاسية انسيابية من الثلاثينيات" },
+        "note": { "en": "Inspired by 1930s industrial design appliances blending aerodynamic curves with gleaming brass cages.", "ar": "مستوحاة من التصميم الصناعي في الثلاثينيات الذي جمع بين الانسيابية والقفص النحاسي اللامع." },
+        "orbitDistance": 1.9
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_skyscraper_model",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/art-deco/models/ad_skyscraper_model_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_skyscraper_model_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 5,
+      "colliderHalfExtents": [0.34, 0.96, 0.34],
+      "inspectable": {
+        "name": { "en": "Stepped Deco Skyscraper Model", "ar": "نموذج ناطحة سحاب آرت ديكو" },
+        "note": { "en": "Inspired by 1930s setback skyscrapers crowned with fluted metallic spires and ziggurat silhouettes.", "ar": "مستوحى من ناطحات السحاب المتدرجة في الثلاثينيات المتوجة بأبراج معدنية مضلّعة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_column",
+      "role": "arch_column",
+      "anchor": "column_module",
+      "lod0": "themes/art-deco/models/ad_column_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_column_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 10,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_door",
+      "role": "arch_opening",
+      "anchor": "doorway_frame",
+      "lod0": "themes/art-deco/models/ad_door_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_door_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_chandelier",
+      "role": "furniture",
+      "anchor": "ceiling_center",
+      "lod0": "themes/art-deco/models/ad_chandelier_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_chandelier_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -0.74,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_settee",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/art-deco/models/ad_settee_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_settee_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.88, 0.44, 0.40],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_cart",
+      "role": "furniture",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/art-deco/models/ad_cart_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_cart_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.42, 0.26],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_urn_pair",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/art-deco/models/ad_urn_pair_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_urn_pair_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.48, 0.42, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_mirror",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/art-deco/models/ad_mirror_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_mirror_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_sconce",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/art-deco/models/ad_sconce_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_sconce_lod1.glb",
+      "scale": 1.0,
+      "yOffset": 1.85,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_clock_deco",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/art-deco/models/ad_clock_deco_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_clock_deco_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.30, 0.98, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_screen_deco",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/art-deco/models/ad_screen_deco_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_screen_deco_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.80, 0.88, 0.22],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_torchiere",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/art-deco/models/ad_torchiere_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_torchiere_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.26, 0.94, 0.26],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_radio_console",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/art-deco/models/ad_radio_console_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_radio_console_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.38, 0.62, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_club_chair",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/art-deco/models/ad_club_chair_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_club_chair_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.44, 0.48, 0.40],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    }
+  ],
+  "assets": [
+    { "id": "preview", "type": "webp", "path": "themes/art-deco/preview.webp", "source": "file", "license": "original", "status": "final" },
+    { "id": "kit_wall", "type": "procedural", "path": "procedural/lacquer-panels", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_floor", "type": "procedural", "path": "procedural/chevron-inlay", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/stepped-deco", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_column", "type": "procedural", "path": "procedural/fluted-deco", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_door", "type": "procedural", "path": "procedural/stepped-deco", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_sconce", "type": "procedural", "path": "procedural/lamp-wall", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_urn", "type": "procedural", "path": "procedural/urn", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "prop_bench", "type": "procedural", "path": "procedural/bench", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_stepped_brass", "type": "procedural", "path": "procedural/frame-stepped", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_black_lacquer_brass", "type": "procedural", "path": "procedural/frame-bevel", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "frame_ivory_sunburst", "type": "procedural", "path": "procedural/frame-ornate-carved", "source": "procedural", "license": "original", "status": "final" },
+    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-swing-pad", "source": "procedural", "license": "original", "status": "final" }
+  ]
+}

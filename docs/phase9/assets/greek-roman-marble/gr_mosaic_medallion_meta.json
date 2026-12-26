@@ -1,0 +1,35 @@
+{
+  "asset_id": "gr_mosaic_medallion",
+  "theme_id": "greek-roman-marble",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.92,
+    1.92,
+    0.042
+  ],
+  "lod0_tris": 4144,
+  "lod1_tris": 1152,
+  "lod0_kb": 56.7,
+  "lod1_kb": 34.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRONZE",
+    "M_MARBLE_BLACK",
+    "M_MARBLE_WHITE",
+    "M_TERRACOTTA",
+    "M_TRAVERTINE"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_mosaic_medallion_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_mosaic_medallion_closeup.png",
+  "elapsed_s": 6.22,
+  "reference_notes": [
+    "B6.2 raised 1.9 m Greek key & compass-rosette floor mosaic medallion"
+  ]
+}

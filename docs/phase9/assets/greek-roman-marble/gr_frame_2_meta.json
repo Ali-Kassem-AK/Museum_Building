@@ -1,0 +1,28 @@
+{
+  "asset_id": "gr_frame_2",
+  "theme_id": "greek-roman-marble",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.2,
+    0.072,
+    0.9
+  ],
+  "lod0_tris": 352,
+  "lod1_tris": 352,
+  "lod0_kb": 24.6,
+  "lod1_kb": 17.5,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_frame_2_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_frame_2_closeup.png",
+  "elapsed_s": 6.21,
+  "reference_notes": [
+    "Greek and Roman Marble B6.2 asset (gr_frame_2)."
+  ]
+}

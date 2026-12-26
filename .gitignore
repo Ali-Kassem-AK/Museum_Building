@@ -18,6 +18,7 @@ tests/e2e/.artifacts/
 *.blend
 *.blend1
 tools/blender/masters/
+tools/blender/cc0_cache/
 .stage-static-web/
 .stage-rollback-web/
 playwright-report/

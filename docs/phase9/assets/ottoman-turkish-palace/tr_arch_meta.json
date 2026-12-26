@@ -1,0 +1,35 @@
+{
+  "asset_id": "tr_arch",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    3.52,
+    0.62,
+    3.576
+  ],
+  "lod0_tris": 2016,
+  "lod1_tris": 719,
+  "lod0_kb": 59.5,
+  "lod1_kb": 27.8,
+  "lod0_webp_quality": 68,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 28,
+  "budget_ok": true,
+  "source_materials": [
+    "M_GLAZE_TURQtr_turq",
+    "M_GOLD",
+    "M_LIMESTONEtr_ivory",
+    "M_MARBLE_WHITE",
+    "M_TERRACOTTAtr_red_stone"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_arch_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_arch_closeup.png",
+  "elapsed_s": 8.19,
+  "reference_notes": [
+    "Part 3.2 pointed Ottoman arch with alternating ivory/red voussoirs & rosettes"
+  ]
+}

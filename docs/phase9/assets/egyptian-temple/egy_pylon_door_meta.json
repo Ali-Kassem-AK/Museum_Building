@@ -1,0 +1,32 @@
+{
+  "asset_id": "egy_pylon_door",
+  "theme_id": "egyptian-temple",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    3.68,
+    0.84,
+    3.855
+  ],
+  "lod0_tris": 1065,
+  "lod1_tris": 720,
+  "lod0_kb": 56.6,
+  "lod1_kb": 29.9,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 16,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_pylon_door_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_pylon_door_closeup.png",
+  "elapsed_s": 6.88,
+  "reference_notes": [
+    "Classic Egyptian pylon doorway tapers inward (battered jambs) with clear 2.2 m passage.",
+    "Torus roll moulding wraps vertical edges and lintel with rhythmic gold lashing bands.",
+    "Flared cavetto cornice bears alternating polychrome feather reeds.",
+    "Centered 2.0 m winged sun disc sweeps out in three layered feather tiers.",
+    "Zero invented hieroglyphic glyphs on jambs or lintel."
+  ]
+}

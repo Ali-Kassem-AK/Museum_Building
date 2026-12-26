@@ -1,0 +1,37 @@
+{
+  "asset_id": "cc_fireplace",
+  "theme_id": "cozy-cottage",
+  "asset_class": "hero",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    2.279,
+    1.039,
+    2.429
+  ],
+  "lod0_tris": 28683,
+  "lod1_tris": 9120,
+  "lod0_kb": 391.0,
+  "lod1_kb": 111.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 24,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
+  "budget_max_kb": 450,
+  "budget_max_lod1_kb": 115,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_GOLDcc_ember",
+    "M_IRON",
+    "M_LIMESTONEcc_sta",
+    "M_OAKcc_honey",
+    "M_SANDSTONEcc_stb",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_fireplace_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_fireplace_closeup.png",
+  "elapsed_s": 21.32,
+  "reference_notes": [
+    "Part 2 + B6.15 2.4 m individual rounded river-stone hearth fireplace, oak mantel, grate & glowing logs"
+  ]
+}

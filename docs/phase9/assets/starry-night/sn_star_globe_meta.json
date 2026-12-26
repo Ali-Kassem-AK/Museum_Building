@@ -1,0 +1,35 @@
+{
+  "asset_id": "sn_star_globe",
+  "theme_id": "starry-night",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.836,
+    0.836,
+    1.311
+  ],
+  "lod0_tris": 9784,
+  "lod1_tris": 2388,
+  "lod0_kb": 172.1,
+  "lod1_kb": 60.8,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_GLAZE_COBALTsn_indigo",
+    "M_GOLDsn_gold",
+    "M_IRONsn_silver",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_star_globe_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_star_globe_closeup.png",
+  "elapsed_s": 10.42,
+  "reference_notes": [
+    "Part 2 large indigo & inlaid-gold celestial star globe in engraved brass cradle"
+  ]
+}

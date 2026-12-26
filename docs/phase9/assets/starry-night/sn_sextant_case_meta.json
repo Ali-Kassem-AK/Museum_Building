@@ -1,0 +1,35 @@
+{
+  "asset_id": "sn_sextant_case",
+  "theme_id": "starry-night",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.752,
+    0.638,
+    0.97
+  ],
+  "lod0_tris": 2632,
+  "lod1_tris": 1152,
+  "lod0_kb": 36.2,
+  "lod1_kb": 26.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_GLAZE_COBALTsn_indigo",
+    "M_GOLDsn_gold",
+    "M_IRONsn_silver",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_sextant_case_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_sextant_case_closeup.png",
+  "elapsed_s": 6.29,
+  "reference_notes": [
+    "Part 2 brass navigation sextant on indigo velvet inside walnut museum display"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "asset_id": "gr_floor",
+  "theme_id": "greek-roman-marble",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    3.0,
+    3.0,
+    0.074
+  ],
+  "lod0_tris": 492,
+  "lod1_tris": 492,
+  "lod0_kb": 27.6,
+  "lod1_kb": 18.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_floor_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_floor_closeup.png",
+  "elapsed_s": 6.23,
+  "reference_notes": [
+    "Greek and Roman Marble B6.2 architecture (gr_floor)."
+  ]
+}

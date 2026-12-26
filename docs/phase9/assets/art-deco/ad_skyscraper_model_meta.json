@@ -1,0 +1,35 @@
+{
+  "asset_id": "ad_skyscraper_model",
+  "theme_id": "art-deco",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.82,
+    0.82,
+    2.42
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 136.5,
+  "lod1_kb": 60.3,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 42,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_GOLD",
+    "M_MARBLE_BLACK",
+    "M_PORCELAINad_ivory",
+    "M_VELVET_GREENad_teal"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_skyscraper_model_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_skyscraper_model_closeup.png",
+  "elapsed_s": 8.24,
+  "reference_notes": [
+    "Part 2 1930s stepped brass & teal Art Deco skyscraper architectural model"
+  ]
+}

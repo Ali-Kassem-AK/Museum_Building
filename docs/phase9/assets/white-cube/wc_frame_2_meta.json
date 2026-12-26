@@ -1,0 +1,28 @@
+{
+  "asset_id": "wc_frame_2",
+  "theme_id": "white-cube",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.2,
+    0.055,
+    0.9
+  ],
+  "lod0_tris": 188,
+  "lod1_tris": 188,
+  "lod0_kb": 13.3,
+  "lod1_kb": 11.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_frame_2_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_frame_2_closeup.png",
+  "elapsed_s": 5.78,
+  "reference_notes": [
+    "White Cube B6.5 minimalist asset (wc_frame_2)."
+  ]
+}

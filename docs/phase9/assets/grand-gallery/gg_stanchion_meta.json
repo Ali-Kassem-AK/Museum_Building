@@ -1,0 +1,28 @@
+{
+  "asset_id": "gg_stanchion",
+  "theme_id": "grand-gallery",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.62,
+    0.32,
+    0.948
+  ],
+  "lod0_tris": 1180,
+  "lod1_tris": 287,
+  "lod0_kb": 38.3,
+  "lod1_kb": 18.7,
+  "lod0_webp_quality": 44,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_stanchion_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_stanchion_closeup.png",
+  "elapsed_s": 6.56,
+  "reference_notes": [
+    "Grand Classic Gallery B6.1 asset (gg_stanchion)."
+  ]
+}

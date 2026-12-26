@@ -1,0 +1,33 @@
+{
+  "asset_id": "sc_ceramic_table",
+  "theme_id": "scandinavian-cozy",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.68,
+    0.68,
+    0.924
+  ],
+  "lod0_tris": 444,
+  "lod1_tris": 444,
+  "lod0_kb": 24.0,
+  "lod1_kb": 24.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_LINEN",
+    "M_OAKsc_oak",
+    "M_PLASTERsc_sage"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_ceramic_table_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_ceramic_table_closeup.png",
+  "elapsed_s": 7.24,
+  "reference_notes": [
+    "Pale-oak Scandinavian tripod side table with stoneware pitcher"
+  ]
+}

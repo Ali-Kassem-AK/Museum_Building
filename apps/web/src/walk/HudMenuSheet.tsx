@@ -28,6 +28,7 @@ import {
   t,
 } from "@our-museum/ui";
 import type { CameraMode, CharacterBase } from "./walkController.js";
+import type { GraphicsPreference } from "./qualityTier.js";
 import type { MultiplayerClientState } from "../multiplayer/realtimeClient.js";
 import type { VoiceClientSnapshot } from "../multiplayer/voiceClient.js";
 import type { SavedSelfieKeepsake } from "../multiplayer/selfieCapture.js";
@@ -44,8 +45,13 @@ export interface HudMenuSheetProps {
   onRequestPointerLock: () => void;
   muted: boolean;
   onChangeMuted: (nextMuted: boolean) => void;
+  audioVolume?: number;
+  onChangeAudioVolume?: (nextVolume: number) => void;
+  graphicsPreference?: GraphicsPreference;
+  onChangeGraphicsPreference?: (next: GraphicsPreference) => void;
   characterBase: CharacterBase;
   onSelectCharacter: (next: CharacterBase) => void;
+  onOpenCharacterCustomizer?: () => void;
   hasGuestbook: boolean;
   guestbookCount: number;
   onOpenGuestbook: () => void;
@@ -57,6 +63,7 @@ export interface HudMenuSheetProps {
   onCaptureSelfie?: () => void;
   onRequestFollow?: () => void;
   onStopFollow?: () => void;
+  onOpenReactions?: () => void;
   onSendEmote?: (emoteId: MuseumEmoteId) => void;
   onSendHeart?: () => void;
   onSetPtt?: (active: boolean) => void;
@@ -90,8 +97,13 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
     onRequestPointerLock,
     muted,
     onChangeMuted,
+    audioVolume = 0.35,
+    onChangeAudioVolume,
+    graphicsPreference = "auto",
+    onChangeGraphicsPreference,
     characterBase,
     onSelectCharacter,
+    onOpenCharacterCustomizer,
     hasGuestbook,
     guestbookCount,
     onOpenGuestbook,
@@ -103,6 +115,7 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
     onCaptureSelfie,
     onRequestFollow,
     onStopFollow,
+    onOpenReactions,
     onSendEmote,
     onSendHeart,
     onSetPtt,
@@ -174,7 +187,43 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
             label={t(locale, "walk.soundSwitchLabel")}
             testId="hud-sound-switch"
           />
+          {onChangeAudioVolume && (
+            <label className="om-hud-volume-row">
+              <span className="om-small">{t(locale, "walk.soundVolumeLabel")}</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={muted ? 0 : Math.round(audioVolume * 100)}
+                aria-label={t(locale, "walk.soundVolumeLabel")}
+                data-testid="hud-sound-volume"
+                className="om-hud-volume-slider"
+                onChange={(e) => {
+                  const pct = Number(e.target.value);
+                  onChangeAudioVolume(Math.max(0, Math.min(1, pct / 100)));
+                }}
+              />
+            </label>
+          )}
         </section>
+
+        {/* Graphics Quality (Section 1.2: Auto / Smooth / Detailed) */}
+        {onChangeGraphicsPreference && (
+          <section className="om-hud-menu-section">
+            <p className="om-caption om-hud-menu-label">{t(locale, "walk.menuSectionGraphics")}</p>
+            <SegmentedControl<GraphicsPreference>
+              ariaLabel={t(locale, "walk.menuSectionGraphics")}
+              value={graphicsPreference}
+              onChange={onChangeGraphicsPreference}
+              options={[
+                { value: "auto", label: t(locale, "walk.graphicsAuto"), testId: "hud-graphics-auto" },
+                { value: "smooth", label: t(locale, "walk.graphicsSmooth"), testId: "hud-graphics-smooth" },
+                { value: "detailed", label: t(locale, "walk.graphicsDetailed"), testId: "hud-graphics-detailed" },
+              ]}
+            />
+          </section>
+        )}
 
         {/* Character */}
         <section className="om-hud-menu-section">
@@ -188,6 +237,21 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
               { value: "male", label: t(locale, "walk.charMaleShort"), testId: "hud-char-male" },
             ]}
           />
+          {onOpenCharacterCustomizer && (
+            <div className="om-hud-menu-row">
+              <Button
+                variant="secondary"
+                size="md"
+                data-testid="hud-customize-character-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenCharacterCustomizer();
+                }}
+              >
+                {t(locale, "avatar.yourCharacter")}
+              </Button>
+            </div>
+          )}
         </section>
 
         {/* Guestbook */}
@@ -348,43 +412,61 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
           </section>
         )}
 
-        {/* Multiplayer: Reactions (Section 8.2, R-162) */}
-        {mpState && onSendEmote && (
+        {/* Reactions (Section 8.3: compact Reactions sheet trigger + existing multiplayer quick actions) */}
+        {(onOpenReactions || (mpState && onSendEmote)) && (
           <section className="om-hud-menu-section">
-            <p className="om-caption om-hud-menu-label">{t(locale, "walk.menuSectionReactions")}</p>
-            <div data-testid="mp-emote-wheel" className="om-reactions-grid">
-              {REACTION_ITEMS.filter((item) => MUSEUM_EMOTE_IDS.includes(item.id)).map(
-                ({ id, labelKey, Icon }) => (
+            <p className="om-caption om-hud-menu-label">{t(locale, "emote.reactionsBtn")}</p>
+            {onOpenReactions && (
+              <div className="om-hud-menu-row">
+                <Button
+                  variant="secondary"
+                  size="md"
+                  data-testid="hud-open-reactions-btn"
+                  leadingIcon={<Hand size={16} strokeWidth={1.5} />}
+                  onClick={() => {
+                    onClose();
+                    onOpenReactions();
+                  }}
+                >
+                  {t(locale, "emote.reactionsBtn")}
+                </Button>
+              </div>
+            )}
+            {mpState && onSendEmote && (
+              <div data-testid="mp-emote-wheel" className="om-reactions-grid">
+                {REACTION_ITEMS.filter((item) => MUSEUM_EMOTE_IDS.includes(item.id)).map(
+                  ({ id, labelKey, Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      data-testid={`mp-emote-${id}`}
+                      className="om-reaction-tile"
+                      onClick={() => {
+                        onSendEmote(id);
+                        onClose();
+                      }}
+                    >
+                      <Icon size={20} strokeWidth={1.5} aria-hidden="true" />
+                      <span>{t(locale, labelKey)}</span>
+                    </button>
+                  ),
+                )}
+                {onSendHeart && (
                   <button
-                    key={id}
                     type="button"
-                    data-testid={`mp-emote-${id}`}
+                    data-testid="mp-quick-heart-btn"
                     className="om-reaction-tile"
                     onClick={() => {
-                      onSendEmote(id);
+                      onSendHeart();
                       onClose();
                     }}
                   >
-                    <Icon size={20} strokeWidth={1.5} aria-hidden="true" />
-                    <span>{t(locale, labelKey)}</span>
+                    <HeartHandshake size={20} strokeWidth={1.5} aria-hidden="true" />
+                    <span>{t(locale, "mp.quickHeart")}</span>
                   </button>
-                ),
-              )}
-              {onSendHeart && (
-                <button
-                  type="button"
-                  data-testid="mp-quick-heart-btn"
-                  className="om-reaction-tile"
-                  onClick={() => {
-                    onSendHeart();
-                    onClose();
-                  }}
-                >
-                  <HeartHandshake size={20} strokeWidth={1.5} aria-hidden="true" />
-                  <span>{t(locale, "mp.quickHeart")}</span>
-                </button>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </section>
         )}
       </div>

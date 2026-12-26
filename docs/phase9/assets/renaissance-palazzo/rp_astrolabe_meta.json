@@ -1,0 +1,34 @@
+{
+  "asset_id": "rp_astrolabe",
+  "theme_id": "renaissance-palazzo",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.6,
+    0.524,
+    1.883
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3455,
+  "lod0_kb": 166.4,
+  "lod1_kb": 59.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 30,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_BRONZE",
+    "M_GOLD",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_astrolabe_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_astrolabe_closeup.png",
+  "elapsed_s": 8.38,
+  "reference_notes": [
+    "Part 2 brass Renaissance planispheric astrolabe with pierced rete"
+  ]
+}

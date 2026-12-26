@@ -1,0 +1,142 @@
+{
+  "themes": [
+    {
+      "themeId": "grand-gallery",
+      "activeId": "grand-gallery",
+      "glbLoaded": 9,
+      "glbExpected": 9,
+      "glbFailed": 0,
+      "heroInFrustum": false,
+      "dc": 53
+    },
+    {
+      "themeId": "greek-roman-marble",
+      "activeId": "greek-roman-marble",
+      "glbLoaded": 10,
+      "glbExpected": 10,
+      "glbFailed": 0,
+      "heroInFrustum": false,
+      "dc": 42
+    },
+    {
+      "themeId": "renaissance-palazzo",
+      "activeId": "renaissance-palazzo",
+      "glbLoaded": 11,
+      "glbExpected": 11,
+      "glbFailed": 0,
+      "heroInFrustum": false,
+      "dc": 46
+    },
+    {
+      "themeId": "gothic-cathedral",
+      "activeId": "gothic-cathedral",
+      "glbLoaded": 10,
+      "glbExpected": 10,
+      "glbFailed": 0,
+      "heroInFrustum": false,
+      "dc": 1
+    },
+    {
+      "themeId": "white-cube",
+      "activeId": "white-cube",
+      "glbLoaded": 9,
+      "glbExpected": 9,
+      "glbFailed": 0,
+      "heroInFrustum": false,
+      "dc": 25
+    },
+    {
+      "themeId": "industrial-loft",
+      "activeId": "industrial-loft",
+      "glbLoaded": 10,
+      "glbExpected": 10,
+      "glbFailed": 0,
+      "heroInFrustum": false,
+      "dc": 33
+    },
+    {
+      "themeId": "art-deco",
+      "activeId": "art-deco",
+      "glbLoaded": 8,
+      "glbExpected": 8,
+      "glbFailed": 0,
+      "heroInFrustum": false,
+      "dc": 34
+    },
+    {
+      "themeId": "scandinavian-cozy",
+      "activeId": "scandinavian-cozy",
+      "glbLoaded": 10,
+      "glbExpected": 10,
+      "glbFailed": 0,
+      "heroInFrustum": false,
+      "dc": 29
+    },
+    {
+      "themeId": "egyptian-temple",
+      "activeId": "egyptian-temple",
+      "glbLoaded": 14,
+      "glbExpected": 14,
+      "glbFailed": 0,
+      "heroInFrustum": false,
+      "dc": 39
+    },
+    {
+      "themeId": "islamic-geometric-courtyard",
+      "activeId": "islamic-geometric-courtyard",
+      "glbLoaded": 10,
+      "glbExpected": 10,
+      "glbFailed": 0,
+      "heroInFrustum": true,
+      "dc": 34
+    },
+    {
+      "themeId": "japanese-zen",
+      "activeId": "japanese-zen",
+      "glbLoaded": 10,
+      "glbExpected": 10,
+      "glbFailed": 0,
+      "heroInFrustum": false,
+      "dc": 32
+    },
+    {
+      "themeId": "moroccan-riad",
+      "activeId": "moroccan-riad",
+      "glbLoaded": 9,
+      "glbExpected": 9,
+      "glbFailed": 0,
+      "heroInFrustum": false,
+      "dc": 33
+    },
+    {
+      "themeId": "cherry-blossom-garden",
+      "activeId": "cherry-blossom-garden",
+      "glbLoaded": 9,
+      "glbExpected": 9,
+      "glbFailed": 0,
+      "heroInFrustum": true,
+      "dc": 26
+    },
+    {
+      "themeId": "starry-night",
+      "activeId": "starry-night",
+      "glbLoaded": 9,
+      "glbExpected": 9,
+      "glbFailed": 0,
+      "heroInFrustum": false,
+      "dc": 29
+    },
+    {
+      "themeId": "cozy-cottage",
+      "activeId": "cozy-cottage",
+      "glbLoaded": 10,
+      "glbExpected": 10,
+      "glbFailed": 0,
+      "heroInFrustum": false,
+      "dc": 28
+    }
+  ],
+  "lookCards": 15,
+  "avatarSaveToPublish": true,
+  "errors": []
+}

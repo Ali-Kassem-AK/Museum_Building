@@ -294,3 +294,56 @@ def test_no_emoji_in_fallback_profiles_and_strips_emoji_from_groq_output() -> No
     assert body["cards"][1]["payload"]["text"]["en"] == "Welcome inside"
     assert body["cards"][1]["payload"]["text"]["ar"] == "أهلًا بك في الداخل"
     assert EMOJI_STRIP_RE.search(json.dumps(body, ensure_ascii=False)) is None
+
+
+def test_phase9_manifest_theme_routing_and_nonexistent_id_dropping() -> None:
+    from app import AVAILABLE_THEME_IDS
+
+    assert len(AVAILABLE_THEME_IDS) == 16
+    client = TestClient(create_app(provider=GroqSdkProvider(api_key="")))
+
+    cases = [
+        ("Trip along the Nile and Luxor Egyptian temple memories", "en", "egyptian-temple"),
+        ("متحف لرحلتنا إلى مصر والأقصر والنيل", "ar", "egyptian-temple"),
+        ("Quiet Kyoto tea house and Japanese zen garden", "en", "japanese-zen"),
+        ("ذكريات رحلتنا الهادئة في اليابان وكيوتو", "ar", "japanese-zen"),
+        ("Marrakech terracotta courtyard Moroccan riad lanterns", "en", "moroccan-riad"),
+        ("متحف عن المغرب ومراكش والزليج", "ar", "moroccan-riad"),
+        ("Istanbul Ottoman palace and Iznik tiles in Turkey", "en", "ottoman-turkish-palace"),
+        ("ذكريات رحلتنا إلى تركيا واسطنبول وقصر عثماني", "ar", "ottoman-turkish-palace"),
+        ("Dramatic stone arches and stained glass gothic cathedral", "en", "gothic-cathedral"),
+        ("1920s jazz party with brass and teal art deco glamour", "en", "art-deco"),
+    ]
+    for prompt, locale, expected in cases:
+        res = client.post("/recommend", json={"text": prompt, "locale": locale})
+        assert res.status_code == 200
+        cards = res.json()["cards"]
+        theme_cards = [c for c in cards if c["category"] == "theme"]
+        assert len(theme_cards) == 1
+        assert theme_cards[0]["payload"]["themeId"] == expected
+
+    # Model returns 1 nonexistent theme card + 1 valid theme card -> invalid dropped cleanly
+    mixed_payload = _valid_model_payload()
+    bogus = json.loads(json.dumps(mixed_payload["cards"][0]))
+    bogus["id"] = "theme_fake"
+    bogus["payload"]["themeId"] = "nonexistent-atlantis-theme"
+    mixed_payload["cards"] = [bogus, *mixed_payload["cards"]]
+
+    fake_client, _ = _make_fake_client(
+        lambda **_: SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(mixed_payload)))]
+        )
+    )
+    provider = GroqSdkProvider(
+        api_key="gsk_test_fake_key_never_real_12345",
+        client_factory=lambda _k, _t: fake_client,
+    )
+    ai_client = TestClient(create_app(provider=provider))
+    res = ai_client.post("/recommend", json={"text": "Romantic anniversary museum", "locale": "en"})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["source"] == "ai"
+    theme_ids = [c["payload"]["themeId"] for c in body["cards"] if c["category"] == "theme"]
+    assert "nonexistent-atlantis-theme" not in theme_ids
+    assert len(theme_ids) == 1
+

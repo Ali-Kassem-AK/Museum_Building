@@ -1,0 +1,32 @@
+{
+  "asset_id": "egy_cat",
+  "theme_id": "egyptian-temple",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.406,
+    0.513,
+    0.85
+  ],
+  "lod0_tris": 8192,
+  "lod1_tris": 3463,
+  "lod0_kb": 163.3,
+  "lod1_kb": 72.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 56,
+  "budget_max_lod0_tris": 18000,
+  "budget_max_lod1_tris": 4000,
+  "budget_max_kb": 220,
+  "budget_max_lod1_kb": 72,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_cat_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_cat_closeup.png",
+  "elapsed_s": 3.63,
+  "reference_notes": [
+    "Late Period seated basalt/bronze cats sit upright with alert poised neck and tall ears.",
+    "Smooth domed skull, delicate feline muzzle, and inlaid almond gold/turquoise eyes.",
+    "Rounded shoulders and haunches blend cleanly into sleek chest and upright spine.",
+    "Broad gold and turquoise collar anchors contrast against dark volcanic basalt.",
+    "Single gold ring earring sits cleanly on the right ear at 0.85 m total height."
+  ]
+}

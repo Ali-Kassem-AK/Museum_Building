@@ -1,0 +1,32 @@
+{
+  "asset_id": "go_gargoyles",
+  "theme_id": "gothic-cathedral",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.509,
+    0.661,
+    1.525
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 137.7,
+  "lod1_kb": 61.4,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 24,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_LIMESTONEgo_deep",
+    "M_LIMESTONEgo_pale"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_gargoyles_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_gargoyles_closeup.png",
+  "elapsed_s": 9.3,
+  "reference_notes": [
+    "Part 2 pair of crouching architectural stone gargoyles on carved corbels"
+  ]
+}

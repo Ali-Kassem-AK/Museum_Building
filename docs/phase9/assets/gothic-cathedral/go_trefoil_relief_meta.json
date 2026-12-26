@@ -1,0 +1,33 @@
+{
+  "asset_id": "go_trefoil_relief",
+  "theme_id": "gothic-cathedral",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.661,
+    0.479,
+    1.46
+  ],
+  "lod0_tris": 4136,
+  "lod1_tris": 1152,
+  "lod0_kb": 58.0,
+  "lod1_kb": 35.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_IRON",
+    "M_LIMESTONEgo_deep",
+    "M_LIMESTONEgo_pale"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_trefoil_relief_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_trefoil_relief_closeup.png",
+  "elapsed_s": 8.55,
+  "reference_notes": [
+    "Part 2 carved Gothic quatrefoil stone relief fragment on stand"
+  ]
+}

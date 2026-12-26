@@ -190,7 +190,10 @@ function getDeterministicPaletteBlurHash(palette: DemoPalette, variantIdx: numbe
  * image slots, video slots, and cinemaScreen slot (when present).
  * Showcases portrait, landscape, and square ratios as well as all 6 frame styles.
  */
-export function generateDemoArtworksForLayout(layout: MuseumLayout): MuseumArtwork[] {
+export function generateDemoArtworksForLayout(
+  layout: MuseumLayout,
+  options?: { useThemeDefaultFrames?: boolean },
+): MuseumArtwork[] {
   const seedStr = `${layout.generation.seed}:${layout.generation.inputs.photoCount}:${layout.generation.inputs.videoCount}`;
   const rng = mulberry32(hashSeed(seedStr));
 
@@ -217,7 +220,7 @@ export function generateDemoArtworksForLayout(layout: MuseumLayout): MuseumArtwo
 
     // Leave some artworks with omitted frameStyleId (uses theme default) and a few without takenAt
     // to exercise theme defaults and missing-metadata graceful presentation.
-    const useThemeDefault = i > 5 && i % 7 === 0;
+    const useThemeDefault = Boolean(options?.useThemeDefaultFrames) || (i > 5 && i % 7 === 0);
     const includeDate = i % 5 !== 4;
     const year = 2022 + (i % 4);
     const month = String(1 + ((i + Math.floor(rng() * 12)) % 12)).padStart(2, "0");
@@ -329,8 +332,9 @@ export function generateDemoArtworksForLayout(layout: MuseumLayout): MuseumArtwo
 export function renderProceduralArtworkCanvas(
   artwork: MuseumArtwork,
   tier: "thumb" | "full1k" | "poster",
+  maxFullDim = 1024,
 ): HTMLCanvasElement {
-  const maxDim = tier === "thumb" ? 256 : tier === "poster" ? 512 : 1024;
+  const maxDim = tier === "thumb" ? 256 : tier === "poster" ? 512 : Math.max(256, maxFullDim);
   const aspect = artwork.media.width / Math.max(1, artwork.media.height);
   const width = aspect >= 1 ? maxDim : Math.max(64, Math.round(maxDim * aspect));
   const height = aspect >= 1 ? Math.max(64, Math.round(maxDim / aspect)) : maxDim;

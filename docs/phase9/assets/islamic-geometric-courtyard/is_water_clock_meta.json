@@ -1,0 +1,36 @@
+{
+  "asset_id": "is_water_clock",
+  "theme_id": "islamic-geometric-courtyard",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.254,
+    0.889,
+    2.38
+  ],
+  "lod0_tris": 11615,
+  "lod1_tris": 3455,
+  "lod0_kb": 132.7,
+  "lod1_kb": 59.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 34,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_BRONZE",
+    "M_CEDAR",
+    "M_GLAZE_TURQ",
+    "M_GOLD",
+    "M_LIMESTONEis_lime"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_water_clock_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_water_clock_closeup.png",
+  "elapsed_s": 19.46,
+  "reference_notes": [
+    "Part 2 mechanical brass & cedar water clock pavilion with geared hour wheel & siphons"
+  ]
+}

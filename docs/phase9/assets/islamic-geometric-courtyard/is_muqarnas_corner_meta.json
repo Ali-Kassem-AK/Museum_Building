@@ -1,0 +1,28 @@
+{
+  "asset_id": "is_muqarnas_corner",
+  "theme_id": "islamic-geometric-courtyard",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.584,
+    0.662,
+    0.56
+  ],
+  "lod0_tris": 528,
+  "lod1_tris": 528,
+  "lod0_kb": 42.9,
+  "lod1_kb": 28.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_muqarnas_corner_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_muqarnas_corner_closeup.png",
+  "elapsed_s": 6.37,
+  "reference_notes": [
+    "Budget-tuned 3-tier muqarnas corner <= 30 KB LOD1."
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "asset_id": "egy_chariot",
+  "theme_id": "egyptian-temple",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.345,
+    1.915,
+    1.262
+  ],
+  "lod0_tris": 11615,
+  "lod1_tris": 2386,
+  "lod0_kb": 206.1,
+  "lod1_kb": 57.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_CEDAR",
+    "M_GLAZE_COBALTegy_lapis",
+    "M_GLAZE_TURQegy_turq",
+    "M_GOLD",
+    "M_SANDSTONE"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_chariot_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_chariot_closeup.png",
+  "elapsed_s": 10.75,
+  "reference_notes": [
+    "Part 2 two-wheeled gilded cedar ancient Egyptian royal chariot model"
+  ]
+}

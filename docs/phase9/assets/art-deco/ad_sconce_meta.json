@@ -1,0 +1,28 @@
+{
+  "asset_id": "ad_sconce",
+  "theme_id": "art-deco",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.48,
+    0.14,
+    0.39
+  ],
+  "lod0_tris": 132,
+  "lod1_tris": 132,
+  "lod0_kb": 16.6,
+  "lod1_kb": 11.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 300,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 24,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_sconce_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_sconce_closeup.png",
+  "elapsed_s": 6.27,
+  "reference_notes": [
+    "Art Deco B6.7 asset (ad_sconce)."
+  ]
+}

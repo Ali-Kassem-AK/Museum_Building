@@ -1,0 +1,36 @@
+{
+  "asset_id": "tr_tulip_planters",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.64,
+    0.641,
+    1.09
+  ],
+  "lod0_tris": 1908,
+  "lod1_tris": 795,
+  "lod0_kb": 66.1,
+  "lod1_kb": 32.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_FOLIAGE",
+    "M_GOLD",
+    "M_PORCELAINtr_pearl",
+    "M_TERRACOTTAtr_coral",
+    "M_TR_IZNIK_TILE"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_tulip_planters_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_tulip_planters_closeup.png",
+  "elapsed_s": 6.92,
+  "reference_notes": [
+    "Part 3.4 glazed Iznik tulip planters with sculpted tulips"
+  ]
+}

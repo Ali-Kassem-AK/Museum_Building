@@ -1,0 +1,28 @@
+{
+  "asset_id": "rp_niche",
+  "theme_id": "renaissance-palazzo",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    2.9,
+    0.52,
+    3.45
+  ],
+  "lod0_tris": 2040,
+  "lod1_tris": 719,
+  "lod0_kb": 59.0,
+  "lod1_kb": 29.3,
+  "lod0_webp_quality": 34,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_niche_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_niche_closeup.png",
+  "elapsed_s": 9.86,
+  "reference_notes": [
+    "Polished Classic batch asset (rp_niche)."
+  ]
+}

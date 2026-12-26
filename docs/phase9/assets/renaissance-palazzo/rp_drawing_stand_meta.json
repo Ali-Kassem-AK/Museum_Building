@@ -1,0 +1,35 @@
+{
+  "asset_id": "rp_drawing_stand",
+  "theme_id": "renaissance-palazzo",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.979,
+    0.713,
+    1.297
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3455,
+  "lod0_kb": 185.9,
+  "lod1_kb": 61.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 24,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_BRONZE",
+    "M_LINEN",
+    "M_OAK",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_drawing_stand_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_drawing_stand_closeup.png",
+  "elapsed_s": 10.6,
+  "reference_notes": [
+    "Part 2 Renaissance walnut drafting stand with geometric proportion lines (no text)"
+  ]
+}

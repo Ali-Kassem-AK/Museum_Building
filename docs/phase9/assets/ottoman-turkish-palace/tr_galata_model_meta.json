@@ -1,0 +1,36 @@
+{
+  "asset_id": "tr_galata_model",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.638,
+    0.638,
+    1.96
+  ],
+  "lod0_tris": 8093,
+  "lod1_tris": 2388,
+  "lod0_kb": 212.6,
+  "lod1_kb": 87.7,
+  "lod0_webp_quality": 34,
+  "lod1_webp_quality": 16,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": false,
+  "source_materials": [
+    "M_BRONZE",
+    "M_GLAZE_COBALTtr_cobalt",
+    "M_GOLD",
+    "M_LIMESTONEtr_ivory",
+    "M_SANDSTONE",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_galata_model_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_galata_model_closeup.png",
+  "elapsed_s": 12.2,
+  "reference_notes": [
+    "Part 3.4 Galata-inspired stone tower scale model with balcony & conical roof"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "asset_id": "go_vault",
+  "theme_id": "gothic-cathedral",
+  "asset_class": "arch",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    3.02,
+    3.02,
+    0.473
+  ],
+  "lod0_tris": 1496,
+  "lod1_tris": 864,
+  "lod0_kb": 36.0,
+  "lod1_kb": 24.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 3000,
+  "budget_max_lod1_tris": 900,
+  "budget_max_kb": 60,
+  "budget_max_lod1_kb": 30,
+  "budget_ok": true,
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_vault_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_vault_closeup.png",
+  "elapsed_s": 5.91,
+  "reference_notes": [
+    "Gothic Cathedral B6.4 architecture (go_vault)."
+  ]
+}

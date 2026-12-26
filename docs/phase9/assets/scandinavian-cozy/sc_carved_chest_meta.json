@@ -1,0 +1,35 @@
+{
+  "asset_id": "sc_carved_chest",
+  "theme_id": "scandinavian-cozy",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.338,
+    0.638,
+    0.743
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 2388,
+  "lod0_kb": 211.8,
+  "lod1_kb": 60.5,
+  "lod0_webp_quality": 24,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_IRON",
+    "M_OAKsc_oak",
+    "M_PINE_PALE",
+    "M_PLASTERsc_sage",
+    "M_TERRACOTTAsc_red"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_carved_chest_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_carved_chest_closeup.png",
+  "elapsed_s": 26.12,
+  "reference_notes": [
+    "Part 2 folk-carved Nordic pine & iron-strapped blanket chest"
+  ]
+}

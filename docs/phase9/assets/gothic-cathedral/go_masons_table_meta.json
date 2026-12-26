@@ -1,0 +1,34 @@
+{
+  "asset_id": "go_masons_table",
+  "theme_id": "gothic-cathedral",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.419,
+    0.719,
+    1.183
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 157.0,
+  "lod1_kb": 61.8,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 30,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_IRON",
+    "M_LIMESTONEgo_pale",
+    "M_WALNUTgo_oak"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_masons_table_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\gothic-cathedral\\go_masons_table_closeup.png",
+  "elapsed_s": 20.32,
+  "reference_notes": [
+    "Part 2 medieval stone masons' workbench with carved trefoil block, mallet & chisels"
+  ]
+}

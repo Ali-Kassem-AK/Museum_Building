@@ -179,26 +179,51 @@ export function useCreatorDraft({
 
   const { thumbUrls, voiceUrls } = useDraftMediaUrls(draft.artworks, draft.voiceNotes, storage);
 
+  // Phase 9 Section 4 rule: changing ONLY the visual theme NEVER regenerates an existing
+  // layout or moves artworks! Theme layout preferences apply only when size/seed changes
+  // (new generation) or on explicit regeneration.
+  const layoutThemeIdRef = useRef(draft.themeId);
+  const lastSizeInputsKeyRef = useRef(
+    `${draft.photoCountInput}|${draft.videosEnabled ? "1" : "0"}|${draft.videoCountInput}|${draft.seed}`,
+  );
+  const currentSizeInputsKey = `${draft.photoCountInput}|${draft.videosEnabled ? "1" : "0"}|${draft.videoCountInput}|${draft.seed}`;
+  if (currentSizeInputsKey !== lastSizeInputsKeyRef.current || draft.layout === null) {
+    lastSizeInputsKeyRef.current = currentSizeInputsKey;
+    layoutThemeIdRef.current = draft.themeId;
+  }
+  const effectiveLayoutThemeId = layoutThemeIdRef.current;
+
   const sizeValidation = useMemo(
     () =>
       validateAndGenerateDraftLayout(
         draft.photoCountInput,
         draft.videosEnabled,
         draft.videoCountInput,
-        draft.themeId,
+        effectiveLayoutThemeId,
         draft.seed,
       ),
     [
       draft.photoCountInput,
       draft.videosEnabled,
       draft.videoCountInput,
-      draft.themeId,
+      effectiveLayoutThemeId,
       draft.seed,
     ],
   );
 
   useEffect(() => {
     if (!sizeValidation.ok) return;
+    // Never overwrite an already-valid layout when only draft.themeId changed
+    const existing = getController().draft.layout;
+    if (
+      existing &&
+      existing.generation.seed === sizeValidation.layout.generation.seed &&
+      existing.generation.inputs.photoCount === sizeValidation.photoCount &&
+      existing.generation.inputs.videosEnabled === sizeValidation.videosEnabled &&
+      existing.generation.inputs.videoCount === sizeValidation.videoCount
+    ) {
+      return;
+    }
     const res = getController().syncLayout(sizeValidation.layout);
     if (res.changed) {
       setEditorState(res.state);

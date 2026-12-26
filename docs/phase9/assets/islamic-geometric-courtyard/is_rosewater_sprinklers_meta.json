@@ -1,0 +1,35 @@
+{
+  "asset_id": "is_rosewater_sprinklers",
+  "theme_id": "islamic-geometric-courtyard",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.706,
+    0.706,
+    1.448
+  ],
+  "lod0_tris": 11615,
+  "lod1_tris": 3456,
+  "lod0_kb": 148.1,
+  "lod1_kb": 61.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 34,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_GLAZE_COBALT",
+    "M_GLAZE_TURQ",
+    "M_GOLD",
+    "M_LIMESTONEis_lime"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_rosewater_sprinklers_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_rosewater_sprinklers_closeup.png",
+  "elapsed_s": 17.04,
+  "reference_notes": [
+    "Part 2 trio of chased brass & glazed long-necked rosewater sprinklers on tray"
+  ]
+}

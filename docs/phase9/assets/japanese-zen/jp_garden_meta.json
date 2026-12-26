@@ -1,0 +1,35 @@
+{
+  "asset_id": "jp_garden",
+  "theme_id": "japanese-zen",
+  "asset_class": "hero",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    2.479,
+    2.099,
+    2.092
+  ],
+  "lod0_tris": 28684,
+  "lod1_tris": 9120,
+  "lod0_kb": 348.6,
+  "lod1_kb": 110.9,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 56,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
+  "budget_max_kb": 450,
+  "budget_max_lod1_kb": 115,
+  "budget_ok": true,
+  "source_materials": [
+    "M_FOLIAGEjp_moss",
+    "M_LIMESTONEjp_gravel",
+    "M_LIMESTONEjp_stone",
+    "M_LINENjp_washi",
+    "M_WALNUTjp_wood"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_garden_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_garden_closeup.png",
+  "elapsed_s": 9.83,
+  "reference_notes": [
+    "Part 2 + B6.11 raked Zen gravel garden, 3 mossy rocks, 5-tier curved-eave stone pagoda lantern"
+  ]
+}

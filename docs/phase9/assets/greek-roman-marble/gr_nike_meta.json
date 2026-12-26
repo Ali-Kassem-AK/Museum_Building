@@ -1,0 +1,34 @@
+{
+  "asset_id": "gr_nike",
+  "theme_id": "greek-roman-marble",
+  "asset_class": "hero",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    2.438,
+    2.178,
+    2.617
+  ],
+  "lod0_tris": 28684,
+  "lod1_tris": 6303,
+  "lod0_kb": 410.6,
+  "lod1_kb": 113.0,
+  "lod0_webp_quality": 68,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
+  "budget_max_kb": 450,
+  "budget_max_lod1_kb": 115,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRONZE",
+    "M_GOLD",
+    "M_MARBLE_WHITE",
+    "M_TRAVERTINE"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_nike_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_nike_closeup.png",
+  "elapsed_s": 14.23,
+  "reference_notes": [
+    "Part 2 + B6.2 sculpted winged draped Nike figure 2.4 m on carved marble ship-prow plinth"
+  ]
+}
