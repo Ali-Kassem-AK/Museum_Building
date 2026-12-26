@@ -5,28 +5,28 @@
     {
       "themeId": "renaissance-palazzo",
       "category": "classic",
-      "previewKB": 28.1,
-      "meanWallLuminance": 0.517,
+      "previewKB": 30.5,
+      "meanWallLuminance": 0.528,
       "heroPlaced": true,
       "heroInFrustum": true,
-      "glbExpected": 11,
-      "glbLoaded": 11,
+      "glbExpected": 21,
+      "glbLoaded": 21,
       "glbFailed": 0,
       "desktop": {
         "drawCalls": 28,
-        "triangles": 28650,
-        "textures": 51,
-        "geometries": 36,
-        "heapMB": 15.4,
-        "avgFps": 4,
+        "triangles": 87587,
+        "textures": 75,
+        "geometries": 50,
+        "heapMB": 17.4,
+        "avgFps": 2,
         "propsPlaced": 18,
-        "propColliders": 23
+        "propColliders": 43
       },
       "phone": {
         "tier": "low",
         "drawCalls": 20,
-        "triangles": 15892,
-        "textures": 20,
+        "triangles": 27247,
+        "textures": 23,
         "heapMB": 16.3,
         "avgFps": 4
       }

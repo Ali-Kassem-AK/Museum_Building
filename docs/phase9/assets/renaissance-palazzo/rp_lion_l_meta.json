@@ -4,25 +4,30 @@
   "asset_class": "statue",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    0.62,
-    1.24,
-    0.781
+    0.73,
+    1.55,
+    1.11
   ],
-  "lod0_tris": 2548,
-  "lod1_tris": 1100,
-  "lod0_kb": 162.5,
-  "lod1_kb": 68.4,
+  "lod0_tris": 11615,
+  "lod1_tris": 3456,
+  "lod0_kb": 157.1,
+  "lod1_kb": 59.4,
   "lod0_webp_quality": 80,
-  "lod1_webp_quality": 56,
-  "budget_max_lod0_tris": 18000,
-  "budget_max_lod1_tris": 4000,
-  "budget_max_kb": 220,
-  "budget_max_lod1_kb": 72,
+  "lod1_webp_quality": 22,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
   "budget_ok": true,
+  "source_materials": [
+    "M_MARBLE_ROSE",
+    "M_MARBLE_WHITE",
+    "M_TRAVERTINE"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_lion_l_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_lion_l_closeup.png",
-  "elapsed_s": 7.18,
+  "elapsed_s": 15.66,
   "reference_notes": [
-    "Polished Classic batch asset (rp_lion_l)."
+    "Part 2 + B6.3 recumbent stone palazzo lion left with stone orb"
   ]
 }

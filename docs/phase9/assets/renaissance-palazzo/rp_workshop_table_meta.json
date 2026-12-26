@@ -1,0 +1,35 @@
+{
+  "asset_id": "rp_workshop_table",
+  "theme_id": "renaissance-palazzo",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.28,
+    0.68,
+    1.11
+  ],
+  "lod0_tris": 1032,
+  "lod1_tris": 1032,
+  "lod0_kb": 22.5,
+  "lod1_kb": 22.5,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_GLAZE_COBALT",
+    "M_MARBLE_WHITE",
+    "M_TERRACOTTA",
+    "M_VELVET_GREEN",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_workshop_table_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_workshop_table_closeup.png",
+  "elapsed_s": 6.23,
+  "reference_notes": [
+    "Part 2 Renaissance workshop pigment grinding table with majolica jars"
+  ]
+}

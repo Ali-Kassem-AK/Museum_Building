@@ -51,7 +51,7 @@ Only `[NEON]` sets a row to `DONE` after inspecting evidence. All B0-rejected th
 | P9-039 | 3.6 | Per-theme budgets per Part B, B3 & B13 (`<= 3.5 MB` high/med, `<= 1.4 MB` low, `<= 300k` visible tris med / `<= 130k` low, `< 150` draw calls, `<= 192 MB` tex med / `<= 96 MB` low) | DONE | validate-themes.mjs all 15 themes gz 271.8-1720.3 KB (<=3.5 MB), max dc 51 (<150) |
 | P9-040 | 4.1 | Theme 1 `grand-gallery` (Grand Classic Gallery / المعرض الكلاسيكي الكبير) built, captured, reviewed, fixed, measured | DONE | PASS obj=20/20 sculp=8/7 hero=28856 stat=9208 mat=10 dl=2012KB/881KB entTris=147914 dc=101 rooms=100% minVis=13/4; 360 3/3 PASS; preview=29.2KB lum=0.347 |
 | P9-041 | 4.2 | Theme 2 `greek-roman-marble` (Greek and Roman Marble / الرخام الإغريقي والروماني) built, captured, reviewed, fixed, measured | DONE | PASS obj=21/20 sculp=7/7 hero=28684 stat=11615 mat=47 dl=2017KB/908KB entTris=137249 dc=88 rooms=100% minVis=13/4; 360 3/3 PASS; preview=19.9KB lum=0.743 (776b051) |
-| P9-042 | 4.3 | Theme 3 `renaissance-palazzo` (Renaissance Palazzo / قصر عصر النهضة) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
+| P9-042 | 4.3 | Theme 3 `renaissance-palazzo` (Renaissance Palazzo / قصر عصر النهضة) built, captured, reviewed, fixed, measured | DONE | PASS obj=21/20 sculp=8/7 hero=28683 stat=11615 mat=13 dl=2267KB/975KB entTris=153276 dc=88 rooms=100% minVis=12/4; 360 3/3 PASS; preview=30.5KB lum=0.528 |
 | P9-043 | 4.4 | Theme 4 `gothic-cathedral` (Gothic Cathedral / الكاتدرائية القوطية) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
 | P9-044 | 4.5 | Theme 5 `white-cube` (White Cube / المكعب الأبيض) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
 | P9-045 | 4.6 | Theme 6 `industrial-loft` (Industrial Loft / المستودع الصناعي) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
@@ -189,23 +189,23 @@ Only `[NEON]` sets a row to `DONE` after inspecting evidence. All B0-rejected th
 ### B6.3 Renaissance Palazzo (`rp_`)
 | ID | Asset | Class / Spec | Status | Evidence |
 |---|---|---|---|---|
-| A-RP-01 | `rp_column` | Arch module; Corinthian pilaster, 2 rows × 8 acanthus leaves, corner volutes | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-02 | `rp_vault` | Arch module; barrel vault, gilt ribs every 1.5 m, painted soft clouds `#9FB3BF`, rosettes | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-03 | `rp_niche` | Arch module; shell-headed niche 1.4×2.8 m, 13 flutes | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-04 | `rp_floor` | Arch module; diagonal checker marble 50 cm, bordered | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-05 | `rp_balustrade` | Arch module; turned balusters every 18 cm, moulded rail | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-06 | `rp_figure` | **HERO**; contrapposto draped figure 2 m in niche (fallback: 2.2 m tiered bronze candelabrum) | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-07 | `rp_lion_l` | Statue; recumbent stone lion 1.1 m, layered mane | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-08 | `rp_lion_r` | Statue; mirrored recumbent stone lion 1.1 m | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-09 | `rp_cassone` | Furniture; carved chest 1.5 m, relief front, claw feet, iron lock | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-10 | `rp_chair` | Furniture; X-frame folding chair w/ velvet seat | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-11 | `rp_candelabrum` | Furniture; bronze 1.7 m, 6 arms, wax drips, flame cards | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-12 | `rp_globe` | Small/furniture; armillary on turned stand | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-13 | `rp_majolica` | Small; painted jar (R3) | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-14 | `rp_rug` | Furniture; fringed medallion-pattern rug (R10) | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-15 | `rp_frame_1` | Frame (default, R7); deep carved gilt | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-16 | `rp_frame_2` | Frame (R7); tabernacle (columns & pediment) | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-RP-17 | `rp_frame_3` | Frame (R7); ebony ripple moulding | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
+| A-RP-01 | `rp_column` | Arch module; Corinthian pilaster, 2 rows × 8 acanthus leaves, corner volutes | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-02 | `rp_vault` | Arch module; barrel vault, gilt ribs every 1.5 m, painted soft clouds `#9FB3BF`, rosettes | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-03 | `rp_niche` | Arch module; shell-headed niche 1.4×2.8 m, 13 flutes | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-04 | `rp_floor` | Arch module; diagonal checker marble 50 cm, bordered | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-05 | `rp_balustrade` | Arch module; turned balusters every 18 cm, moulded rail | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-06 | `rp_figure` | **HERO**; contrapposto draped figure 2 m in niche (fallback: 2.2 m tiered bronze candelabrum) | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-07 | `rp_lion_l` | Statue; recumbent stone lion 1.1 m, layered mane | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-08 | `rp_lion_r` | Statue; mirrored recumbent stone lion 1.1 m | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-09 | `rp_cassone` | Furniture; carved chest 1.5 m, relief front, claw feet, iron lock | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-10 | `rp_chair` | Furniture; X-frame folding chair w/ velvet seat | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-11 | `rp_candelabrum` | Furniture; bronze 1.7 m, 6 arms, wax drips, flame cards | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-12 | `rp_globe` | Small/furniture; armillary on turned stand | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-13 | `rp_majolica` | Small; painted jar (R3) | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-14 | `rp_rug` | Furniture; fringed medallion-pattern rug (R10) | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-15 | `rp_frame_1` | Frame (default, R7); deep carved gilt | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-16 | `rp_frame_2` | Frame (R7); tabernacle (columns & pediment) | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-RP-17 | `rp_frame_3` | Frame (R7); ebony ripple moulding | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
 
 ### B6.4 Gothic Cathedral (`go_`)
 | ID | Asset | Class / Spec | Status | Evidence |
@@ -512,7 +512,7 @@ Only `[NEON]` sets a row to `DONE` after inspecting evidence. All B0-rejected th
 | P2-GR | greek-roman-marble | Real winged Nike hero (>=25k), discus thrower, draped goddess w/ owl, 2 philosopher busts, marble horse head, lion, amphora rack, lyre, laurel wreath case | DONE | PASS real Winged Nike hero 28684t + 12 Part 2 objects; 360 3/3 PASS (776b051) |
 | P2-JP | japanese-zen | Enriched Zen garden hero (>=25k), samurai armor stand, 2 komainu guardians, crane pair, koi sculpture, tea set, taiko drum, sheathed sword rack, paper umbrella, maneki neko | DONE | PASS pagoda garden hero 28684t + samurai armor + komainu + 8 Part 2 objects; 360 3/3 PASS (f1caf11) |
 | P2-GG | grand-gallery | Real standing marble woman hero (>=25k, cancels Medici urn), seated scholar w/ book, 2 busts, marble hound, bronze horse & rider, globe on stand, medal display case | DONE | PASS real standing draped marble woman hero 28856t (cancels Medici urn) + scholar, 2 busts, hound, horse&rider, globe, medal case; 360 3/3 PASS |
-| P2-RP | renaissance-palazzo | Real contrapposto youth hero (>=25k, cancels candelabrum), draped muse, 2 lions, winged putto fountain, flying-machine model, anatomy-style drawing stand (no text), astrolabe, lute | TODO | Pending build & Part 4 gate |
+| P2-RP | renaissance-palazzo | Real contrapposto youth hero (>=25k, cancels candelabrum), draped muse, 2 lions, winged putto fountain, flying-machine model, anatomy-style drawing stand (no text), astrolabe, lute | DONE | PASS real contrapposto marble youth hero 28683t (cancels candelabrum) + draped muse, 2 lions, winged putto fountain, flying-machine, proportion stand (no text), astrolabe, patron bust, lute; 360 3/3 PASS |
 | P2-GO | gothic-cathedral | Enriched rose window hero (>=25k), griffin pair, gargoyles on corbels, knight armor stand, heraldic lion (invented arms), stone masons tools table, illuminated-style open book (abstract ornament, no religious figures) | TODO | Pending build & Part 4 gate |
 | P2-IS | islamic-geometric-courtyard | Enriched star fountain hero (>=25k), brass celestial globe (no figures), water clock, astronomical quadrant, rosewater sprinklers, inlaid chest, pierced incense burners, tall glazed jars, mashrabiya model (zero people/animals/sacred text) | TODO | Pending build & Part 4 gate |
 | P2-MR | moroccan-riad | Enriched wall fountain hero (>=25k), giant brass teapot, pottery pyramid stall, carved cedar chest, spice cones in bowls, water-seller bells, gnawa drum & castanets, loom (zero statues of living beings) | TODO | Pending build & Part 4 gate |

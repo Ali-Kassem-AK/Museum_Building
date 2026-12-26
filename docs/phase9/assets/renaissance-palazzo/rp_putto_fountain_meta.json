@@ -1,0 +1,34 @@
+{
+  "asset_id": "rp_putto_fountain",
+  "theme_id": "renaissance-palazzo",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.44,
+    1.44,
+    1.917
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3455,
+  "lod0_kb": 155.7,
+  "lod1_kb": 61.6,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 22,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRONZE",
+    "M_GOLD",
+    "M_MARBLE_WHITE",
+    "M_WATER"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_putto_fountain_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_putto_fountain_closeup.png",
+  "elapsed_s": 18.34,
+  "reference_notes": [
+    "Part 2 winged Renaissance bronze & marble putto garden fountain"
+  ]
+}

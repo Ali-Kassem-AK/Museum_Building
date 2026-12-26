@@ -1,0 +1,35 @@
+{
+  "asset_id": "rp_terracotta_medallion",
+  "theme_id": "renaissance-palazzo",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.73,
+    0.502,
+    1.625
+  ],
+  "lod0_tris": 4358,
+  "lod1_tris": 1152,
+  "lod0_kb": 86.9,
+  "lod1_kb": 35.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_GLAZE_COBALT",
+    "M_GOLD",
+    "M_MARBLE_WHITE",
+    "M_VELVET_GREEN",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_terracotta_medallion_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_terracotta_medallion_closeup.png",
+  "elapsed_s": 7.57,
+  "reference_notes": [
+    "Part 2 glazed cobalt & botanical garland terracotta tondo medallion"
+  ]
+}

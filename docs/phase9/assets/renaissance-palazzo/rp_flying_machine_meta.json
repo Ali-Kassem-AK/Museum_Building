@@ -1,0 +1,34 @@
+{
+  "asset_id": "rp_flying_machine",
+  "theme_id": "renaissance-palazzo",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    2.088,
+    0.959,
+    1.327
+  ],
+  "lod0_tris": 11615,
+  "lod1_tris": 3456,
+  "lod0_kb": 148.2,
+  "lod1_kb": 60.8,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 42,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_LINEN",
+    "M_OAK",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_flying_machine_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_flying_machine_closeup.png",
+  "elapsed_s": 8.27,
+  "reference_notes": [
+    "Part 2 wooden & linen ornithopter flying-machine model with gears"
+  ]
+}

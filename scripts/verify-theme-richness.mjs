@@ -530,11 +530,19 @@ async function main() {
   }
 
   fs.mkdirSync(path.dirname(OUT_REPORT), { recursive: true });
-  fs.writeFileSync(
-    OUT_REPORT,
-    `${JSON.stringify({ checkedAt: new Date().toISOString(), gates: GATES, engineMeasured: useEngine, reports }, null, 2)}\n`,
-    "utf8",
-  );
+  const payload = `${JSON.stringify({ checkedAt: new Date().toISOString(), gates: GATES, engineMeasured: useEngine, reports }, null, 2)}\n`;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      fs.writeFileSync(OUT_REPORT, payload, "utf8");
+      break;
+    } catch (err) {
+      if (attempt === 4) {
+        console.warn(`[verify-theme-richness] Warning: could not write ${OUT_REPORT}: ${err.message}`);
+      } else {
+        await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+      }
+    }
+  }
 
   if (allFailures.length > 0 && strict) {
     console.error(`\n[verify-theme-richness] FAIL — ${allFailures.length}/${targets.length} theme(s) below Part 4 floors:`);

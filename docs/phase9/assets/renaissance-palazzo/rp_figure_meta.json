@@ -4,25 +4,30 @@
   "asset_class": "hero",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    1.0,
-    0.876,
-    2.3
+    1.094,
+    1.048,
+    2.44
   ],
-  "lod0_tris": 5496,
-  "lod1_tris": 2373,
-  "lod0_kb": 226.0,
-  "lod1_kb": 98.2,
+  "lod0_tris": 28683,
+  "lod1_tris": 9120,
+  "lod0_kb": 380.8,
+  "lod1_kb": 113.5,
   "lod0_webp_quality": 80,
-  "lod1_webp_quality": 80,
-  "budget_max_lod0_tris": 40000,
-  "budget_max_lod1_tris": 10000,
+  "lod1_webp_quality": 24,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
   "budget_max_kb": 450,
-  "budget_max_lod1_kb": 130,
+  "budget_max_lod1_kb": 115,
   "budget_ok": true,
+  "source_materials": [
+    "M_GOLD",
+    "M_MARBLE_ROSE",
+    "M_MARBLE_WHITE"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_figure_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\renaissance-palazzo\\rp_figure_closeup.png",
-  "elapsed_s": 7.23,
+  "elapsed_s": 24.08,
   "reference_notes": [
-    "Polished Classic batch asset (rp_figure)."
+    "Part 2 + B6.3 contrapposto draped marble youth 2.0 m on palazzo plinth"
   ]
 }

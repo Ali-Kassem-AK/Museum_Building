@@ -219,11 +219,139 @@
       "lod1": "themes/renaissance-palazzo/models/rp_figure_lod1.glb",
       "scale": 1.0,
       "smallRoomScale": 0.78,
-      "colliderHalfExtents": [0.46, 1.15, 0.46],
+      "colliderHalfExtents": [0.46, 1.25, 0.46],
       "inspectable": {
-        "name": { "en": "Tiered Palazzo Candelabrum", "ar": "شمعدان القصر متعدد الطبقات" },
-        "note": { "en": "Inspired by Renaissance bronze ceremonial candelabra set atop veined rose marble plinths.", "ar": "مستوحى من شمعدانات البرونز الاحتفالية في عصر النهضة على قواعد من الرخام الوردي." },
+        "name": { "en": "Contrapposto Marble Youth", "ar": "تمثال رخامي متوازن من عصر النهضة" },
+        "note": { "en": "Inspired by Italian Renaissance contrapposto sculpture shaped by workshops studying classical proportion.", "ar": "مستوحى من منحوتات عصر النهضة الإيطالي المتوازنة التي أبدعتها الورش الفنية في دراسة التناسب الكلاسيكي." },
         "orbitDistance": 3.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_muse",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/renaissance-palazzo/models/rp_muse_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_muse_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.40, 1.05, 0.40],
+      "inspectable": {
+        "name": { "en": "Draped Renaissance Muse", "ar": "تمثال الملهمة المكسوة بالأثواب" },
+        "note": { "en": "Inspired by marble allegories commissioned by Florentine and Venetian patrons for private palazzo halls.", "ar": "مستوحى من التماثيل الرخامية الرمزية التي كلّف بها رعاة الفنون في فلورنسا والبندقية لتزيين قاعات القصور." },
+        "orbitDistance": 2.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_lion_l",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/renaissance-palazzo/models/rp_lion_l_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_lion_l_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.48, 0.64],
+      "inspectable": {
+        "name": { "en": "Guardian Stone Lion", "ar": "أسد حجري حارس" },
+        "note": { "en": "Inspired by paired recumbent stone lions with layered manes guarding Italian palazzo stairways.", "ar": "مستوحى من الأسود الحجرية الرابضة ذات اللبد المتدرجة التي تحرس سلالم قصور عصر النهضة." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_lion_r",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/renaissance-palazzo/models/rp_lion_r_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_lion_r_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.48, 0.64],
+      "inspectable": {
+        "name": { "en": "Companion Stone Lion", "ar": "الأسد الحجري المرافق" },
+        "note": { "en": "Inspired by civic and palatial marble lions carved by Renaissance master workshops.", "ar": "مستوحى من الأسود الرخامية التي نحتتها ورش النحت في عصر النهضة." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_putto_fountain",
+      "role": "statue",
+      "anchor": "courtyard_center",
+      "lod0": "themes/renaissance-palazzo/models/rp_putto_fountain_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_putto_fountain_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "colliderHalfExtents": [0.58, 0.90, 0.58],
+      "inspectable": {
+        "name": { "en": "Winged Putto Courtyard Fountain", "ar": "نافورة فناء عصر النهضة المجنحة" },
+        "note": { "en": "Inspired by bronze-and-marble courtyard fountains favored by Italian Renaissance patrons.", "ar": "مستوحاة من نوافير الأفنية البرونزية والرخامية التي أحبها رعاة الفنون في عصر النهضة." },
+        "orbitDistance": 2.5
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_flying_machine",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_flying_machine_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_flying_machine_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.72, 0.85, 0.45],
+      "inspectable": {
+        "name": { "en": "Ornithopter Flying-Machine Model", "ar": "نموذج آلة الطيران من عصر النهضة" },
+        "note": { "en": "Inspired by Renaissance workshop studies of bird wings, timber ribs, and mechanical flight.", "ar": "مستوحى من دراسات ورش عصر النهضة لأجنحة الطيور والهياكل الخشبية والطيران الميكانيكي." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_drawing_stand",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_drawing_stand_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_drawing_stand_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.52, 0.65, 0.42],
+      "inspectable": {
+        "name": { "en": "Proportion Study Drawing Stand", "ar": "طاولة رسم لدراسات التناسب" },
+        "note": { "en": "Inspired by Renaissance studio drafting stands used for geometric studies of proportion and anatomy.", "ar": "مستوحاة من طاولات الرسم في مراكز فنون عصر النهضة لدراسة الهندسة والتناسب." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_astrolabe",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/renaissance-palazzo/models/rp_astrolabe_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_astrolabe_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.90, 0.28],
+      "inspectable": {
+        "name": { "en": "Engraved Brass Astrolabe", "ar": "إسطرلاب نحاسي منقوش" },
+        "note": { "en": "Inspired by Renaissance astronomical instruments bridging Mediterranean science and workshop metalcraft.", "ar": "مستوحى من الأدوات الفلكية في عصر النهضة التي جمعت بين علوم المتوسط وحرفية المعادن." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_bust_patron",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_bust_patron_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_bust_patron_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.26, 0.80, 0.26],
+      "inspectable": {
+        "name": { "en": "Terracotta Patron Bust", "ar": "تمثال نصفي من الطين المحروق لراعي فنون" },
+        "note": { "en": "Inspired by Florentine terracotta portrait busts honoring civic patrons who funded artists and architects.", "ar": "مستوحى من التماثيل النصفية الفلورنسية المصنوعة من الطين المحروق تكريماً لرعاة الفنون والعمارة." },
+        "orbitDistance": 1.9
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
@@ -258,30 +386,14 @@
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
-      "id": "rp_lion_l",
-      "role": "statue",
-      "anchor": "doorway_flank_l",
-      "lod0": "themes/renaissance-palazzo/models/rp_lion_l_lod0.glb",
-      "lod1": "themes/renaissance-palazzo/models/rp_lion_l_lod1.glb",
+      "id": "rp_balustrade",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_balustrade_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_balustrade_lod1.glb",
       "scale": 1.0,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.34, 0.42, 0.64],
-      "inspectable": {
-        "name": { "en": "Guardian Stone Lion", "ar": "أسد حجري حارس" },
-        "note": { "en": "Inspired by paired recumbent stone lions flanking Renaissance palazzo entrances.", "ar": "مستوحى من الأسود الحجرية الرابضة التي تحرس مداخل قصور عصر النهضة." },
-        "orbitDistance": 2.1
-      },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
-    },
-    {
-      "id": "rp_lion_r",
-      "role": "statue",
-      "anchor": "doorway_flank_r",
-      "lod0": "themes/renaissance-palazzo/models/rp_lion_r_lod0.glb",
-      "lod1": "themes/renaissance-palazzo/models/rp_lion_r_lod1.glb",
-      "scale": 1.0,
-      "maxInstances": 2,
-      "colliderHalfExtents": [0.34, 0.42, 0.64],
+      "colliderHalfExtents": [0.75, 0.45, 0.18],
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
@@ -320,6 +432,44 @@
       "scale": 1.0,
       "maxInstances": 2,
       "colliderHalfExtents": [0.34, 0.86, 0.34],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_lute",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/renaissance-palazzo/models/rp_lute_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_lute_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.72, 0.28],
+      "inspectable": {
+        "name": { "en": "Renaissance Bowl-Back Lute", "ar": "عود عصر النهضة ذو الظهر المقوّس" },
+        "note": { "en": "Inspired by ribbed walnut lutes played in Italian courtly chambers and artists' salons.", "ar": "مستوحى من آلات العود المصنوعة من خشب الجوز التي كانت تُعزف في قاعات القصور الإيطالية." },
+        "orbitDistance": 1.9
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_terracotta_medallion",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_terracotta_medallion_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_terracotta_medallion_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.78, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "rp_workshop_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/renaissance-palazzo/models/rp_workshop_table_lod0.glb",
+      "lod1": "themes/renaissance-palazzo/models/rp_workshop_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.58, 0.44, 0.34],
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
