@@ -5,29 +5,29 @@
     {
       "themeId": "greek-roman-marble",
       "category": "classic",
-      "previewKB": 15.7,
-      "meanWallLuminance": 0.729,
+      "previewKB": 19.9,
+      "meanWallLuminance": 0.743,
       "heroPlaced": true,
       "heroInFrustum": true,
-      "glbExpected": 10,
-      "glbLoaded": 10,
+      "glbExpected": 21,
+      "glbLoaded": 21,
       "glbFailed": 0,
       "desktop": {
         "drawCalls": 24,
-        "triangles": 15088,
-        "textures": 48,
-        "geometries": 32,
+        "triangles": 72386,
+        "textures": 84,
+        "geometries": 48,
         "heapMB": 15.4,
-        "avgFps": 3,
+        "avgFps": 2,
         "propsPlaced": 15,
-        "propColliders": 28
+        "propColliders": 50
       },
       "phone": {
         "tier": "low",
         "drawCalls": 19,
-        "triangles": 13260,
-        "textures": 20,
-        "heapMB": 12.8,
+        "triangles": 23590,
+        "textures": 23,
+        "heapMB": 12.1,
         "avgFps": 4
       }
     }

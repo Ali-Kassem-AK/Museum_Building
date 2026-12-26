@@ -205,10 +205,10 @@
     "maxTextureMemoryMB": 192,
     "maxDownloadMB": 3.5,
     "maxDrawCalls": 150,
-    "downloadKB": 1200,
-    "textureMB": 44,
-    "triangles": 110000,
-    "drawCalls": 120
+    "downloadKB": 2200,
+    "textureMB": 68,
+    "triangles": 240000,
+    "drawCalls": 135
   },
   "models": [
     {
@@ -219,11 +219,11 @@
       "lod1": "themes/greek-roman-marble/models/gr_nike_lod1.glb",
       "scale": 1.0,
       "smallRoomScale": 0.78,
-      "colliderHalfExtents": [0.60, 1.15, 0.60],
+      "colliderHalfExtents": [0.70, 1.24, 0.80],
       "inspectable": {
-        "name": { "en": "Winged Volute Krater", "ar": "إناء الكراتير الحلزوني" },
-        "note": { "en": "Inspired by classical Greek marble and bronze display kraters crowned with sweeping volute handles.", "ar": "مستوحى من أواني الكراتير الإغريقية الرخامية والبرونزية ذات المقابض الحلزونية." },
-        "orbitDistance": 3.2
+        "name": { "en": "Winged Victory on Ship Prow", "ar": "تمثال النصر المجنّح على مقدمة سفينة" },
+        "note": { "en": "Inspired by Hellenistic marble victory statues sculpted with sweeping layered feathers and windswept drapery atop a ship prow.", "ar": "مستوحى من تماثيل النصر الهلنستية الرخامية بأجنحة من الريش المتراكب وثنيات رداء متحركة فوق مقدمة سفينة." },
+        "orbitDistance": 3.6
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
@@ -234,10 +234,10 @@
       "lod0": "themes/greek-roman-marble/models/gr_column_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_column_lod1.glb",
       "scale": 1.0,
-      "maxInstances": 10,
+      "maxInstances": 14,
       "inspectable": {
         "name": { "en": "Doric Peristyle Column", "ar": "عمود دوري مخدّد" },
-        "note": { "en": "Inspired by classical Doric orders featuring twenty sharp arris flutes, entasis, and bronze annulets.", "ar": "مستوحى من الأعمدة الدورية الكلاسيكية بعشرين أخدوداً حاداً وحلقة برونزية." },
+        "note": { "en": "Inspired by the Greek Doric order — alongside the Ionic and Corinthian orders — with twenty sharp flutes, entasis, and bronze annulets.", "ar": "مستوحى من الطراز الدوري الإغريقي — إلى جانب الطرازين الأيوني والكورنثي — بعشرين أخدوداً حاداً وحلقة برونزية." },
         "orbitDistance": 3.2
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
@@ -249,43 +249,221 @@
       "lod0": "themes/greek-roman-marble/models/gr_pediment_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_pediment_lod1.glb",
       "scale": 1.0,
-      "maxInstances": 8,
+      "maxInstances": 10,
       "inspectable": {
         "name": { "en": "Pedimented Temple Portal", "ar": "بوابة المعبد المثلثة" },
-        "note": { "en": "Inspired by Greek stone doorways crowned with a terracotta tympanum and bronze akroteria finials.", "ar": "مستوحاة من بوابات المعابد الإغريقية ذات الجملون الطيني والزخارف البرونزية." },
+        "note": { "en": "Inspired by classical Greek temple doorways framed by Doric proportions, terracotta tympana, and bronze akroteria palmettes.", "ar": "مستوحاة من بوابات المعابد الإغريقية الكلاسيكية ذات الجملون الطيني وزخارف الأكروتيريا البرونزية." },
         "orbitDistance": 3.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_discus_thrower",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/greek-roman-marble/models/gr_discus_thrower_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_discus_thrower_lod1.glb",
+      "scale": 0.96,
+      "smallRoomScale": 0.78,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.46, 1.05, 0.48],
+      "inspectable": {
+        "name": { "en": "Marble Discus Athlete", "ar": "تمثال رامي القرص الرخامي" },
+        "note": { "en": "Inspired by 5th-century BCE classical athletic bronze and marble studies balancing coiled torsion and calm symmetry.", "ar": "مستوحى من منحوتات الرياضيين الإغريقية في القرن الخامس قبل الميلاد التي تجمع بين الحركة المتوازنة والتناسق الهادئ." },
+        "orbitDistance": 2.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_goddess_owl",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/greek-roman-marble/models/gr_goddess_owl_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_goddess_owl_lod1.glb",
+      "scale": 0.96,
+      "smallRoomScale": 0.78,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.48, 1.12, 0.46],
+      "inspectable": {
+        "name": { "en": "Draped Muse with Owl", "ar": "تمثال الحكمة الرخامي مع البومة" },
+        "note": { "en": "Inspired by classical Attic civic statues pairing deeply fluted marble drapery with a perched bronze owl of wisdom.", "ar": "مستوحى من تماثيل أثينا الكلاسيكية التي تجمع بين ثنيات الرخام المتقنة وبومة الحكمة البرونزية." },
+        "orbitDistance": 2.6
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
       "id": "gr_philosopher",
       "role": "statue",
-      "anchor": "doorway_flank_l",
+      "anchor": "corner",
       "lod0": "themes/greek-roman-marble/models/gr_philosopher_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_philosopher_lod1.glb",
       "scale": 1.0,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.28, 0.85, 0.28],
+      "colliderHalfExtents": [0.28, 0.88, 0.28],
       "inspectable": {
-        "name": { "en": "Bearded Scholar Bust", "ar": "تمثال نصفي لفيلسوف" },
-        "note": { "en": "Inspired by Hellenistic marble portrait busts displayed on tall classical pedestals.", "ar": "مستوحى من التماثيل النصفية الهلنستية المعروضة على قواعد رخامية مرتفعة." },
-        "orbitDistance": 2.0
+        "name": { "en": "Bearded Philosopher Bust", "ar": "تمثال نصفي لفيلسوف ملتحٍ" },
+        "note": { "en": "Inspired by Hellenistic marble portrait busts set atop fluted classical pedestals to honor thinkers and teachers.", "ar": "مستوحى من التماثيل النصفية الهلنستية الرخامية المعروضة على قواعد مخددة تكريماً للفلاسفة والمعلمين." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_philosopher_b",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/greek-roman-marble/models/gr_philosopher_b_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_philosopher_b_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.88, 0.28],
+      "inspectable": {
+        "name": { "en": "Classical Orator Bust", "ar": "تمثال نصفي لخطيب كلاسيكي" },
+        "note": { "en": "Inspired by Roman travertine and marble gallery portraits depicting draped thinkers from antiquity.", "ar": "مستوحى من التماثيل النصفية الرومانية من حجر الترافرتين والرخام التي تصوّر مفكري العصور القديمة." },
+        "orbitDistance": 2.1
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
       "id": "gr_horsehead",
       "role": "statue",
-      "anchor": "doorway_flank_r",
+      "anchor": "between_art",
       "lod0": "themes/greek-roman-marble/models/gr_horsehead_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_horsehead_lod1.glb",
-      "scale": 1.0,
-      "maxInstances": 1,
-      "colliderHalfExtents": [0.24, 0.42, 0.28],
+      "scale": 0.96,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.86, 0.38],
       "inspectable": {
         "name": { "en": "Carved Marble Horse Head", "ar": "رأس حصان رخامي منحوت" },
-        "note": { "en": "Inspired by classical pediment horse sculptures mounted on veined black marble.", "ar": "مستوحى من منحوتات الخيل الإغريقية الكلاسيكية على قاعدة رخام أسود." },
-        "orbitDistance": 1.8
+        "note": { "en": "Inspired by classical Greek temple pediment horse sculptures carved with flared nostrils and wavy stone mane locks.", "ar": "مستوحى من منحوتات رؤوس الخيل في واجهات المعابد الإغريقية الكلاسيكية بلبدة منحوتة بدقة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_lion",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/greek-roman-marble/models/gr_lion_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_lion_lod1.glb",
+      "scale": 0.94,
+      "smallRoomScale": 0.76,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.38, 0.65, 0.72],
+      "inspectable": {
+        "name": { "en": "Marble Sanctuary Lion", "ar": "أسد المعبد الرخامي" },
+        "note": { "en": "Inspired by guardian marble lions that lined sacred processional terraces in ancient Greek sanctuaries.", "ar": "مستوحى من الأسود الرخامية الحارسة التي كانت تصطف على طرق المعابد الإغريقية القديمة." },
+        "orbitDistance": 2.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_amphora_rack",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/greek-roman-marble/models/gr_amphora_rack_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_amphora_rack_lod1.glb",
+      "scale": 0.92,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.80, 0.48, 0.24],
+      "inspectable": {
+        "name": { "en": "Symposium Amphora Rack", "ar": "حامل جرار الأمفورا الفخارية" },
+        "note": { "en": "Inspired by ancient Greek symposium pottery: narrow-necked terracotta amphorae painted in geometric bands for olive oil and wine.", "ar": "مستوحى من فخار المآدب الإغريقية القديمة: جرار أمفورا طينية مزخرفة بأشرطة هندسية." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_lyre",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/greek-roman-marble/models/gr_lyre_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_lyre_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.26, 0.84, 0.26],
+      "inspectable": {
+        "name": { "en": "Classical Bronze Kithara Lyre", "ar": "قيثارة إغريقية برونزية" },
+        "note": { "en": "Inspired by seven-stringed concert lyres played during Greek poetry recitals and festivals.", "ar": "مستوحاة من القيثارات ذات الأوتار السبعة التي كانت تُعزف في أمسيات الشعر والمهرجانات الإغريقية." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_laurel_case",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/greek-roman-marble/models/gr_laurel_case_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_laurel_case_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.68, 0.30],
+      "inspectable": {
+        "name": { "en": "Gilded Laurel Wreath Vitrine", "ar": "خزانة إكليل الغار المذهّب" },
+        "note": { "en": "Inspired by gilded bronze bay-leaf crowns awarded to poets, musicians, and victors in ancient Greek games.", "ar": "مستوحى من أكاليل أوراق الغار البرونزية المذهبة التي كانت تُمنح للشعراء والفائزين في الألعاب القديمة." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_frieze",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/greek-roman-marble/models/gr_frieze_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_frieze_lod1.glb",
+      "scale": 0.68,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.85, 0.35, 0.20],
+      "inspectable": {
+        "name": { "en": "Doric Triglyph & Rosette Frieze", "ar": "إفريز دوري بالوريدات والتريغليف" },
+        "note": { "en": "Inspired by classical Doric entablatures alternating three-channelled triglyphs with carved rosette metopes.", "ar": "مستوحى من الإفريز الدوري الكلاسيكي الذي تتعاقب فيه الأخاديد الثلاثية مع الوريدات المنحوتة." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_mosaic_medallion",
+      "role": "furniture",
+      "anchor": "courtyard_center",
+      "lod0": "themes/greek-roman-marble/models/gr_mosaic_medallion_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_mosaic_medallion_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "inspectable": {
+        "name": { "en": "Greek Key Floor Mosaic Medallion", "ar": "ميدالية فسيفساء الأرضية الإغريقية" },
+        "note": { "en": "Inspired by Roman and Hellenistic stone-tessera floor mosaics framed by geometric meander borders.", "ar": "مستوحاة من فسيفساء الأرضيات الرومانية والهلنستية المؤطرة بزخرفة المتاهة الهندسية." },
+        "orbitDistance": 2.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_marble_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/greek-roman-marble/models/gr_marble_table_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_marble_table_lod1.glb",
+      "scale": 0.94,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.64, 0.48, 0.32],
+      "inspectable": {
+        "name": { "en": "Roman Marble Cartibulum Table", "ar": "مائدة رخامية رومانية منحوتة" },
+        "note": { "en": "Inspired by carved Roman atrium marble tables supported by sculpted trestle legs and holding symposium vessels.", "ar": "مستوحاة من موائد الرخام الرومانية ذات القوائم المنحوتة التي كانت توضع في أفنية المنازل القديمة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gr_oil_lamp_stand",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/greek-roman-marble/models/gr_oil_lamp_stand_lod0.glb",
+      "lod1": "themes/greek-roman-marble/models/gr_oil_lamp_stand_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.24, 0.78, 0.24],
+      "inspectable": {
+        "name": { "en": "Bronze Sanctuary Lamp Stand", "ar": "حامل مصباح برونزي كلاسيكي" },
+        "note": { "en": "Inspired by slender Greco-Roman bronze candelabra on clawed tripods supporting terracotta oil lamps.", "ar": "مستوحى من الشمعدانات البرونزية الإغريقية والرومانية ذات القوائم الثلاثية التي تحمل مصابيح الزيت الفخارية." },
+        "orbitDistance": 2.1
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
@@ -324,7 +502,7 @@
     {
       "id": "gr_tripod",
       "role": "furniture",
-      "anchor": "doorway_flank_l",
+      "anchor": "corner",
       "lod0": "themes/greek-roman-marble/models/gr_tripod_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_tripod_lod1.glb",
       "scale": 1.0,

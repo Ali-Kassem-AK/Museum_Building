@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-26T00:32:11.390Z",
+  "checkedAt": "2026-12-26T00:38:00.297Z",
   "gates": {
     "minUniqueModeledObjects": 20,
     "minSculptures": 7,
@@ -16,21 +16,21 @@
   "engineMeasured": true,
   "reports": [
     {
-      "themeId": "ottoman-turkish-palace",
+      "themeId": "greek-roman-marble",
       "passed": true,
-      "uniqueModeledObjects": 25,
-      "sculptureCount": 9,
-      "minHeroLod0Tris": 25343,
-      "minStatueLod0Tris": 8063,
-      "distinctMaterials": 25,
+      "uniqueModeledObjects": 21,
+      "sculptureCount": 7,
+      "minHeroLod0Tris": 28684,
+      "minStatueLod0Tris": 11615,
+      "distinctMaterials": 47,
       "missingPlacards": [],
       "duplicateGlbs": [],
-      "downloadHighKB": 1805.4,
-      "downloadLowKB": 825.6,
-      "entranceTrisMed": 170993,
-      "entranceDrawCalls": 102,
+      "downloadHighKB": 2016.7,
+      "downloadLowKB": 908.4,
+      "entranceTrisMed": 137249,
+      "entranceDrawCalls": 88,
       "roomsCoveredPct": 100,
-      "minObjectsVisibleAnyPoint": 11,
+      "minObjectsVisibleAnyPoint": 13,
       "failures": []
     }
   ]

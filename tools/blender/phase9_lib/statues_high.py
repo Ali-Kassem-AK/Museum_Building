@@ -387,11 +387,11 @@ def build_feathered_wing(
         )
     )
 
-    # 3 overlapping tiers of individual sculpted feathers (primary, secondary, covert)
+    # 3 overlapping tiers of full-vaned sculpted feathers (primary, secondary, covert)
     tiers = [
-        ("prim", 14, 0.46, 0.034, 0.010, -0.02),
-        ("sec", 12, 0.30, 0.036, 0.012, 0.025),
-        ("cov", 10, 0.18, 0.038, 0.013, 0.055),
+        ("prim", 16, 0.46, 0.048, 0.012, -0.02),
+        ("sec", 14, 0.32, 0.052, 0.014, 0.025),
+        ("cov", 12, 0.20, 0.054, 0.015, 0.055),
     ]
     for tname, count, flen_scale, fw, ft, z_lift in tiers:
         for i in range(count):

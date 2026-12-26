@@ -1,0 +1,32 @@
+{
+  "asset_id": "gr_lion",
+  "theme_id": "greek-roman-marble",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.752,
+    1.695,
+    1.191
+  ],
+  "lod0_tris": 11615,
+  "lod1_tris": 3456,
+  "lod0_kb": 153.6,
+  "lod1_kb": 61.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 30,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_MARBLE_WHITE",
+    "M_TRAVERTINE"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_lion_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_lion_closeup.png",
+  "elapsed_s": 8.55,
+  "reference_notes": [
+    "Part 2 classical Greek marble sanctuary lion with layered mane"
+  ]
+}
