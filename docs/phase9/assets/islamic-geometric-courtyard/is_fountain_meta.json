@@ -4,25 +4,33 @@
   "asset_class": "hero",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    2.351,
-    2.351,
-    1.66
+    2.622,
+    2.622,
+    2.44
   ],
-  "lod0_tris": 2506,
-  "lod1_tris": 2506,
-  "lod0_kb": 176.4,
-  "lod1_kb": 94.2,
-  "lod0_webp_quality": 80,
+  "lod0_tris": 28684,
+  "lod1_tris": 6302,
+  "lod0_kb": 433.3,
+  "lod1_kb": 95.2,
+  "lod0_webp_quality": 68,
   "lod1_webp_quality": 80,
-  "budget_max_lod0_tris": 40000,
-  "budget_max_lod1_tris": 10000,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
   "budget_max_kb": 450,
-  "budget_max_lod1_kb": 130,
+  "budget_max_lod1_kb": 115,
   "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_GLAZE_COBALT",
+    "M_GLAZE_TURQ",
+    "M_LIMESTONEis_lime",
+    "M_MARBLE_WHITE",
+    "M_WATER"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_fountain_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_fountain_closeup.png",
-  "elapsed_s": 7.42,
+  "elapsed_s": 15.09,
   "reference_notes": [
-    "Islamic Geometric Courtyard B6.10 asset (is_fountain); pure geometry only."
+    "Part 2 + B6.10 two-tier marble 8-point star courtyard fountain 2.4 m w/ inlaid rim & water streams"
   ]
 }

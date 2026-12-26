@@ -4,25 +4,33 @@
   "asset_class": "hero",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    3.389,
-    3.0,
-    4.056
+    4.925,
+    4.878,
+    4.478
   ],
-  "lod0_tris": 3490,
-  "lod1_tris": 3490,
-  "lod0_kb": 148.1,
-  "lod1_kb": 95.9,
-  "lod0_webp_quality": 80,
-  "lod1_webp_quality": 80,
-  "budget_max_lod0_tris": 40000,
-  "budget_max_lod1_tris": 10000,
+  "lod0_tris": 28683,
+  "lod1_tris": 6302,
+  "lod0_kb": 434.9,
+  "lod1_kb": 110.1,
+  "lod0_webp_quality": 68,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
   "budget_max_kb": 450,
-  "budget_max_lod1_kb": 130,
+  "budget_max_lod1_kb": 115,
   "budget_ok": true,
+  "source_materials": [
+    "M_FOLIAGEcb_moss",
+    "M_LIMESTONEcb_stone",
+    "M_PLASTERcb_pinka",
+    "M_PLASTERcb_pinkb",
+    "M_PLASTERcb_pinkc",
+    "M_WALNUTcb_bark"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_great_sakura_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_great_sakura_closeup.png",
-  "elapsed_s": 14.32,
+  "elapsed_s": 35.72,
   "reference_notes": [
-    "Cherry Blossom Garden B6.13 asset (cb_great_sakura)."
+    "Part 2 + B6.13 4.4 m gnarled sakura cherry tree with 3 branch tiers & 3-pink blossom clusters"
   ]
 }

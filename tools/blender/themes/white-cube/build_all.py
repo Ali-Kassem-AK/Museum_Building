@@ -191,6 +191,9 @@ def _build_frame(asset_id: str, bar_mat: bpy.types.Material, inner_mat: bpy.type
     return join_objects(parts, asset_id)
 
 
+import enrich_part2
+
+
 def main() -> None:
     ensure_dirs()
     mf = wc_materials
@@ -225,6 +228,8 @@ def main() -> None:
             reference_notes=[f"White Cube B6.5 minimalist asset ({aid})."],
         )
         print(f"{aid.upper()}_DONE", meta)
+
+    enrich_part2.main()
 
 
 if __name__ == "__main__":

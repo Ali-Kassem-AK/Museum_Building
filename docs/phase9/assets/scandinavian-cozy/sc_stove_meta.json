@@ -4,25 +4,34 @@
   "asset_class": "hero",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    0.96,
-    0.96,
-    2.4
+    1.39,
+    1.313,
+    2.46
   ],
-  "lod0_tris": 732,
-  "lod1_tris": 732,
-  "lod0_kb": 227.6,
-  "lod1_kb": 61.7,
-  "lod0_webp_quality": 80,
-  "lod1_webp_quality": 80,
-  "budget_max_lod0_tris": 40000,
-  "budget_max_lod1_tris": 10000,
+  "lod0_tris": 28684,
+  "lod1_tris": 6303,
+  "lod0_kb": 434.3,
+  "lod1_kb": 113.0,
+  "lod0_webp_quality": 44,
+  "lod1_webp_quality": 44,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
   "budget_max_kb": 450,
-  "budget_max_lod1_kb": 130,
+  "budget_max_lod1_kb": 115,
   "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_GOLDsc_ember",
+    "M_IRON",
+    "M_LINENsc_birch",
+    "M_PLASTERsc_sage",
+    "M_PORCELAINsc_tile",
+    "M_WALNUT"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_stove_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_stove_closeup.png",
-  "elapsed_s": 7.46,
+  "elapsed_s": 36.42,
   "reference_notes": [
-    "Scandinavian Cozy B6.8 asset (sc_stove)."
+    "Part 2 + B6.8 tall 2.4 m Swedish kakelugn tiled ceramic stove with brass doors & glowing logs"
   ]
 }

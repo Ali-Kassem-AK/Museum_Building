@@ -1,0 +1,37 @@
+{
+  "asset_id": "mr_giant_teapot",
+  "theme_id": "moroccan-riad",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.001,
+    0.82,
+    1.8
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 118.8,
+  "lod1_kb": 59.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 56,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_CEDAR",
+    "M_GLAZE_COBALTmr_maj",
+    "M_GOLD",
+    "M_GOLDmr_saffron",
+    "M_VELVET_GREENmr_green",
+    "M_VELVET_REDmr_paprika"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_giant_teapot_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_giant_teapot_closeup.png",
+  "elapsed_s": 13.79,
+  "reference_notes": [
+    "Part 2 monumental hammered brass Moroccan mint-tea pot on cedar stand"
+  ]
+}

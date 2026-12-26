@@ -198,17 +198,17 @@
     "arabicBody": "IBM Plex Sans Arabic"
   },
   "layoutPreferences": {
-    "preferredShapes": ["corridor", "loop"],
-    "roomHeight": 3.4,
-    "corridorWidth": 2.6,
+    "preferredShapes": ["hubSpoke", "loop"],
+    "roomHeight": 3.6,
+    "corridorWidth": 3.0,
     "wallSpacingPerArtwork": 2.3,
     "ceilingStyle": "flat",
     "outdoorFeel": false
   },
   "layout": {
-    "shapes": ["corridor", "loop"],
-    "roomHeight": 3.4,
-    "corridorWidth": 2.6,
+    "shapes": ["hubSpoke", "loop"],
+    "roomHeight": 3.6,
+    "corridorWidth": 3.0,
     "artSpacing": 1.0,
     "ceilingStyle": "beams-timber",
     "indoor": true
@@ -235,8 +235,104 @@
       "colliderHalfExtents": [0.54, 1.20, 0.54],
       "inspectable": {
         "name": { "en": "Nordic Tiled Kakelugn Stove", "ar": "مدفأة خزفية إسكندنافية" },
-        "note": { "en": "Inspired by traditional Scandinavian tall ceramic stoves with brass doors and warm hearths.", "ar": "مستوحاة من المواقد الخزفية الإسكندنافية الطويلة ذات الأبواب النحاسية." },
+        "note": { "en": "Inspired by 18th-century Swedish tiled masonry stoves designed to store warmth through long Nordic winters.", "ar": "مستوحاة من المواقد الخزفية السويدية الطويلة التي صُممت لحفظ الدفء خلال فصول الشتاء الإسكندنافية الطويلة." },
         "orbitDistance": 3.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_bird",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/scandinavian-cozy/models/sc_bird_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_bird_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.26, 0.85, 0.26],
+      "inspectable": {
+        "name": { "en": "Carved Pale-Oak Nordic Bird", "ar": "طائر إسكندنافي منحوت من البلوط الفاتح" },
+        "note": { "en": "Inspired by minimalist Scandinavian carved wooden shorebird figures celebrating quiet northern wood craft.", "ar": "مستوحى من منحوتات الطيور الخشبية الإسكندنافية البسيطة التي تحتفي بحرفية الخشب الشمالية." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_wooden_horse",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/scandinavian-cozy/models/sc_wooden_horse_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_wooden_horse_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.32, 0.72, 0.56],
+      "inspectable": {
+        "name": { "en": "Carved Nordic Dala Horse", "ar": "حصان خشبي إسكندنافي منحوت" },
+        "note": { "en": "Inspired by Swedish wooden Dala horses traditionally whittled by forest craftspeople during long winter evenings.", "ar": "مستوحى من أحصنة دالا الخشبية السويدية التي كان الحرفيون ينحتونها خلال ليالي الشتاء الطويلة." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_reindeer",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_reindeer_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_reindeer_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.36, 0.88, 0.68],
+      "inspectable": {
+        "name": { "en": "Nordic Carved Reindeer", "ar": "تمثال الرنة الإسكندنافي المنحوت" },
+        "note": { "en": "Inspired by northern wood-and-brass wildlife carvings honoring Arctic herding heritage.", "ar": "مستوحى من المنحوتات الشمالية الخشبية والنحاسية التي تكرم تراث الحياة البرية القطبية." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_viking_longship",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_viking_longship_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_viking_longship_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.34, 0.90, 0.70],
+      "inspectable": {
+        "name": { "en": "Clinker-Built Viking Longship Model", "ar": "نموذج سفينة الفايكنج الخشبية" },
+        "note": { "en": "Inspired by medieval Nordic clinker-planked vessels built for flexible coastal and open-sea voyaging.", "ar": "مستوحى من السفن الشمالية الكلاسيكية ذات الألواح المتراكبة المصممة للإبحار في البحار الشمالية." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_loom",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_loom_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_loom_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.64, 0.90, 0.34],
+      "inspectable": {
+        "name": { "en": "Nordic Birch Tapestry Loom", "ar": "نول النسيج الإسكندنافي من خشب البتولا" },
+        "note": { "en": "Inspired by upright Scandinavian home looms used to weave wool textiles through winter months.", "ar": "مستوحى من أنوال النسيج المنزلية الإسكندنافية لنسج المنسوجات الصوفية خلال فصل الشتاء." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_carved_chest",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/scandinavian-cozy/models/sc_carved_chest_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_carved_chest_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.68, 0.42, 0.34],
+      "inspectable": {
+        "name": { "en": "Carved Nordic Pine Chest", "ar": "صندوق الصنوبر الإسكندنافي المنحوت" },
+        "note": { "en": "Inspired by folk-carved Scandinavian timber chests banded with hand-forged iron straps.", "ar": "مستوحى من الصناديق الخشبية الإسكندنافية المنحوتة يدوياً والمقوّاة بأشرطة الحديد المطروق." },
+        "orbitDistance": 2.1
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
@@ -251,20 +347,9 @@
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
-      "id": "sc_bird",
-      "role": "small",
-      "anchor": "doorway_flank_r",
-      "lod0": "themes/scandinavian-cozy/models/sc_bird_lod0.glb",
-      "lod1": "themes/scandinavian-cozy/models/sc_bird_lod1.glb",
-      "scale": 1.0,
-      "maxInstances": 2,
-      "colliderHalfExtents": [0.22, 0.44, 0.22],
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
-    },
-    {
       "id": "sc_lounge",
       "role": "furniture",
-      "anchor": "between_art",
+      "anchor": "corner",
       "lod0": "themes/scandinavian-cozy/models/sc_lounge_lod0.glb",
       "lod1": "themes/scandinavian-cozy/models/sc_lounge_lod1.glb",
       "scale": 1.0,
@@ -275,12 +360,22 @@
     {
       "id": "sc_bench",
       "role": "furniture",
-      "anchor": "between_art",
+      "anchor": "corner",
       "lod0": "themes/scandinavian-cozy/models/sc_bench_lod0.glb",
       "lod1": "themes/scandinavian-cozy/models/sc_bench_lod1.glb",
       "scale": 1.0,
       "maxInstances": 2,
       "colliderHalfExtents": [0.84, 0.24, 0.26],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_rug",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_rug_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_rug_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
@@ -308,7 +403,7 @@
     {
       "id": "sc_shelf",
       "role": "furniture",
-      "anchor": "doorway_flank_l",
+      "anchor": "corner",
       "lod0": "themes/scandinavian-cozy/models/sc_shelf_lod0.glb",
       "lod1": "themes/scandinavian-cozy/models/sc_shelf_lod1.glb",
       "scale": 1.0,
@@ -336,6 +431,49 @@
       "scale": 1.0,
       "maxInstances": 2,
       "colliderHalfExtents": [0.34, 0.92, 0.34],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_throw",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_throw_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_throw_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_window",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_window_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_window_lod1.glb",
+      "scale": 0.65,
+      "yOffset": 1.1,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_candle_crown",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/scandinavian-cozy/models/sc_candle_crown_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_candle_crown_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.26, 0.72, 0.26],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sc_ceramic_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/scandinavian-cozy/models/sc_ceramic_table_lod0.glb",
+      "lod1": "themes/scandinavian-cozy/models/sc_ceramic_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.45, 0.36],
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     }
   ],

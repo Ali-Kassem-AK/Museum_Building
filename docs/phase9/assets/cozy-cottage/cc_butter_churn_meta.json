@@ -1,0 +1,34 @@
+{
+  "asset_id": "cc_butter_churn",
+  "theme_id": "cozy-cottage",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.499,
+    0.463,
+    1.302
+  ],
+  "lod0_tris": 11760,
+  "lod1_tris": 2386,
+  "lod0_kb": 188.0,
+  "lod1_kb": 56.9,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_IRON",
+    "M_OAKcc_honey",
+    "M_PINE_PALE",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_butter_churn_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_butter_churn_closeup.png",
+  "elapsed_s": 15.29,
+  "reference_notes": [
+    "Part 2 coopered oak-stave & iron-hooped cottage butter churn with dasher"
+  ]
+}

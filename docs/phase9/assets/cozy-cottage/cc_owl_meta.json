@@ -1,0 +1,34 @@
+{
+  "asset_id": "cc_owl",
+  "theme_id": "cozy-cottage",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.501,
+    0.501,
+    1.348
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 125.9,
+  "lod1_kb": 61.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 44,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_OAKcc_honey",
+    "M_PLASTERcc_moss",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_owl_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_owl_closeup.png",
+  "elapsed_s": 16.75,
+  "reference_notes": [
+    "Part 2 + B6.15 hand-carved honey-wood barn owl perched on oak pedestal"
+  ]
+}

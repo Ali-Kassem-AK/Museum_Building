@@ -4,29 +4,32 @@
   "asset_class": "statue",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    0.76,
-    0.76,
-    2.976
+    0.98,
+    0.98,
+    3.009
   ],
-  "lod0_tris": 2756,
-  "lod1_tris": 1164,
-  "lod0_kb": 177.9,
-  "lod1_kb": 68.2,
+  "lod0_tris": 11615,
+  "lod1_tris": 3456,
+  "lod0_kb": 157.8,
+  "lod1_kb": 59.7,
   "lod0_webp_quality": 80,
-  "lod1_webp_quality": 68,
-  "budget_max_lod0_tris": 18000,
-  "budget_max_lod1_tris": 4000,
-  "budget_max_kb": 220,
-  "budget_max_lod1_kb": 72,
+  "lod1_webp_quality": 30,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
   "budget_ok": true,
+  "source_materials": [
+    "M_GLAZE_COBALTegy_lapis",
+    "M_GLAZE_TURQegy_turq",
+    "M_GOLD",
+    "M_GRANITE_RED",
+    "M_SANDSTONE"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_obelisk_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_obelisk_closeup.png",
-  "elapsed_s": 2.56,
+  "elapsed_s": 9.57,
   "reference_notes": [
-    "Classic Aswan red granite obelisk tapers cleanly to a gilded pyramidion apex.",
-    "Stepped sandstone pedestal with lapis and gold bands anchors the 3.0 m monolith.",
-    "Rhythmic lotus blossom and gold sun-disc reliefs decorate all four faces without text.",
-    "Bevelled shaft corners catch soft warm rim highlights under museum lighting.",
-    "Balanced silhouette reads unmistakably from 15 m away and in black silhouette."
+    "B6.9 3.0 m Aswan red granite obelisk with carved lotus reliefs & gold pyramidion"
   ]
 }

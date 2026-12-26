@@ -73,6 +73,19 @@ function startStaticServer(rootDir) {
   });
 }
 
+async function safeWriteFile(targetPath, data) {
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try {
+      fs.writeFileSync(targetPath, data);
+      return;
+    } catch (err) {
+      if (attempt === 7) throw err;
+      await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+    }
+  }
+}
+
 async function encodeWebpUnder80KB(pngBuf, outPath) {
   for (const quality of [84, 76, 68, 58, 48, 40]) {
     const webp = await sharp(pngBuf)
@@ -80,8 +93,7 @@ async function encodeWebpUnder80KB(pngBuf, outPath) {
       .webp({ quality, effort: 5 })
       .toBuffer();
     if (webp.length <= 80 * 1024 || quality === 40) {
-      fs.mkdirSync(path.dirname(outPath), { recursive: true });
-      fs.writeFileSync(outPath, webp);
+      await safeWriteFile(outPath, webp);
       return webp.length;
     }
   }
@@ -461,8 +473,7 @@ async function main() {
       const previewPath = path.join(PUBLIC_THEMES_DIR, id, "preview.webp");
       const previewBytes = await encodeWebpUnder80KB(deskBuf, previewPath);
       const distPreviewPath = path.join(DIST_DIR, "themes", id, "preview.webp");
-      fs.mkdirSync(path.dirname(distPreviewPath), { recursive: true });
-      fs.copyFileSync(previewPath, distPreviewPath);
+      await safeWriteFile(distPreviewPath, fs.readFileSync(previewPath));
 
       const meanWallLum = await computeMeanArtWallLuminance(deskBuf);
       rgbSamples.set(id, await computeSmallRgb(deskBuf));
@@ -471,17 +482,28 @@ async function main() {
       const hasGlb = glbInfo.expectedIds.length > 0;
 
       // Extra B14 proof views when `--proof-theme=<id>` is requested
+      const safeWrite = async (targetPath, buf) => {
+        for (let attempt = 0; attempt < 6; attempt++) {
+          try {
+            fs.writeFileSync(targetPath, buf);
+            return;
+          } catch (err) {
+            if (attempt === 5) throw err;
+            await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+          }
+        }
+      };
       if (proofThemeId === id) {
-        fs.writeFileSync(path.join(REVIEW_DIR, `${id}-phone-1.png`), phoneBuf);
+        await safeWrite(path.join(REVIEW_DIR, `${id}-phone-1.png`), phoneBuf);
 
         await waitForThemeReady(phonePage, id, "hero_close");
-        fs.writeFileSync(path.join(REVIEW_DIR, `${id}-phone-2.png`), await phonePage.screenshot({ type: "png" }));
+        await safeWrite(path.join(REVIEW_DIR, `${id}-phone-2.png`), await phonePage.screenshot({ type: "png" }));
 
         await waitForThemeReady(phonePage, id, "art_wall");
-        fs.writeFileSync(path.join(REVIEW_DIR, `${id}-phone-3.png`), await phonePage.screenshot({ type: "png" }));
+        await safeWrite(path.join(REVIEW_DIR, `${id}-phone-3.png`), await phonePage.screenshot({ type: "png" }));
 
         await waitForThemeReady(phonePage, id, "doorway");
-        fs.writeFileSync(path.join(REVIEW_DIR, `${id}-phone-4.png`), await phonePage.screenshot({ type: "png" }));
+        await safeWrite(path.join(REVIEW_DIR, `${id}-phone-4.png`), await phonePage.screenshot({ type: "png" }));
 
         const landCtx = await browser.newContext({
           viewport: { width: 844, height: 390 },
@@ -492,7 +514,7 @@ async function main() {
         const landPage = await landCtx.newPage();
         await landPage.goto(url, { waitUntil: "domcontentloaded", timeout: 35000 });
         await waitForThemeReady(landPage, id, "hero");
-        fs.writeFileSync(path.join(REVIEW_DIR, `${id}-landscape.png`), await landPage.screenshot({ type: "png" }));
+        await safeWrite(path.join(REVIEW_DIR, `${id}-landscape.png`), await landPage.screenshot({ type: "png" }));
         await landCtx.close();
 
         if (hasGlb && glbInfo.failedIds.length > 0) {

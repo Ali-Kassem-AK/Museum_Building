@@ -266,7 +266,7 @@
       "lod0": "themes/renaissance-palazzo/models/rp_lion_r_lod0.glb",
       "lod1": "themes/renaissance-palazzo/models/rp_lion_r_lod1.glb",
       "scale": 1.0,
-      "maxInstances": 2,
+      "maxInstances": 5,
       "colliderHalfExtents": [0.36, 0.48, 0.64],
       "inspectable": {
         "name": { "en": "Companion Stone Lion", "ar": "الأسد الحجري المرافق" },
@@ -282,7 +282,7 @@
       "lod0": "themes/renaissance-palazzo/models/rp_putto_fountain_lod0.glb",
       "lod1": "themes/renaissance-palazzo/models/rp_putto_fountain_lod1.glb",
       "scale": 1.0,
-      "maxInstances": 1,
+      "maxInstances": 3,
       "colliderHalfExtents": [0.58, 0.90, 0.58],
       "inspectable": {
         "name": { "en": "Winged Putto Courtyard Fountain", "ar": "نافورة فناء عصر النهضة المجنحة" },
@@ -298,7 +298,7 @@
       "lod0": "themes/renaissance-palazzo/models/rp_flying_machine_lod0.glb",
       "lod1": "themes/renaissance-palazzo/models/rp_flying_machine_lod1.glb",
       "scale": 1.0,
-      "maxInstances": 2,
+      "maxInstances": 5,
       "colliderHalfExtents": [0.72, 0.85, 0.45],
       "inspectable": {
         "name": { "en": "Ornithopter Flying-Machine Model", "ar": "نموذج آلة الطيران من عصر النهضة" },
@@ -309,12 +309,12 @@
     },
     {
       "id": "rp_drawing_stand",
-      "role": "furniture",
+      "role": "statue",
       "anchor": "between_art",
       "lod0": "themes/renaissance-palazzo/models/rp_drawing_stand_lod0.glb",
       "lod1": "themes/renaissance-palazzo/models/rp_drawing_stand_lod1.glb",
       "scale": 1.0,
-      "maxInstances": 2,
+      "maxInstances": 5,
       "colliderHalfExtents": [0.52, 0.65, 0.42],
       "inspectable": {
         "name": { "en": "Proportion Study Drawing Stand", "ar": "طاولة رسم لدراسات التناسب" },

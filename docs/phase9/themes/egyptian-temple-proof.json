@@ -5,30 +5,30 @@
     {
       "themeId": "egyptian-temple",
       "category": "cultural",
-      "previewKB": 34.5,
-      "meanWallLuminance": 0.522,
+      "previewKB": 40.3,
+      "meanWallLuminance": 0.505,
       "heroPlaced": true,
       "heroInFrustum": true,
-      "glbExpected": 14,
-      "glbLoaded": 14,
+      "glbExpected": 20,
+      "glbLoaded": 20,
       "glbFailed": 0,
       "desktop": {
-        "drawCalls": 27,
-        "triangles": 34416,
-        "textures": 57,
-        "geometries": 40,
-        "heapMB": 13.6,
+        "drawCalls": 29,
+        "triangles": 115355,
+        "textures": 72,
+        "geometries": 48,
+        "heapMB": 15.4,
         "avgFps": 2,
         "propsPlaced": 15,
-        "propColliders": 29
+        "propColliders": 42
       },
       "phone": {
         "tier": "low",
-        "drawCalls": 22,
-        "triangles": 15981,
-        "textures": 23,
-        "heapMB": 14.5,
-        "avgFps": 2
+        "drawCalls": 19,
+        "triangles": 26366,
+        "textures": 24,
+        "heapMB": 11.3,
+        "avgFps": 4
       }
     }
   ],

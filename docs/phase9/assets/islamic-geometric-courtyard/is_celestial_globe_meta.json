@@ -1,0 +1,35 @@
+{
+  "asset_id": "is_celestial_globe",
+  "theme_id": "islamic-geometric-courtyard",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.812,
+    0.812,
+    1.536
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 2388,
+  "lod0_kb": 206.5,
+  "lod1_kb": 61.2,
+  "lod0_webp_quality": 68,
+  "lod1_webp_quality": 24,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_BRONZE",
+    "M_CEDAR",
+    "M_GOLD",
+    "M_PORCELAIN"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_celestial_globe_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_celestial_globe_closeup.png",
+  "elapsed_s": 16.02,
+  "reference_notes": [
+    "Part 2 large engraved brass celestial globe without figures on cedar stand"
+  ]
+}

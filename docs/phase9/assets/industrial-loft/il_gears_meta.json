@@ -4,25 +4,34 @@
   "asset_class": "hero",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    1.596,
-    0.68,
-    2.186
+    1.915,
+    0.98,
+    2.28
   ],
-  "lod0_tris": 5844,
-  "lod1_tris": 4038,
-  "lod0_kb": 302.6,
-  "lod1_kb": 129.7,
+  "lod0_tris": 25343,
+  "lod1_tris": 6302,
+  "lod0_kb": 436.7,
+  "lod1_kb": 138.7,
   "lod0_webp_quality": 80,
   "lod1_webp_quality": 16,
-  "budget_max_lod0_tris": 40000,
-  "budget_max_lod1_tris": 10000,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
   "budget_max_kb": 450,
-  "budget_max_lod1_kb": 130,
-  "budget_ok": true,
+  "budget_max_lod1_kb": 115,
+  "budget_ok": false,
+  "source_materials": [
+    "M_BRASS",
+    "M_BRONZEil_copper",
+    "M_GOLD",
+    "M_IRON",
+    "M_IRONil_steel",
+    "M_STEEL_RUST",
+    "M_WALNUTil_wood"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_gears_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_gears_closeup.png",
-  "elapsed_s": 9.14,
+  "elapsed_s": 28.97,
   "reference_notes": [
-    "Industrial Loft B6.6 asset (il_gears)."
+    "Part 2 + B6.6 2.2 m kinetic sculpture with 7 true-tooth gears & spoked flywheel"
   ]
 }

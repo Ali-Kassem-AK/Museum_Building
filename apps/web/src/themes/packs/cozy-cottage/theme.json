@@ -198,8 +198,120 @@
       "colliderHalfExtents": [0.95, 1.20, 0.44],
       "inspectable": {
         "name": { "en": "Stone Cottage Hearth", "ar": "مدفأة الكوخ الحجرية" },
-        "note": { "en": "Inspired by rural cottage fireplaces built from rounded fieldstones and a hand-hewn oak mantel.", "ar": "مستوحاة من مواقد الأكواخ الريفية المبنية من الحجر الطبيعي ورف من خشب البلوط." },
+        "note": { "en": "Inspired by rural cottage fireplaces built from rounded fieldstones and a hand-hewn oak mantel for home crafts and warmth.", "ar": "مستوحاة من مواقد الأكواخ الريفية المبنية من الحجر الطبيعي ورف من خشب البلوط لدفء المنزل وحرفه." },
         "orbitDistance": 3.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_cat",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/cozy-cottage/models/cc_cat_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_cat_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.24, 0.34],
+      "inspectable": {
+        "name": { "en": "Sleeping Hearthside Cat", "ar": "قطة نائمة بجانب المدفأة" },
+        "note": { "en": "Inspired by cozy countryside cottage hearths where a sleeping cat curls up on a hand-braided wool rug.", "ar": "مستوحاة من أجواء الأكواخ الريفية الدافئة حيث تستريح قطة نائمة على بساط صوفي مضفور يدوياً." },
+        "orbitDistance": 1.8
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_owl",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/cozy-cottage/models/cc_owl_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_owl_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.28, 0.72, 0.28],
+      "inspectable": {
+        "name": { "en": "Hand-Carved Cottage Owl", "ar": "بومة خشبية منحوتة يدوياً" },
+        "note": { "en": "Inspired by rural woodland woodcarvings made with gouges and honey-stained oak for village home crafts.", "ar": "مستوحاة من المنحوتات الخشبية الريفية المصنوعة يدوياً من خشب البلوط الدافئ." },
+        "orbitDistance": 1.9
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_fox_hare",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_fox_hare_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_fox_hare_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.54, 0.56, 0.32],
+      "inspectable": {
+        "name": { "en": "Carved Woodland Fox and Hare", "ar": "تمثالا الثعلب والأرنب البري المنحوتان" },
+        "note": { "en": "Inspired by countryside folk carvings depicting woodland wildlife paired on a mossy timber plinth.", "ar": "مستوحى من المنحوتات الشعبية الريفية التي تصوّر حيوانات الغابة على قاعدة خشبية." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_spinning_wheel",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_spinning_wheel_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_spinning_wheel_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.46, 0.62, 0.28],
+      "inspectable": {
+        "name": { "en": "Cottage Saxony Spinning Wheel", "ar": "مغزل الصوف الخشبي الريفي" },
+        "note": { "en": "Inspired by historic treadle spinning wheels used in cottage home crafts to twist raw wool into yarn.", "ar": "مستوحى من مغازل الصوف الخشبية التقليدية المستخدمة في الحرف المنزلية لغزل الخيوط." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_butter_churn",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/cozy-cottage/models/cc_butter_churn_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_butter_churn_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.26, 0.66, 0.26],
+      "inspectable": {
+        "name": { "en": "Coopered Oak Butter Churn", "ar": "مخضّة الزبدة الخشبية التقليدية" },
+        "note": { "en": "Inspired by iron-hooped oak stave butter churns crafted by village coopers for everyday farmhouse dairying.", "ar": "مستوحاة من مخضّات الزبدة المصنوعة من ألواح البلوط وأطواق الحديد في المزارع الريفية." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_quilt_stand",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_quilt_stand_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_quilt_stand_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.50, 0.52, 0.24],
+      "inspectable": {
+        "name": { "en": "Heirloom Patchwork Quilt Stand", "ar": "حامل اللحاف المرقّع اليدوي" },
+        "note": { "en": "Inspired by home-crafted patchwork quilts pieced from berry, moss, and cream fabrics on a turned timber rack.", "ar": "مستوحى من ألحفة الترقيع المصنوعة يدوياً بألوان التوت والطحلب والكريم على حامل خشبي مخروط." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_rocking_horse",
+      "role": "statue",
+      "anchor": "courtyard_center",
+      "lod0": "themes/cozy-cottage/models/cc_rocking_horse_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_rocking_horse_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.26, 0.54, 0.64],
+      "inspectable": {
+        "name": { "en": "Carved Wooden Rocking Horse", "ar": "حصان هزاز خشبي منحوت" },
+        "note": { "en": "Inspired by traditional hand-carved wooden rocking horses built on curved bow rockers in cottage workshops.", "ar": "مستوحى من الأحصنة الخشبية الهزازة المنحوتة يدوياً على أقواس خشبية في الورش المنزلية." },
+        "orbitDistance": 2.1
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
@@ -211,21 +323,6 @@
       "lod1": "themes/cozy-cottage/models/cc_door_lod1.glb",
       "scale": 1.0,
       "maxInstances": 8,
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
-    },
-    {
-      "id": "cc_cat",
-      "role": "small",
-      "anchor": "between_art",
-      "lod0": "themes/cozy-cottage/models/cc_cat_lod0.glb",
-      "lod1": "themes/cozy-cottage/models/cc_cat_lod1.glb",
-      "scale": 1.0,
-      "maxInstances": 1,
-      "inspectable": {
-        "name": { "en": "Woven Basket and Folded Knit", "ar": "سلة منسوجة وغطاء صوفي مطوي" },
-        "note": { "en": "A warm woven basket holding a soft folded cream knit blanket beside the hearth.", "ar": "سلة منسوجة دافئة تحمل غطاءً صوفياً ناعماً مطوياً بجانب المدفأة." },
-        "orbitDistance": 1.6
-      },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
@@ -242,7 +339,7 @@
     {
       "id": "cc_bookshelf",
       "role": "furniture",
-      "anchor": "doorway_flank_l",
+      "anchor": "corner",
       "lod0": "themes/cozy-cottage/models/cc_bookshelf_lod0.glb",
       "lod1": "themes/cozy-cottage/models/cc_bookshelf_lod1.glb",
       "scale": 1.0,
@@ -253,11 +350,11 @@
     {
       "id": "cc_clock",
       "role": "furniture",
-      "anchor": "doorway_flank_r",
+      "anchor": "corner",
       "lod0": "themes/cozy-cottage/models/cc_clock_lod0.glb",
       "lod1": "themes/cozy-cottage/models/cc_clock_lod1.glb",
       "scale": 1.0,
-      "maxInstances": 1,
+      "maxInstances": 2,
       "colliderHalfExtents": [0.30, 1.04, 0.24],
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
@@ -268,8 +365,51 @@
       "lod0": "themes/cozy-cottage/models/cc_tea_table_lod0.glb",
       "lod1": "themes/cozy-cottage/models/cc_tea_table_lod1.glb",
       "scale": 1.0,
-      "maxInstances": 1,
+      "maxInstances": 2,
       "colliderHalfExtents": [0.40, 0.28, 0.40],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_rocker",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/cozy-cottage/models/cc_rocker_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_rocker_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.50, 0.46],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_braided_rug",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_braided_rug_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_braided_rug_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_herbs",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_herbs_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_herbs_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.46, 0.66, 0.22],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "cc_window",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_window_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_window_lod1.glb",
+      "scale": 0.62,
+      "yOffset": 1.05,
+      "maxInstances": 2,
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
@@ -295,14 +435,14 @@
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
-      "id": "cc_rocker",
-      "role": "furniture",
-      "anchor": "corner",
-      "lod0": "themes/cozy-cottage/models/cc_rocker_lod0.glb",
-      "lod1": "themes/cozy-cottage/models/cc_rocker_lod1.glb",
+      "id": "cc_oil_lamp",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/cozy-cottage/models/cc_oil_lamp_lod0.glb",
+      "lod1": "themes/cozy-cottage/models/cc_oil_lamp_lod1.glb",
       "scale": 1.0,
-      "maxInstances": 1,
-      "colliderHalfExtents": [0.42, 0.50, 0.46],
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.18, 0.28, 0.18],
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     }
   ],

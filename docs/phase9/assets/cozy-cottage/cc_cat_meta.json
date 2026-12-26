@@ -1,28 +1,36 @@
 {
   "asset_id": "cc_cat",
   "theme_id": "cozy-cottage",
-  "asset_class": "small",
+  "asset_class": "statue",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    0.68,
-    0.68,
-    0.29
+    1.188,
+    0.872,
+    0.284
   ],
-  "lod0_tris": 344,
-  "lod1_tris": 288,
-  "lod0_kb": 25.6,
-  "lod1_kb": 16.4,
+  "lod0_tris": 11616,
+  "lod1_tris": 3455,
+  "lod0_kb": 142.6,
+  "lod1_kb": 60.0,
   "lod0_webp_quality": 80,
-  "lod1_webp_quality": 80,
-  "budget_max_lod0_tris": 2000,
-  "budget_max_lod1_tris": 300,
-  "budget_max_kb": 40,
-  "budget_max_lod1_kb": 24,
+  "lod1_webp_quality": 34,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
   "budget_ok": true,
+  "source_materials": [
+    "M_LINEN",
+    "M_OAKcc_honey",
+    "M_PLASTERcc_butter",
+    "M_PLASTERcc_moss",
+    "M_TERRACOTTAcc_ginger",
+    "M_VELVET_REDcc_berry"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_cat_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_cat_closeup.png",
-  "elapsed_s": 6.09,
+  "elapsed_s": 15.17,
   "reference_notes": [
-    "Cozy Cottage B6.15 asset (cc_cat)."
+    "Part 2 + B6.15 real sculpted sleeping ginger cottage cat curled on braided oval rug"
   ]
 }

@@ -139,6 +139,19 @@ async function waitForThemeLoaded(page, themeId) {
   );
   // Wait for stage-3 progressive mount + 300ms reveal ease & 1K artwork decode to settle completely
   await page.waitForTimeout(750);
+  let prevLen = -1;
+  let stable = 0;
+  for (let i = 0; i < 10; i += 1) {
+    const curLen = await page.evaluate(() => window.__WALK_DIAGNOSTICS__?.()?.inspectScene?.()?.glbGroups?.length ?? -1);
+    if (curLen > 0 && curLen === prevLen) {
+      stable += 1;
+      if (stable >= 2) break;
+    } else {
+      prevLen = curLen;
+      stable = 0;
+    }
+    await page.waitForTimeout(300);
+  }
 }
 
 async function testTier(browser, baseUrl, themes, tierSpec, liveUrl) {
@@ -317,8 +330,10 @@ async function testTier(browser, baseUrl, themes, tierSpec, liveUrl) {
       (!sameTierWalk || maeWalk <= 8.0);
 
     if (!ok360) {
-      const missing = [...base.glbInFrustum].filter((k) => !after360.glbInFrustum.has(k));
-      const extra = [...after360.glbInFrustum].filter((k) => !base.glbInFrustum.has(k));
+      const afterSet = new Set(after360.glbInFrustum);
+      const baseSet = new Set(base.glbInFrustum);
+      const missing = [...base.glbInFrustum].filter((k) => !afterSet.has(k));
+      const extra = [...after360.glbInFrustum].filter((k) => !baseSet.has(k));
       failures.push(
         `[${tierSpec.name}/${themeId}] 360 FAIL: minVis=${minVis360}/${base.glbCount} mae360=${mae360} frustumEq=${setsEqual(base.glbInFrustum, after360.glbInFrustum)} missing=[${missing.join(",")}] extra=[${extra.join(",")}] instEq=${countsEqual(base.instCounts, after360.instCounts)}`,
       );

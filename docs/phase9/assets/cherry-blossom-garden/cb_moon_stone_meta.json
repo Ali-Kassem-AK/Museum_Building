@@ -1,0 +1,33 @@
+{
+  "asset_id": "cb_moon_stone",
+  "theme_id": "cherry-blossom-garden",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.567,
+    0.775,
+    1.48
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 115.6,
+  "lod1_kb": 61.2,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_FOLIAGEcb_bamb",
+    "M_FOLIAGEcb_moss",
+    "M_LIMESTONEcb_stone"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_moon_stone_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_moon_stone_closeup.png",
+  "elapsed_s": 15.35,
+  "reference_notes": [
+    "Part 2 carved granite tsukimi moon-viewing circular stone stele with bamboo"
+  ]
+}

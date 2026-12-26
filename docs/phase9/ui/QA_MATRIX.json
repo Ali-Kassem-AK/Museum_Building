@@ -1,9 +1,9 @@
 {
   "lookPicker": {
-    "totalThemes": 15,
+    "totalThemes": 16,
     "egyptSearchCount": 1,
     "emptySearchStateShown": true,
-    "culturalCount": 4
+    "culturalCount": 5
   },
   "themePreviewModal": {
     "initialPreviewName": "DREAMY\n\nCherry Blossom Garden",

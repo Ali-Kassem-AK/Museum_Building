@@ -797,11 +797,11 @@ export const THEME_MANIFEST: readonly ThemeManifestEntry[] = [
     "preview": "themes/scandinavian-cozy/preview.webp",
     "layoutPreferences": {
       "preferredShapes": [
-        "corridor",
+        "hubSpoke",
         "loop"
       ],
-      "roomHeight": 3.4,
-      "corridorWidth": 2.6,
+      "roomHeight": 3.6,
+      "corridorWidth": 3,
       "wallSpacingPerArtwork": 2.3,
       "ceilingStyle": "flat",
       "outdoorFeel": false

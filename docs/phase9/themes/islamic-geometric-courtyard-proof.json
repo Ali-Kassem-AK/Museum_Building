@@ -5,30 +5,30 @@
     {
       "themeId": "islamic-geometric-courtyard",
       "category": "cultural",
-      "previewKB": 32.5,
+      "previewKB": 41.9,
       "meanWallLuminance": 0.699,
       "heroPlaced": true,
       "heroInFrustum": true,
-      "glbExpected": 10,
-      "glbLoaded": 10,
+      "glbExpected": 22,
+      "glbLoaded": 22,
       "glbFailed": 0,
       "desktop": {
-        "drawCalls": 51,
-        "triangles": 25863,
-        "textures": 81,
-        "geometries": 42,
-        "heapMB": 14.5,
-        "avgFps": 3,
+        "drawCalls": 31,
+        "triangles": 88888,
+        "textures": 76,
+        "geometries": 52,
+        "heapMB": 17.4,
+        "avgFps": 2,
         "propsPlaced": 0,
-        "propColliders": 13
+        "propColliders": 29
       },
       "phone": {
         "tier": "low",
-        "drawCalls": 34,
-        "triangles": 22755,
-        "textures": 22,
-        "heapMB": 12.8,
-        "avgFps": 2
+        "drawCalls": 21,
+        "triangles": 25498,
+        "textures": 25,
+        "heapMB": 16.3,
+        "avgFps": 3
       }
     }
   ],

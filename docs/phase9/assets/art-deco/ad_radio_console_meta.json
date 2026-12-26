@@ -1,0 +1,35 @@
+{
+  "asset_id": "ad_radio_console",
+  "theme_id": "art-deco",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.72,
+    0.417,
+    1.17
+  ],
+  "lod0_tris": 1040,
+  "lod1_tris": 1040,
+  "lod0_kb": 22.9,
+  "lod1_kb": 21.9,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_GOLD",
+    "M_GOLDad_glass",
+    "M_MARBLE_BLACK",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_radio_console_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_radio_console_closeup.png",
+  "elapsed_s": 6.25,
+  "reference_notes": [
+    "1930s walnut & brass stepped Art Deco floor radio console"
+  ]
+}

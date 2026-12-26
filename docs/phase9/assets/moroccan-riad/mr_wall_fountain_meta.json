@@ -4,25 +4,37 @@
   "asset_class": "hero",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    2.04,
-    1.44,
-    2.84
+    2.359,
+    1.156,
+    3.031
   ],
-  "lod0_tris": 846,
-  "lod1_tris": 846,
-  "lod0_kb": 87.9,
-  "lod1_kb": 49.1,
+  "lod0_tris": 28683,
+  "lod1_tris": 9120,
+  "lod0_kb": 381.1,
+  "lod1_kb": 109.7,
   "lod0_webp_quality": 80,
-  "lod1_webp_quality": 80,
-  "budget_max_lod0_tris": 40000,
-  "budget_max_lod1_tris": 10000,
+  "lod1_webp_quality": 30,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
   "budget_max_kb": 450,
-  "budget_max_lod1_kb": 130,
+  "budget_max_lod1_kb": 115,
   "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_CEDAR",
+    "M_GLAZE_COBALTmr_maj",
+    "M_GLAZE_TURQ",
+    "M_GOLDmr_saffron",
+    "M_LIMESTONEmr_plast",
+    "M_MARBLE_WHITE",
+    "M_TERRACOTTAmr_terra",
+    "M_VELVET_GREENmr_green",
+    "M_WATER"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_wall_fountain_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_wall_fountain_closeup.png",
-  "elapsed_s": 7.06,
+  "elapsed_s": 24.36,
   "reference_notes": [
-    "Moroccan Riad B6.12 asset (mr_wall_fountain); no statues."
+    "Part 2 + B6.12 2.8 m zellige tiled niche fountain, carved hood, marble basin & water"
   ]
 }

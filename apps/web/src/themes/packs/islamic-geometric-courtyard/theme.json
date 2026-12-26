@@ -192,9 +192,137 @@
       "smallRoomScale": 0.78,
       "colliderHalfExtents": [1.05, 0.72, 1.05],
       "inspectable": {
-        "name": { "en": "Eight-Point Star Fountain", "ar": "نافورة النجمة الثمانية" },
-        "note": { "en": "Inspired by Andalusian and courtyard marble fountains with geometric turquoise inlay.", "ar": "مستوحاة من نوافير الأفنية الرخامية الأندلسية المطعّمة بالفيروز الهندسي." },
+        "name": { "en": "Eight-Point Star Marble Fountain", "ar": "نافورة النجمة الثمانية الرخامية" },
+        "note": { "en": "Inspired by courtyard water engineering and Andalusian carved marble star basins with turquoise inlay.", "ar": "مستوحاة من هندسة المياه في الأفنية الكلاسيكية وأحواض الرخام النجمية المطعّمة بالفيروز." },
         "orbitDistance": 3.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_celestial_globe",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_celestial_globe_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_celestial_globe_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.85, 0.34],
+      "inspectable": {
+        "name": { "en": "Brass Celestial Globe", "ar": "الكرة السماوية النحاسية" },
+        "note": { "en": "Inspired by medieval Islamic astronomical star globes engraved with pure meridian geometry and inlaid star points.", "ar": "مستوحاة من الكرات الفلكية النحاسية في العصر الذهبي المزينة بدوائر الطول الفلكية ونقاط النجوم المرصعة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_water_clock",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_water_clock_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_water_clock_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.58, 1.18, 0.42],
+      "inspectable": {
+        "name": { "en": "Geared Brass Water Clock", "ar": "ساعة مائية نحاسية بمسننات" },
+        "note": { "en": "Inspired by classical Islamic hydraulic engineering treatises detailing siphons, floats, and geared timekeepers.", "ar": "مستوحاة من مخطوطات الهندسة الميكانيكية المائية التي ابتكرت الساعات المائية بالأنابيب والمسننات النحاسية." },
+        "orbitDistance": 2.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_quadrant",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_quadrant_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_quadrant_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.40, 0.90, 0.36],
+      "inspectable": {
+        "name": { "en": "Brass Astronomical Quadrant", "ar": "ربع الدائرة الفلكي النحاسي" },
+        "note": { "en": "Inspired by observatory brass quadrants used to measure solar altitude and geometric trigonometric arcs.", "ar": "مستوحى من أرباع الدائرة الفلكية النحاسية التي استُخدمت في المراصد لقياس ارتفاع الشمس والزوايا الهندسية." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_rosewater_sprinklers",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_rosewater_sprinklers_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_rosewater_sprinklers_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.72, 0.34],
+      "inspectable": {
+        "name": { "en": "Carved Rosewater Sprinklers", "ar": "مرشّات ماء الورد المنقوشة" },
+        "note": { "en": "Inspired by slender chased-brass and cobalt-glazed qumqum vessels offered in traditional courtyard hospitality.", "ar": "مستوحاة من مرشّات ماء الورد النحاسية والخزفية المزججة التي ترمز لحسن الضيافة في الأفنية التراثية." },
+        "orbitDistance": 1.9
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_inlaid_chest",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_inlaid_chest_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_inlaid_chest_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.68, 0.42, 0.34],
+      "inspectable": {
+        "name": { "en": "Mother-of-Pearl Inlaid Chest", "ar": "صندوق أرز مطعّم بالصدف" },
+        "note": { "en": "Inspired by Levantine cedar joinery inlaid with mathematically symmetrical eight-point star marquetry.", "ar": "مستوحى من فنون النجارة الشامية بخشب الأرز المطعّم بالنجوم الهندسية الثمانية والصدف." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_incense_burners",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_incense_burners_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_incense_burners_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.62, 0.80, 0.28],
+      "inspectable": {
+        "name": { "en": "Pierced Brass Incense Burners", "ar": "مباخر نحاسية مخرّمة" },
+        "note": { "en": "Inspired by open-work metalcraft domes crafted to diffuse fragrant smoke through geometric latticework.", "ar": "مستوحاة من المباخر النحاسية ذات القباب المخرّمة بالزخارف الهندسية لتوزيع العطر." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_tall_jars",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_tall_jars_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_tall_jars_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.76, 0.78, 0.30],
+      "inspectable": {
+        "name": { "en": "Glazed Cobalt and Turquoise Jars", "ar": "جرار خزفية مزججة بالكوبالت والفيروز" },
+        "note": { "en": "Inspired by monumental wing-handled glazed amphorae displayed in Andalusian marble courtyards.", "ar": "مستوحاة من الجرار الخزفية الكبيرة ذات المقابض المجنحة التي زينت الأفنية الرخامية الأندلسية." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_mashrabiya_model",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_mashrabiya_model_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_mashrabiya_model_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.60, 0.88, 0.36],
+      "inspectable": {
+        "name": { "en": "Turned-Wood Mashrabiya Model", "ar": "نموذج مشربية من الخشب المخروط" },
+        "note": { "en": "Inspired by historic interlocking turned-wood lattice screens engineered for shade, privacy, and natural airflow.", "ar": "مستوحى من المشربيات الخشبية المخروطة المتشابكة المصممة لتوفير الظل والخصوصية وتبريد الهواء طبيعياً." },
+        "orbitDistance": 2.3
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
@@ -209,6 +337,17 @@
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
+      "id": "is_muqarnas_corner",
+      "role": "furniture",
+      "anchor": "ceiling_center",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_muqarnas_corner_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_muqarnas_corner_lod1.glb",
+      "scale": 0.42,
+      "yOffset": -0.32,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
       "id": "is_screen",
       "role": "furniture",
       "anchor": "corner",
@@ -217,6 +356,17 @@
       "scale": 1.0,
       "maxInstances": 2,
       "colliderHalfExtents": [0.65, 1.05, 0.14],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_lantern_l",
+      "role": "small",
+      "anchor": "ceiling_center",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_lantern_l_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_lantern_l_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -0.96,
+      "maxInstances": 2,
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
@@ -231,17 +381,28 @@
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
+      "id": "is_lantern_s",
+      "role": "small",
+      "anchor": "ceiling_center",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_lantern_s_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_lantern_s_lod1.glb",
+      "scale": 1.0,
+      "yOffset": -0.86,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
       "id": "is_astrolabe",
       "role": "small",
-      "anchor": "doorway_flank_l",
+      "anchor": "between_art",
       "lod0": "themes/islamic-geometric-courtyard/models/is_astrolabe_lod0.glb",
       "lod1": "themes/islamic-geometric-courtyard/models/is_astrolabe_lod1.glb",
       "scale": 1.0,
       "maxInstances": 2,
       "colliderHalfExtents": [0.24, 0.42, 0.24],
       "inspectable": {
-        "name": { "en": "Brass Astrolabe", "ar": "أسطرلاب نحاسي" },
-        "note": { "en": "Inspired by classical brass astronomical instruments crafted for navigation and sky study.", "ar": "مستوحى من أدوات الفلك النحاسية الكلاسيكية." },
+        "name": { "en": "Brass Planispheric Astrolabe", "ar": "أسطرلاب نحاسي مستوٍ" },
+        "note": { "en": "Inspired by classical brass astronomical instruments crafted for navigation and sky study.", "ar": "مستوحى من أدوات الفلك النحاسية الكلاسيكية للملاحة ودراسة النجوم." },
         "orbitDistance": 1.8
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
@@ -276,6 +437,16 @@
       "lod1": "themes/islamic-geometric-courtyard/models/is_cushions_lod1.glb",
       "scale": 1.0,
       "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "is_carpet",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/islamic-geometric-courtyard/models/is_carpet_lod0.glb",
+      "lod1": "themes/islamic-geometric-courtyard/models/is_carpet_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {

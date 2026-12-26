@@ -1,0 +1,34 @@
+{
+  "asset_id": "cc_spinning_wheel",
+  "theme_id": "cozy-cottage",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.968,
+    0.362,
+    1.264
+  ],
+  "lod0_tris": 9064,
+  "lod1_tris": 2387,
+  "lod0_kb": 151.9,
+  "lod1_kb": 55.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_LINEN",
+    "M_OAKcc_honey",
+    "M_PINE_PALE",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_spinning_wheel_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cozy-cottage\\cc_spinning_wheel_closeup.png",
+  "elapsed_s": 11.38,
+  "reference_notes": [
+    "Part 2 traditional Saxony honey-wood spinning wheel with 12-spoked wheel & distaff"
+  ]
+}

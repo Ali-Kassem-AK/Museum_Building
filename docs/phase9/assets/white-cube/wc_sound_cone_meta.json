@@ -1,0 +1,32 @@
+{
+  "asset_id": "wc_sound_cone",
+  "theme_id": "white-cube",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.46,
+    0.75,
+    1.12
+  ],
+  "lod0_tris": 220,
+  "lod1_tris": 220,
+  "lod0_kb": 17.9,
+  "lod1_kb": 16.9,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_IRONwc_steel",
+    "M_LIMESTONEwc_conc"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_sound_cone_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_sound_cone_closeup.png",
+  "elapsed_s": 6.64,
+  "reference_notes": [
+    "Brushed steel acoustic gallery sculpture on concrete plinth"
+  ]
+}

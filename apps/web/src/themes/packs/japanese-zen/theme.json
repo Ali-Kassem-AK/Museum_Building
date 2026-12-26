@@ -261,7 +261,7 @@
       "lod0": "themes/japanese-zen/models/jp_komainu_r_lod0.glb",
       "lod1": "themes/japanese-zen/models/jp_komainu_r_lod1.glb",
       "scale": 0.96,
-      "maxInstances": 2,
+      "maxInstances": 4,
       "colliderHalfExtents": [0.36, 0.76, 0.44],
       "inspectable": {
         "name": { "en": "Guardian Stone Komainu (Right)", "ar": "تمثال الكوماينو الحارس (يمين)" },
@@ -277,7 +277,7 @@
       "lod0": "themes/japanese-zen/models/jp_crane_pair_lod0.glb",
       "lod1": "themes/japanese-zen/models/jp_crane_pair_lod1.glb",
       "scale": 0.95,
-      "maxInstances": 2,
+      "maxInstances": 4,
       "colliderHalfExtents": [0.48, 0.74, 0.34],
       "inspectable": {
         "name": { "en": "Bronze Garden Crane Pair", "ar": "زوج طيور الكركي البرونزية" },
@@ -293,7 +293,7 @@
       "lod0": "themes/japanese-zen/models/jp_koi_sculpture_lod0.glb",
       "lod1": "themes/japanese-zen/models/jp_koi_sculpture_lod1.glb",
       "scale": 0.96,
-      "maxInstances": 2,
+      "maxInstances": 4,
       "colliderHalfExtents": [0.32, 0.80, 0.36],
       "inspectable": {
         "name": { "en": "Leaping Bronze Koi Sculpture", "ar": "تمثال سمكة الكوي البرونزية" },

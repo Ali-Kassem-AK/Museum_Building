@@ -48,9 +48,9 @@ Every `theme.json` defines:
 No TypeScript or renderer edits are required; `import.meta.glob` discovers the new folder automatically, lazy-loads it on demand, and renders it in Creator preview, Look picker, 3D Preview modal, Published Guest view, Multiplayer, and Selfie.
 
 ### Procedural Assets, Licensing & Budgets
-- All 15 bundled themes generate wall/floor/ceiling textures procedurally on `<canvas>` (512 px on medium/high, 256 px on low), seeded deterministically and cached with a 2-theme LRU cache that disposes older geometries, materials, textures, and audio nodes.
+- All 16 bundled themes generate wall/floor/ceiling textures procedurally on `<canvas>` (512 px on medium/high, 256 px on low), seeded deterministically and cached with a 2-theme LRU cache that disposes older geometries, materials, textures, and audio nodes.
 - Every bundled asset carries license `"original"` with zero third-party copyrighted textures or audio files (see [CREDITS.md](./CREDITS.md)).
-- Hard budgets (B3): `<= 3.5 MB` high/med (`<= 1.4 MB` low tier, LOD1), `<= 192 MB` texture memory (`<= 96 MB` low), `<= 300k` visible triangles med (`<= 130k` low), `< 150` draw calls in a 40-photo museum including two avatars. All 15 themes include Blender 5.3 Cycles-baked GLB packs (`apps/web/public/themes/<id>/models/*.glb`), `anchorPlacement.ts` deterministic placement with inward corner padding, `ThemeGlbLayer.tsx` 3-stage progressive loading + LOD0/LOD1 swap + `DoubleSide` materials, and `SculptureCloserModal.tsx` tap-to-inspect close-up view sharing the walk WebGL context.
+- Hard budgets (B3 & Part 4): `<= 3.5 MB` high/med (`<= 1.4 MB` low tier, LOD1), `<= 192 MB` texture memory (`<= 96 MB` low), `120k..300k` visible entrance triangles med (`<= 130k` low), `< 150` draw calls, `>= 20` unique modeled objects and `>= 7` sculptures (`>= 25k` hero, `>= 8k` other sculptures) with EN+AR placards in every theme. All 16 themes (including Theme 16 `ottoman-turkish-palace` / Turkish Palace / القصر التركي) include Blender 5.3 Cycles-baked meshopt GLB packs (`apps/web/public/themes/<id>/models/*.glb`), `anchorPlacement.ts` deterministic multi-room placement, `ThemeGlbLayer.tsx` 3-stage progressive loading + hysteresis LOD0/LOD1 swap + ref-counted GPU caching, and `SculptureCloserModal.tsx` tap-to-inspect close-up view sharing the walk WebGL context.
 - Stage 4 B10 Blender avatars (`tools/blender/avatars/build_avatars.py`, `export_modular_parts.py`) export 4 showcase GLBs (`<= 8,320 tris`) plus 5 single-primitive (`1 prim = 1 draw call`) `COLOR_0` vertex-color-masked runtime GLBs (`part_head_male`, `part_head_female`, `part_hand_l`, `part_hand_r`, `part_shoe`), mounted live inside `AvatarFigure.tsx` via `blenderAvatarParts.ts` (`13 draw calls <= 14`) with instant procedural fallback.
 
 ---
@@ -95,7 +95,9 @@ Driven identically on local and remote avatars from `(emoteId, startedAt)` with 
 
 ## 4. How to Test
 ```bash
-pnpm run validate          # JSON schema, all 15 themes, WCAG AA contrast, zero inline styles
+pnpm run validate          # JSON schema, all 16 themes, WCAG AA contrast, zero inline styles
+pnpm run verify:richness   # Part 4 richness floors across all 16 themes
+pnpm run verify:360        # Part 1 360-degree + walk-through vanishing stability across 16 themes x 3 tiers
 pnpm run typecheck         # All 9 workspaces
 pnpm run lint              # ESLint (0 errors, 0 warnings)
 pnpm run test              # Vitest across shared, layout, ui, api, api-edge, realtime, realtime-edge, web

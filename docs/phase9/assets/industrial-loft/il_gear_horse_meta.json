@@ -1,0 +1,37 @@
+{
+  "asset_id": "il_gear_horse",
+  "theme_id": "industrial-loft",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.661,
+    0.808,
+    1.642
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 2387,
+  "lod0_kb": 179.7,
+  "lod1_kb": 58.5,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_BRONZEil_copper",
+    "M_GOLD",
+    "M_IRON",
+    "M_IRONil_steel",
+    "M_STEEL_RUST",
+    "M_WALNUTil_wood"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_gear_horse_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_gear_horse_closeup.png",
+  "elapsed_s": 10.91,
+  "reference_notes": [
+    "Part 2 equine horse bust welded from interlocking steel & brass gears"
+  ]
+}

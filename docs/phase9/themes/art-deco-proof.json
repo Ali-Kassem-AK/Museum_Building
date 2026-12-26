@@ -5,29 +5,29 @@
     {
       "themeId": "art-deco",
       "category": "modern",
-      "previewKB": 22.1,
-      "meanWallLuminance": 0.29,
+      "previewKB": 35.1,
+      "meanWallLuminance": 0.288,
       "heroPlaced": true,
       "heroInFrustum": true,
-      "glbExpected": 8,
-      "glbLoaded": 8,
+      "glbExpected": 20,
+      "glbLoaded": 20,
       "glbFailed": 0,
       "desktop": {
-        "drawCalls": 26,
-        "triangles": 11920,
-        "textures": 49,
-        "geometries": 32,
-        "heapMB": 13.6,
-        "avgFps": 3,
+        "drawCalls": 31,
+        "triangles": 85401,
+        "textures": 75,
+        "geometries": 53,
+        "heapMB": 16.3,
+        "avgFps": 2,
         "propsPlaced": 26,
-        "propColliders": 23
+        "propColliders": 43
       },
       "phone": {
         "tier": "low",
-        "drawCalls": 18,
-        "triangles": 11360,
-        "textures": 19,
-        "heapMB": 14.5,
+        "drawCalls": 21,
+        "triangles": 26935,
+        "textures": 25,
+        "heapMB": 11.3,
         "avgFps": 3
       }
     }

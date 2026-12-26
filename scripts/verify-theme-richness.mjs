@@ -93,28 +93,6 @@ export function inspectGlbBinary(filePath) {
   };
 }
 
-function pointInRoom(x, z, r) {
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const [fx, fz] of r.footprint) {
-    if (fx < minX) minX = fx;
-    if (fx > maxX) maxX = fx;
-    if (fz < minZ) minZ = fz;
-    if (fz > maxZ) maxZ = fz;
-  }
-  return x >= minX - 0.5 && x <= maxX + 0.5 && z >= minZ - 0.5 && z <= maxZ + 0.5;
-}
-
-function getRoomBounds(r) {
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const [fx, fz] of r.footprint) {
-    if (fx < minX) minX = fx;
-    if (fx > maxX) maxX = fx;
-    if (fz < minZ) minZ = fz;
-    if (fz > maxZ) maxZ = fz;
-  }
-  return { minX, maxX, minZ, maxZ, cx: (minX + maxX) * 0.5, cz: (minZ + maxZ) * 0.5, w: maxX - minX, d: maxZ - minZ };
-}
-
 /**
  * Mirrors `resolveThemeAnchorPlacements` cleanly via dynamic import of the built layout package
  * + theme pack data, OR runs directly against the live engine when `--engine` is set.
@@ -317,7 +295,7 @@ async function measureInEngine(themeIds) {
     for (let i = 0; i < themeIds.length; i += 1) {
       const themeId = themeIds[i];
       const url = `http://127.0.0.1:${port}/?debug=1&captureTheme=${encodeURIComponent(themeId)}&seed=202640&photos=40&hideHud=1#walk`;
-      if (i === 0) {
+      if (i % 4 === 0) {
         await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45000 });
       } else {
         await page.evaluate((tid) => window.__WALK_DIAGNOSTICS__?.()?.setCaptureTheme?.(tid), themeId);
@@ -326,40 +304,53 @@ async function measureInEngine(themeIds) {
         (tid) => {
           const d = window.__WALK_DIAGNOSTICS__?.();
           const g = d?.theme?.glb;
+          const sc = d?.inspectScene?.();
           return Boolean(
             d &&
               d.theme?.activeId === tid &&
               d.theme?.status === "ready" &&
-              d.perf.drawCalls > 0 &&
+              d.perf.drawCalls >= 20 &&
+              d.perf.triangles >= 20000 &&
               g &&
-              g.loadedIds.length + g.failedIds.length >= g.expectedIds.length,
+              g.expectedIds.length > 0 &&
+              g.loadedIds.length + g.failedIds.length >= g.expectedIds.length &&
+              sc &&
+              Array.isArray(sc.glbGroups) &&
+              sc.glbGroups.length >= 10,
           );
         },
         themeId,
-        { timeout: 45000 },
+        { timeout: 60000 },
       );
-      await page.waitForTimeout(600);
+      // Wait until GLB instance count AND rendered triangles settle across 2 consecutive ticks (robust under CI CPU load)
+      let prevSig = "";
+      let stableTicks = 0;
+      for (let tick = 0; tick < 16; tick += 1) {
+        await page.waitForTimeout(450);
+        const sig = await page.evaluate(() => {
+          const d = window.__WALK_DIAGNOSTICS__?.();
+          const sc = d?.inspectScene?.();
+          return `${sc?.glbGroups?.length ?? 0}:${d?.perf?.drawCalls ?? 0}:${d?.perf?.triangles ?? 0}`;
+        });
+        if (sig === prevSig && !sig.endsWith(":0")) {
+          stableTicks += 1;
+          if (stableTicks >= 2) break;
+        } else {
+          prevSig = sig;
+          stableTicks = 0;
+        }
+      }
 
-      // Measure entrance visible triangles (looking into the museum from entrance) + every room's coverage & visible objects
+      // Measure real entrance visible triangles (at canonical layout.spawn looking into the museum) + every room's coverage & visible objects
       const measured = await page.evaluate(async () => {
         const d = window.__WALK_DIAGNOSTICS__?.();
         if (!d?.inspectScene || !d.setPlayerPose) return null;
-        const rooms = (d.layoutRooms || []).filter((r) => r.kind !== "cinema");
-        const heroPos = d.theme?.heroPosition;
-        const lobby = rooms[0];
-        if (lobby) {
-          const cx = (lobby.minX + lobby.maxX) * 0.5;
-          const camZ = lobby.maxZ - Math.max(0.6, (lobby.maxZ - lobby.minZ) * 0.12);
-          const tx = heroPos ? heroPos[0] : cx;
-          const tz = heroPos ? heroPos[2] : lobby.minZ + 1.0;
-          const yaw = Math.atan2(-(tx - cx), -(tz - camZ));
-          d.setPlayerPose({ x: cx, z: camZ, yawRad: yaw, pitchRad: 0 });
-        }
-        await new Promise((r) => setTimeout(r, 350));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         const entranceDiag = window.__WALK_DIAGNOSTICS__?.();
         const entranceScene = entranceDiag?.inspectScene?.();
         const entranceTris = entranceDiag?.perf?.triangles ?? 0;
         const entranceDrawCalls = entranceDiag?.perf?.drawCalls ?? 0;
+        const rooms = (d.layoutRooms || []).filter((r) => r.kind !== "cinema");
 
         // Check every room: count distinct placed GLB models inside that room + visible in 4 headings from room center
         const roomReports = [];

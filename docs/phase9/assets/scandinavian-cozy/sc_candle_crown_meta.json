@@ -1,0 +1,33 @@
+{
+  "asset_id": "sc_candle_crown",
+  "theme_id": "scandinavian-cozy",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.482,
+    0.475,
+    1.41
+  ],
+  "lod0_tris": 1160,
+  "lod1_tris": 1160,
+  "lod0_kb": 36.6,
+  "lod1_kb": 35.6,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_LINEN",
+    "M_OAKsc_oak"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_candle_crown_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_candle_crown_closeup.png",
+  "elapsed_s": 11.52,
+  "reference_notes": [
+    "Nordic turned pale-birch & brass floor candlestand"
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "asset_id": "wc_glass_vitrine",
+  "theme_id": "white-cube",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.64,
+    0.64,
+    1.56
+  ],
+  "lod0_tris": 684,
+  "lod1_tris": 684,
+  "lod0_kb": 21.8,
+  "lod1_kb": 20.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_IRON",
+    "M_PLASTERwc_wall",
+    "M_TERRACOTTA"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_glass_vitrine_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_glass_vitrine_closeup.png",
+  "elapsed_s": 6.48,
+  "reference_notes": [
+    "Black steel & plaster minimalist gallery vitrine with terracotta study"
+  ]
+}

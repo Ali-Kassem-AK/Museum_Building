@@ -1,0 +1,34 @@
+{
+  "asset_id": "sn_lunar_cabinet",
+  "theme_id": "starry-night",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.24,
+    0.631,
+    0.965
+  ],
+  "lod0_tris": 2544,
+  "lod1_tris": 1152,
+  "lod0_kb": 47.7,
+  "lod1_kb": 33.8,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_GLAZE_COBALTsn_indigo",
+    "M_GOLDsn_gold",
+    "M_MARBLE_BLACKsn_mid",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_lunar_cabinet_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_lunar_cabinet_closeup.png",
+  "elapsed_s": 6.35,
+  "reference_notes": [
+    "Part 2 observatory walnut & brass flat-file star-atlas chart cabinet"
+  ]
+}

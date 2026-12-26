@@ -1,0 +1,36 @@
+{
+  "asset_id": "mr_cedar_chest",
+  "theme_id": "moroccan-riad",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.359,
+    0.639,
+    0.769
+  ],
+  "lod0_tris": 10384,
+  "lod1_tris": 2387,
+  "lod0_kb": 160.5,
+  "lod1_kb": 57.8,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_CEDAR",
+    "M_GLAZE_COBALTmr_maj",
+    "M_GOLDmr_saffron",
+    "M_VELVET_GREENmr_green",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_cedar_chest_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_cedar_chest_closeup.png",
+  "elapsed_s": 11.17,
+  "reference_notes": [
+    "Part 2 carved Atlas cedar dowry chest with horseshoe arch reliefs"
+  ]
+}

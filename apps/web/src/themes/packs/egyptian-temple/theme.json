@@ -324,9 +324,95 @@
       "colliderHalfExtents": [0.40, 1.48, 0.40],
       "inspectable": {
         "name": { "en": "Red Granite Obelisk", "ar": "مسلة الجرانيت الأحمر" },
-        "note": { "en": "Inspired by Aswan granite monoliths topped with a gilded pyramidion and lotus reliefs.", "ar": "مستوحاة من مسلات جرانيت أسوان المتوجة بهرمون مذهب وزخارف اللوتس." },
+        "note": { "en": "Inspired by Aswan granite monoliths along the Nile topped with a gilded pyramidion and lotus reliefs.", "ar": "مستوحاة من مسلات جرانيت أسوان على ضفاف النيل المتوجة بهرمون مذهب وزخارف اللوتس." },
         "orbitDistance": 3.4
       },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_falcon",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/egyptian-temple/models/egy_falcon_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_falcon_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.96, 0.34],
+      "inspectable": {
+        "name": { "en": "Standing Royal Basalt Falcon", "ar": "تمثال الصقر الملكي البازلتي الواقف" },
+        "note": { "en": "Inspired by monumental temple falcon guardians carved in dark stone with solar crown accents along the Nile.", "ar": "مستوحى من تماثيل الصقور الحارسة في المعابد المصرية المنحوتة من الحجر الداكن بتاج شمسي." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_jackal_shrine",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/egyptian-temple/models/egy_jackal_shrine_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_jackal_shrine_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.78, 0.72],
+      "inspectable": {
+        "name": { "en": "Recumbent Jackal on Shrine Chest", "ar": "ابن آوى الرابض فوق صندوق المقصورة" },
+        "note": { "en": "Inspired by New Kingdom black-stone jackal guardians resting atop gilded cavetto-corniced shrine chests.", "ar": "مستوحى من تماثيل ابن آوى الحجرية السوداء الرابضة فوق مقاصير مذهبة في معابد الدولة الحديثة." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_scribe",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/egyptian-temple/models/egy_scribe_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_scribe_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.44, 0.84, 0.44],
+      "inspectable": {
+        "name": { "en": "Seated Limestone Royal Scribe", "ar": "تمثال الكاتب المصري الجالس" },
+        "note": { "en": "Inspired by Old and New Kingdom seated scribes who recorded Nile harvests and temple archives on papyrus scrolls.", "ar": "مستوحى من تماثيل الكتبة المصريين القدماء الذين دوّنوا سجلات النيل والمعابد على لفائف البردي." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_chariot",
+      "role": "statue",
+      "anchor": "courtyard_center",
+      "lod0": "themes/egyptian-temple/models/egy_chariot_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_chariot_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.62, 0.68, 0.86],
+      "inspectable": {
+        "name": { "en": "Gilded Cedar Chariot Model", "ar": "نموذج العربة الملكية المذهبة" },
+        "note": { "en": "Inspired by lightweight New Kingdom two-wheeled cedar chariots fitted with six-spoked wheels and gilded railings.", "ar": "مستوحى من العربات الخفيفة ذات العجلتين في الدولة الحديثة المصنوعة من خشب الأرز المذهب." },
+        "orbitDistance": 2.5
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_harp",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/egyptian-temple/models/egy_harp_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_harp_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.32, 0.76, 0.36],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "egy_senet_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/egyptian-temple/models/egy_senet_table_lod0.glb",
+      "lod1": "themes/egyptian-temple/models/egy_senet_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.44, 0.40, 0.24],
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {

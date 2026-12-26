@@ -268,6 +268,9 @@ def _build_frame(asset_id: str, bar_mat: bpy.types.Material, star_mat: bpy.types
     return join_objects(p, asset_id)
 
 
+import enrich_part2
+
+
 def main() -> None:
     GLB_OUT_DIR.mkdir(parents=True, exist_ok=True)
     PROOF_OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -306,6 +309,8 @@ def main() -> None:
             reference_notes=[f"Starry Night B6.14 asset ({aid}); readable indigo, no painting copy."],
         )
         print(f"{aid.upper()}_DONE", meta["lod0_tris"], meta["lod0_kb"], meta["lod1_tris"], meta["lod1_kb"], meta["budget_ok"])
+
+    enrich_part2.main()
 
 
 if __name__ == "__main__":

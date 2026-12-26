@@ -1,0 +1,36 @@
+{
+  "asset_id": "mr_gnawa_drums",
+  "theme_id": "moroccan-riad",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.003,
+    0.706,
+    1.106
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3455,
+  "lod0_kb": 133.8,
+  "lod1_kb": 60.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 34,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_CEDAR",
+    "M_GOLDmr_saffron",
+    "M_IRON",
+    "M_LINEN",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_gnawa_drums_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_gnawa_drums_closeup.png",
+  "elapsed_s": 8.65,
+  "reference_notes": [
+    "Part 2 rope-tensioned wooden tbel drum & forged iron qraqeb castanets"
+  ]
+}

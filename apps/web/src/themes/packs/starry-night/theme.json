@@ -194,9 +194,105 @@
       "smallRoomScale": 0.78,
       "colliderHalfExtents": [0.82, 1.25, 0.82],
       "inspectable": {
-        "name": { "en": "Brass Celestial Orrery", "ar": "مجسم فلكي نحاسي" },
-        "note": { "en": "Inspired by historic brass observatory models showing orbiting planets around a glowing sun.", "ar": "مستوحى من المجسمات الفلكية النحاسية التي تمثل حركة الكواكب حول الشمس." },
+        "name": { "en": "Grand Brass Celestial Orrery", "ar": "المجسم الفلكي النحاسي الكبير" },
+        "note": { "en": "Inspired by historic brass observatory orreries created by astronomers who have charted the stars and planets for millennia.", "ar": "مستوحى من المجسمات الفلكية النحاسية التي صنعها علماء الفلك لتتبع الكواكب والنجوم عبر آلاف السنين." },
         "orbitDistance": 3.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sn_astronomer",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/starry-night/models/sn_astronomer_lod0.glb",
+      "lod1": "themes/starry-night/models/sn_astronomer_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.46, 0.96, 0.46],
+      "inspectable": {
+        "name": { "en": "Brass Astronomer with Telescope", "ar": "تمثال الفلكي النحاسي مع المنظار" },
+        "note": { "en": "Inspired by historic observatory statues honoring stargazers who mapped constellations using brass refracting telescopes.", "ar": "مستوحى من تماثيل المراصد التاريخية التي تكرم الفلكيين الذين رسموا خرائط السماء بالمناظير النحاسية." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sn_armillary",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/starry-night/models/sn_armillary_lod0.glb",
+      "lod1": "themes/starry-night/models/sn_armillary_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.38, 0.88, 0.38],
+      "inspectable": {
+        "name": { "en": "Gilded Brass Armillary Sphere", "ar": "الكرة الحلقية الفلكية المذهبة" },
+        "note": { "en": "Inspired by classical brass armillary spheres whose graduated rings modeled the ecliptic and celestial equator.", "ar": "مستوحاة من الكرات الحلقية الفلكية النحاسية التي كانت تمثل المدارات وخط الاستواء السماوي." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sn_constellation_ram",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/starry-night/models/sn_constellation_ram_lod0.glb",
+      "lod1": "themes/starry-night/models/sn_constellation_ram_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.34, 0.72, 0.56],
+      "inspectable": {
+        "name": { "en": "Aries Constellation Ram Sculpture", "ar": "منحوتة كبش كوكبة الحمل السماوية" },
+        "note": { "en": "Inspired by ancient celestial atlases that imagined star clusters along the zodiac as golden constellations.", "ar": "مستوحاة من الأطالس الفلكية القديمة التي تخيلت مجموعات النجوم على هيئة كوكبات مذهبة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sn_constellation_swan",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/starry-night/models/sn_constellation_swan_lod0.glb",
+      "lod1": "themes/starry-night/models/sn_constellation_swan_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.48, 0.76, 0.44],
+      "inspectable": {
+        "name": { "en": "Cygnus Constellation Swan Sculpture", "ar": "منحوتة بجعة كوكبة الدجاجة السماوية" },
+        "note": { "en": "Inspired by northern-sky star charts naming the sweeping summer Milky Way constellation Cygnus the Swan.", "ar": "مستوحاة من خرائط نجوم الشمال التي أطلقت على كوكبة درب التبانة الصيفية اسم البجعة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sn_meteorite",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/starry-night/models/sn_meteorite_lod0.glb",
+      "lod1": "themes/starry-night/models/sn_meteorite_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.38, 0.74, 0.38],
+      "inspectable": {
+        "name": { "en": "Iron Meteorite Specimen on Cradle", "ar": "نيزك حديدي على حامل نحاسي" },
+        "note": { "en": "Inspired by natural history observatory displays exhibiting thumbprint-pitted iron meteorites from deep space.", "ar": "مستوحى من معروضات المراصد العلمية للنيازك الحديدية ذات الحفر الطبيعية القادمة من الفضاء." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sn_star_globe",
+      "role": "statue",
+      "anchor": "courtyard_center",
+      "lod0": "themes/starry-night/models/sn_star_globe_lod0.glb",
+      "lod1": "themes/starry-night/models/sn_star_globe_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.68, 0.42],
+      "inspectable": {
+        "name": { "en": "Indigo and Gold Celestial Star Globe", "ar": "كرة النجوم السماوية النيلية والمذهبة" },
+        "note": { "en": "Inspired by hand-gilded celestial globes mounted in calibrated brass meridian cradles for night-sky study.", "ar": "مستوحاة من الكرات السماوية المذهبة المثبتة على حوامل نحاسية مدرّجة لدراسة مواقع النجوم." },
+        "orbitDistance": 2.1
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
@@ -222,16 +318,16 @@
     },
     {
       "id": "sn_moon",
-      "role": "statue",
-      "anchor": "doorway_flank_l",
+      "role": "furniture",
+      "anchor": "corner",
       "lod0": "themes/starry-night/models/sn_moon_lod0.glb",
       "lod1": "themes/starry-night/models/sn_moon_lod1.glb",
       "scale": 1.0,
       "maxInstances": 2,
       "colliderHalfExtents": [0.46, 0.72, 0.46],
       "inspectable": {
-        "name": { "en": "Illuminated Moon Sphere", "ar": "مجسم القمر المضيء" },
-        "note": { "en": "A calm sculpted lunar globe resting on a brushed silver pedestal.", "ar": "كرة قمرية منحوتة على قاعدة فضية مصقولة." },
+        "name": { "en": "Sculpted Lunar Globe", "ar": "مجسم القمر المنحوت" },
+        "note": { "en": "Inspired by early lunar relief globes mapping craters and maria on a brushed silver pedestal.", "ar": "مستوحى من المجسمات القمرية البارزة التي ترسم فوهات القمر على قاعدة فضية مصقولة." },
         "orbitDistance": 2.4
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
@@ -248,14 +344,68 @@
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
-      "id": "sn_armillary",
-      "role": "small",
-      "anchor": "doorway_flank_r",
-      "lod0": "themes/starry-night/models/sn_armillary_lod0.glb",
-      "lod1": "themes/starry-night/models/sn_armillary_lod1.glb",
+      "id": "sn_sundial",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/starry-night/models/sn_sundial_lod0.glb",
+      "lod1": "themes/starry-night/models/sn_sundial_lod1.glb",
       "scale": 1.0,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.30, 0.56, 0.30],
+      "colliderHalfExtents": [0.24, 0.72, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sn_sextant_case",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/starry-night/models/sn_sextant_case_lod0.glb",
+      "lod1": "themes/starry-night/models/sn_sextant_case_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.52, 0.30],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sn_lunar_cabinet",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/starry-night/models/sn_lunar_cabinet_lod0.glb",
+      "lod1": "themes/starry-night/models/sn_lunar_cabinet_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.64, 0.50, 0.32],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sn_star_chart_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/starry-night/models/sn_star_chart_table_lod0.glb",
+      "lod1": "themes/starry-night/models/sn_star_chart_table_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.62, 0.44, 0.38],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sn_bench",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/starry-night/models/sn_bench_lod0.glb",
+      "lod1": "themes/starry-night/models/sn_bench_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.82, 0.28, 0.34],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sn_balustrade",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/starry-night/models/sn_balustrade_lod0.glb",
+      "lod1": "themes/starry-night/models/sn_balustrade_lod1.glb",
+      "scale": 0.72,
+      "maxInstances": 2,
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
@@ -270,25 +420,25 @@
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
-      "id": "sn_bench",
-      "role": "furniture",
-      "anchor": "between_art",
-      "lod0": "themes/starry-night/models/sn_bench_lod0.glb",
-      "lod1": "themes/starry-night/models/sn_bench_lod1.glb",
-      "scale": 1.0,
-      "maxInstances": 2,
-      "colliderHalfExtents": [0.82, 0.28, 0.34],
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
-    },
-    {
       "id": "sn_hourglass",
       "role": "small",
-      "anchor": "corner",
+      "anchor": "between_art",
       "lod0": "themes/starry-night/models/sn_hourglass_lod0.glb",
       "lod1": "themes/starry-night/models/sn_hourglass_lod1.glb",
       "scale": 1.0,
       "maxInstances": 2,
       "colliderHalfExtents": [0.22, 0.42, 0.22],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "sn_clouds",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/starry-night/models/sn_clouds_lod0.glb",
+      "lod1": "themes/starry-night/models/sn_clouds_lod1.glb",
+      "scale": 0.65,
+      "yOffset": -0.85,
+      "maxInstances": 2,
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     }
   ],

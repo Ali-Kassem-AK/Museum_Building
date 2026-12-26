@@ -1,28 +1,36 @@
 {
   "asset_id": "wc_mobile",
   "theme_id": "white-cube",
-  "asset_class": "furniture",
+  "asset_class": "statue",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    1.54,
-    0.516,
-    1.254
+    1.339,
+    1.169,
+    1.627
   ],
-  "lod0_tris": 792,
-  "lod1_tris": 792,
-  "lod0_kb": 28.4,
-  "lod1_kb": 20.6,
-  "lod0_webp_quality": 80,
+  "lod0_tris": 11616,
+  "lod1_tris": 2386,
+  "lod0_kb": 214.6,
+  "lod1_kb": 50.1,
+  "lod0_webp_quality": 68,
   "lod1_webp_quality": 80,
-  "budget_max_lod0_tris": 6000,
-  "budget_max_lod1_tris": 1200,
-  "budget_max_kb": 90,
-  "budget_max_lod1_kb": 40,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
   "budget_ok": true,
+  "source_materials": [
+    "M_GOLD",
+    "M_IRON",
+    "M_IRONwc_steel",
+    "M_MARBLE_BLACK",
+    "M_MARBLE_WHITE",
+    "M_TERRACOTTA"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_mobile_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_mobile_closeup.png",
-  "elapsed_s": 6.13,
+  "elapsed_s": 21.25,
   "reference_notes": [
-    "White Cube B6.5 minimalist asset (wc_mobile)."
+    "Part 2 + B6.5 standing kinetic wire-arm gallery mobile with counterbalanced discs"
   ]
 }

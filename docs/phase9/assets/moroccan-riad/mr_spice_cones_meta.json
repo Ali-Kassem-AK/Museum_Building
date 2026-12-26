@@ -1,0 +1,39 @@
+{
+  "asset_id": "mr_spice_cones",
+  "theme_id": "moroccan-riad",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.479,
+    0.819,
+    0.925
+  ],
+  "lod0_tris": 9216,
+  "lod1_tris": 3456,
+  "lod0_kb": 116.9,
+  "lod1_kb": 57.8,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 44,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_CEDAR",
+    "M_GLAZE_COBALTmr_maj",
+    "M_GOLD",
+    "M_GOLDmr_saffron",
+    "M_LIMESTONEmr_plast",
+    "M_TERRACOTTAmr_terra",
+    "M_VELVET_GREENmr_green",
+    "M_VELVET_REDmr_paprika",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_spice_cones_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\moroccan-riad\\mr_spice_cones_closeup.png",
+  "elapsed_s": 7.24,
+  "reference_notes": [
+    "Part 2 Moroccan souk bench with 6 bowls of sculptural vibrant spice cones"
+  ]
+}

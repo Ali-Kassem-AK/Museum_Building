@@ -5,30 +5,30 @@
     {
       "themeId": "cherry-blossom-garden",
       "category": "dreamy",
-      "previewKB": 20.6,
-      "meanWallLuminance": 0.547,
+      "previewKB": 37.1,
+      "meanWallLuminance": 0.433,
       "heroPlaced": true,
       "heroInFrustum": true,
-      "glbExpected": 9,
-      "glbLoaded": 9,
+      "glbExpected": 21,
+      "glbLoaded": 21,
       "glbFailed": 0,
       "desktop": {
-        "drawCalls": 44,
-        "triangles": 16988,
-        "textures": 71,
-        "geometries": 29,
-        "heapMB": 14.5,
-        "avgFps": 3,
+        "drawCalls": 19,
+        "triangles": 94258,
+        "textures": 73,
+        "geometries": 35,
+        "heapMB": 15.4,
+        "avgFps": 2,
         "propsPlaced": 0,
-        "propColliders": 11
+        "propColliders": 28
       },
       "phone": {
         "tier": "low",
-        "drawCalls": 28,
-        "triangles": 15224,
+        "drawCalls": 14,
+        "triangles": 20542,
         "textures": 20,
-        "heapMB": 15.4,
-        "avgFps": 5
+        "heapMB": 11.3,
+        "avgFps": 4
       }
     }
   ],

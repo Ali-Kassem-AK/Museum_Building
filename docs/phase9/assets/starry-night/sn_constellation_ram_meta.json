@@ -1,0 +1,33 @@
+{
+  "asset_id": "sn_constellation_ram",
+  "theme_id": "starry-night",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.73,
+    1.391,
+    1.484
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3455,
+  "lod0_kb": 136.6,
+  "lod1_kb": 61.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 34,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_GLAZE_COBALTsn_indigo",
+    "M_GOLDsn_gold",
+    "M_MARBLE_BLACKsn_mid"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_constellation_ram_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\starry-night\\sn_constellation_ram_closeup.png",
+  "elapsed_s": 13.39,
+  "reference_notes": [
+    "Part 2 sculpted celestial midnight-stone & gold Aries constellation ram"
+  ]
+}

@@ -30,6 +30,9 @@ import sphinx
 import wall
 
 
+import enrich_part2
+
+
 def main() -> None:
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     parser = argparse.ArgumentParser()
@@ -61,6 +64,8 @@ def main() -> None:
     frame_ids = {"egy_frame_1", "egy_frame_2", "egy_frame_3"}
     if not wanted or (wanted & frame_ids):
         frames.main((wanted & frame_ids) if wanted else None)
+
+    enrich_part2.main()
 
 
 if __name__ == "__main__":

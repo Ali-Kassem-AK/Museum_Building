@@ -1,0 +1,32 @@
+{
+  "asset_id": "il_spotlight_tripod",
+  "theme_id": "industrial-loft",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.772,
+    0.799,
+    1.829
+  ],
+  "lod0_tris": 684,
+  "lod1_tris": 684,
+  "lod0_kb": 16.3,
+  "lod1_kb": 16.3,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_IRON",
+    "M_IRONil_steel"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_spotlight_tripod_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_spotlight_tripod_closeup.png",
+  "elapsed_s": 14.96,
+  "reference_notes": [
+    "Part 2 vintage industrial cinema Fresnel theatre spotlight on tripod"
+  ]
+}

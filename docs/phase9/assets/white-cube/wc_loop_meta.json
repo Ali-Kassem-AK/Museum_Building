@@ -4,25 +4,31 @@
   "asset_class": "hero",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    1.41,
-    0.94,
-    2.176
+    1.28,
+    1.159,
+    2.348
   ],
-  "lod0_tris": 1064,
-  "lod1_tris": 1064,
-  "lod0_kb": 121.6,
-  "lod1_kb": 46.7,
+  "lod0_tris": 28683,
+  "lod1_tris": 9119,
+  "lod0_kb": 371.6,
+  "lod1_kb": 110.0,
   "lod0_webp_quality": 80,
-  "lod1_webp_quality": 80,
-  "budget_max_lod0_tris": 40000,
-  "budget_max_lod1_tris": 10000,
+  "lod1_webp_quality": 44,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
   "budget_max_kb": 450,
-  "budget_max_lod1_kb": 130,
+  "budget_max_lod1_kb": 115,
   "budget_ok": true,
+  "source_materials": [
+    "M_IRON",
+    "M_IRONwc_steel",
+    "M_LIMESTONEwc_conc",
+    "M_MARBLE_WHITE"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_loop_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_loop_closeup.png",
-  "elapsed_s": 6.99,
+  "elapsed_s": 10.38,
   "reference_notes": [
-    "White Cube B6.5 minimalist asset (wc_loop)."
+    "Part 2 + B6.5 continuous twisting white marble ribbon loop 2.2 m on shadow-gap plinth"
   ]
 }

@@ -1,0 +1,32 @@
+{
+  "asset_id": "il_drafting_desk",
+  "theme_id": "industrial-loft",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.36,
+    0.814,
+    1.077
+  ],
+  "lod0_tris": 648,
+  "lod1_tris": 648,
+  "lod0_kb": 20.8,
+  "lod1_kb": 19.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_IRON",
+    "M_OAK"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_drafting_desk_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\industrial-loft\\il_drafting_desk_closeup.png",
+  "elapsed_s": 6.69,
+  "reference_notes": [
+    "Part 2 cast-iron & smoked-oak factory architect's tilting drafting table"
+  ]
+}

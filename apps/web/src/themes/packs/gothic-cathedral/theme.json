@@ -247,7 +247,7 @@
       "lod0": "themes/gothic-cathedral/models/go_gargoyles_lod0.glb",
       "lod1": "themes/gothic-cathedral/models/go_gargoyles_lod1.glb",
       "scale": 1.0,
-      "maxInstances": 2,
+      "maxInstances": 4,
       "colliderHalfExtents": [0.68, 0.78, 0.34],
       "inspectable": {
         "name": { "en": "Stone Gargoyles on Corbels", "ar": "منحوتات الجرجول الحجرية على كوابيل" },
@@ -263,7 +263,7 @@
       "lod0": "themes/gothic-cathedral/models/go_knight_armor_lod0.glb",
       "lod1": "themes/gothic-cathedral/models/go_knight_armor_lod1.glb",
       "scale": 1.0,
-      "maxInstances": 2,
+      "maxInstances": 4,
       "colliderHalfExtents": [0.38, 1.02, 0.38],
       "inspectable": {
         "name": { "en": "Fluted Gothic Plate Armor", "ar": "درع فارس قوطي مضلّع" },
@@ -279,7 +279,7 @@
       "lod0": "themes/gothic-cathedral/models/go_heraldic_lion_lod0.glb",
       "lod1": "themes/gothic-cathedral/models/go_heraldic_lion_lod1.glb",
       "scale": 1.0,
-      "maxInstances": 2,
+      "maxInstances": 4,
       "colliderHalfExtents": [0.36, 0.78, 0.44],
       "inspectable": {
         "name": { "en": "Heraldic Limestone Lion", "ar": "أسد الشعارات الحجري" },
@@ -295,7 +295,7 @@
       "lod0": "themes/gothic-cathedral/models/go_masons_table_lod0.glb",
       "lod1": "themes/gothic-cathedral/models/go_masons_table_lod1.glb",
       "scale": 1.0,
-      "maxInstances": 2,
+      "maxInstances": 4,
       "colliderHalfExtents": [0.64, 0.56, 0.38],
       "inspectable": {
         "name": { "en": "Stone Masons' Tools Table", "ar": "طاولة أدوات البنّائين الحجريين" },

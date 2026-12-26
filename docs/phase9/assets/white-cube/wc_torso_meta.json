@@ -4,25 +4,31 @@
   "asset_class": "statue",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    0.44,
-    0.44,
-    1.728
+    0.56,
+    0.56,
+    1.841
   ],
-  "lod0_tris": 304,
-  "lod1_tris": 304,
-  "lod0_kb": 72.1,
-  "lod1_kb": 21.6,
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 112.9,
+  "lod1_kb": 58.2,
   "lod0_webp_quality": 80,
-  "lod1_webp_quality": 80,
-  "budget_max_lod0_tris": 18000,
-  "budget_max_lod1_tris": 4000,
-  "budget_max_kb": 220,
-  "budget_max_lod1_kb": 72,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
   "budget_ok": true,
+  "source_materials": [
+    "M_IRON",
+    "M_IRONwc_steel",
+    "M_LIMESTONEwc_conc",
+    "M_MARBLE_WHITE"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_torso_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_torso_closeup.png",
-  "elapsed_s": 6.9,
+  "elapsed_s": 7.47,
   "reference_notes": [
-    "White Cube B6.5 minimalist asset (wc_torso)."
+    "Part 2 + B6.5 abstract smooth Carrara marble torso form on concrete plinth"
   ]
 }

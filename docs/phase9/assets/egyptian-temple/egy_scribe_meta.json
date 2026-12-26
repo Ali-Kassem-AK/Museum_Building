@@ -1,0 +1,35 @@
+{
+  "asset_id": "egy_scribe",
+  "theme_id": "egyptian-temple",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.958,
+    0.958,
+    1.63
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3455,
+  "lod0_kb": 146.9,
+  "lod1_kb": 60.7,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 24,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BASALT",
+    "M_GLAZE_COBALTegy_lapis",
+    "M_LINEN",
+    "M_SANDSTONE",
+    "M_TERRACOTTAegy_ochre"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_scribe_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_scribe_closeup.png",
+  "elapsed_s": 7.83,
+  "reference_notes": [
+    "Part 2 seated cross-legged Egyptian limestone scribe holding papyrus scroll"
+  ]
+}

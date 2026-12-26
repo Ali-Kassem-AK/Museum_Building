@@ -202,11 +202,107 @@
       "lod1": "themes/industrial-loft/models/il_gears_lod1.glb",
       "scale": 1.0,
       "smallRoomScale": 0.78,
-      "colliderHalfExtents": [0.68, 1.12, 0.38],
+      "colliderHalfExtents": [0.86, 1.15, 0.44],
       "inspectable": {
-        "name": { "en": "Industrial Gear Sculpture", "ar": "منحوتة التروس الصناعية" },
-        "note": { "en": "Inspired by early-twentieth-century foundry machinery arranged on a steel gallery frame.", "ar": "مستوحاة من آلات المسابك الصناعية المثبتة على إطار فولاذي للعرض." },
+        "name": { "en": "Kinetic Foundry Gear Machine", "ar": "منحوتة التروس الحركية الصناعية" },
+        "note": { "en": "Inspired by historic brick factories transformed into artists' studios celebrating mechanical craft.", "ar": "مستوحاة من المصانع الطوبية القديمة التي تحوّلت إلى مراسم فنية تحتفي بالحرفية الميكانيكية." },
         "orbitDistance": 3.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_robot_figure",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/industrial-loft/models/il_robot_figure_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_robot_figure_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.38, 0.96, 0.38],
+      "inspectable": {
+        "name": { "en": "Machine-Parts Automaton Sculpture", "ar": "تمثال الآلي المصنوع من قطع الآلات" },
+        "note": { "en": "Inspired by loft metalworkers assembling discarded gauges, pistons, and gears into expressive figures.", "ar": "مستوحى من فناني الحدادة في المراسم الصناعية الذين يحولون قطع الآلات والمكابس إلى منحوتات تعبيرية." },
+        "orbitDistance": 2.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_gear_horse",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/industrial-loft/models/il_gear_horse_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_gear_horse_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.85, 0.38],
+      "inspectable": {
+        "name": { "en": "Welded Gear Horse Bust", "ar": "تمثال نصفي لحصان ملحوم من التروس" },
+        "note": { "en": "Inspired by industrial foundry sculpture combining welded corten steel plates with interlocking brass gears.", "ar": "مستوحى من النحت الصناعي الذي يدمج ألواح الفولاذ الملحوم مع التروس النحاسية المتشابكة." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_steam_engine",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/industrial-loft/models/il_steam_engine_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_steam_engine_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.68, 0.88, 0.38],
+      "inspectable": {
+        "name": { "en": "Stationary Steam Engine Model", "ar": "نموذج محرك بخاري صناعي" },
+        "note": { "en": "Inspired by 19th-century stationary workshop steam engines that powered urban mills and printing floors.", "ar": "مستوحى من المحركات البخارية الثابتة في القرن التاسع عشر التي كانت تشغل المصانع والمطابع." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_printing_press",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/industrial-loft/models/il_printing_press_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_printing_press_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.50, 0.96, 0.44],
+      "inspectable": {
+        "name": { "en": "Cast-Iron Hand Printing Press", "ar": "مطبعة يدوية من الحديد الزهر" },
+        "note": { "en": "Inspired by iron hand-presses preserved in converted printshop lofts for fine-art relief printing.", "ar": "مستوحاة من المطابع الحديدية اليدوية المحفوظة في المراسم الصناعية لفنون الطباعة اليدوية." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_film_camera",
+      "role": "statue",
+      "anchor": "courtyard_center",
+      "lod0": "themes/industrial-loft/models/il_film_camera_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_film_camera_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.44, 0.88, 0.44],
+      "inspectable": {
+        "name": { "en": "Vintage 35mm Studio Film Camera", "ar": "كاميرا سينمائية كلاسيكية 35 ملم" },
+        "note": { "en": "Inspired by early-20th-century hand-cranked cinema cameras with twin magazines and brass turret lenses.", "ar": "مستوحاة من كاميرات السينما اليدوية في مطلع القرن العشرين ذات البكرتين والعدسات النحاسية." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_anvil",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/industrial-loft/models/il_anvil_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_anvil_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.34, 0.56, 0.34],
+      "inspectable": {
+        "name": { "en": "Blacksmith Anvil on Oak Block", "ar": "سندان حدادة على جذع بلوط" },
+        "note": { "en": "Inspired by forged iron workshop anvils mounted on iron-banded timber blocks in metalworking studios.", "ar": "مستوحى من سنادين الحديد المطروق المثبتة على جذوع خشبية مطوّقة بالحديد في ورش الحدادة." },
+        "orbitDistance": 1.9
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
@@ -228,6 +324,38 @@
       "lod1": "themes/industrial-loft/models/il_window_wall_lod1.glb",
       "scale": 1.0,
       "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_truss",
+      "role": "furniture",
+      "anchor": "ceiling_center",
+      "lod0": "themes/industrial-loft/models/il_truss_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_truss_lod1.glb",
+      "scale": 0.9,
+      "yOffset": -0.35,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_duct",
+      "role": "furniture",
+      "anchor": "ceiling_center",
+      "lod0": "themes/industrial-loft/models/il_duct_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_duct_lod1.glb",
+      "scale": 0.85,
+      "yOffset": -0.45,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_pipes",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/industrial-loft/models/il_pipes_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_pipes_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
@@ -305,6 +433,39 @@
       "scale": 1.0,
       "maxInstances": 1,
       "colliderHalfExtents": [0.85, 0.48, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_drafting_desk",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/industrial-loft/models/il_drafting_desk_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_drafting_desk_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.64, 0.56, 0.42],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_tool_chest",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/industrial-loft/models/il_tool_chest_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_tool_chest_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.50, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "il_spotlight_tripod",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/industrial-loft/models/il_spotlight_tripod_lod0.glb",
+      "lod1": "themes/industrial-loft/models/il_spotlight_tripod_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.88, 0.36],
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     }
   ],

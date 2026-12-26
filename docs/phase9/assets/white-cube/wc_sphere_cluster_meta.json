@@ -1,0 +1,35 @@
+{
+  "asset_id": "wc_sphere_cluster",
+  "theme_id": "white-cube",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.86,
+    0.86,
+    1.64
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 137.2,
+  "lod1_kb": 57.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 34,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_GOLD",
+    "M_IRONwc_steel",
+    "M_LIMESTONEwc_conc",
+    "M_MARBLE_BLACK",
+    "M_MARBLE_WHITE"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_sphere_cluster_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\white-cube\\wc_sphere_cluster_closeup.png",
+  "elapsed_s": 7.51,
+  "reference_notes": [
+    "Part 2 contemporary cluster of 11 intersecting steel, basalt & marble spheres"
+  ]
+}

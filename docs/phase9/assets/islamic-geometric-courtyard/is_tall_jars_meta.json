@@ -1,0 +1,35 @@
+{
+  "asset_id": "is_tall_jars",
+  "theme_id": "islamic-geometric-courtyard",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.52,
+    0.593,
+    1.503
+  ],
+  "lod0_tris": 9064,
+  "lod1_tris": 2388,
+  "lod0_kb": 145.0,
+  "lod1_kb": 60.0,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_GLAZE_COBALT",
+    "M_GLAZE_TURQ",
+    "M_GOLD",
+    "M_LIMESTONEis_lime"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_tall_jars_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\islamic-geometric-courtyard\\is_tall_jars_closeup.png",
+  "elapsed_s": 23.66,
+  "reference_notes": [
+    "Part 2 pair of monumental cobalt & turquoise glazed courtyard wing-handled jars"
+  ]
+}

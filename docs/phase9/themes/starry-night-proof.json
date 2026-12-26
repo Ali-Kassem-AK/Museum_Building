@@ -5,30 +5,30 @@
     {
       "themeId": "starry-night",
       "category": "dreamy",
-      "previewKB": 12.8,
-      "meanWallLuminance": 0.323,
+      "previewKB": 34.5,
+      "meanWallLuminance": 0.318,
       "heroPlaced": true,
       "heroInFrustum": true,
-      "glbExpected": 9,
-      "glbLoaded": 9,
+      "glbExpected": 20,
+      "glbLoaded": 20,
       "glbFailed": 0,
       "desktop": {
-        "drawCalls": 23,
-        "triangles": 12008,
-        "textures": 43,
-        "geometries": 29,
-        "heapMB": 16.3,
-        "avgFps": 4,
+        "drawCalls": 27,
+        "triangles": 80235,
+        "textures": 67,
+        "geometries": 44,
+        "heapMB": 15.4,
+        "avgFps": 2,
         "propsPlaced": 0,
-        "propColliders": 11
+        "propColliders": 28
       },
       "phone": {
         "tier": "low",
-        "drawCalls": 15,
-        "triangles": 11780,
-        "textures": 17,
-        "heapMB": 13.6,
-        "avgFps": 6
+        "drawCalls": 19,
+        "triangles": 24650,
+        "textures": 21,
+        "heapMB": 11.3,
+        "avgFps": 3
       }
     }
   ],

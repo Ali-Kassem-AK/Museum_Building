@@ -4,25 +4,31 @@
   "asset_class": "statue",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    1.12,
-    0.48,
-    1.064
+    0.935,
+    1.778,
+    1.987
   ],
-  "lod0_tris": 3048,
-  "lod1_tris": 3048,
-  "lod0_kb": 96.3,
-  "lod1_kb": 66.0,
+  "lod0_tris": 11616,
+  "lod1_tris": 3455,
+  "lod0_kb": 142.4,
+  "lod1_kb": 59.3,
   "lod0_webp_quality": 80,
-  "lod1_webp_quality": 80,
-  "budget_max_lod0_tris": 18000,
-  "budget_max_lod1_tris": 4000,
-  "budget_max_kb": 220,
-  "budget_max_lod1_kb": 72,
+  "lod1_webp_quality": 24,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
   "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_BRONZE",
+    "M_GOLD",
+    "M_MARBLE_BLACK"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_gazelles_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\art-deco\\ad_gazelles_closeup.png",
-  "elapsed_s": 7.2,
+  "elapsed_s": 19.74,
   "reference_notes": [
-    "Leaping bronze gazelles with tucked front leg."
+    "Part 2 + B6.7 leaping bronze Art Deco gazelle pair on black marble"
   ]
 }

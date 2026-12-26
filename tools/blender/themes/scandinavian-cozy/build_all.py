@@ -268,6 +268,9 @@ def _build_frame(asset_id: str, bar_mat: bpy.types.Material) -> bpy.types.Object
     ], asset_id)
 
 
+import enrich_part2
+
+
 def main() -> None:
     GLB_OUT_DIR.mkdir(parents=True, exist_ok=True)
     PROOF_OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -310,6 +313,8 @@ def main() -> None:
             reference_notes=[f"Scandinavian Cozy B6.8 asset ({aid})."],
         )
         print(f"{aid.upper()}_DONE", meta)
+
+    enrich_part2.main()
 
 
 if __name__ == "__main__":

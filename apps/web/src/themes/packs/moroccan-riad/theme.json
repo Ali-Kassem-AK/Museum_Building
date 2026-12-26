@@ -192,9 +192,121 @@
       "smallRoomScale": 0.80,
       "colliderHalfExtents": [1.02, 1.38, 0.45],
       "inspectable": {
-        "name": { "en": "Zellige Wall Fountain", "ar": "نافورة الزليج الجدارية" },
-        "note": { "en": "Inspired by Moroccan riad courtyard wall fountains with glazed diamond tilework and marble basins.", "ar": "مستوحاة من نوافير الرياض المغربي المزينة بالزليج المزجج وحوض الرخام." },
+        "name": { "en": "Zellige Courtyard Wall Fountain", "ar": "نافورة الزليج الجدارية" },
+        "note": { "en": "Inspired by Moroccan riads built around an inward courtyard with hand-cut zellige tiles and marble basins.", "ar": "مستوحاة من الرياض المغربي المبني حول فناء داخلي مزين ببلاط الزليج اليدوي وأحواض الرخام." },
         "orbitDistance": 3.4
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_giant_teapot",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/moroccan-riad/models/mr_giant_teapot_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_giant_teapot_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.72, 0.42],
+      "inspectable": {
+        "name": { "en": "Monumental Brass Mint Teapot", "ar": "إبريق الشاي المغربي النحاسي الضخم" },
+        "note": { "en": "Inspired by Moroccan hammered brass hospitality teapots crafted in Marrakech and Fez metalworking souks.", "ar": "مستوحى من أباريق الشاي المغربية النحاسية المطروقة يدوياً في أسواق مراكش وفاس." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_pottery_pyramid",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/moroccan-riad/models/mr_pottery_pyramid_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_pottery_pyramid_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.68, 0.78, 0.44],
+      "inspectable": {
+        "name": { "en": "Fez Pottery Pyramid Stall", "ar": "معرض هرم الفخار الفاسي" },
+        "note": { "en": "Inspired by glazed ceramic bowls and conical tagines stacked in traditional Moroccan pottery workshops.", "ar": "مستوحى من أواني الفخار المزجج والطواجن المخروطية المصفوفة في ورش الخزف المغربية التقليدية." },
+        "orbitDistance": 2.3
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_cedar_chest",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/moroccan-riad/models/mr_cedar_chest_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_cedar_chest_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.66, 0.44, 0.34],
+      "inspectable": {
+        "name": { "en": "Carved Atlas Cedar Chest", "ar": "صندوق أرز الأطلس المنحوت" },
+        "note": { "en": "Inspired by aromatic Atlas cedar dowry chests trimmed with hammered brass clasps and geometric relief.", "ar": "مستوحى من صناديق خشب أرز الأطلس المزينة بأقفال النحاس المطروق والزخارف الهندسية." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_spice_cones",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/moroccan-riad/models/mr_spice_cones_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_spice_cones_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.64, 0.54, 0.36],
+      "inspectable": {
+        "name": { "en": "Moroccan Spice Cones Display", "ar": "عرض مخاريط التوابل المغربية" },
+        "note": { "en": "Inspired by colorful pyramids of saffron, paprika, and turmeric arranged in ceramic bowls across medina souks.", "ar": "مستوحى من أهرامات الزعفران والكمون والتوابل الملونة المرتبة في أوانٍ خزفية بأسواق المدينة القديمة." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_water_bells",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/moroccan-riad/models/mr_water_bells_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_water_bells_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.36, 0.80, 0.36],
+      "inspectable": {
+        "name": { "en": "Water-Seller Brass Bells and Cups", "ar": "أجراس وأكواب السقّاء النحاسية" },
+        "note": { "en": "Inspired by the traditional guellab water-sellers' gleaming brass cups and chiming bells.", "ar": "مستوحاة من أكواب النحاس اللامعة وأجراس السقّاء التقليدي في ساحات المغرب." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_gnawa_drums",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/moroccan-riad/models/mr_gnawa_drums_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_gnawa_drums_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.44, 0.68, 0.32],
+      "inspectable": {
+        "name": { "en": "Gnawa Drum and Iron Castanets", "ar": "طبل كناوة والقراقب الحديدية" },
+        "note": { "en": "Inspired by Moroccan Gnawa percussion heritage featuring rope-laced tbel drums and twin iron qraqeb.", "ar": "مستوحاة من التراث الموسيقي الكناوي المغربي بطبول التبل المشدودة بالحبال والقراقب الحديدية." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_loom",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/moroccan-riad/models/mr_loom_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_loom_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.68, 0.92, 0.36],
+      "inspectable": {
+        "name": { "en": "Atlas Upright Carpet Loom", "ar": "نول نسج السجاد الأطلسي" },
+        "note": { "en": "Inspired by vertical wooden looms used across the Atlas mountains to weave geometric wool kilims.", "ar": "مستوحى من الأنوال الخشبية العمودية المستخدمة في جبال الأطلس لنسج السجاد الصوفي الهندسي." },
+        "orbitDistance": 2.4
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
@@ -206,6 +318,26 @@
       "lod1": "themes/moroccan-riad/models/mr_arch_lod1.glb",
       "scale": 1.0,
       "maxInstances": 8,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_door",
+      "role": "arch_opening",
+      "anchor": "between_art",
+      "lod0": "themes/moroccan-riad/models/mr_door_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_door_lod1.glb",
+      "scale": 0.92,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_zellige_dado",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/moroccan-riad/models/mr_zellige_dado_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_zellige_dado_lod1.glb",
+      "scale": 0.48,
+      "maxInstances": 2,
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
@@ -282,6 +414,26 @@
       "scale": 1.0,
       "maxInstances": 2,
       "colliderHalfExtents": [0.36, 0.85, 0.36],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_rugs",
+      "role": "furniture",
+      "anchor": "courtyard_center",
+      "lod0": "themes/moroccan-riad/models/mr_rugs_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_rugs_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 1,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "mr_mirror",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/moroccan-riad/models/mr_mirror_lod0.glb",
+      "lod1": "themes/moroccan-riad/models/mr_mirror_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     }
   ],

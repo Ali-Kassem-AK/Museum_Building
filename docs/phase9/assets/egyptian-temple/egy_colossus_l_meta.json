@@ -4,29 +4,33 @@
   "asset_class": "hero",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    1.312,
-    1.591,
-    2.8
+    1.345,
+    1.733,
+    2.426
   ],
-  "lod0_tris": 9314,
-  "lod1_tris": 4023,
-  "lod0_kb": 327.7,
-  "lod1_kb": 128.0,
+  "lod0_tris": 28684,
+  "lod1_tris": 6302,
+  "lod0_kb": 398.5,
+  "lod1_kb": 104.9,
   "lod0_webp_quality": 80,
-  "lod1_webp_quality": 24,
-  "budget_max_lod0_tris": 40000,
-  "budget_max_lod1_tris": 10000,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
   "budget_max_kb": 450,
-  "budget_max_lod1_kb": 130,
+  "budget_max_lod1_kb": 115,
   "budget_ok": true,
+  "source_materials": [
+    "M_GLAZE_COBALTegy_lapis",
+    "M_GLAZE_TURQegy_turq",
+    "M_GOLD",
+    "M_GRANITE_RED",
+    "M_LINEN",
+    "M_SANDSTONE"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_colossus_l_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_colossus_l_closeup.png",
-  "elapsed_s": 9.38,
+  "elapsed_s": 25.83,
   "reference_notes": [
-    "Seated royal colossus proportions follow calm front-facing sandstone throne canon.",
-    "Block throne with dorsal back-pillar frames sculpted geometric lotus side panels.",
-    "Arched lapis-and-gold nemes headdress frames unobstructed sculpted face and almond eyes.",
-    "Snug conical multi-band usekh collar hugs neck and shoulders cleanly with zero gaps.",
-    "Mirrored outer lotus staff distinguishes left/right guardian pair harmoniously."
+    "Part 2 + B6.9 seated 2.8 m guardian king colossus left"
   ]
 }

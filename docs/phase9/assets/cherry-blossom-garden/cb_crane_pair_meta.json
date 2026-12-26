@@ -4,25 +4,33 @@
   "asset_class": "statue",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    0.8,
-    0.38,
-    1.091
+    1.117,
+    1.001,
+    1.663
   ],
-  "lod0_tris": 964,
-  "lod1_tris": 964,
-  "lod0_kb": 48.1,
-  "lod1_kb": 32.2,
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 144.6,
+  "lod1_kb": 60.3,
   "lod0_webp_quality": 80,
-  "lod1_webp_quality": 80,
-  "budget_max_lod0_tris": 18000,
-  "budget_max_lod1_tris": 4000,
-  "budget_max_kb": 220,
-  "budget_max_lod1_kb": 72,
+  "lod1_webp_quality": 30,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
   "budget_ok": true,
+  "source_materials": [
+    "M_BRONZE",
+    "M_FOLIAGEcb_moss",
+    "M_GOLD",
+    "M_LIMESTONEcb_stone",
+    "M_PORCELAINcb_ivory",
+    "M_TERRACOTTAcb_verm"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_crane_pair_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\cherry-blossom-garden\\cb_crane_pair_closeup.png",
-  "elapsed_s": 6.67,
+  "elapsed_s": 18.21,
   "reference_notes": [
-    "Added sculpted heads and vermilion beaks."
+    "Part 2 + B6.13 graceful bronze & ivory Japanese garden crane pair"
   ]
 }

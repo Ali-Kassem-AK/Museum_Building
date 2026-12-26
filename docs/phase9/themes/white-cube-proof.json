@@ -5,30 +5,30 @@
     {
       "themeId": "white-cube",
       "category": "modern",
-      "previewKB": 6.8,
-      "meanWallLuminance": 0.797,
+      "previewKB": 14.6,
+      "meanWallLuminance": 0.806,
       "heroPlaced": true,
       "heroInFrustum": true,
-      "glbExpected": 9,
-      "glbLoaded": 9,
+      "glbExpected": 21,
+      "glbLoaded": 21,
       "glbFailed": 0,
       "desktop": {
-        "drawCalls": 18,
-        "triangles": 8270,
-        "textures": 52,
-        "geometries": 28,
-        "heapMB": 12.8,
-        "avgFps": 4,
+        "drawCalls": 23,
+        "triangles": 81053,
+        "textures": 75,
+        "geometries": 44,
+        "heapMB": 15.4,
+        "avgFps": 3,
         "propsPlaced": 5,
-        "propColliders": 16
+        "propColliders": 39
       },
       "phone": {
         "tier": "low",
-        "drawCalls": 15,
-        "triangles": 7838,
-        "textures": 19,
-        "heapMB": 15.4,
-        "avgFps": 4
+        "drawCalls": 16,
+        "triangles": 22383,
+        "textures": 21,
+        "heapMB": 16.3,
+        "avgFps": 5
       }
     }
   ],

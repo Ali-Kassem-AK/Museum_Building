@@ -1,0 +1,37 @@
+{
+  "asset_id": "sc_loom",
+  "theme_id": "scandinavian-cozy",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.209,
+    0.539,
+    1.709
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 117.4,
+  "lod1_kb": 58.6,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 44,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_LINEN",
+    "M_LINENsc_birch",
+    "M_OAKsc_oak",
+    "M_PINE_PALE",
+    "M_PLASTERsc_sage",
+    "M_PORCELAINsc_tile",
+    "M_TERRACOTTAsc_red"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_loom_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\scandinavian-cozy\\sc_loom_closeup.png",
+  "elapsed_s": 17.32,
+  "reference_notes": [
+    "Part 2 upright Scandinavian birch wool weaving loom with woven Nordic bands"
+  ]
+}

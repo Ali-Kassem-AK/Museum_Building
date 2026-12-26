@@ -218,11 +218,107 @@
       "lod1": "themes/art-deco/models/ad_dancer_lod1.glb",
       "scale": 1.0,
       "smallRoomScale": 0.78,
-      "colliderHalfExtents": [0.48, 1.05, 0.48],
+      "colliderHalfExtents": [0.54, 1.15, 0.54],
       "inspectable": {
-        "name": { "en": "Stepped Fountain Urn", "ar": "إناء متدرج على طراز آرت ديكو" },
-        "note": { "en": "Inspired by 1920s geometric bronze and ivory lobby sculptures on stepped black marble.", "ar": "مستوحى من منحوتات الردهات الهندسية من النحاس والعاج على رخام أسود متدرج." },
+        "name": { "en": "Bronze and Ivory Fan Dancer", "ar": "تمثال راقصة المروحة من البرونز والعاج" },
+        "note": { "en": "Inspired by the 1920s and 1930s Art Deco style of speed, sunburst geometry, and chryselephantine sculpture.", "ar": "مستوحى من أسلوب آرت ديكو في عشرينيات وثلاثينيات القرن العشرين القائم على الهندسة والانسيابية والبرونز والعاج." },
         "orbitDistance": 3.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_gazelles",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/art-deco/models/ad_gazelles_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_gazelles_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.58, 0.58, 0.34],
+      "inspectable": {
+        "name": { "en": "Leaping Bronze Gazelles", "ar": "غزالان برونزيان واثبان" },
+        "note": { "en": "Inspired by streamlined 1920s Art Deco bronze animal sculptures celebrating motion and clean geometry.", "ar": "مستوحى من تماثيل الحيوانات البرونزية الانسيابية في حقبة آرت ديكو التي تحتفي بالحركة والخطوط الهندسية." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_panther",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/art-deco/models/ad_panther_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_panther_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 4,
+      "colliderHalfExtents": [0.36, 0.72, 0.58],
+      "inspectable": {
+        "name": { "en": "Seated Black-Marble Panther", "ar": "نمر الرخام الأسود الجالس" },
+        "note": { "en": "Inspired by sleek 1930s black-stone Art Deco animaliers paired with stepped ivory and brass bases.", "ar": "مستوحى من منحوتات الحيوانات المصقولة بالحجر الأسود في ثلاثينيات آرت ديكو على قواعد متدرجة." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_sunburst_mask",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/art-deco/models/ad_sunburst_mask_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_sunburst_mask_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 5,
+      "colliderHalfExtents": [0.30, 0.90, 0.28],
+      "inspectable": {
+        "name": { "en": "Art Deco Sunburst Mask", "ar": "قناع أشعة الشمس على طراز آرت ديكو" },
+        "note": { "en": "Inspired by 1920s theatrical bronze-and-ivory masks radiating stylized brass sunbeams.", "ar": "مستوحى من الأقنعة المسرحية المزخرفة بأشعة الشمس النحاسية في حقبة آرت ديكو." },
+        "orbitDistance": 2.0
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_gramophone",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/art-deco/models/ad_gramophone_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_gramophone_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 5,
+      "colliderHalfExtents": [0.32, 0.78, 0.32],
+      "inspectable": {
+        "name": { "en": "Brass-Horn Gramophone", "ar": "فونوغراف ببوق نحاسي" },
+        "note": { "en": "Inspired by 1920s jazz-age walnut cabinet gramophones accented with horizontal brass speed-lines.", "ar": "مستوحى من أجهزة الفونوغراف الكلاسيكية في عشرينيات القرن العشرين ذات البوق النحاسي والخطوط المذهبة." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_vintage_fan",
+      "role": "statue",
+      "anchor": "corner",
+      "lod0": "themes/art-deco/models/ad_vintage_fan_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_vintage_fan_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 5,
+      "colliderHalfExtents": [0.28, 0.78, 0.28],
+      "inspectable": {
+        "name": { "en": "Streamlined 1930s Brass Fan", "ar": "مروحة نحاسية انسيابية من الثلاثينيات" },
+        "note": { "en": "Inspired by 1930s industrial design appliances blending aerodynamic curves with gleaming brass cages.", "ar": "مستوحاة من التصميم الصناعي في الثلاثينيات الذي جمع بين الانسيابية والقفص النحاسي اللامع." },
+        "orbitDistance": 1.9
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_skyscraper_model",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/art-deco/models/ad_skyscraper_model_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_skyscraper_model_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 5,
+      "colliderHalfExtents": [0.34, 0.96, 0.34],
+      "inspectable": {
+        "name": { "en": "Stepped Deco Skyscraper Model", "ar": "نموذج ناطحة سحاب آرت ديكو" },
+        "note": { "en": "Inspired by 1930s setback skyscrapers crowned with fluted metallic spires and ziggurat silhouettes.", "ar": "مستوحى من ناطحات السحاب المتدرجة في الثلاثينيات المتوجة بأبراج معدنية مضلّعة." },
+        "orbitDistance": 2.2
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
@@ -247,22 +343,6 @@
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
-      "id": "ad_gazelles",
-      "role": "statue",
-      "anchor": "doorway_flank_l",
-      "lod0": "themes/art-deco/models/ad_gazelles_lod0.glb",
-      "lod1": "themes/art-deco/models/ad_gazelles_lod1.glb",
-      "scale": 1.0,
-      "maxInstances": 2,
-      "colliderHalfExtents": [0.58, 0.56, 0.28],
-      "inspectable": {
-        "name": { "en": "Leaping Bronze Gazelles", "ar": "غزالان برونزيان واثبان" },
-        "note": { "en": "Inspired by streamlined bronze animal figurines of the Art Deco era.", "ar": "مستوحى من تماثيل الحيوانات البرونزية الانسيابية في حقبة آرت ديكو." },
-        "orbitDistance": 2.2
-      },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
-    },
-    {
       "id": "ad_chandelier",
       "role": "furniture",
       "anchor": "ceiling_center",
@@ -276,7 +356,7 @@
     {
       "id": "ad_settee",
       "role": "furniture",
-      "anchor": "between_art",
+      "anchor": "corner",
       "lod0": "themes/art-deco/models/ad_settee_lod0.glb",
       "lod1": "themes/art-deco/models/ad_settee_lod1.glb",
       "scale": 1.0,
@@ -304,6 +384,82 @@
       "scale": 1.0,
       "maxInstances": 3,
       "colliderHalfExtents": [0.48, 0.42, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_mirror",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/art-deco/models/ad_mirror_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_mirror_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_sconce",
+      "role": "small",
+      "anchor": "corner",
+      "lod0": "themes/art-deco/models/ad_sconce_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_sconce_lod1.glb",
+      "scale": 1.0,
+      "yOffset": 1.85,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_clock_deco",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/art-deco/models/ad_clock_deco_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_clock_deco_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.30, 0.98, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_screen_deco",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/art-deco/models/ad_screen_deco_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_screen_deco_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.80, 0.88, 0.22],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_torchiere",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/art-deco/models/ad_torchiere_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_torchiere_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.26, 0.94, 0.26],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_radio_console",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/art-deco/models/ad_radio_console_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_radio_console_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.38, 0.62, 0.24],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "ad_club_chair",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/art-deco/models/ad_club_chair_lod0.glb",
+      "lod1": "themes/art-deco/models/ad_club_chair_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.44, 0.48, 0.40],
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     }
   ],
