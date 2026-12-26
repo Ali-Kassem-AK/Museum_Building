@@ -1,0 +1,33 @@
+{
+  "asset_id": "gg_horse_rider",
+  "theme_id": "grand-gallery",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.821,
+    1.733,
+    2.295
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 147.3,
+  "lod1_kb": 60.9,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 30,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRONZE",
+    "M_GOLD",
+    "M_MARBLE_WHITE"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_horse_rider_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_horse_rider_closeup.png",
+  "elapsed_s": 8.68,
+  "reference_notes": [
+    "Part 2 classical bronze horse and rider equestrian statue on marble plinth"
+  ]
+}

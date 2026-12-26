@@ -195,10 +195,10 @@
     "maxTextureMemoryMB": 192,
     "maxDownloadMB": 3.5,
     "maxDrawCalls": 150,
-    "downloadKB": 1450,
-    "textureMB": 48,
-    "triangles": 120000,
-    "drawCalls": 120
+    "downloadKB": 2300,
+    "textureMB": 72,
+    "triangles": 240000,
+    "drawCalls": 135
   },
   "models": [
     {
@@ -209,11 +209,11 @@
       "lod1": "themes/grand-gallery/models/gg_figure_lod1.glb",
       "scale": 1.0,
       "smallRoomScale": 0.78,
-      "colliderHalfExtents": [0.58, 1.30, 0.58],
+      "colliderHalfExtents": [0.54, 1.25, 0.54],
       "inspectable": {
-        "name": { "en": "Monumental Medici Urn", "ar": "إناء ميديتشي الرخامي" },
-        "note": { "en": "Inspired by classical white marble campaniform urns mounted on stepped pedestals with gilded bronze handles.", "ar": "مستوحى من أواني ميديتشي الرخامية الكلاسيكية بمقابض برونزية مذهبة وقاعدة مدرجة." },
-        "orbitDistance": 3.2
+        "name": { "en": "Draped Marble Woman with Laurel", "ar": "تمثال المرأة الرخامية مع إكليل الغار" },
+        "note": { "en": "Inspired by 18th- and 19th-century European public picture galleries, where neoclassical marble figures anchored the grand enfilade.", "ar": "مستوحى من المعارض العامة الأوروبية في القرنين الثامن عشر والتاسع عشر حيث تتوسط التماثيل الرخامية القاعات الكبرى." },
+        "orbitDistance": 3.4
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
@@ -224,10 +224,10 @@
       "lod0": "themes/grand-gallery/models/gg_column_lod0.glb",
       "lod1": "themes/grand-gallery/models/gg_column_lod1.glb",
       "scale": 1.0,
-      "maxInstances": 10,
+      "maxInstances": 14,
       "inspectable": {
         "name": { "en": "Ionic Fluted Column", "ar": "عمود أيوني مخدّد" },
-        "note": { "en": "Inspired by neoclassical gallery orders featuring Attic bases, gilded echinus rings, and spiral volutes.", "ar": "مستوحى من الأعمدة الكلاسيكية الجديدة بحلزونات مذهبة وتاج أيوني." },
+        "note": { "en": "Inspired by neoclassical museum orders featuring Attic bases, gilded echinus rings, and spiral volutes.", "ar": "مستوحى من الأعمدة الكلاسيكية الجديدة بحلزونات مذهبة وتاج أيوني." },
         "orbitDistance": 3.2
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
@@ -239,26 +239,60 @@
       "lod0": "themes/grand-gallery/models/gg_door_lod0.glb",
       "lod1": "themes/grand-gallery/models/gg_door_lod1.glb",
       "scale": 1.0,
-      "maxInstances": 8,
+      "maxInstances": 10,
       "inspectable": {
         "name": { "en": "Pedimented Gallery Doorway", "ar": "بوابة المعرض المتوجة" },
-        "note": { "en": "Inspired by grand museum portals with three-fascia architraves, console brackets, and a triangular pediment.", "ar": "مستوحاة من بوابات المتاحف الكلاسيكية بإطار ثلاثي وجملون مثلث." },
+        "note": { "en": "Inspired by grand 19th-century museum portals with three-fascia architraves, console brackets, and a triangular pediment.", "ar": "مستوحاة من بوابات المتاحف الكلاسيكية بإطار ثلاثي وجملون مثلث." },
         "orbitDistance": 3.6
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_scholar",
+      "role": "statue",
+      "anchor": "doorway_flank_l",
+      "lod0": "themes/grand-gallery/models/gg_scholar_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_scholar_lod1.glb",
+      "scale": 0.94,
+      "smallRoomScale": 0.78,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.48, 0.88, 0.50],
+      "inspectable": {
+        "name": { "en": "Seated Marble Scholar with Folio", "ar": "تمثال العالم الرخامي الجالس مع كتاب" },
+        "note": { "en": "Inspired by Enlightenment-era library and museum sculptures honoring historians, writers, and public learning.", "ar": "مستوحى من تماثيل المكتبات والمتاحف في عصر التنوير التي تكرّم العلماء والأدباء." },
+        "orbitDistance": 2.5
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_horse_rider",
+      "role": "statue",
+      "anchor": "doorway_flank_r",
+      "lod0": "themes/grand-gallery/models/gg_horse_rider_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_horse_rider_lod1.glb",
+      "scale": 0.92,
+      "smallRoomScale": 0.74,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.40, 1.15, 0.74],
+      "inspectable": {
+        "name": { "en": "Bronze Equestrian Statue", "ar": "تمثال الفارس والحصان البرونزي" },
+        "note": { "en": "Inspired by classical European bronze equestrian gallery studies mounted on veined marble pedestals.", "ar": "مستوحى من منحوتات الفرسان البرونزية الكلاسيكية المعروضة على قواعد رخامية في القاعات الأوروبية." },
+        "orbitDistance": 2.8
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
       "id": "gg_bust_a",
       "role": "statue",
-      "anchor": "doorway_flank_l",
+      "anchor": "corner",
       "lod0": "themes/grand-gallery/models/gg_bust_a_lod0.glb",
       "lod1": "themes/grand-gallery/models/gg_bust_a_lod1.glb",
       "scale": 1.0,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.30, 0.85, 0.30],
+      "colliderHalfExtents": [0.30, 0.88, 0.30],
       "inspectable": {
-        "name": { "en": "Classical Marble Bust (A)", "ar": "تمثال نصفي رخامي (أ)" },
-        "note": { "en": "Inspired by neoclassical gallery portrait busts resting on fluted marble pedestals.", "ar": "مستوحى من التماثيل النصفية الكلاسيكية على قواعد رخامية مخددة." },
+        "name": { "en": "Classical Marble Portrait Bust", "ar": "تمثال نصفي رخامي كلاسيكي" },
+        "note": { "en": "Inspired by 18th-century European portrait busts displayed along public picture gallery wings.", "ar": "مستوحى من التماثيل النصفية الكلاسيكية المعروضة في أجنحة المعارض الأوروبية." },
         "orbitDistance": 2.1
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
@@ -266,16 +300,64 @@
     {
       "id": "gg_bust_b",
       "role": "statue",
-      "anchor": "doorway_flank_r",
+      "anchor": "corner",
       "lod0": "themes/grand-gallery/models/gg_bust_b_lod0.glb",
       "lod1": "themes/grand-gallery/models/gg_bust_b_lod1.glb",
       "scale": 1.0,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.30, 0.85, 0.30],
+      "colliderHalfExtents": [0.30, 0.88, 0.30],
       "inspectable": {
-        "name": { "en": "Bearded Scholar Bust (B)", "ar": "تمثال نصفي لعالم ملتحٍ (ب)" },
-        "note": { "en": "Inspired by nineteenth-century museum casts displayed along grand enfilade galleries.", "ar": "مستوحى من تماثيل القاعات الكلاسيكية المعروضة على جانبي الممرات." },
+        "name": { "en": "Bearded Scholar Rose-Marble Bust", "ar": "تمثال نصفي لعالم من الرخام الوردي" },
+        "note": { "en": "Inspired by neoclassical European salon casts crafted in warm rose-veined marble.", "ar": "مستوحى من تماثيل الصالونات الكلاسيكية المنحوتة من الرخام الوردي الدافئ." },
         "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_hound",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_hound_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_hound_lod1.glb",
+      "scale": 0.96,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.32, 0.68, 0.56],
+      "inspectable": {
+        "name": { "en": "White Marble Gallery Hound", "ar": "تمثال كلب الصيد الرخامي" },
+        "note": { "en": "Inspired by 18th-century European estate sculpture pairs carved in white marble with gilded collars.", "ar": "مستوحى من تماثيل الكلاب الرخامية الأوروبية المنحوتة في القرن الثامن عشر." },
+        "orbitDistance": 2.2
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_globe",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_globe_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_globe_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.42, 0.66, 0.42],
+      "inspectable": {
+        "name": { "en": "Library Terrestrial Globe on Stand", "ar": "كرة أرضية نحاسية على حامل جوز" },
+        "note": { "en": "Inspired by 18th-century European library globes set in calibrated brass meridian rings and walnut stands.", "ar": "مستوحاة من الكرات الأرضية التاريخية في المكتبات الأوروبية بحلقات نحاسية وحامل من خشب الجوز." },
+        "orbitDistance": 2.1
+      },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_medal_case",
+      "role": "statue",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_medal_case_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_medal_case_lod1.glb",
+      "scale": 0.95,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.64, 0.64, 0.38],
+      "inspectable": {
+        "name": { "en": "Collector Medallion Display Case", "ar": "خزانة عرض الميداليات التاريخية" },
+        "note": { "en": "Inspired by 19th-century European museum numismatic vitrines displaying commemorative bronze and gold medals on velvet.", "ar": "مستوحاة من خزائن المتاحف الأوروبية في القرن التاسع عشر لعرض الميداليات الذهبية والبرونزية على المخمل." },
+        "orbitDistance": 2.2
       },
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
@@ -314,12 +396,67 @@
       "lod1": "themes/grand-gallery/models/gg_chandelier_lod1.glb",
       "scale": 1.0,
       "yOffset": -1.10,
-      "maxInstances": 4,
+      "maxInstances": 6,
       "inspectable": {
         "name": { "en": "Eight-Arm Brass Chandelier", "ar": "ثريا نحاسية بثماني أذرع" },
         "note": { "en": "Inspired by classic salon chandeliers with scrolled arms, wax tapers, and faceted drops.", "ar": "مستوحاة من ثريات الصالونات الكلاسيكية بأذرع منحنية وبلورات متدلية." },
         "orbitDistance": 2.6
       },
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_console_table",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_console_table_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_console_table_lod1.glb",
+      "scale": 0.94,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.68, 0.56, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_easel",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/grand-gallery/models/gg_easel_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_easel_lod1.glb",
+      "scale": 0.96,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.46, 0.90, 0.36],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_candelabra",
+      "role": "furniture",
+      "anchor": "corner",
+      "lod0": "themes/grand-gallery/models/gg_candelabra_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_candelabra_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 3,
+      "colliderHalfExtents": [0.28, 0.92, 0.28],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_catalog_lectern",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_catalog_lectern_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_catalog_lectern_lod1.glb",
+      "scale": 1.0,
+      "maxInstances": 2,
+      "colliderHalfExtents": [0.34, 0.62, 0.26],
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_picture_light",
+      "role": "small",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_picture_light_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_picture_light_lod1.glb",
+      "scale": 1.0,
+      "yOffset": 2.35,
+      "maxInstances": 3,
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     },
     {
@@ -329,6 +466,17 @@
       "lod0": "themes/grand-gallery/models/gg_stanchion_lod0.glb",
       "lod1": "themes/grand-gallery/models/gg_stanchion_lod1.glb",
       "scale": 1.0,
+      "maxInstances": 3,
+      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+    },
+    {
+      "id": "gg_cornice",
+      "role": "furniture",
+      "anchor": "between_art",
+      "lod0": "themes/grand-gallery/models/gg_cornice_lod0.glb",
+      "lod1": "themes/grand-gallery/models/gg_cornice_lod1.glb",
+      "scale": 0.72,
+      "yOffset": 3.85,
       "maxInstances": 2,
       "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
     }

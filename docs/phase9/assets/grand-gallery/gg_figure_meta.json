@@ -4,23 +4,29 @@
   "asset_class": "hero",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    1.262,
-    1.08,
-    2.6
+    1.049,
+    1.049,
+    2.424
   ],
-  "lod0_tris": 3954,
-  "lod1_tris": 1706,
-  "lod0_kb": 192.1,
-  "lod1_kb": 90.2,
+  "lod0_tris": 28856,
+  "lod1_tris": 9120,
+  "lod0_kb": 382.0,
+  "lod1_kb": 111.0,
   "lod0_webp_quality": 80,
-  "lod1_webp_quality": 80,
-  "budget_max_lod0_tris": 40000,
-  "budget_max_lod1_tris": 10000,
+  "lod1_webp_quality": 24,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
   "budget_max_kb": 450,
-  "budget_max_lod1_kb": 130,
+  "budget_max_lod1_kb": 115,
   "budget_ok": true,
+  "source_materials": [
+    "M_GOLD",
+    "M_MARBLE_WHITE"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_figure_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_figure_closeup.png",
-  "elapsed_s": 8.44,
-  "reference_notes": []
+  "elapsed_s": 10.12,
+  "reference_notes": [
+    "Part 2 + B6.1 standing draped marble woman holding gilded laurel wreath on 0.6 m R4 plinth"
+  ]
 }

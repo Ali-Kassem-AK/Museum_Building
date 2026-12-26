@@ -4,25 +4,31 @@
   "asset_class": "statue",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    0.56,
-    0.56,
-    1.733
+    0.54,
+    0.524,
+    1.739
   ],
-  "lod0_tris": 2668,
-  "lod1_tris": 1152,
-  "lod0_kb": 177.4,
-  "lod1_kb": 70.5,
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 167.4,
+  "lod1_kb": 61.4,
   "lod0_webp_quality": 80,
-  "lod1_webp_quality": 80,
-  "budget_max_lod0_tris": 18000,
-  "budget_max_lod1_tris": 4000,
-  "budget_max_kb": 220,
-  "budget_max_lod1_kb": 72,
+  "lod1_webp_quality": 22,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
   "budget_ok": true,
+  "source_materials": [
+    "M_GOLD",
+    "M_MARBLE_BLACK",
+    "M_MARBLE_ROSE",
+    "M_MARBLE_WHITE"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_bust_b_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_bust_b_closeup.png",
-  "elapsed_s": 7.39,
+  "elapsed_s": 8.68,
   "reference_notes": [
-    "Grand Classic Gallery B6.1 sculpted marble gg_bust_b (original anatomy mesh; external CC0 API unreachable from build host)."
+    "Part 2 + B6.1 bearded scholar bust on fluted pedestal"
   ]
 }

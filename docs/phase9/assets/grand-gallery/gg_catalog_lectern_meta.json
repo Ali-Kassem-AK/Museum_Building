@@ -1,0 +1,33 @@
+{
+  "asset_id": "gg_catalog_lectern",
+  "theme_id": "grand-gallery",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.64,
+    0.52,
+    1.198
+  ],
+  "lod0_tris": 564,
+  "lod1_tris": 564,
+  "lod0_kb": 19.0,
+  "lod1_kb": 19.1,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_LINEN",
+    "M_VELVET_RED",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_catalog_lectern_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\grand-gallery\\gg_catalog_lectern_closeup.png",
+  "elapsed_s": 6.09,
+  "reference_notes": [
+    "Part 2 walnut museum exhibition catalogue lectern"
+  ]
+}

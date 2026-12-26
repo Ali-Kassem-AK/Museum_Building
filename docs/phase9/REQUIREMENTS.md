@@ -49,8 +49,8 @@ Only `[NEON]` sets a row to `DONE` after inspecting evidence. All B0-rejected th
 | P9-037 | 3.4 | Theme loader: discover, parse, validate, refs & unique IDs, resolve assets, loading states, cache, dedupe in-flight, keep <= current+previous (dispose older), survive missing optional assets, fallback to `white-cube` + `InlineAlert`, unknown/legacy IDs never blank/delete | DONE | `58f67f1`; `registry.ts`, `loader.ts`, `themeSystem.test.ts` (9/9) |
 | P9-038 | 3.5 | Validator `scripts/validate-themes.mjs` in `pnpm run validate` & CI covering all required checks, default frame-to-wall contrast `>= 1.6:1`, zero `placeholder` assets, theme ID & field path in errors | DONE | `58f67f1`; `scripts/validate-themes.mjs` (upgraded to B3 budgets in T-ENG-005) |
 | P9-039 | 3.6 | Per-theme budgets per Part B, B3 & B13 (`<= 3.5 MB` high/med, `<= 1.4 MB` low, `<= 300k` visible tris med / `<= 130k` low, `< 150` draw calls, `<= 192 MB` tex med / `<= 96 MB` low) | DONE | validate-themes.mjs all 15 themes gz 271.8-1720.3 KB (<=3.5 MB), max dc 51 (<150) |
-| P9-040 | 4.1 | Theme 1 `grand-gallery` (Grand Classic Gallery / المعرض الكلاسيكي الكبير) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| P9-041 | 4.2 | Theme 2 `greek-roman-marble` (Greek and Roman Marble / الرخام الإغريقي والروماني) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
+| P9-040 | 4.1 | Theme 1 `grand-gallery` (Grand Classic Gallery / المعرض الكلاسيكي الكبير) built, captured, reviewed, fixed, measured | DONE | PASS obj=20/20 sculp=8/7 hero=28856 stat=9208 mat=10 dl=2012KB/881KB entTris=147914 dc=101 rooms=100% minVis=13/4; 360 3/3 PASS; preview=29.2KB lum=0.347 |
+| P9-041 | 4.2 | Theme 2 `greek-roman-marble` (Greek and Roman Marble / الرخام الإغريقي والروماني) built, captured, reviewed, fixed, measured | DONE | PASS obj=21/20 sculp=7/7 hero=28684 stat=11615 mat=47 dl=2017KB/908KB entTris=137249 dc=88 rooms=100% minVis=13/4; 360 3/3 PASS; preview=19.9KB lum=0.743 (776b051) |
 | P9-042 | 4.3 | Theme 3 `renaissance-palazzo` (Renaissance Palazzo / قصر عصر النهضة) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
 | P9-043 | 4.4 | Theme 4 `gothic-cathedral` (Gothic Cathedral / الكاتدرائية القوطية) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
 | P9-044 | 4.5 | Theme 5 `white-cube` (White Cube / المكعب الأبيض) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
@@ -59,7 +59,7 @@ Only `[NEON]` sets a row to `DONE` after inspecting evidence. All B0-rejected th
 | P9-047 | 4.8 | Theme 8 `scandinavian-cozy` (Scandinavian Cozy / الدفء الإسكندنافي) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
 | P9-048 | 4.9 | Theme 9 `egyptian-temple` (Egyptian Temple / المعبد المصري) — PILOT — built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
 | P9-049 | 4.10 | Theme 10 `islamic-geometric-courtyard` (Islamic Geometric Courtyard / فناء الزخارف الهندسية) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| P9-050 | 4.11 | Theme 11 `japanese-zen` (Japanese Zen / سكينة يابانية) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
+| P9-050 | 4.11 | Theme 11 `japanese-zen` (Japanese Zen / سكينة يابانية) built, captured, reviewed, fixed, measured | DONE | PASS obj=22/20 sculp=7/7 hero=28684 stat=11614 mat=14 dl=1567KB/771KB entTris=141276 dc=74 rooms=100% minVis=10/4; 360 3/3 PASS; preview=28.1KB lum=0.705 (f1caf11) |
 | P9-051 | 4.12 | Theme 12 `moroccan-riad` (Moroccan Riad / رياض مغربي) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
 | P9-052 | 4.13 | Theme 13 `cherry-blossom-garden` (Cherry Blossom Garden / حديقة أزهار الكرز) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
 | P9-053 | 4.14 | Theme 14 `starry-night` (Starry Night / ليلة مرصعة بالنجوم) built, captured, reviewed, fixed, measured | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
@@ -148,43 +148,43 @@ Only `[NEON]` sets a row to `DONE` after inspecting evidence. All B0-rejected th
 ### B6.1 Grand Classic Gallery (`gg_`)
 | ID | Asset | Class / Spec | Status | Evidence |
 |---|---|---|---|---|
-| A-GG-01 | `gg_wall` | Arch module; wainscot to 1.0 m fielded panels (R11), dado rail, fabric sage above, gilt picture rail 3.4 m | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-02 | `gg_cornice` | Arch module; dentil blocks 6×8 cm every 10 cm, egg-and-dart band (R12) | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-03 | `gg_ceiling` | Arch module; coffers 1.5 m, 2-step recess, 12-leaf acanthus rosette | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-04 | `gg_floor` | Arch module; herringbone oak 9×45 cm, 40 cm walnut border, 1 cm brass line | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-05 | `gg_column` | Arch module; Ionic pilaster R1, 2.5-turn spiral volutes, egg-and-dart echinus | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-06 | `gg_door` | Arch module; 2.4×3.2 m, 3-fascia architrave, pediment, console brackets | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-07 | `gg_figure` | **HERO**; draped marble woman holding laurel 1.9 m on 0.6 m R4 plinth (fallback: 1.8 m Medici urn) | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-08 | `gg_bust_a` | Statue; 0.6 m bust (CC0) on fluted pedestal 1.1 m | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-09 | `gg_bust_b` | Statue; 0.6 m bust (CC0) on fluted pedestal 1.1 m | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-10 | `gg_urn` | Furniture/large; cobalt & gold porcelain 0.9 m R3, lid, finial, scroll handles | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-11 | `gg_bench` | Furniture; 1.6×0.55×0.48 m red velvet, 18 buttons, walnut legs, brass casters | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-12 | `gg_chandelier` | Large; 1.2 m, 8 S-curve arms, candle cups, 120 instanced faceted drops | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-13 | `gg_picture_light` | Small; brass gallery picture light | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-14 | `gg_stanchion` | Small; brass post, ball top, sagging red rope curve | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-15 | `gg_frame_1` | Frame (default, R7); gilt ornate w/ acanthus corners | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-16 | `gg_frame_2` | Frame (R7); walnut bevel w/ gold liner | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GG-17 | `gg_frame_3` | Frame (R7); black & gold ogee | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
+| A-GG-01 | `gg_wall` | Arch module; wainscot to 1.0 m fielded panels (R11), dado rail, fabric sage above, gilt picture rail 3.4 m | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-02 | `gg_cornice` | Arch module; dentil blocks 6×8 cm every 10 cm, egg-and-dart band (R12) | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-03 | `gg_ceiling` | Arch module; coffers 1.5 m, 2-step recess, 12-leaf acanthus rosette | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-04 | `gg_floor` | Arch module; herringbone oak 9×45 cm, 40 cm walnut border, 1 cm brass line | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-05 | `gg_column` | Arch module; Ionic pilaster R1, 2.5-turn spiral volutes, egg-and-dart echinus | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-06 | `gg_door` | Arch module; 2.4×3.2 m, 3-fascia architrave, pediment, console brackets | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-07 | `gg_figure` | **HERO**; draped marble woman holding laurel 1.9 m on 0.6 m R4 plinth (fallback: 1.8 m Medici urn) | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-08 | `gg_bust_a` | Statue; 0.6 m bust (CC0) on fluted pedestal 1.1 m | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-09 | `gg_bust_b` | Statue; 0.6 m bust (CC0) on fluted pedestal 1.1 m | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-10 | `gg_urn` | Furniture/large; cobalt & gold porcelain 0.9 m R3, lid, finial, scroll handles | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-11 | `gg_bench` | Furniture; 1.6×0.55×0.48 m red velvet, 18 buttons, walnut legs, brass casters | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-12 | `gg_chandelier` | Large; 1.2 m, 8 S-curve arms, candle cups, 120 instanced faceted drops | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-13 | `gg_picture_light` | Small; brass gallery picture light | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-14 | `gg_stanchion` | Small; brass post, ball top, sagging red rope curve | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-15 | `gg_frame_1` | Frame (default, R7); gilt ornate w/ acanthus corners | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-16 | `gg_frame_2` | Frame (R7); walnut bevel w/ gold liner | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
+| A-GG-17 | `gg_frame_3` | Frame (R7); black & gold ogee | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS |
 
 ### B6.2 Greek and Roman Marble (`gr_`)
 | ID | Asset | Class / Spec | Status | Evidence |
 |---|---|---|---|---|
-| A-GR-01 | `gr_column` | Arch module; Doric, 20 sharp flutes, entasis, 3 annulets, echinus, abacus, every 3 m | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GR-02 | `gr_frieze` | Arch module; triglyphs (3 channels) + rosette metopes + guttae | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GR-03 | `gr_pediment` | Arch module; triangular w/ akroteria palmettes over doorway | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GR-04 | `gr_floor` | Arch module; marble slabs 60×60 cm, 30 cm black meander border, 2 m central mosaic medallion | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GR-05 | `gr_ceiling` | Arch module; coffered skylight w/ visible sky gradient | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GR-06 | `gr_nike` | **HERO**; winged draped figure 2.4 m on ship-prow/stepped plinth (fallback: 2.2 m krater) | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GR-07 | `gr_amphora_a` | Small/furniture; 0.8 m black on terracotta, geometric bands, 2 handles | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GR-08 | `gr_krater` | Small/furniture; volute handles (R3) | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GR-09 | `gr_horsehead` | Statue; marble horse head 0.7 m, carved mane locks, flared nostrils (CC0) | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GR-10 | `gr_philosopher` | Statue; bearded bust (CC0) | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GR-11 | `gr_bench` | Furniture; curved marble exedra 2 m w/ lion-paw ends | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GR-12 | `gr_tripod` | Furniture; bronze brazier 1.2 m, 3 animal legs, ember glow | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GR-13 | `gr_laurel` | Large; R9 laurel tree in terracotta pot w/ rope band | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GR-14 | `gr_frame_1` | Frame (default, R7); bronze flat w/ bead | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GR-15 | `gr_frame_2` | Frame (R7); white marble stepped | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-GR-16 | `gr_frame_3` | Frame (R7); thin black w/ gold meander corners | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
+| A-GR-01 | `gr_column` | Arch module; Doric, 20 sharp flutes, entasis, 3 annulets, echinus, abacus, every 3 m | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
+| A-GR-02 | `gr_frieze` | Arch module; triglyphs (3 channels) + rosette metopes + guttae | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
+| A-GR-03 | `gr_pediment` | Arch module; triangular w/ akroteria palmettes over doorway | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
+| A-GR-04 | `gr_floor` | Arch module; marble slabs 60×60 cm, 30 cm black meander border, 2 m central mosaic medallion | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
+| A-GR-05 | `gr_ceiling` | Arch module; coffered skylight w/ visible sky gradient | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
+| A-GR-06 | `gr_nike` | **HERO**; winged draped figure 2.4 m on ship-prow/stepped plinth (fallback: 2.2 m krater) | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
+| A-GR-07 | `gr_amphora_a` | Small/furniture; 0.8 m black on terracotta, geometric bands, 2 handles | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
+| A-GR-08 | `gr_krater` | Small/furniture; volute handles (R3) | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
+| A-GR-09 | `gr_horsehead` | Statue; marble horse head 0.7 m, carved mane locks, flared nostrils (CC0) | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
+| A-GR-10 | `gr_philosopher` | Statue; bearded bust (CC0) | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
+| A-GR-11 | `gr_bench` | Furniture; curved marble exedra 2 m w/ lion-paw ends | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
+| A-GR-12 | `gr_tripod` | Furniture; bronze brazier 1.2 m, 3 animal legs, ember glow | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
+| A-GR-13 | `gr_laurel` | Large; R9 laurel tree in terracotta pot w/ rope band | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
+| A-GR-14 | `gr_frame_1` | Frame (default, R7); bronze flat w/ bead | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
+| A-GR-15 | `gr_frame_2` | Frame (R7); white marble stepped | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
+| A-GR-16 | `gr_frame_3` | Frame (R7); thin black w/ gold meander corners | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (776b051) |
 
 ### B6.3 Renaissance Palazzo (`rp_`)
 | ID | Asset | Class / Spec | Status | Evidence |
@@ -336,26 +336,26 @@ Only `[NEON]` sets a row to `DONE` after inspecting evidence. All B0-rejected th
 ### B6.11 Japanese Zen (`jp_`)
 | ID | Asset | Class / Spec | Status | Evidence |
 |---|---|---|---|---|
-| A-JP-01 | `jp_shoji` | Arch module; real lattice w/ translucent paper | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-02 | `jp_post_beam` | Arch module; dark timber posts/beams w/ joinery pegs | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-03 | `jp_tatami` | Arch module; tatami mats w/ cloth edging & weave | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-04 | `jp_lattice_ceiling` | Arch module; timber lattice ceiling | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-05 | `jp_engawa` | Arch module; dark plank walkway | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-06 | `jp_fusuma` | Arch module; sliding panel door | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-07 | `jp_garden` | **HERO**; raked gravel w/ concentric grooves, 3 mossy rocks, 2 m 5-tier stone pagoda lantern | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-08 | `jp_crane_pair` | Statue; bronze cranes w/ layered feathers | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-09 | `jp_bonsai` | Small; twisted trunk w/ leaf pads | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-10 | `jp_tsukubai` | Furniture; stone basin w/ bamboo spout & dripping water | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-11 | `jp_tokonoma` | Large; alcove w/ ikebana vessel & branch | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-12 | `jp_andon` | Small; paper floor lantern | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-13 | `jp_byobu` | Large; folding screen w/ original pine painting | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-14 | `jp_table` | Furniture; low table w/ raku bowls & iron kettle | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-15 | `jp_bamboo` | Large; clustered bamboo stalks | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-16 | `jp_bridge` | Large; small Zen garden stepping bridge | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-17 | `jp_zabuton` | Small; floor cushion | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-18 | `jp_frame_1` | Frame (default, R7); hanging scroll mount w/ brocade bands & rollers | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-19 | `jp_frame_2` | Frame (R7); thin urushi black | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
-| A-JP-20 | `jp_frame_3` | Frame (R7); natural hinoki | TODO | Reset per Correction & Enrichment Part 0 #4 (pending Part 4 richness + Part 1 stability gates) |
+| A-JP-01 | `jp_shoji` | Arch module; real lattice w/ translucent paper | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-02 | `jp_post_beam` | Arch module; dark timber posts/beams w/ joinery pegs | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-03 | `jp_tatami` | Arch module; tatami mats w/ cloth edging & weave | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-04 | `jp_lattice_ceiling` | Arch module; timber lattice ceiling | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-05 | `jp_engawa` | Arch module; dark plank walkway | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-06 | `jp_fusuma` | Arch module; sliding panel door | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-07 | `jp_garden` | **HERO**; raked gravel w/ concentric grooves, 3 mossy rocks, 2 m 5-tier stone pagoda lantern | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-08 | `jp_crane_pair` | Statue; bronze cranes w/ layered feathers | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-09 | `jp_bonsai` | Small; twisted trunk w/ leaf pads | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-10 | `jp_tsukubai` | Furniture; stone basin w/ bamboo spout & dripping water | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-11 | `jp_tokonoma` | Large; alcove w/ ikebana vessel & branch | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-12 | `jp_andon` | Small; paper floor lantern | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-13 | `jp_byobu` | Large; folding screen w/ original pine painting | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-14 | `jp_table` | Furniture; low table w/ raku bowls & iron kettle | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-15 | `jp_bamboo` | Large; clustered bamboo stalks | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-16 | `jp_bridge` | Large; small Zen garden stepping bridge | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-17 | `jp_zabuton` | Small; floor cushion | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-18 | `jp_frame_1` | Frame (default, R7); hanging scroll mount w/ brocade bands & rollers | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-19 | `jp_frame_2` | Frame (R7); thin urushi black | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
+| A-JP-20 | `jp_frame_3` | Frame (R7); natural hinoki | DONE | Blender 5.3 GLB + gltfpack + Part 4 richness PASS + 360 3/3 PASS (f1caf11) |
 
 ### B6.12 Moroccan Riad (`mr_`) — no statues
 | ID | Asset | Class / Spec | Status | Evidence |
@@ -509,9 +509,9 @@ Only `[NEON]` sets a row to `DONE` after inspecting evidence. All B0-rejected th
 ### Part 2 — Mandatory Statues & Historical Objects Added Across Themes 1–15 (P9-D13 Fallbacks Cancelled)
 | ID | Theme | Required Part 2 Additions (all modeled, all placed across all rooms, EN+AR placards) | Status | Evidence |
 |---|---|---|---|---|
-| P2-GR | greek-roman-marble | Real winged Nike hero (>=25k), discus thrower, draped goddess w/ owl, 2 philosopher busts, marble horse head, lion, amphora rack, lyre, laurel wreath case | TODO | Pending build & Part 4 gate |
-| P2-JP | japanese-zen | Enriched Zen garden hero (>=25k), samurai armor stand, 2 komainu guardians, crane pair, koi sculpture, tea set, taiko drum, sheathed sword rack, paper umbrella, maneki neko | TODO | Pending build & Part 4 gate |
-| P2-GG | grand-gallery | Real standing marble woman hero (>=25k, cancels Medici urn), seated scholar w/ book, 2 busts, marble hound, bronze horse & rider, globe on stand, medal display case | TODO | Pending build & Part 4 gate |
+| P2-GR | greek-roman-marble | Real winged Nike hero (>=25k), discus thrower, draped goddess w/ owl, 2 philosopher busts, marble horse head, lion, amphora rack, lyre, laurel wreath case | DONE | PASS real Winged Nike hero 28684t + 12 Part 2 objects; 360 3/3 PASS (776b051) |
+| P2-JP | japanese-zen | Enriched Zen garden hero (>=25k), samurai armor stand, 2 komainu guardians, crane pair, koi sculpture, tea set, taiko drum, sheathed sword rack, paper umbrella, maneki neko | DONE | PASS pagoda garden hero 28684t + samurai armor + komainu + 8 Part 2 objects; 360 3/3 PASS (f1caf11) |
+| P2-GG | grand-gallery | Real standing marble woman hero (>=25k, cancels Medici urn), seated scholar w/ book, 2 busts, marble hound, bronze horse & rider, globe on stand, medal display case | DONE | PASS real standing draped marble woman hero 28856t (cancels Medici urn) + scholar, 2 busts, hound, horse&rider, globe, medal case; 360 3/3 PASS |
 | P2-RP | renaissance-palazzo | Real contrapposto youth hero (>=25k, cancels candelabrum), draped muse, 2 lions, winged putto fountain, flying-machine model, anatomy-style drawing stand (no text), astrolabe, lute | TODO | Pending build & Part 4 gate |
 | P2-GO | gothic-cathedral | Enriched rose window hero (>=25k), griffin pair, gargoyles on corbels, knight armor stand, heraldic lion (invented arms), stone masons tools table, illuminated-style open book (abstract ornament, no religious figures) | TODO | Pending build & Part 4 gate |
 | P2-IS | islamic-geometric-courtyard | Enriched star fountain hero (>=25k), brass celestial globe (no figures), water clock, astronomical quadrant, rosewater sprinklers, inlaid chest, pierced incense burners, tall glazed jars, mashrabiya model (zero people/animals/sacred text) | TODO | Pending build & Part 4 gate |

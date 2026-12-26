@@ -15,12 +15,14 @@ if str(THIS_DIR) not in sys.path:
 import arch
 import hero_statues
 import props_frames
+import enrich_part2
 
 
 def main() -> None:
     arch.main()
     hero_statues.main()
     props_frames.main()
+    enrich_part2.main()
 
 
 if __name__ == "__main__":
