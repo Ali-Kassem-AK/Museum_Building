@@ -5,30 +5,30 @@
     {
       "themeId": "japanese-zen",
       "category": "cultural",
-      "previewKB": 14.5,
-      "meanWallLuminance": 0.71,
+      "previewKB": 28.1,
+      "meanWallLuminance": 0.705,
       "heroPlaced": true,
       "heroInFrustum": true,
-      "glbExpected": 10,
-      "glbLoaded": 10,
+      "glbExpected": 22,
+      "glbLoaded": 22,
       "glbFailed": 0,
       "desktop": {
-        "drawCalls": 17,
-        "triangles": 8932,
-        "textures": 47,
-        "geometries": 26,
-        "heapMB": 15.4,
-        "avgFps": 3,
+        "drawCalls": 22,
+        "triangles": 81792,
+        "textures": 71,
+        "geometries": 39,
+        "heapMB": 14.5,
+        "avgFps": 2,
         "propsPlaced": 0,
-        "propColliders": 14
+        "propColliders": 34
       },
       "phone": {
         "tier": "low",
-        "drawCalls": 16,
-        "triangles": 8674,
-        "textures": 18,
-        "heapMB": 15.4,
-        "avgFps": 4
+        "drawCalls": 18,
+        "triangles": 22856,
+        "textures": 21,
+        "heapMB": 14.5,
+        "avgFps": 5
       }
     }
   ],

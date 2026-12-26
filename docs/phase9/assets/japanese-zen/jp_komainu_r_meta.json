@@ -1,0 +1,31 @@
+{
+  "asset_id": "jp_komainu_r",
+  "theme_id": "japanese-zen",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.661,
+    0.821,
+    1.422
+  ],
+  "lod0_tris": 11616,
+  "lod1_tris": 3456,
+  "lod0_kb": 151.6,
+  "lod1_kb": 61.8,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 30,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": true,
+  "source_materials": [
+    "M_LIMESTONEjp_stone"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_komainu_r_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\japanese-zen\\jp_komainu_r_closeup.png",
+  "elapsed_s": 9.73,
+  "reference_notes": [
+    "Part 2 right carved stone guardian komainu lion-dog on temple pedestal"
+  ]
+}

@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-26T00:38:00.297Z",
+  "checkedAt": "2026-12-26T00:45:13.311Z",
   "gates": {
     "minUniqueModeledObjects": 20,
     "minSculptures": 7,
@@ -16,21 +16,21 @@
   "engineMeasured": true,
   "reports": [
     {
-      "themeId": "greek-roman-marble",
+      "themeId": "japanese-zen",
       "passed": true,
-      "uniqueModeledObjects": 21,
+      "uniqueModeledObjects": 22,
       "sculptureCount": 7,
       "minHeroLod0Tris": 28684,
-      "minStatueLod0Tris": 11615,
-      "distinctMaterials": 47,
+      "minStatueLod0Tris": 11614,
+      "distinctMaterials": 14,
       "missingPlacards": [],
       "duplicateGlbs": [],
-      "downloadHighKB": 2016.7,
-      "downloadLowKB": 908.4,
-      "entranceTrisMed": 137249,
-      "entranceDrawCalls": 88,
+      "downloadHighKB": 1567.4,
+      "downloadLowKB": 770.5,
+      "entranceTrisMed": 141276,
+      "entranceDrawCalls": 74,
       "roomsCoveredPct": 100,
-      "minObjectsVisibleAnyPoint": 13,
+      "minObjectsVisibleAnyPoint": 10,
       "failures": []
     }
   ]

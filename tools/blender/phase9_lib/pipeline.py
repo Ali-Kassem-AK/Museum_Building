@@ -388,13 +388,21 @@ def _pack_glb_with_gltfpack(glb_path: Path) -> float:
             orig_sz = os.path.getsize(glb_path)
             new_sz = os.path.getsize(packed)
             if new_sz > 0 and new_sz < orig_sz:
-                os.replace(packed, glb_path)
-            else:
-                packed.unlink(missing_ok=True)
-        else:
-            packed.unlink(missing_ok=True)
+                for attempt in range(8):
+                    try:
+                        os.replace(packed, glb_path)
+                        break
+                    except OSError:
+                        time.sleep(0.10 * (attempt + 1))
     except Exception:
-        packed.unlink(missing_ok=True)
+        pass
+    finally:
+        for attempt in range(4):
+            try:
+                packed.unlink(missing_ok=True)
+                break
+            except OSError:
+                time.sleep(0.08)
     return os.path.getsize(glb_path) / 1024.0
 
 
