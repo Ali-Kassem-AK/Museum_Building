@@ -106,6 +106,7 @@ export const ThemeSkyDome = memo(function ThemeSkyDome({
       scale={[domeRadius, domeRadius, domeRadius]}
       geometry={geom}
       material={mat}
+      // Justified exception (Part 1.3): inverted sky dome surrounds the camera at all headings.
       frustumCulled={false}
     />
   );
@@ -139,14 +140,17 @@ export const ThemeParticlesLayer = memo(function ThemeParticlesLayer({
   );
   const primarySpec = activeSpecs[0] ?? null;
 
-  const qCfg = getQualityTierConfig(qualityTier);
+  const initialTierRef = useRef<QualityTier>(qualityTier);
+  const qCfg = getQualityTierConfig(initialTierRef.current);
+  // Part 1.2 #7: Adaptive quality step-down may pause motion or lower resolution,
+  // but must NEVER remove or change InstancedMesh object counts mid-session.
   const count = useMemo(() => {
     if (!primarySpec) return 0;
-    if (qualityTier === "low" && typeof primarySpec.lowEndCount === "number") {
+    if (initialTierRef.current === "low" && typeof primarySpec.lowEndCount === "number") {
       return primarySpec.lowEndCount;
     }
     return Math.min(180, Math.round(primarySpec.count * qCfg.particleScale));
-  }, [primarySpec, qualityTier, qCfg.particleScale]);
+  }, [primarySpec, qCfg.particleScale]);
 
   const seeds = useMemo<ParticleSeed[]>(() => {
     if (!primarySpec || count <= 0) return [];
@@ -198,6 +202,22 @@ export const ThemeParticlesLayer = memo(function ThemeParticlesLayer({
       mat.dispose();
     };
   }, [geom, mat]);
+
+  useEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh || seeds.length === 0) return;
+    const minX = bounds.minX - 1.5;
+    const maxX = bounds.maxX + 1.5;
+    const minZ = bounds.minZ - 1.5;
+    const maxZ = bounds.maxZ + 1.5;
+    const maxY = Math.max(4.0, bounds.maxRoomHeight + 7.5);
+    const box = new THREE.Box3(
+      new THREE.Vector3(minX, -0.5, minZ),
+      new THREE.Vector3(maxX, maxY, maxZ),
+    );
+    mesh.boundingBox = box;
+    mesh.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+  }, [bounds, seeds.length]);
 
   const timeRef = useRef(0);
   useFrame((_state, delta) => {
@@ -252,9 +272,11 @@ export const ThemeParticlesLayer = memo(function ThemeParticlesLayer({
   return (
     <instancedMesh
       key={`${pack.themeId}:${seeds.length}`}
+      name="theme_particles"
       ref={meshRef}
-      args={[geom, mat, seeds.length]}
-      frustumCulled={false}
+      args={[undefined, undefined, seeds.length]}
+      geometry={geom}
+      material={mat}
     />
   );
 });

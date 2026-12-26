@@ -339,7 +339,7 @@ def run_suite(
             host_page.click('[data-testid="creator-next-btn"]')  # -> Look
             host_page.wait_for_selector('[data-testid="step-theme"]', timeout=15000)
             cards_count = host_page.locator('[data-testid^="theme-card-"]').count()
-            assert cards_count == 15, f"Expected 15 themes in live Look picker, got {cards_count}"
+            assert cards_count == 16, f"Expected 16 themes in live Look picker, got {cards_count}"
             host_page.click('[data-testid="theme-card-egyptian-temple"]')
             host_page.click('[data-testid="creator-next-btn"]')  # -> Upload
             host_page.wait_for_selector('input[type="file"]', state="attached", timeout=15000)

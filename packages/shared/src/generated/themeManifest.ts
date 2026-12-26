@@ -1278,6 +1278,115 @@ export const THEME_MANIFEST: readonly ThemeManifestEntry[] = [
     "spotlightColor": "#FFE6B8"
   },
   {
+    "themeId": "ottoman-turkish-palace",
+    "version": "1.0.0",
+    "name": {
+      "en": "Turkish Palace",
+      "ar": "القصر التركي"
+    },
+    "description": {
+      "en": "Ivory stone arches, 16th-century Iznik floral tiles, marble garden fountain, mother-of-pearl walnut, and Bosphorus light.",
+      "ar": "أقواس حجر عاجي وبلاط إزنيك بالزنبق والقرنفل ونافورة رخامية مثمنة وخشب جوز مطعم بالصدف وضوء البوسفور."
+    },
+    "category": "cultural",
+    "tags": [
+      "cultural",
+      "turkey",
+      "turkish",
+      "ottoman",
+      "istanbul",
+      "iznik",
+      "anatolia",
+      "bosphorus",
+      "tulip",
+      "cappadocia",
+      "palace",
+      "marble"
+    ],
+    "tagsAr": [
+      "ثقافي",
+      "تركيا",
+      "تركي",
+      "عثماني",
+      "اسطنبول",
+      "إزنيك",
+      "الأناضول",
+      "قصر",
+      "بوسفور",
+      "توليب"
+    ],
+    "occasions": [
+      "anniversary",
+      "wedding",
+      "eid",
+      "birthday",
+      "custom"
+    ],
+    "palette": {
+      "primary": "#EDE4D3",
+      "secondary": "#1C4E8A",
+      "accent": "#1F8A8C",
+      "wall": "#EDE4D3",
+      "floor": "#DFD4BE",
+      "ceiling": "#1C4E8A",
+      "text": "#231E1A",
+      "background": "#DDE7F0"
+    },
+    "preview": "themes/ottoman-turkish-palace/preview.webp",
+    "layoutPreferences": {
+      "preferredShapes": [
+        "hubSpoke",
+        "rotunda"
+      ],
+      "roomHeight": 4.6,
+      "corridorWidth": 3,
+      "wallSpacingPerArtwork": 2.4,
+      "ceilingStyle": "vaulted",
+      "outdoorFeel": false
+    },
+    "defaultFrameId": "frame_tr_gilt_tulip",
+    "frames": [
+      {
+        "id": "frame_tr_gilt_tulip",
+        "name": {
+          "en": "Gilt Tulip Frame",
+          "ar": "إطار مذهب بالزنبق"
+        },
+        "innerMargin": 0.04,
+        "default": true,
+        "profile": "ornate-carved",
+        "color": "#7D5A22",
+        "accentColor": "#C9A24E",
+        "matColor": "#F7F2E7"
+      },
+      {
+        "id": "frame_tr_iznik_tile",
+        "name": {
+          "en": "Iznik Tile Border",
+          "ar": "إطار بلاط إزنيك"
+        },
+        "innerMargin": 0.04,
+        "profile": "tile-border",
+        "color": "#1C4E8A",
+        "accentColor": "#1F8A8C",
+        "matColor": "#FAF6EE"
+      },
+      {
+        "id": "frame_tr_walnut_pearl",
+        "name": {
+          "en": "Walnut & Mother-of-Pearl",
+          "ar": "جوز مطعم بالصدف"
+        },
+        "innerMargin": 0.038,
+        "profile": "bevel",
+        "color": "#5A3A27",
+        "accentColor": "#F2F0EA",
+        "matColor": "#F7F3EA"
+      }
+    ],
+    "spotlightColor": "#FFEAC4"
+  },
+  {
     "themeId": "cherry-blossom-garden",
     "version": "1.0.0",
     "name": {

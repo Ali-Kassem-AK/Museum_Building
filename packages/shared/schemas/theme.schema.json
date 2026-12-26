@@ -248,7 +248,7 @@
             "height": { "type": "number", "minimum": 0, "maximum": 0.5 }
           }
         },
-        "wainscotHeight": { "type": "number", "minimum": 0, "maximum": 1.3 },
+        "wainscotHeight": { "type": "number", "minimum": 0, "maximum": 1.5 },
         "columnModuleM": { "type": "number", "minimum": 2, "maximum": 6 },
         "furniture": {
           "type": "array",

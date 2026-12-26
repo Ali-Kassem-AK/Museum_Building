@@ -270,15 +270,21 @@ export class WalkController {
    * Cleanly resets player position, facing, pitch, and camera blend when switching
    * between the Phase 1 test room and a generated museum layout.
    */
-  resetPose(pose: { x: number; z: number; yawRad: number; mode?: CameraMode }): WalkStepSnapshot {
+  resetPose(pose: {
+    x: number;
+    z: number;
+    yawRad: number;
+    pitchRad?: number;
+    mode?: CameraMode;
+  }): WalkStepSnapshot {
     this.x = pose.x;
     this.z = pose.z;
     this.cameraYawRad = normalizeAngleRad(pose.yawRad);
-    this.cameraPitchRad = 0;
-    this.characterRotYDeg = normalizeAngleDeg(((this.cameraYawRad + Math.PI) * 180) / Math.PI);
     if (pose.mode) {
       this.cameraMode = pose.mode;
     }
+    this.cameraPitchRad = this.clampPitchForMode(pose.pitchRad ?? 0, this.cameraMode);
+    this.characterRotYDeg = normalizeAngleDeg(((this.cameraYawRad + Math.PI) * 180) / Math.PI);
     this.cameraBlend = this.cameraMode === "third" ? 1 : 0;
     this.smoothedSpringDist = this.thirdPersonDist;
     this.lastSnapshot = this.buildSnapshot(0, false, false, [], [], 0, 0, 0);

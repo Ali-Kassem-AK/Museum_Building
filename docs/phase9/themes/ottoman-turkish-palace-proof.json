@@ -1,0 +1,36 @@
+{
+  "seed": 202640,
+  "photoCount": 40,
+  "metrics": [
+    {
+      "themeId": "ottoman-turkish-palace",
+      "category": "cultural",
+      "previewKB": 47.6,
+      "meanWallLuminance": 0.631,
+      "heroPlaced": true,
+      "heroInFrustum": true,
+      "glbExpected": 25,
+      "glbLoaded": 25,
+      "glbFailed": 0,
+      "desktop": {
+        "drawCalls": 33,
+        "triangles": 83198,
+        "textures": 85,
+        "geometries": 58,
+        "heapMB": 16.3,
+        "avgFps": 2,
+        "propsPlaced": 15,
+        "propColliders": 35
+      },
+      "phone": {
+        "tier": "low",
+        "drawCalls": 24,
+        "triangles": 24028,
+        "textures": 25,
+        "heapMB": 13.6,
+        "avgFps": 4
+      }
+    }
+  ],
+  "violations": []
+}

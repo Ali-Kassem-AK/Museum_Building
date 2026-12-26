@@ -170,14 +170,21 @@ export const AvatarFigure = memo(function AvatarFigure({
       {/* 3 instanced rising 3D #8E2F2F heart meshes for the Heart emote (hidden when idle) */}
       {heartParticlesRef && heartAssets && (
         <instancedMesh
+          name="avatar_heart_particles"
           ref={(node) => {
             heartParticlesRef.current = node;
+            if (node) {
+              node.boundingBox = new THREE.Box3(
+                new THREE.Vector3(-1.2, 0.5, -1.2),
+                new THREE.Vector3(1.2, 3.2, 1.2),
+              );
+              node.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.85, 0), 2.0);
+            }
           }}
           args={[undefined, undefined, 3]}
           geometry={heartAssets.geo}
           material={heartAssets.mat}
           visible={false}
-          frustumCulled={false}
         />
       )}
 

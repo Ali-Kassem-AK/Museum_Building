@@ -1,0 +1,48 @@
+{
+  "checkedAt": "2026-12-26T00:30:00.297Z",
+  "target": "http://127.0.0.1:63718",
+  "themeCount": 1,
+  "tiers": [
+    "high",
+    "medium",
+    "low"
+  ],
+  "totalChecks": 3,
+  "passedChecks": 3,
+  "failures": [],
+  "results": [
+    {
+      "tier": "high",
+      "effectiveTier": "high",
+      "themeId": "ottoman-turkish-palace",
+      "glbCount": 74,
+      "minVis360": 74,
+      "maxWalkHidden": 0,
+      "mae360": 3.37,
+      "maeWalk": 3.37,
+      "pass": true
+    },
+    {
+      "tier": "medium",
+      "effectiveTier": "medium",
+      "themeId": "ottoman-turkish-palace",
+      "glbCount": 74,
+      "minVis360": 74,
+      "maxWalkHidden": 0,
+      "mae360": 30.54,
+      "maeWalk": 30.55,
+      "pass": true
+    },
+    {
+      "tier": "low",
+      "effectiveTier": "low",
+      "themeId": "ottoman-turkish-palace",
+      "glbCount": 74,
+      "minVis360": 74,
+      "maxWalkHidden": 0,
+      "mae360": 0,
+      "maeWalk": 0,
+      "pass": true
+    }
+  ]
+}

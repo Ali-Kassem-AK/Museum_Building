@@ -1,0 +1,34 @@
+{
+  "asset_id": "tr_tea",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.68,
+    0.68,
+    0.38
+  ],
+  "lod0_tris": 1516,
+  "lod1_tris": 326,
+  "lod0_kb": 37.8,
+  "lod1_kb": 19.2,
+  "lod0_webp_quality": 68,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 340,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 22,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_BRONZEtr_copper",
+    "M_PORCELAINtr_pearl",
+    "M_TERRACOTTAtr_coral"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_tea_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_tea_closeup.png",
+  "elapsed_s": 6.03,
+  "reference_notes": [
+    "Part 3.4 double-stacked caydanlik teapot, tulip glasses & sugar bowl"
+  ]
+}

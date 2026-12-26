@@ -313,7 +313,30 @@ declare global {
         width: number;
         roomIds: string[];
       }>;
-      setPlayerPose?: (pose: { x: number; z: number; yawRad?: number }) => void;
+      setPlayerPose?: (pose: { x: number; z: number; yawRad?: number; pitchRad?: number }) => void;
+      setGraphicsPreference?: (pref: GraphicsPreference) => void;
+      inspectScene?: () => {
+        cameraPos: [number, number, number];
+        totalMeshes: number;
+        visibleMeshes: Array<{
+          name: string;
+          type: string;
+          count: number;
+          inFrustum: boolean;
+          frustumCulled: boolean;
+          hasBoundingSphere: boolean;
+          sphereRadius: number;
+          triangles: number;
+        }>;
+        glbGroups: Array<{
+          name: string;
+          visible: boolean;
+          scale: number;
+          meshCount: number;
+          inFrustum: boolean;
+          worldDist: number;
+        }>;
+      } | null;
       openArtworkById?: (artworkId: string) => boolean;
       toggleVideoPlay?: (surfaceId: string) => boolean;
       toggleVideoMute?: (surfaceId: string) => boolean;
@@ -2220,14 +2243,130 @@ export function WalkDemo() {
               roomIds: [...d.roomIds],
             }))
           : undefined,
-        setPlayerPose: (pose: { x: number; z: number; yawRad?: number }) => {
+        setPlayerPose: (pose: { x: number; z: number; yawRad?: number; pitchRad?: number }) => {
           const snap = controllerRef.current.resetPose({
             x: pose.x,
             z: pose.z,
             yawRad: pose.yawRad ?? walkStateRef.current.cameraYawRad,
+            pitchRad: pose.pitchRad ?? walkStateRef.current.cameraPitchRad,
             mode: walkStateRef.current.cameraMode,
           });
           walkStateRef.current = snap;
+          const cam = sceneBridgeRef.current?.camera;
+          if (cam) {
+            const camY =
+              captureEyeHeightM != null && snap.cameraMode === "first"
+                ? captureEyeHeightM
+                : snap.cameraPos.y;
+            const dy = camY - snap.cameraPos.y;
+            cam.position.set(snap.cameraPos.x, camY, snap.cameraPos.z);
+            cam.lookAt(snap.cameraLookAt.x, snap.cameraLookAt.y + dy, snap.cameraLookAt.z);
+            cam.updateMatrixWorld(true);
+          }
+        },
+        setGraphicsPreference: handleChangeGraphicsPreference,
+        inspectScene: () => {
+          const bridge = sceneBridgeRef.current;
+          if (!bridge || !bridge.camera) return null;
+          const { scene, camera } = bridge;
+          scene.updateMatrixWorld(true);
+          camera.updateMatrixWorld(true);
+          const frustum = new THREE.Frustum();
+          const projScreen = new THREE.Matrix4().multiplyMatrices(
+            camera.projectionMatrix,
+            camera.matrixWorldInverse,
+          );
+          frustum.setFromProjectionMatrix(projScreen);
+          const visibleMeshes: Array<{
+            name: string;
+            type: string;
+            count: number;
+            inFrustum: boolean;
+            frustumCulled: boolean;
+            hasBoundingSphere: boolean;
+            sphereRadius: number;
+            triangles: number;
+          }> = [];
+          const glbGroups: Array<{
+            name: string;
+            visible: boolean;
+            scale: number;
+            meshCount: number;
+            inFrustum: boolean;
+            worldDist: number;
+          }> = [];
+          let totalMeshes = 0;
+
+          const isHierarchyVisible = (o: THREE.Object3D): boolean => {
+            let cur: THREE.Object3D | null = o;
+            while (cur) {
+              if (!cur.visible) return false;
+              cur = cur.parent;
+            }
+            return true;
+          };
+
+          scene.traverse((obj) => {
+            if (obj.name.startsWith("glb_")) {
+              let meshCount = 0;
+              let anyInFrustum = false;
+              obj.traverse((child) => {
+                if (child instanceof THREE.Mesh && isHierarchyVisible(child)) {
+                  meshCount += 1;
+                  if (!child.frustumCulled || frustum.intersectsObject(child)) {
+                    anyInFrustum = true;
+                  }
+                }
+              });
+              const wp = new THREE.Vector3();
+              obj.getWorldPosition(wp);
+              glbGroups.push({
+                name: obj.name,
+                visible: isHierarchyVisible(obj),
+                scale: Math.round(obj.scale.x * 1000) / 1000,
+                meshCount,
+                inFrustum: anyInFrustum,
+                worldDist: Math.round(wp.distanceTo(camera.position) * 100) / 100,
+              });
+            }
+            if (!(obj instanceof THREE.Mesh)) return;
+            totalMeshes += 1;
+            if (!isHierarchyVisible(obj)) return;
+            const isInst = obj instanceof THREE.InstancedMesh;
+            const count = isInst ? obj.count : 1;
+            const bs = isInst ? obj.boundingSphere : obj.geometry?.boundingSphere;
+            const inFrustum = !obj.frustumCulled || frustum.intersectsObject(obj);
+            const idx = obj.geometry?.index;
+            const pos = obj.geometry?.attributes?.position;
+            const baseTris = idx ? idx.count / 3 : pos ? pos.count / 3 : 0;
+            // Derive a readable name including nearest named ancestor
+            let label = obj.name || "";
+            if (!label) {
+              let p = obj.parent;
+              while (p && !p.name) p = p.parent;
+              label = `${p?.name ?? "scene"}/${obj.type}`;
+            }
+            visibleMeshes.push({
+              name: label,
+              type: isInst ? "InstancedMesh" : "Mesh",
+              count,
+              inFrustum,
+              frustumCulled: obj.frustumCulled,
+              hasBoundingSphere: Boolean(bs),
+              sphereRadius: bs ? Math.round(bs.radius * 100) / 100 : -1,
+              triangles: Math.round(baseTris * count),
+            });
+          });
+          return {
+            cameraPos: [
+              Math.round(camera.position.x * 100) / 100,
+              Math.round(camera.position.y * 100) / 100,
+              Math.round(camera.position.z * 100) / 100,
+            ],
+            totalMeshes,
+            visibleMeshes,
+            glbGroups,
+          };
         },
         ...(artworkBridgeRef.current
           ? {
@@ -2276,7 +2415,7 @@ export function WalkDemo() {
     return () => {
       delete window.__WALK_DIAGNOSTICS__;
     };
-  }, [buildReport, computeHoldHandsContext, handleRespondHoldHands, handleTriggerLocalEmote]);
+  }, [buildReport, captureEyeHeightM, computeHoldHandsContext, handleChangeGraphicsPreference, handleRespondHoldHands, handleTriggerLocalEmote]);
 
   const handleCopy = async () => {
     const ok = await copyText(buildReport());

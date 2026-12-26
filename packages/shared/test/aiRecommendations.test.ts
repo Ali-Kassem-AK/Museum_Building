@@ -250,8 +250,8 @@ describe("Phase 8 — Shared AI Recommendations Contract & Multi-Signal Fallback
     expect(validateModelRecommendationPayload(emojiOnly).ok).toBe(false);
   });
 
-  it("derives all 15 theme IDs from the generated manifest, routes Egyptian/Japanese/Moroccan/Gothic/Art Deco requests, and drops nonexistent IDs (Phase 9 Section 6)", () => {
-    expect(AVAILABLE_THEME_IDS.length).toBe(15);
+  it("derives all 16 theme IDs from the generated manifest, routes Egyptian/Japanese/Moroccan/Turkish/Gothic/Art Deco requests, and drops nonexistent IDs (Phase 9 Section 6)", () => {
+    expect(AVAILABLE_THEME_IDS.length).toBe(16);
     const cases: Array<{ text: string; locale: "en" | "ar"; expected: string }> = [
       { text: "Memories from our trip along the Nile and Luxor Egyptian temple", locale: "en", expected: "egyptian-temple" },
       { text: "متحف عن رحلتنا إلى مصر والأقصر والنيل", locale: "ar", expected: "egyptian-temple" },
@@ -259,6 +259,8 @@ describe("Phase 8 — Shared AI Recommendations Contract & Multi-Signal Fallback
       { text: "ذكريات رحلتنا الهادئة في اليابان وكيوتو", locale: "ar", expected: "japanese-zen" },
       { text: "Warm terracotta courtyard in Marrakech Moroccan riad with lanterns", locale: "en", expected: "moroccan-riad" },
       { text: "متحف عن رحلتنا إلى المغرب ومراكش والزليج", locale: "ar", expected: "moroccan-riad" },
+      { text: "Istanbul Ottoman palace and Iznik tiles in Turkey", locale: "en", expected: "ottoman-turkish-palace" },
+      { text: "ذكريات رحلتنا إلى تركيا واسطنبول وقصر عثماني", locale: "ar", expected: "ottoman-turkish-palace" },
       { text: "Dramatic stone arches and stained-glass gothic cathedral atmosphere", locale: "en", expected: "gothic-cathedral" },
       { text: "Roaring 1920s jazz party with brass and teal art deco glamour", locale: "en", expected: "art-deco" },
     ];

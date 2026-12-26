@@ -1,0 +1,34 @@
+{
+  "asset_id": "tr_dome",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    4.48,
+    4.48,
+    1.528
+  ],
+  "lod0_tris": 3430,
+  "lod1_tris": 795,
+  "lod0_kb": 87.8,
+  "lod1_kb": 32.9,
+  "lod0_webp_quality": 16,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_GLAZE_COBALTtr_cobalt",
+    "M_GLAZE_TURQtr_turq",
+    "M_GOLD",
+    "M_LIMESTONEtr_ivory"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_dome_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_dome_closeup.png",
+  "elapsed_s": 8.91,
+  "reference_notes": [
+    "Part 3.2 shallow Ottoman dome with gilt ribs & 8 drum windows"
+  ]
+}

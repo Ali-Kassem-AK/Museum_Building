@@ -299,7 +299,7 @@ def test_no_emoji_in_fallback_profiles_and_strips_emoji_from_groq_output() -> No
 def test_phase9_manifest_theme_routing_and_nonexistent_id_dropping() -> None:
     from app import AVAILABLE_THEME_IDS
 
-    assert len(AVAILABLE_THEME_IDS) == 15
+    assert len(AVAILABLE_THEME_IDS) == 16
     client = TestClient(create_app(provider=GroqSdkProvider(api_key="")))
 
     cases = [
@@ -309,6 +309,8 @@ def test_phase9_manifest_theme_routing_and_nonexistent_id_dropping() -> None:
         ("ذكريات رحلتنا الهادئة في اليابان وكيوتو", "ar", "japanese-zen"),
         ("Marrakech terracotta courtyard Moroccan riad lanterns", "en", "moroccan-riad"),
         ("متحف عن المغرب ومراكش والزليج", "ar", "moroccan-riad"),
+        ("Istanbul Ottoman palace and Iznik tiles in Turkey", "en", "ottoman-turkish-palace"),
+        ("ذكريات رحلتنا إلى تركيا واسطنبول وقصر عثماني", "ar", "ottoman-turkish-palace"),
         ("Dramatic stone arches and stained glass gothic cathedral", "en", "gothic-cathedral"),
         ("1920s jazz party with brass and teal art deco glamour", "en", "art-deco"),
     ]

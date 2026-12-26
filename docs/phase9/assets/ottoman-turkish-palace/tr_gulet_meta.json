@@ -1,0 +1,35 @@
+{
+  "asset_id": "tr_gulet",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.569,
+    1.455,
+    1.8
+  ],
+  "lod0_tris": 8063,
+  "lod1_tris": 2387,
+  "lod0_kb": 214.1,
+  "lod1_kb": 73.7,
+  "lod0_webp_quality": 24,
+  "lod1_webp_quality": 16,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": false,
+  "source_materials": [
+    "M_BRASS",
+    "M_CEDAR",
+    "M_LIMESTONEtr_ivory",
+    "M_LINEN",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_gulet_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_gulet_closeup.png",
+  "elapsed_s": 13.8,
+  "reference_notes": [
+    "Part 3.4 traditional wooden Turkish sailing gulet model with billowing sails"
+  ]
+}

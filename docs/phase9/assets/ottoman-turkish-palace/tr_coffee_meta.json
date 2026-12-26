@@ -1,0 +1,36 @@
+{
+  "asset_id": "tr_coffee",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.58,
+    0.58,
+    0.169
+  ],
+  "lod0_tris": 960,
+  "lod1_tris": 326,
+  "lod0_kb": 32.9,
+  "lod1_kb": 18.8,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 68,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 340,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 22,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_BRONZEtr_copper",
+    "M_GOLD",
+    "M_PORCELAINtr_pearl",
+    "M_TERRACOTTAtr_coral",
+    "M_VELVET_GREENtr_emerald"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_coffee_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_coffee_closeup.png",
+  "elapsed_s": 5.87,
+  "reference_notes": [
+    "Part 3.4 copper cezve, fincan cups & lidded Turkish delight box"
+  ]
+}

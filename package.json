@@ -14,6 +14,8 @@
     "check:budgets:warn": "node scripts/check-budgets.mjs --warn",
     "check:contrast": "node scripts/check-contrast.mjs",
     "check:lighthouse": "node scripts/run-lighthouse.mjs",
+    "verify:richness": "node scripts/verify-theme-richness.mjs",
+    "test:stability": "node scripts/test-walk-stability-360.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

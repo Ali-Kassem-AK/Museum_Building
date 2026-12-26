@@ -32,6 +32,14 @@ export interface ThemeGlbDiagnostics {
 let sharedLoader: GLTFLoader | null = null;
 const templateCache = new Map<string, THREE.Group>();
 const inflightMap = new Map<string, Promise<THREE.Group>>();
+const activeRefCounts = new Map<string, number>();
+const pendingDisposeKeys = new Set<string>();
+
+export interface AcquiredGlbAsset {
+  group: THREE.Group;
+  cacheKey: string;
+  release: () => void;
+}
 
 const diagByTheme = new Map<
   string,
@@ -82,9 +90,9 @@ export function normalizeGlbUrl(relativePath: string): string {
 }
 
 /**
- * B13 LOD selection policy:
+ * B13 LOD selection policy (backward-compatible threshold helper):
  * - Low tier always stays on LOD1.
- * - Medium / high tiers use LOD0 when within 4.0 m and LOD1 beyond 4.0 m.
+ * - Medium / high tiers use LOD0 when within `lod0ThresholdM` and LOD1 beyond.
  */
 export function selectGlbLod(
   distanceM: number,
@@ -95,6 +103,39 @@ export function selectGlbLod(
   if (forceLod0) return "lod0";
   if (qualityTier === "low") return "lod1";
   return distanceM < lod0ThresholdM ? "lod0" : "lod1";
+}
+
+/**
+ * Part 1.2 hysteresis-stabilized LOD selector:
+ * - Prevents rapid LOD thrashing near the boundary (switches out at 11 m, back at 9 m).
+ * - Low tier uses LOD1 unless forceLod0 (B9 close-up inspection) is active.
+ */
+export function selectGlbLodWithHysteresis(
+  distanceM: number,
+  currentLod: GlbLodLevel,
+  qualityTier: QualityTier,
+  forceLod0 = false,
+  switchOutDistM = 11.0,
+  switchInDistM = 9.0,
+): GlbLodLevel {
+  if (forceLod0) return "lod0";
+  if (qualityTier === "low") return "lod1";
+  if (currentLod === "lod0") {
+    return distanceM > switchOutDistM ? "lod1" : "lod0";
+  }
+  return distanceM < switchInDistM ? "lod0" : "lod1";
+}
+
+export function hasCachedThemeGlbs(themeId: string): boolean {
+  const prefix = `${themeId}::`;
+  for (const key of templateCache.keys()) {
+    if (key.startsWith(prefix) && !pendingDisposeKeys.has(key)) return true;
+  }
+  return false;
+}
+
+export function getGlbRefCount(cacheKey: string): number {
+  return activeRefCounts.get(cacheKey) ?? 0;
 }
 
 export function registerThemeGlbExpected(themeId: string, ids: readonly string[]): void {
@@ -160,6 +201,11 @@ function prepareLoadedTemplate(
     if (!(obj instanceof THREE.Mesh)) return;
     obj.castShadow = false;
     obj.receiveShadow = false;
+    // Part 1.2 #2: always recompute bounds after Meshopt/quantization decode so frustum culling is exact
+    if (obj.geometry instanceof THREE.BufferGeometry) {
+      obj.geometry.computeBoundingBox();
+      obj.geometry.computeBoundingSphere();
+    }
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     const nextMats = mats.map((m) => {
       if (!(m instanceof THREE.Material)) return m;
@@ -186,13 +232,42 @@ function prepareLoadedTemplate(
   return root;
 }
 
-export async function loadThemeGlbAsset(
+function createRefCountedHandle(key: string, template: THREE.Group): AcquiredGlbAsset {
+  pendingDisposeKeys.delete(key);
+  activeRefCounts.set(key, (activeRefCounts.get(key) ?? 0) + 1);
+  const group = template.clone(true);
+  let released = false;
+  return {
+    group,
+    cacheKey: key,
+    release: () => {
+      if (released) return;
+      released = true;
+      const next = Math.max(0, (activeRefCounts.get(key) ?? 1) - 1);
+      if (next === 0) {
+        activeRefCounts.delete(key);
+        if (pendingDisposeKeys.has(key)) {
+          pendingDisposeKeys.delete(key);
+          const grp = templateCache.get(key);
+          if (grp) {
+            disposeObjectSubtree(grp);
+            templateCache.delete(key);
+          }
+        }
+      } else {
+        activeRefCounts.set(key, next);
+      }
+    },
+  };
+}
+
+export async function acquireThemeGlbAsset(
   themeId: string,
   modelId: string,
   lod: GlbLodLevel,
   relativePath: string,
   options: ThemeGlbLoadOptions = {},
-): Promise<THREE.Group> {
+): Promise<AcquiredGlbAsset> {
   const useLambert = Boolean(options.useLambert);
   const key = makeGlbCacheKey(themeId, modelId, lod, useLambert);
   const bucket = getDiagBucket(themeId);
@@ -201,13 +276,13 @@ export async function loadThemeGlbAsset(
   if (cached) {
     bucket.loaded.add(modelId);
     bucket.failed.delete(modelId);
-    return cached.clone(true);
+    return createRefCountedHandle(key, cached);
   }
 
   const inflight = inflightMap.get(key);
   if (inflight) {
     const grp = await inflight;
-    return grp.clone(true);
+    return createRefCountedHandle(key, grp);
   }
 
   const url = normalizeGlbUrl(relativePath);
@@ -233,7 +308,18 @@ export async function loadThemeGlbAsset(
 
   inflightMap.set(key, promise);
   const result = await promise;
-  return result.clone(true);
+  return createRefCountedHandle(key, result);
+}
+
+export async function loadThemeGlbAsset(
+  themeId: string,
+  modelId: string,
+  lod: GlbLodLevel,
+  relativePath: string,
+  options: ThemeGlbLoadOptions = {},
+): Promise<THREE.Group> {
+  const handle = await acquireThemeGlbAsset(themeId, modelId, lod, relativePath, options);
+  return handle.group;
 }
 
 function disposeObjectSubtree(root: THREE.Object3D): void {
@@ -265,15 +351,22 @@ function disposeObjectSubtree(root: THREE.Object3D): void {
 }
 
 /**
- * B13: keeps at most ONE theme's GLB templates in GPU memory by disposing all others.
+ * B13 + Part 1.2 #6: keeps at most ONE theme's GLB templates in GPU memory by disposing all others.
+ * Uses reference counting so resources still mounted in active clones are deferred until release().
  */
 export function disposeThemeGlbCache(keepThemeId?: string): number {
   let evicted = 0;
   for (const [key, grp] of Array.from(templateCache.entries())) {
     const themePrefix = key.split("::")[0];
     if (keepThemeId && themePrefix === keepThemeId) continue;
+    const refs = activeRefCounts.get(key) ?? 0;
+    if (refs > 0) {
+      pendingDisposeKeys.add(key);
+      continue;
+    }
     disposeObjectSubtree(grp);
     templateCache.delete(key);
+    pendingDisposeKeys.delete(key);
     evicted += 1;
   }
   for (const tid of Array.from(diagByTheme.keys())) {

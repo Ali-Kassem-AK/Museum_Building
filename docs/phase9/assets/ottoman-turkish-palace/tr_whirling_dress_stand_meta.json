@@ -1,0 +1,34 @@
+{
+  "asset_id": "tr_whirling_dress_stand",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "statue",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.327,
+    1.327,
+    2.0
+  ],
+  "lod0_tris": 9711,
+  "lod1_tris": 2388,
+  "lod0_kb": 213.7,
+  "lod1_kb": 63.2,
+  "lod0_webp_quality": 44,
+  "lod1_webp_quality": 16,
+  "budget_max_lod0_tris": 16500,
+  "budget_max_lod1_tris": 3600,
+  "budget_max_kb": 215,
+  "budget_max_lod1_kb": 62,
+  "budget_ok": false,
+  "source_materials": [
+    "M_BRASS",
+    "M_LINEN",
+    "M_LINENtr_felt",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_whirling_dress_stand_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_whirling_dress_stand_closeup.png",
+  "elapsed_s": 12.35,
+  "reference_notes": [
+    "Part 3.4 white flowing ceremonial skirt & tall felt hat on walnut stand, no figure"
+  ]
+}

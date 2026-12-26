@@ -16,6 +16,8 @@ from __future__ import annotations
 import json
 import math
 import os
+import shutil
+import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,11 +39,11 @@ class BudgetClass:
 
 
 BUDGET_CLASSES: dict[str, BudgetClass] = {
-    "hero": BudgetClass("hero", 25000, 40000, 10000, 1024, 450, 130),
-    "statue": BudgetClass("statue", 9000, 18000, 4000, 1024, 220, 72),
-    "furniture": BudgetClass("furniture", 2000, 6000, 1200, 512, 90, 40),
-    "small": BudgetClass("small", 600, 2000, 300, 512, 40, 24),
-    "arch": BudgetClass("arch", 500, 3000, 900, 512, 60, 30),
+    "hero": BudgetClass("hero", 26400, 38000, 9500, 1024, 450, 115),
+    "statue": BudgetClass("statue", 8500, 16500, 3600, 1024, 215, 62),
+    "furniture": BudgetClass("furniture", 2200, 5800, 1200, 512, 88, 36),
+    "small": BudgetClass("small", 700, 2000, 340, 512, 40, 22),
+    "arch": BudgetClass("arch", 800, 3000, 900, 512, 60, 28),
 }
 
 
@@ -177,7 +179,7 @@ def _decimate_to_limit(
     return cur
 
 
-def _auto_uv_smart_project(obj: bpy.types.Object, island_margin: float = 0.014) -> None:
+def _auto_uv_smart_project(obj: bpy.types.Object, island_margin: float = 0.014, angle_deg: float = 78.0) -> None:
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
@@ -185,7 +187,7 @@ def _auto_uv_smart_project(obj: bpy.types.Object, island_margin: float = 0.014) 
         obj.data.uv_layers.new(name="UVMap")
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=island_margin, scale_to_bounds=True)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(angle_deg), island_margin=island_margin, scale_to_bounds=True)
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
@@ -345,40 +347,125 @@ def bake_pbr_maps_for_object(
     return baked_mat
 
 
+_GLTFPACK_BIN: str | None | bool = False
+
+
+def _find_gltfpack() -> str | None:
+    global _GLTFPACK_BIN
+    if _GLTFPACK_BIN is not False:
+        return _GLTFPACK_BIN  # type: ignore[return-value]
+    found = shutil.which("gltfpack")
+    if found:
+        _GLTFPACK_BIN = found
+        return found
+    local_app = os.environ.get("LOCALAPPDATA", "")
+    if local_app:
+        dlx_root = Path(local_app) / "pnpm-cache" / "dlx"
+        if dlx_root.is_dir():
+            for cand in dlx_root.glob("**/node_modules/.bin/gltfpack.cmd"):
+                _GLTFPACK_BIN = str(cand)
+                return _GLTFPACK_BIN
+            for cand in dlx_root.glob("**/node_modules/.bin/gltfpack"):
+                _GLTFPACK_BIN = str(cand)
+                return _GLTFPACK_BIN
+    _GLTFPACK_BIN = None
+    return None
+
+
+def _pack_glb_with_gltfpack(glb_path: Path) -> float:
+    """Applies KHR_mesh_quantization + EXT_meshopt_compression via gltfpack (-cc -kn -km) when available."""
+    gp = _find_gltfpack()
+    if not gp:
+        return os.path.getsize(glb_path) / 1024.0
+    packed = glb_path.with_suffix(".packed.glb")
+    try:
+        res = subprocess.run(
+            [gp, "-cc", "-kn", "-km", "-i", str(glb_path), "-o", str(packed)],
+            capture_output=True,
+            timeout=30,
+        )
+        if res.returncode == 0 and packed.is_file():
+            orig_sz = os.path.getsize(glb_path)
+            new_sz = os.path.getsize(packed)
+            if new_sz > 0 and new_sz < orig_sz:
+                os.replace(packed, glb_path)
+            else:
+                packed.unlink(missing_ok=True)
+        else:
+            packed.unlink(missing_ok=True)
+    except Exception:
+        packed.unlink(missing_ok=True)
+    return os.path.getsize(glb_path) / 1024.0
+
+
 def _export_glb_meshopt(obj: bpy.types.Object, out_path: Path, max_kb: int) -> tuple[float, int]:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
 
-    # Step WebP quality down cleanly to satisfy strict B3 KB caps (write to temp + replace for Windows safety)
+    def _collect_baked_images() -> list[bpy.types.Image]:
+        imgs: list[bpy.types.Image] = []
+        seen: set[int] = set()
+        for mat in obj.data.materials:
+            if not mat or not mat.use_nodes:
+                continue
+            for node in mat.node_tree.nodes:
+                if node.type == "TEX_IMAGE" and node.image and id(node.image) not in seen:
+                    seen.add(id(node.image))
+                    imgs.append(node.image)
+        return imgs
+
+    def _try_export(qualities: tuple[int, ...]) -> tuple[float, int]:
+        q_used = qualities[-1]
+        sz = 99999.0
+        for q in qualities:
+            q_used = q
+            bpy.ops.export_scene.gltf(
+                filepath=str(tmp_path),
+                export_format="GLB",
+                use_selection=True,
+                export_apply=True,
+                export_image_format="WEBP",
+                export_image_quality=q,
+                export_meshopt_compression_enable=True,
+                export_meshopt_extension="EXT_meshopt_compression",
+                export_texcoords=True,
+                export_normals=True,
+                export_tangents=False,
+                export_attributes=False,
+                export_materials="EXPORT",
+            )
+            sz = _pack_glb_with_gltfpack(tmp_path)
+            if sz <= max_kb:
+                return sz, q_used
+        return sz, q_used
+
     tmp_path = out_path.with_suffix(".tmp.glb")
-    quality_used = 80
-    for q in (80, 68, 56, 44, 34, 24, 16):
-        quality_used = q
-        bpy.ops.export_scene.gltf(
-            filepath=str(tmp_path),
-            export_format="GLB",
-            use_selection=True,
-            export_apply=True,
-            export_image_format="WEBP",
-            export_image_quality=q,
-            export_meshopt_compression_enable=True,
-            export_meshopt_extension="EXT_meshopt_compression",
-            export_texcoords=True,
-            export_normals=True,
-            export_materials="EXPORT",
-        )
-        size_kb = os.path.getsize(tmp_path) / 1024.0
-        if size_kb <= max_kb:
-            for _ in range(5):
-                try:
-                    os.replace(tmp_path, out_path)
-                    return size_kb, quality_used
-                except OSError:
-                    time.sleep(0.08)
-            os.replace(tmp_path, out_path)
-            return size_kb, quality_used
+    size_kb, quality_used = _try_export((80, 68, 56, 44, 34, 24))
+
+    # If still over KB budget, step down auxiliary/baked image resolution cleanly rather than collapsing WebP quality
+    if size_kb > max_kb:
+        imgs = _collect_baked_images()
+        for target_res in (512, 384, 256):
+            resized_any = False
+            for img in imgs:
+                w, h = img.size[0], img.size[1]
+                if max(w, h) > target_res:
+                    img.scale(target_res, target_res)
+                    try:
+                        img.pack()
+                    except Exception:
+                        pass
+                    resized_any = True
+            if resized_any:
+                size_kb, quality_used = _try_export((68, 54, 42, 30, 22))
+                if size_kb <= max_kb:
+                    break
+
+    if size_kb > max_kb:
+        size_kb, quality_used = _try_export((16,))
+
     for _ in range(5):
         try:
             os.replace(tmp_path, out_path)
@@ -621,6 +708,7 @@ def export_asset_pipeline(
 
     center, size = ground_and_center(obj)
     obj.name = asset_id
+    source_materials = sorted({m.name for m in obj.data.materials if m})
 
     # Render crisp studio proof images from the rich procedural/authored materials FIRST.
     # For downward-facing ceilings, flip temporarily around X so coffers/stars face the studio camera.
@@ -648,9 +736,9 @@ def export_asset_pipeline(
     lod0.data = obj.data.copy()
     lod0.name = f"{asset_id}_LOD0"
     bpy.context.scene.collection.objects.link(lod0)
-    # Keep arch modules richly detailed (near upper B3 limit) so columns/reliefs never look flat!
+    # Keep hero/statue rich (>= lod0_min, safely above Part 4 25k/8k floors) and arch modules crisp!
     # NEVER run dissolve on LOD0 — preserve clean rings, bevels, petals, and sculpted reliefs.
-    lod0_frac = 0.85 if asset_class == "arch" else 0.45
+    lod0_frac = 0.85 if asset_class == "arch" else (0.30 if asset_class == "hero" else (0.45 if asset_class == "statue" else 0.65))
     lod0_target = min(budget.lod0_max, int(budget.lod0_min + (budget.lod0_max - budget.lod0_min) * lod0_frac))
     lod0_tris = _decimate_to_limit(lod0, lod0_target, allow_weld=False, allow_dissolve=False)
 
@@ -791,6 +879,7 @@ def export_asset_pipeline(
             and lod1_kb <= budget.lod1_max_kb
             and lod1_tris <= max(budget.lod1_max, 1400 if asset_class == "arch" else budget.lod1_max)
         ),
+        "source_materials": source_materials,
         "turntable": str(turntable_path),
         "closeup": str(closeup_path),
         "elapsed_s": round(elapsed, 2),

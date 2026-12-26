@@ -18,12 +18,12 @@ ORDER = [
     "grand-gallery", "greek-roman-marble", "renaissance-palazzo", "gothic-cathedral",
     "white-cube", "industrial-loft", "art-deco", "scandinavian-cozy",
     "egyptian-temple", "islamic-geometric-courtyard", "japanese-zen", "moroccan-riad",
-    "cherry-blossom-garden", "starry-night", "cozy-cottage",
+    "ottoman-turkish-palace", "cherry-blossom-garden", "starry-night", "cozy-cottage",
 ]
 
 
 def main() -> None:
-    cols, rows = 5, 3
+    cols, rows = 4, 4
     cw, ch = 260, 560
     pad = 16
     hdr = 34
@@ -59,7 +59,7 @@ def main() -> None:
         sil_draw.text((sx + 4, sy + 8), f"{idx + 1:02d}. {tid}", fill=20)
 
     out_phone = THEMES_DIR / "contact-sheet-phone.png"
-    out_sil = THEMES_DIR / "silhouettes-15.png"
+    out_sil = THEMES_DIR / "silhouettes-16.png"
     sheet.save(out_phone)
     sil_sheet.save(out_sil)
     print(f"WROTE {out_phone} ({out_phone.stat().st_size}B)")

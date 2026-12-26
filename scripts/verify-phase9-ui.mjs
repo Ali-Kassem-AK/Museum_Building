@@ -331,7 +331,7 @@ async function main() {
     console.log(JSON.stringify(report, null, 2));
 
     const anyFail =
-      report.lookPicker.totalThemes !== 15 ||
+      report.lookPicker.totalThemes !== 16 ||
       !report.lookPicker.emptySearchStateShown ||
       !report.themePreviewModal.switchedLive ||
       report.characterCustomizer.savedInWalkOutfit !== "m-long-coat" ||

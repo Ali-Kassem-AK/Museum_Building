@@ -1,0 +1,34 @@
+{
+  "asset_id": "tr_door",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "furniture",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    1.68,
+    0.166,
+    2.55
+  ],
+  "lod0_tris": 2500,
+  "lod1_tris": 795,
+  "lod0_kb": 68.2,
+  "lod1_kb": 35.3,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 80,
+  "budget_max_lod0_tris": 5800,
+  "budget_max_lod1_tris": 1200,
+  "budget_max_kb": 88,
+  "budget_max_lod1_kb": 36,
+  "budget_ok": true,
+  "source_materials": [
+    "M_BRASS",
+    "M_GOLD",
+    "M_PORCELAINtr_pearl",
+    "M_WALNUT"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_door_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_door_closeup.png",
+  "elapsed_s": 7.03,
+  "reference_notes": [
+    "Part 3.2 kundekari walnut double door with mother-of-pearl star inlay"
+  ]
+}

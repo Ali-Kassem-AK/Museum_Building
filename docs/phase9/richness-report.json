@@ -1,0 +1,37 @@
+{
+  "checkedAt": "2026-12-26T00:32:11.390Z",
+  "gates": {
+    "minUniqueModeledObjects": 20,
+    "minSculptures": 7,
+    "minHeroLod0Tris": 25000,
+    "minStatueLod0Tris": 8000,
+    "minEntranceTrisMed": 120000,
+    "maxEntranceTrisMed": 300000,
+    "minDistinctMaterials": 10,
+    "minRoomCoveragePct": 100,
+    "minVisibleObjectsPerSamplePoint": 4,
+    "maxDownloadHighKB": 3584,
+    "maxDownloadLowKB": 1433.6
+  },
+  "engineMeasured": true,
+  "reports": [
+    {
+      "themeId": "ottoman-turkish-palace",
+      "passed": true,
+      "uniqueModeledObjects": 25,
+      "sculptureCount": 9,
+      "minHeroLod0Tris": 25343,
+      "minStatueLod0Tris": 8063,
+      "distinctMaterials": 25,
+      "missingPlacards": [],
+      "duplicateGlbs": [],
+      "downloadHighKB": 1805.4,
+      "downloadLowKB": 825.6,
+      "entranceTrisMed": 170993,
+      "entranceDrawCalls": 102,
+      "roomsCoveredPct": 100,
+      "minObjectsVisibleAnyPoint": 11,
+      "failures": []
+    }
+  ]
+}

@@ -4,11 +4,13 @@ import * as THREE from "three";
 import type { MuseumLayout, ThemeModelAsset, ThemePack } from "@our-museum/shared";
 import { getQualityTierConfig, type QualityTier } from "../../walk/qualityTier.js";
 import {
+  acquireThemeGlbAsset,
   disposeThemeGlbCache,
-  loadThemeGlbAsset,
+  hasCachedThemeGlbs,
   recordThemeGlbLodState,
   registerThemeGlbExpected,
-  selectGlbLod,
+  selectGlbLodWithHysteresis,
+  type AcquiredGlbAsset,
   type GlbLodLevel,
 } from "../runtime/glbAssetLoader.js";
 
@@ -99,7 +101,9 @@ const GlbModelInstance = memo(function GlbModelInstance({
   const { gl, camera } = useThree();
   const groupRef = useRef<THREE.Group>(null);
   const activeLodRef = useRef<GlbLodLevel>("lod1");
-  const fadeRef = useRef(0);
+  const activeHandleRef = useRef<AcquiredGlbAsset | null>(null);
+  const hasRevealedRef = useRef(false);
+  const fadeRef = useRef(1);
   const checkTimerRef = useRef(0);
   const [loadedGroup, setLoadedGroup] = useState<{
     lod: GlbLodLevel;
@@ -111,9 +115,11 @@ const GlbModelInstance = memo(function GlbModelInstance({
     placement.model.role === "arch_column" ||
     placement.model.role === "arch_opening" ||
     placement.model.role === "statue";
-  const lod0Dist = isMajorForm ? 12.0 : 8.0;
-  const [requestedLod, setRequestedLod] = useState<GlbLodLevel>(
-    selectGlbLod(forceLod0 ? 0 : qualityTier === "low" ? 20 : 0, qualityTier, forceLod0, lod0Dist),
+  // Part 1.2 #3: LOD hysteresis (switch out at 11 m / 13 m for hero, switch back in at 9 m / 10.5 m)
+  const switchOutDistM = isMajorForm ? 13.0 : 11.0;
+  const switchInDistM = isMajorForm ? 10.5 : 9.0;
+  const [requestedLod, setRequestedLod] = useState<GlbLodLevel>(() =>
+    forceLod0 ? "lod0" : qualityTier === "low" ? "lod1" : "lod0",
   );
   const useLambert = getQualityTierConfig(qualityTier).useLambertMaterials;
   const reducedMotion = useMemo(
@@ -127,23 +133,43 @@ const GlbModelInstance = memo(function GlbModelInstance({
   useEffect(() => {
     if (forceLod0 && requestedLod !== "lod0") {
       setRequestedLod("lod0");
+    } else if (!forceLod0 && qualityTier === "low" && requestedLod !== "lod1") {
+      setRequestedLod("lod1");
     }
-  }, [forceLod0, requestedLod]);
+  }, [forceLod0, qualityTier, requestedLod]);
+
+  // Release active GPU ref-count handle strictly on component unmount
+  useEffect(() => {
+    return () => {
+      activeHandleRef.current?.release();
+      activeHandleRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     const path = requestedLod === "lod0" ? placement.model.lod0 : placement.model.lod1;
     const maxAniso = gl?.capabilities?.getMaxAnisotropy?.() ?? 4;
-    loadThemeGlbAsset(themeId, placement.model.id, requestedLod, path, {
+    acquireThemeGlbAsset(themeId, placement.model.id, requestedLod, path, {
       maxAnisotropy: maxAniso,
       useLambert,
     })
-      .then((clone) => {
-        if (cancelled) return;
+      .then((handle) => {
+        if (cancelled) {
+          handle.release();
+          return;
+        }
+        const clone = handle.group;
         clone.userData.inspectableModel = placement.model;
         recordThemeGlbLodState(themeId, placement.model.id, requestedLod);
         activeLodRef.current = requestedLod;
-        fadeRef.current = reducedMotion ? 1 : 0.05;
+        if (!hasRevealedRef.current) {
+          hasRevealedRef.current = true;
+          fadeRef.current = reducedMotion ? 1 : 0.05;
+        } else {
+          // Never re-shrink or hide during an LOD swap or quality tier change
+          fadeRef.current = 1;
+        }
         let resolvedScale = placement.scale;
         if (
           placement.fitRoomHeight &&
@@ -159,10 +185,16 @@ const GlbModelInstance = memo(function GlbModelInstance({
             resolvedScale = targetH / nativeH;
           }
         }
+        const prevHandle = activeHandleRef.current;
+        activeHandleRef.current = handle;
         setLoadedGroup({ lod: requestedLod, obj: clone, scale: resolvedScale });
+        // Release previous handle only AFTER the replacement is bound
+        if (prevHandle && prevHandle !== handle) {
+          prevHandle.release();
+        }
       })
       .catch(() => {
-        // Missing optional GLB degrades safely without crashing scene; tracked in diagnostics.failedIds
+        // Missing optional GLB degrades safely; keep existing loadedGroup mounted if already visible
       });
     return () => {
       cancelled = true;
@@ -174,24 +206,33 @@ const GlbModelInstance = memo(function GlbModelInstance({
     if (!grp) return;
     const dt = Math.min(rawDelta, 0.05);
 
-    // 300 ms progressive scale-in ease (zero material mutation / allocation)
+    // 300 ms progressive scale-in ease ONLY on first reveal (never during LOD swap)
     const targetScale = loadedGroup?.scale ?? placement.scale;
     if (fadeRef.current < 1) {
       fadeRef.current = Math.min(1, fadeRef.current + dt / 0.3);
       const ease = 1 - Math.pow(1 - fadeRef.current, 3);
       const s = targetScale * (0.94 + 0.06 * ease);
       grp.scale.setScalar(s);
+    } else if (Math.abs(grp.scale.x - targetScale) > 1e-4) {
+      grp.scale.setScalar(targetScale);
     }
 
-    // Distance-based LOD swap & 28 m culling (checked every 0.25 s)
+    // Distance-based LOD swap with hysteresis (Part 1.2 #3: never hide by distance/direction!)
     checkTimerRef.current += dt;
     if (checkTimerRef.current >= 0.25) {
       checkTimerRef.current = 0;
       const dx = camera.position.x - placement.position[0];
       const dz = camera.position.z - placement.position[2];
       const dist = Math.hypot(dx, dz);
-      grp.visible = forceLod0 || dist <= 28.0;
-      const desired = selectGlbLod(dist, qualityTier, forceLod0, lod0Dist);
+      if (!grp.visible) grp.visible = true;
+      const desired = selectGlbLodWithHysteresis(
+        dist,
+        requestedLod,
+        qualityTier,
+        forceLod0,
+        switchOutDistM,
+        switchInDistM,
+      );
       if (desired !== requestedLod) {
         setRequestedLod(desired);
       }
@@ -248,15 +289,22 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
   onInspectModel,
 }: ThemeGlbLayerProps) {
   const models = useMemo(() => pack.models ?? [], [pack.models]);
-  const [stage, setStage] = useState<1 | 2 | 3>(1);
+  const modelsRef = useRef(models);
+  modelsRef.current = models;
+  const [stage, setStage] = useState<1 | 2 | 3>(() => (hasCachedThemeGlbs(pack.themeId) ? 3 : 1));
 
-  // Evict previous theme GLB cache whenever active theme changes (B13: 1 theme in memory)
+  // Evict previous theme GLB cache whenever active themeId/version changes (B13: 1 theme in memory).
+  // Skip stage-1 unmounting when templates are already cached (e.g. quality tier transition).
   useEffect(() => {
     disposeThemeGlbCache(pack.themeId);
     registerThemeGlbExpected(
       pack.themeId,
-      models.map((m) => m.id),
+      modelsRef.current.map((m) => m.id),
     );
+    if (hasCachedThemeGlbs(pack.themeId)) {
+      setStage(3);
+      return;
+    }
     setStage(1);
     const t2 = window.setTimeout(() => setStage(2), 40);
     const t3 = window.setTimeout(() => setStage(3), 140);
@@ -264,7 +312,7 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
       window.clearTimeout(t2);
       window.clearTimeout(t3);
     };
-  }, [pack.themeId, models]);
+  }, [pack.themeId, pack.version]);
 
   const resolvedPlacements = useMemo(
     () => (placements ? [...placements] : buildFallbackPlacements(layout, pack)),

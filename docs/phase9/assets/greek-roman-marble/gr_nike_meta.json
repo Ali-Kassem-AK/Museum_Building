@@ -4,25 +4,31 @@
   "asset_class": "hero",
   "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
   "dimensions_m": [
-    1.313,
-    1.12,
-    2.228
+    2.438,
+    2.178,
+    2.617
   ],
-  "lod0_tris": 2976,
-  "lod1_tris": 1284,
-  "lod0_kb": 106.9,
-  "lod1_kb": 49.7,
-  "lod0_webp_quality": 80,
+  "lod0_tris": 28684,
+  "lod1_tris": 6303,
+  "lod0_kb": 410.6,
+  "lod1_kb": 113.0,
+  "lod0_webp_quality": 68,
   "lod1_webp_quality": 80,
-  "budget_max_lod0_tris": 40000,
-  "budget_max_lod1_tris": 10000,
+  "budget_max_lod0_tris": 38000,
+  "budget_max_lod1_tris": 9500,
   "budget_max_kb": 450,
-  "budget_max_lod1_kb": 130,
+  "budget_max_lod1_kb": 115,
   "budget_ok": true,
+  "source_materials": [
+    "M_BRONZE",
+    "M_GOLD",
+    "M_MARBLE_WHITE",
+    "M_TRAVERTINE"
+  ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_nike_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\greek-roman-marble\\gr_nike_closeup.png",
-  "elapsed_s": 7.33,
+  "elapsed_s": 14.23,
   "reference_notes": [
-    "Greek and Roman Marble B6.2 asset (gr_nike)."
+    "Part 2 + B6.2 sculpted winged draped Nike figure 2.4 m on carved marble ship-prow plinth"
   ]
 }

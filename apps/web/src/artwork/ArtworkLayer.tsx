@@ -154,16 +154,20 @@ function ArtworkInstancedBoxes({ items, roughness, metalness, useLambert = false
 
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [items]);
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
+  }, [items, geometry, material]);
 
   if (items.length === 0) return null;
 
   return (
     <instancedMesh
       key={items.length}
+      name="artwork_instanced_boxes"
       ref={meshRef}
-      args={[geometry, material, items.length]}
-      frustumCulled={false}
+      args={[undefined, undefined, items.length]}
+      geometry={geometry}
+      material={material}
     />
   );
 }
@@ -226,16 +230,20 @@ function InstancedSpotlightCones({ placed }: { placed: readonly PlacedArtworkSpe
     }
 
     mesh.instanceMatrix.needsUpdate = true;
-  }, [coneItems]);
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
+  }, [coneItems, geometry, material]);
 
   if (coneItems.length === 0) return null;
 
   return (
     <instancedMesh
       key={coneItems.length}
+      name="artwork_spotlight_cones"
       ref={meshRef}
-      args={[geometry, material, coneItems.length]}
-      frustumCulled={false}
+      args={[undefined, undefined, coneItems.length]}
+      geometry={geometry}
+      material={material}
     />
   );
 }

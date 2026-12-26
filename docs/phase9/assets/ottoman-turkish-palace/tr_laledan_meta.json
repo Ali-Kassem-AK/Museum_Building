@@ -1,0 +1,35 @@
+{
+  "asset_id": "tr_laledan",
+  "theme_id": "ottoman-turkish-palace",
+  "asset_class": "small",
+  "device": "GPU:OPTIX:NVIDIA GeForce RTX 3050 Laptop GPU",
+  "dimensions_m": [
+    0.47,
+    0.19,
+    0.711
+  ],
+  "lod0_tris": 1016,
+  "lod1_tris": 325,
+  "lod0_kb": 39.1,
+  "lod1_kb": 21.3,
+  "lod0_webp_quality": 80,
+  "lod1_webp_quality": 56,
+  "budget_max_lod0_tris": 2000,
+  "budget_max_lod1_tris": 340,
+  "budget_max_kb": 40,
+  "budget_max_lod1_kb": 22,
+  "budget_ok": true,
+  "source_materials": [
+    "M_FOLIAGE",
+    "M_GLAZE_COBALTtr_cobalt",
+    "M_GLAZE_TURQtr_turq",
+    "M_GOLD",
+    "M_TERRACOTTAtr_coral"
+  ],
+  "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_laledan_turntable.png",
+  "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\ottoman-turkish-palace\\tr_laledan_closeup.png",
+  "elapsed_s": 5.89,
+  "reference_notes": [
+    "Part 3.4 tall narrow-necked Iznik tulip vases with single tulips"
+  ]
+}

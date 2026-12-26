@@ -65,16 +65,20 @@ function InstancedBoxLayer({
     if (mesh.instanceColor) {
       mesh.instanceColor.needsUpdate = true;
     }
-  }, [items]);
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
+  }, [items, geometry, material]);
 
   if (items.length === 0) return null;
 
   return (
     <instancedMesh
       key={items.length}
+      name="layout_instanced_boxes"
       ref={meshRef}
-      args={[geometry, material, items.length]}
-      frustumCulled={false}
+      args={[undefined, undefined, items.length]}
+      geometry={geometry}
+      material={material}
     />
   );
 }
@@ -111,6 +115,7 @@ export const GeneratedLayoutGeometry = memo(function GeneratedLayoutGeometry({
   if (themePack) {
     return (
       <ThemedMuseumScene
+        key={`${themePack.themeId}:${themePack.version}`}
         layout={layout}
         pack={themePack}
         occupiedSlotIds={occupiedSlotIds}

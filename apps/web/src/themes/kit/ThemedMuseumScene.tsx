@@ -34,7 +34,13 @@ import { buildThemeTextureBundle } from "./textures.js";
  * - Explicit GPU disposal of every geometry, material, and canvas texture on unmount/change.
  */
 
+const sharedRoomEnvByRenderer = new WeakMap<
+  THREE.WebGLRenderer,
+  { envRT: THREE.WebGLRenderTarget; refCount: number }
+>();
+
 function InstancedTexturedBoxes({
+  name = "inst_boxes",
   items,
   map,
   color = "#ffffff",
@@ -45,6 +51,7 @@ function InstancedTexturedBoxes({
   aoBandFrac = 0.075,
   aoDarkenAmount = 0.18,
 }: {
+  name?: string;
   items: readonly BoxInstanceSpec[];
   map?: THREE.Texture | null;
   color?: string;
@@ -98,27 +105,31 @@ function InstancedTexturedBoxes({
     }
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
   }, [items, geometry, material]);
 
   if (items.length === 0) return null;
   return (
     <instancedMesh
       key={items.length}
+      name={name}
       ref={meshRef}
       args={[undefined, undefined, items.length]}
       geometry={geometry}
       material={material}
-      frustumCulled={false}
     />
   );
 }
 
 function InstancedArchPieces({
+  name = "inst_arch",
   items,
   roughness = 0.65,
   metalness = 0.12,
   useLambert = false,
 }: {
+  name?: string;
   items: readonly ArchPieceSpec[];
   roughness?: number;
   metalness?: number;
@@ -158,27 +169,31 @@ function InstancedArchPieces({
     }
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
   }, [items, geometry, material]);
 
   if (items.length === 0) return null;
   return (
     <instancedMesh
       key={items.length}
+      name={name}
       ref={meshRef}
       args={[undefined, undefined, items.length]}
       geometry={geometry}
       material={material}
-      frustumCulled={false}
     />
   );
 }
 
 function InstancedCylinders({
+  name = "inst_cylinders",
   items,
   roughness = 0.72,
   metalness = 0.08,
   useLambert = false,
 }: {
+  name?: string;
   items: readonly CylinderInstanceSpec[];
   roughness?: number;
   metalness?: number;
@@ -218,26 +233,30 @@ function InstancedCylinders({
     }
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
   }, [items, geometry, material]);
 
   if (items.length === 0) return null;
   return (
     <instancedMesh
       key={items.length}
+      name={name}
       ref={meshRef}
       args={[undefined, undefined, items.length]}
       geometry={geometry}
       material={material}
-      frustumCulled={false}
     />
   );
 }
 
 function InstancedSpheres({
+  name = "inst_spheres",
   items,
   roughness = 0.85,
   useLambert = false,
 }: {
+  name?: string;
   items: readonly SphereInstanceSpec[];
   roughness?: number;
   useLambert?: boolean;
@@ -276,26 +295,30 @@ function InstancedSpheres({
     }
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
   }, [items, geometry, material]);
 
   if (items.length === 0) return null;
   return (
     <instancedMesh
       key={items.length}
+      name={name}
       ref={meshRef}
       args={[undefined, undefined, items.length]}
       geometry={geometry}
       material={material}
-      frustumCulled={false}
     />
   );
 }
 
 function InstancedGlowBoxes({
+  name = "inst_glow",
   items,
   flicker = false,
   opacity = 0.92,
 }: {
+  name?: string;
   items: readonly BoxInstanceSpec[];
   flicker?: boolean;
   opacity?: number;
@@ -336,6 +359,8 @@ function InstancedGlowBoxes({
     }
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
   }, [items, geometry, material]);
 
   const phaseRef = useRef(0);
@@ -352,21 +377,23 @@ function InstancedGlowBoxes({
   return (
     <instancedMesh
       key={items.length}
+      name={name}
       ref={meshRef}
       args={[undefined, undefined, items.length]}
       geometry={geometry}
       material={material}
-      frustumCulled={false}
     />
   );
 }
 
 function InstancedPlaneDecals({
+  name = "inst_decals",
   items,
   map,
   opacity = 1,
   blending = THREE.NormalBlending,
 }: {
+  name?: string;
   items: readonly PlaneDecalSpec[];
   map: THREE.Texture | null;
   opacity?: number;
@@ -407,17 +434,19 @@ function InstancedPlaneDecals({
       mesh.setMatrixAt(i, dummy.matrix);
     }
     mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
   }, [items, geometry, material]);
 
   if (items.length === 0 || !map) return null;
   return (
     <instancedMesh
       key={items.length}
+      name={name}
       ref={meshRef}
       args={[undefined, undefined, items.length]}
       geometry={geometry}
       material={material}
-      frustumCulled={false}
     />
   );
 }
@@ -449,21 +478,31 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
 }: ThemedMuseumSceneProps) {
   const { gl, scene } = useThree();
   useEffect(() => {
-    const pmrem = new THREE.PMREMGenerator(gl);
-    const roomEnv = new RoomEnvironment();
-    const envRT = pmrem.fromScene(roomEnv, 0.04);
+    let entry = sharedRoomEnvByRenderer.get(gl);
+    if (!entry) {
+      const pmrem = new THREE.PMREMGenerator(gl);
+      const roomEnv = new RoomEnvironment();
+      const envRT = pmrem.fromScene(roomEnv, 0.04);
+      roomEnv.dispose();
+      pmrem.dispose();
+      entry = { envRT, refCount: 0 };
+      sharedRoomEnvByRenderer.set(gl, entry);
+    }
+    entry.refCount += 1;
     const prevEnv = scene.environment;
     const prevIntensity = scene.environmentIntensity;
-    scene.environment = envRT.texture;
-    scene.environmentIntensity = qualityTier === "low" ? 0.45 : 0.72;
-    roomEnv.dispose();
-    pmrem.dispose();
+    scene.environment = entry.envRT.texture;
+    scene.environmentIntensity = qualityTier === "low" ? 0.55 : 0.72;
     return () => {
-      if (scene.environment === envRT.texture) {
+      if (scene.environment === entry!.envRT.texture) {
         scene.environment = prevEnv;
         scene.environmentIntensity = prevIntensity;
       }
-      envRT.dispose();
+      entry!.refCount = Math.max(0, entry!.refCount - 1);
+      if (entry!.refCount === 0) {
+        entry!.envRT.dispose();
+        sharedRoomEnvByRenderer.delete(gl);
+      }
     };
   }, [gl, scene, qualityTier]);
 
@@ -511,7 +550,9 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
   const mobileBoost = qualityTier === "high" ? 1 : (pack.lighting.mobile?.ambientBoost ?? 1.08);
   const mobileKeyMult = qualityTier === "high" ? 1 : (pack.lighting.mobile?.keyMultiplier ?? 0.96);
   // B7 lighting rig under ACESFilmic tone mapping: warm key + cool fill + floor-bounce hemisphere.
-  const ambientIntensity = Math.min(2.2, pack.lighting.ambient.intensity * 1.48 * mobileBoost);
+  // Low tier uses MeshLambertMaterial (no IBL specular), so add a gentle ambient lift to match visual brightness.
+  const lambertLift = useLambert ? 1.18 : 1.0;
+  const ambientIntensity = Math.min(2.4, pack.lighting.ambient.intensity * 1.48 * mobileBoost * lambertLift);
   const keyIntensity = Math.min(2.4, pack.lighting.key.intensity * 1.38 * mobileKeyMult);
   const hemiSky = pack.lighting.hemisphere?.sky ?? "#E6EEF8";
   const hemiGround = pack.lighting.hemisphere?.ground ?? pack.palette.floor;
@@ -566,6 +607,7 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
 
       {/* Floors & Walkways */}
       <InstancedTexturedBoxes
+        name="inst_floors"
         items={archData.floors}
         map={textures.floor}
         roughness={floorRoughness}
@@ -573,6 +615,7 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
         useLambert={useLambert}
       />
       <InstancedTexturedBoxes
+        name="inst_walkways"
         items={archData.walkways}
         roughness={0.78}
         metalness={0.02}
@@ -581,6 +624,7 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
 
       {/* Ceilings & Architectural Ceiling Details (coffers, vaults, beams, trusses, muqarnas) */}
       <InstancedTexturedBoxes
+        name="inst_ceilings"
         items={archData.ceilings}
         map={textures.ceiling}
         roughness={ceilingRoughness}
@@ -588,6 +632,7 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
         useLambert={useLambert}
       />
       <InstancedTexturedBoxes
+        name="inst_ceiling_details"
         items={archData.ceilingDetails}
         roughness={trimRoughness}
         metalness={trimMetalness}
@@ -596,6 +641,7 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
 
       {/* Walls with baked 0.25m / 18% vertex-color AO darkening at floor & ceiling joins */}
       <InstancedTexturedBoxes
+        name="inst_walls_primary"
         items={archData.wallsPrimary}
         map={textures.wall}
         roughness={wallRoughness}
@@ -606,6 +652,7 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
         aoDarkenAmount={aoDarken}
       />
       <InstancedTexturedBoxes
+        name="inst_walls_secondary"
         items={archData.wallsSecondary}
         map={textures.secondaryWall ?? textures.wall}
         roughness={wallRoughness}
@@ -616,6 +663,7 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
         aoDarkenAmount={aoDarken}
       />
       <InstancedTexturedBoxes
+        name="inst_wall_lintels"
         items={archData.wallLintels}
         roughness={wallRoughness}
         metalness={0.02}
@@ -624,6 +672,7 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
 
       {/* Outdoor garden perimeter hedges (when outdoorWallPanels is active) */}
       <InstancedTexturedBoxes
+        name="inst_hedges"
         items={archData.hedges}
         roughness={0.94}
         metalness={0.0}
@@ -632,12 +681,14 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
 
       {/* Baseboards & Cornices */}
       <InstancedTexturedBoxes
+        name="inst_baseboards"
         items={archData.baseboards}
         roughness={trimRoughness}
         metalness={trimMetalness}
         useLambert={useLambert}
       />
       <InstancedTexturedBoxes
+        name="inst_cornices"
         items={archData.cornices}
         roughness={trimRoughness}
         metalness={trimMetalness}

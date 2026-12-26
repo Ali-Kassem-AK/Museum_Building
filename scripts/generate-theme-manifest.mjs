@@ -33,6 +33,7 @@ const CANONICAL_ORDER = [
   "islamic-geometric-courtyard",
   "japanese-zen",
   "moroccan-riad",
+  "ottoman-turkish-palace",
   "cherry-blossom-garden",
   "starry-night",
   "cozy-cottage",

@@ -361,7 +361,7 @@ export const ThemeArchitectureSchema = z
       })
       .strict()
       .optional(),
-    wainscotHeight: z.number().min(0).max(1.3).optional(),
+    wainscotHeight: z.number().min(0).max(1.5).optional(),
     columnModuleM: z.number().min(2).max(6).optional(),
     furniture: z.array(PropKindSchema).max(12).optional(),
     outdoorWallPanels: z.boolean().optional(),

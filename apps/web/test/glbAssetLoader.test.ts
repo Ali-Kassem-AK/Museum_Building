@@ -3,11 +3,15 @@ import { describe, expect, it } from "vitest";
 import { ThemePackSchema } from "@our-museum/shared";
 import {
   __seedGlbCacheForTest,
+  acquireThemeGlbAsset,
   disposeThemeGlbCache,
+  getGlbRefCount,
   getThemeGlbDiagnostics,
+  makeGlbCacheKey,
   normalizeGlbUrl,
   registerThemeGlbExpected,
   selectGlbLod,
+  selectGlbLodWithHysteresis,
 } from "../src/themes/runtime/glbAssetLoader.js";
 
 describe("Phase 9 T-ENG-002 — Meshopt GLB progressive LOD loader & additive schema", () => {
@@ -45,6 +49,52 @@ describe("Phase 9 T-ENG-002 — Meshopt GLB progressive LOD loader & additive sc
     expect(diagEgy.expectedIds).toEqual(["egy_cat", "egy_sphinx"]);
     expect(diagEgy.loadedIds).toEqual(["egy_cat"]);
     expect(getThemeGlbDiagnostics("grand-gallery").loadedIds).toEqual([]);
+    disposeThemeGlbCache();
+  });
+
+  it("applies LOD hysteresis (11 m out / 9 m back) without thrashing", () => {
+    // Staying in LOD0 until strictly > 11 m
+    expect(selectGlbLodWithHysteresis(10.5, "lod0", "medium", false, 11.0, 9.0)).toBe("lod0");
+    expect(selectGlbLodWithHysteresis(11.1, "lod0", "medium", false, 11.0, 9.0)).toBe("lod1");
+    // Staying in LOD1 until strictly < 9 m
+    expect(selectGlbLodWithHysteresis(9.5, "lod1", "medium", false, 11.0, 9.0)).toBe("lod1");
+    expect(selectGlbLodWithHysteresis(8.9, "lod1", "medium", false, 11.0, 9.0)).toBe("lod0");
+    // Low tier uses LOD1 unless inspected
+    expect(selectGlbLodWithHysteresis(2.0, "lod1", "low", false, 11.0, 9.0)).toBe("lod1");
+    expect(selectGlbLodWithHysteresis(2.0, "lod1", "low", true, 11.0, 9.0)).toBe("lod0");
+  });
+
+  it("defers GPU disposal via reference counting while clones remain mounted", async () => {
+    disposeThemeGlbCache();
+    const geom = new THREE.BoxGeometry(1, 1, 1);
+    let disposedCount = 0;
+    const origDispose = geom.dispose.bind(geom);
+    geom.dispose = () => {
+      disposedCount += 1;
+      origDispose();
+    };
+    const grp = new THREE.Group();
+    grp.add(new THREE.Mesh(geom, new THREE.MeshStandardMaterial()));
+    __seedGlbCacheForTest("egyptian-temple", "egy_cat", "lod0", grp, false);
+
+    const handle = await acquireThemeGlbAsset(
+      "egyptian-temple",
+      "egy_cat",
+      "lod0",
+      "themes/egyptian-temple/models/egy_cat_lod0.glb",
+      { useLambert: false },
+    );
+    const key = makeGlbCacheKey("egyptian-temple", "egy_cat", "lod0", false);
+    expect(getGlbRefCount(key)).toBe(1);
+
+    // Switching themes while clone is still mounted must NOT dispose geometry prematurely
+    disposeThemeGlbCache("grand-gallery");
+    expect(disposedCount).toBe(0);
+
+    // Releasing the last holder disposes the deferred geometry cleanly
+    handle.release();
+    expect(getGlbRefCount(key)).toBe(0);
+    expect(disposedCount).toBe(1);
     disposeThemeGlbCache();
   });
 
