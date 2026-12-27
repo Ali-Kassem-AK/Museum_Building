@@ -49,7 +49,7 @@
 - [x] 2.5 Calligraphy (`calligraphy`) — EN & AR verified (Pass 2: aligned single SVG tile to exact 60px band centerline on all 4 rails)
 - [x] 2.6 Animated Brush (`animated-brush`) — EN & AR verified (Pass 2: fixed non-finite `elapsedMs` guard & organic watercolor drying edge)
 - [x] 2.7 Flower Wreath (`flower-wreath`) — EN & AR verified
-- [ ] 2.8 String Lights (`string-lights`) — EN & AR verified
+- [x] 2.8 String Lights (`string-lights`) — EN & AR verified (Pass 2: leafy botanical dusk silhouettes + unclipped userSpaceOnUse bulb glows)
 - [ ] 2.9 Festive Balloons (`balloons`) — EN & AR verified
 - [ ] 2.10 Carved Stone (`carved-stone`) — EN & AR verified
 - [ ] 2.11 Confetti Party (`confetti`) — EN & AR verified
