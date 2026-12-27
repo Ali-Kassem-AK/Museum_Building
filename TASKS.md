@@ -561,4 +561,15 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
 - **Needs supervisor decision:** Optional 10-minute real-human & real-phone usability check via `docs/phase10/USABILITY_TEST_CHECKLIST.md`.
 - **Next:** Phase 11 has NOT been started.
 
+### Session report — 2026-12-28 (11 Title Styles & Style Grid Redesign — Built, Deployed & Verified Live)
+- **Done:** Completely rebuilt all 11 title styles (`golden-engraved`, `neon`, `chalkboard`, `handwritten-ink`, `calligraphy`, `animated-brush`, `flower-wreath`, `string-lights`, `balloons`, `carved-stone`, `confetti`) and the Step 6 Style Grid (`D38`) on branch `redesign/title-styles-11` (baseline tag `before-redesign` at `db7406e`):
+  1. Built the shared `1600×1000` unified stage (`apps/web/src/wallText/titleStyles/`: `prng.ts`, `easing.ts`, `grain.ts`, `fonts.ts`, `textLayout.ts`, `svgText.tsx`, `staticCache.ts`, `exportCanvas.ts`, `TitleStyleStage.tsx`, `StyleGrid.tsx`, `titleStyles.css`) wired into `StepWords.tsx`, `wallTextCanvas.ts`, `WallTextMesh.tsx`, and `useLazyWallStyleThumbnails.ts` with zero changes to style IDs, saved `MuseumWallText` schema, header, navigation, or other steps.
+  2. Implemented, visually inspected (EN & AR, full 1600×1000 & thumbnail), refined, and committed each of the 11 styles one by one, plus added `apps/web/test/titleStylesRedesign.test.ts` and full documentation in `REDESIGN-REPORT.md`.
+  3. Built with live production `VITE_API_URL` + `VITE_REALTIME_URL`, staged, deployed to `AliiiS/museum-web` (`da5779d7d04df1fc685fc0ac02f8689cba73b9aa`), and verified live at `https://aliiis-museum-web.static.hf.space/`.
+- **Measured:** `pnpm run build:packages && pnpm --filter @our-museum/web build` PASS; ESLint 0 errors / 0 warnings; `check-inline-styles` PASS; `check-contrast` 38/38 PASS; `validate-themes` 16/16 PASS; `check-budgets` ALL PASS (Landing JS `57.8 kB` gz, total `199.8 kB`, Creator chunks `49.6 kB` gz `<= 250 kB`); Vitest PASS (`shared` 37/37, `layout` 45/45, `ui` 22/22, `web` `wallText` + `titleStylesRedesign` 11/11); Playwright E2E PASS on both local preview and live `https://aliiis-museum-web.static.hf.space/` (desktop 1280px & mobile 390px, EN & AR RTL, `0` console errors, `CLS = 0.0001`, all 11 selectable, keyboard radio navigation, long & 2-line titles, save/reload/reopen, 2-column 390px zero overflow, reduced-motion `still`, greyscale distinctness).
+- **Broken / risky / NOT TESTED:** Physical iOS Safari & Android Chrome hardware verification remains `NOT TESTED` (emulated headless Chromium 390px & desktop verified live). Two pre-existing unrelated tests in `apps/web/test/themeSystem.test.ts` fail on Windows Node 24 due to dynamic import of `#!/usr/bin/env node` shebang in `scripts/validate-themes.mjs` (`node scripts/validate-themes.mjs` passes 16/16).
+- **Needs supervisor decision:** Review `REDESIGN-REPORT.md` and the live Space (`https://aliiis-museum-web.static.hf.space/#create`), and merge `redesign/title-styles-11` into `main` when ready.
+- **Next:** Await supervisor review; rollback instructions to `before-redesign` are documented in `REDESIGN-REPORT.md`.
+
+
 
