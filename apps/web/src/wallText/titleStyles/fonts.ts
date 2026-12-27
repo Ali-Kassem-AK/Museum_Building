@@ -226,7 +226,7 @@ export const TITLE_STYLE_FONTS: Readonly<Record<WallTextStyleId, TitleStyleFontP
 const FONT_TIMEOUT_MS = 4_500;
 const loadedKeys = new Set<string>();
 const inFlight = new Map<string, Promise<boolean>>();
-const injectedLinks = new Set<string>();
+const linkPromises = new Map<string, Promise<void>>();
 
 function fontKey(spec: TitleStyleFontFaceSpec): string {
   return `${spec.family}|${spec.style}|${spec.weight}`;
@@ -244,26 +244,53 @@ export function formatCssFontFamily(spec: TitleStyleFontFaceSpec): string {
   return `"${spec.family}", ${spec.fallback}`;
 }
 
-function ensureGoogleFontsLink(specs: readonly TitleStyleFontFaceSpec[]): void {
-  if (typeof document === "undefined" || !document.head) return;
+function ensureGoogleFontsLink(specs: readonly TitleStyleFontFaceSpec[]): Promise<void> {
+  if (typeof document === "undefined" || !document.head) return Promise.resolve();
   const toInject: TitleStyleFontFaceSpec[] = [];
+  const waitList: Promise<void>[] = [];
+
   for (const spec of specs) {
     if (spec.selfHosted) continue;
-    const k = spec.googleSpec;
-    if (!injectedLinks.has(k)) {
-      injectedLinks.add(k);
+    const existing = linkPromises.get(spec.googleSpec);
+    if (existing) {
+      waitList.push(existing);
+    } else {
       toInject.push(spec);
     }
   }
-  if (toInject.length === 0) return;
 
-  const query = toInject.map((s) => `family=${s.googleSpec}`).join("&");
-  const href = `https://fonts.googleapis.com/css2?${query}&display=swap`;
-  const link = document.createElement("link");
-  link.rel = "stylesheet";
-  link.dataset.titleStyleFonts = toInject.map((s) => s.family).join(",");
-  link.href = href;
-  document.head.appendChild(link);
+  if (toInject.length > 0) {
+    const query = toInject.map((s) => `family=${s.googleSpec}`).join("&");
+    const href = `https://fonts.googleapis.com/css2?${query}&display=swap`;
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.dataset.titleStyleFonts = toInject.map((s) => s.family).join(",");
+    link.href = href;
+
+    const batchPromise = new Promise<void>((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolve();
+      };
+      if (typeof link.addEventListener === "function") {
+        link.addEventListener("load", finish, { once: true });
+        link.addEventListener("error", finish, { once: true });
+        globalThis.setTimeout(finish, FONT_TIMEOUT_MS);
+      } else {
+        finish();
+      }
+    });
+
+    for (const s of toInject) {
+      linkPromises.set(s.googleSpec, batchPromise);
+    }
+    document.head.appendChild(link);
+    waitList.push(batchPromise);
+  }
+
+  return waitList.length === 0 ? Promise.resolve() : Promise.all(waitList).then(() => undefined);
 }
 
 export function ensureTitleStyleFontLoaded(
@@ -276,7 +303,7 @@ export function ensureTitleStyleFontLoaded(
   const pending = inFlight.get(key);
   if (pending) return pending;
 
-  ensureGoogleFontsLink([spec]);
+  const linkReady = ensureGoogleFontsLink([spec]);
 
   if (typeof document === "undefined" || !("fonts" in document) || !document.fonts) {
     return Promise.resolve(false);
@@ -285,12 +312,15 @@ export function ensureTitleStyleFontLoaded(
   const descriptor = `${spec.style} ${spec.weight} 48px "${spec.family}"`;
   const sample = isArabic ? "ذكريات أهلاً" : "Memories";
 
-  const promise = Promise.race([
-    document.fonts.load(descriptor, sample).then((faces) => faces.length > 0),
-    new Promise<boolean>((resolve) => {
-      globalThis.setTimeout(() => resolve(false), FONT_TIMEOUT_MS);
-    }),
-  ])
+  const promise = linkReady
+    .then(() =>
+      Promise.race([
+        document.fonts.load(descriptor, sample).then((faces) => faces.length > 0),
+        new Promise<boolean>((resolve) => {
+          globalThis.setTimeout(() => resolve(false), FONT_TIMEOUT_MS);
+        }),
+      ]),
+    )
     .then((ok) => {
       if (ok) loadedKeys.add(key);
       return ok;

@@ -222,6 +222,8 @@ function drawNeonCanvasForeground(
   }
 
   // Tube text: NOT filled letters — stacked outline strokes + 3 glow blurs
+  // Keep exact 14 / 10 / 3.5 widths at normal title sizes (>= 160); scale proportionally for tiny 2-line titles
+  const tubeScale = Math.max(0.42, Math.min(1, text.fontSize / 160));
   ctx.save();
   applyCanvasTextFont(ctx, text);
   ctx.lineJoin = "round";
@@ -234,30 +236,30 @@ function drawNeonCanvasForeground(
     // Unlit glass outline 14 wide #5A2038
     ctx.shadowBlur = 0;
     ctx.strokeStyle = "#5A2038";
-    ctx.lineWidth = 14;
+    ctx.lineWidth = 14 * tubeScale;
     ctx.strokeText(line, TEXT_OPTICAL_X, y);
 
     // 3 glows: 90 @ .35, 28 @ .6, 8 @ .9
     ctx.shadowColor = "#FF3D8B";
     ctx.strokeStyle = "rgba(255, 61, 139, 0.35)";
     ctx.shadowBlur = 90;
-    ctx.lineWidth = 12;
+    ctx.lineWidth = 12 * tubeScale;
     ctx.strokeText(line, TEXT_OPTICAL_X, y);
 
     ctx.strokeStyle = "rgba(255, 61, 139, 0.6)";
     ctx.shadowBlur = 28;
-    ctx.lineWidth = 10;
+    ctx.lineWidth = 10 * tubeScale;
     ctx.strokeText(line, TEXT_OPTICAL_X, y);
 
     ctx.strokeStyle = "#FF3D8B";
     ctx.shadowBlur = 8;
-    ctx.lineWidth = 10;
+    ctx.lineWidth = 10 * tubeScale;
     ctx.strokeText(line, TEXT_OPTICAL_X, y);
 
     // Hot core 3.5 wide #FFE3EF
     ctx.shadowBlur = 2;
     ctx.strokeStyle = "#FFE3EF";
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 3.5 * tubeScale;
     ctx.strokeText(line, TEXT_OPTICAL_X, y);
   }
   ctx.restore();
@@ -443,46 +445,51 @@ export const neonGlowStyle: TitleStyleDefinition = {
         ))}
 
         {/* Tube text: NOT filled letters — stacked outline strokes */}
-        <g strokeLinejoin="round" strokeLinecap="round">
-          {/* Wall shadow behind glass lettering */}
-          <StageSvgText
-            fitted={text}
-            dx={6}
-            dy={10}
-            fill="none"
-            stroke="#050408"
-            strokeWidth={15}
-            strokeOpacity={0.68}
-          />
+        {(() => {
+          const tubeScale = Math.max(0.42, Math.min(1, text.fontSize / 160));
+          return (
+            <g strokeLinejoin="round" strokeLinecap="round">
+              {/* Wall shadow behind glass lettering */}
+              <StageSvgText
+                fitted={text}
+                dx={6}
+                dy={10}
+                fill="none"
+                stroke="#050408"
+                strokeWidth={15 * tubeScale}
+                strokeOpacity={0.68}
+              />
 
-          {/* Unlit glass outline: 14 wide #5A2038 */}
-          <StageSvgText
-            fitted={text}
-            fill="none"
-            stroke="#5A2038"
-            strokeWidth={14}
-          />
+              {/* Unlit glass outline: 14 wide #5A2038 */}
+              <StageSvgText
+                fitted={text}
+                fill="none"
+                stroke="#5A2038"
+                strokeWidth={14 * tubeScale}
+              />
 
-          {/* Lit glows & plasma core */}
-          <g opacity={textLit}>
-            {/* Blur 90 at .35 */}
-            <g filter={`url(#${pinkGlow90})`} opacity={0.35}>
-              <StageSvgText fitted={text} fill="none" stroke="#FF3D8B" strokeWidth={12} />
+              {/* Lit glows & plasma core */}
+              <g opacity={textLit}>
+                {/* Blur 90 at .35 */}
+                <g filter={`url(#${pinkGlow90})`} opacity={0.35}>
+                  <StageSvgText fitted={text} fill="none" stroke="#FF3D8B" strokeWidth={12 * tubeScale} />
+                </g>
+                {/* Blur 28 at .6 */}
+                <g filter={`url(#${pinkGlow28})`} opacity={0.6}>
+                  <StageSvgText fitted={text} fill="none" stroke="#FF3D8B" strokeWidth={11 * tubeScale} />
+                </g>
+                {/* Blur 8 at .9 */}
+                <g filter={`url(#${pinkGlow8})`} opacity={0.9}>
+                  <StageSvgText fitted={text} fill="none" stroke="#FF3D8B" strokeWidth={10 * tubeScale} />
+                </g>
+                {/* Lit color stroke: 10 wide #FF3D8B */}
+                <StageSvgText fitted={text} fill="none" stroke="#FF3D8B" strokeWidth={10 * tubeScale} />
+                {/* Hot core: 3.5 wide #FFE3EF */}
+                <StageSvgText fitted={text} fill="none" stroke="#FFE3EF" strokeWidth={3.5 * tubeScale} />
+              </g>
             </g>
-            {/* Blur 28 at .6 */}
-            <g filter={`url(#${pinkGlow28})`} opacity={0.6}>
-              <StageSvgText fitted={text} fill="none" stroke="#FF3D8B" strokeWidth={11} />
-            </g>
-            {/* Blur 8 at .9 */}
-            <g filter={`url(#${pinkGlow8})`} opacity={0.9}>
-              <StageSvgText fitted={text} fill="none" stroke="#FF3D8B" strokeWidth={10} />
-            </g>
-            {/* Lit color stroke: 10 wide #FF3D8B */}
-            <StageSvgText fitted={text} fill="none" stroke="#FF3D8B" strokeWidth={10} />
-            {/* Hot core: 3.5 wide #FFE3EF */}
-            <StageSvgText fitted={text} fill="none" stroke="#FFE3EF" strokeWidth={3.5} />
-          </g>
-        </g>
+          );
+        })()}
       </>
     );
   },

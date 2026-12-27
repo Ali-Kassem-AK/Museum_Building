@@ -293,8 +293,8 @@ export function StepWords({
 
   const handleStyleChange = (nextStyleId: WallTextStyleId) => {
     const nextStyle = getWallTextStyle(nextStyleId);
+    setStyleId(nextStyle.id);
     startTransition(() => {
-      setStyleId(nextStyle.id);
       setColor(nextStyle.primaryColor);
       setAnimation(nextStyle.defaultAnimation);
       setFontId(editLang === "ar" ? nextStyle.defaultFontAr : nextStyle.defaultFontEn);

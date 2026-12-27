@@ -188,7 +188,14 @@ function createConfettiController(compact: boolean, text: FittedStageText): Part
       else frontLayerCanvas = c;
     }
     const lctx = c.getContext("2d");
-    if (!lctx) return null;
+    if (
+      !lctx ||
+      typeof lctx.setTransform !== "function" ||
+      typeof lctx.clearRect !== "function" ||
+      typeof lctx.scale !== "function"
+    ) {
+      return null;
+    }
     lctx.setTransform(1, 0, 0, 1, 0, 0);
     lctx.clearRect(0, 0, c.width, c.height);
     lctx.scale(0.5, 0.5);
