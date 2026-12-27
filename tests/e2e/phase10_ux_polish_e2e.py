@@ -76,11 +76,11 @@ def main() -> int:
 
         print("[1/6] Landing (EN & AR)...")
         host.goto(f"{base}/", wait_until="networkidle")
-        host.get_by_role("heading", name="Tell its story").wait_for(timeout=15000)
-        host.get_by_role("heading", name="Hang your pictures").wait_for(timeout=5000)
-        host.get_by_role("heading", name="Walk through together").wait_for(timeout=5000)
+        host.get_by_role("heading", name="Tell its story", exact=True).wait_for(timeout=15000)
+        host.get_by_role("heading", name="Hang your pictures", exact=True).wait_for(timeout=5000)
+        host.get_by_role("heading", name="Walk through together", exact=True).wait_for(timeout=5000)
         host.locator('[data-testid="lang-btn-ar"]').first.click()
-        host.get_by_role("heading", name="احكِ قصته").wait_for(timeout=5000)
+        host.get_by_role("heading", name="احكِ قصته", exact=True).wait_for(timeout=5000)
         host.locator('[data-testid="lang-btn-en"]').first.click()
         print("  PASS")
 
@@ -148,7 +148,7 @@ def main() -> int:
         guest.goto(share_url, wait_until="networkidle")
         guest.locator('[data-testid="guest-invitation-seal"]').wait_for(timeout=30000)
         guest.locator('[data-testid="lang-btn-ar"]').first.click()
-        assert guest.locator("html").get_attribute("dir") == "rtl"
+        guest.wait_for_function("() => document.documentElement.getAttribute('dir') === 'rtl'", timeout=10000)
         assert guest.locator(".om-seal-letter").get_attribute("dir") == "ltr"
         guest.locator('[data-testid="guest-unwrap-btn"]').click()
         guest.locator('[data-testid="guest-character-select"]').wait_for(timeout=20000)

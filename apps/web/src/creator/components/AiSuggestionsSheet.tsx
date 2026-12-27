@@ -184,7 +184,7 @@ function SuggestionRow({
   return (
     <div
       className={dismissing ? "om-ai-row om-ai-row--dismissing" : "om-ai-row"}
-      data-testid={`ai-card-${card.id}`}
+      data-testid={dismissing ? `ai-card-dismissing-${card.id}` : `ai-card-${card.id}`}
       data-card-category={card.category}
     >
       <Placard label={categoryLabel} />
