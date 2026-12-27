@@ -9,6 +9,7 @@ import { animatedBrushStyle } from "./styles/animatedBrush.js";
 import { flowerWreathStyle } from "./styles/flowerWreath.js";
 import { stringLightsStyle } from "./styles/stringLights.js";
 import { festiveBalloonsStyle } from "./styles/festiveBalloons.js";
+import { carvedStoneStyle } from "./styles/carvedStone.js";
 import { createPendingStyleStub } from "./styles/placeholderStyle.js";
 
 const REGISTRY: Readonly<Record<WallTextStyleId, TitleStyleDefinition>> = {
@@ -21,7 +22,7 @@ const REGISTRY: Readonly<Record<WallTextStyleId, TitleStyleDefinition>> = {
   "flower-wreath": flowerWreathStyle,
   "string-lights": stringLightsStyle,
   balloons: festiveBalloonsStyle,
-  "carved-stone": createPendingStyleStub("carved-stone", "#CFC6B4", "#8A7F6C"),
+  "carved-stone": carvedStoneStyle,
   confetti: createPendingStyleStub("confetti", "#0F4C5C", "#FFF8E7"),
 };
 
