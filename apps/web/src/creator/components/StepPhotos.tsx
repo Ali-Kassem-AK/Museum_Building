@@ -102,7 +102,30 @@ export function StepPhotos({
 
   const [draggingOver, setDraggingOver] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [recentlyDoneIds, setRecentlyDoneIds] = useState<ReadonlySet<string>>(() => new Set());
+  const prevArtworkIdsRef = useRef<Set<string>>(new Set(artworks.map((a) => a.id)));
   const prevDupeRef = useRef<number>(duplicateSkippedCount);
+
+  // Upload-done micro-interaction (Section 3.4): progress line fills, turns success for 600ms, then fades
+  useEffect(() => {
+    const prev = prevArtworkIdsRef.current;
+    const newlyAdded = artworks.filter((a) => !prev.has(a.id)).map((a) => a.id);
+    prevArtworkIdsRef.current = new Set(artworks.map((a) => a.id));
+    if (newlyAdded.length === 0) return;
+    setRecentlyDoneIds((cur) => {
+      const next = new Set(cur);
+      for (const id of newlyAdded) next.add(id);
+      return next;
+    });
+    const timer = window.setTimeout(() => {
+      setRecentlyDoneIds((cur) => {
+        const next = new Set(cur);
+        for (const id of newlyAdded) next.delete(id);
+        return next;
+      });
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [artworks]);
 
   // Fire duplicate skip notice strictly as a Toast (Section 7.6, R-216)
   useEffect(() => {
@@ -317,6 +340,13 @@ export function StepPhotos({
                       <span className="om-photo-video-mark" aria-label={t(locale, "creator.videoKind")}>
                         <Film size={14} strokeWidth={1.5} aria-hidden="true" />
                       </span>
+                    )}
+                    {recentlyDoneIds.has(art.id) && (
+                      <div className="om-photo-progress-edge om-photo-done-bar" aria-hidden="true">
+                        <div className="om-progress om-progress--thin">
+                          <div className="om-progress-fill" data-state="complete" />
+                        </div>
+                      </div>
                     )}
                   </div>
                   <div className="om-photo-tile-overflow" data-photo-menu>

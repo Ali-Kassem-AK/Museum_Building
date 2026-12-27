@@ -57,13 +57,13 @@
 }
 
 .om-topbar-context {
-  display: none;
+  display: flex;
+  align-items: center;
+  gap: var(--om-sp-1);
 }
 
 @media (min-width: 480px) {
   .om-topbar-context {
-    display: flex;
-    align-items: center;
     gap: var(--om-sp-2);
   }
 }

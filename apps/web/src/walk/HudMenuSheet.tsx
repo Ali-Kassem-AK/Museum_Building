@@ -3,6 +3,7 @@ import {
   Armchair,
   BookOpen,
   Camera,
+  CircleHelp,
   Compass,
   Hand,
   Heart,
@@ -14,6 +15,7 @@ import {
   PhoneOff,
   Smile,
 } from "lucide-react";
+import { FeedbackPreferencesSection } from "../components/FeedbackPreferencesSection.js";
 import {
   MUSEUM_EMOTE_IDS,
   type Locale,
@@ -64,6 +66,7 @@ export interface HudMenuSheetProps {
   onRequestFollow?: () => void;
   onStopFollow?: () => void;
   onOpenReactions?: () => void;
+  onOpenGuide?: () => void;
   onSendEmote?: (emoteId: MuseumEmoteId) => void;
   onSendHeart?: () => void;
   onSetPtt?: (active: boolean) => void;
@@ -116,6 +119,7 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
     onRequestFollow,
     onStopFollow,
     onOpenReactions,
+    onOpenGuide,
     onSendEmote,
     onSendHeart,
     onSetPtt,
@@ -467,6 +471,31 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
                 )}
               </div>
             )}
+          </section>
+        )}
+
+        {/* Phase 10 — Feedback Preferences (Section 3.3, separate from gallery sound/voice) */}
+        <section className="om-hud-menu-section">
+          <FeedbackPreferencesSection locale={locale} testIdPrefix="menu-feedback" />
+        </section>
+
+        {/* Phase 10 — Reopenable Walk Guide (Section 2.5, zero new persistent HUD buttons) */}
+        {onOpenGuide && (
+          <section className="om-hud-menu-section">
+            <div className="om-hud-menu-row">
+              <Button
+                variant="secondary"
+                size="md"
+                data-testid="hud-menu-guide-btn"
+                leadingIcon={<CircleHelp size={16} strokeWidth={1.5} />}
+                onClick={() => {
+                  onClose();
+                  onOpenGuide();
+                }}
+              >
+                {t(locale, "guide.title")}
+              </Button>
+            </div>
           </section>
         )}
       </div>

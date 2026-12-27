@@ -172,6 +172,19 @@ export function CharacterCustomizer({
   const [nameInput, setNameInput] = useState<string>(initialValue.displayName ?? "");
   const [tab, setTab] = useState<CustomizerTabId>("presets");
   const [webglOk, setWebglOk] = useState<boolean>(() => checkWebGlAvailable());
+  const [previewFading, setPreviewFading] = useState(false);
+  const firstRenderRef = useRef(true);
+  const appearanceSig = `${draft.base}|${draft.skinTone}|${draft.hairStyleId}|${draft.hairColor}|${draft.outfitId}|${draft.outfitColor}|${draft.hijabColor ?? ""}`;
+
+  useEffect(() => {
+    if (firstRenderRef.current) {
+      firstRenderRef.current = false;
+      return;
+    }
+    setPreviewFading(true);
+    const id = window.setTimeout(() => setPreviewFading(false), 160);
+    return () => window.clearTimeout(id);
+  }, [appearanceSig]);
   const yawRef = useRef<number>(0.24);
   const dragRef = useRef<{ active: boolean; lastX: number; pointerId: number | null }>({
     active: false,
@@ -288,6 +301,7 @@ export function CharacterCustomizer({
           onPointerCancel={handleStagePointerUp}
           onKeyDown={handleStageKeyDown}
         >
+          <div className={previewFading ? "om-avatar-stage-inner om-avatar-stage-inner--fade" : "om-avatar-stage-inner"}>
           {webglOk ? (
             <Canvas
               dpr={[1, 1.5]}
@@ -320,6 +334,7 @@ export function CharacterCustomizer({
               <p className="om-caption om-avatar-muted">{t(locale, "avatar.fallbackNotice")}</p>
             </div>
           )}
+          </div>
           <span className="om-avatar-drag-hint om-caption">{t(locale, "avatar.dragHint")}</span>
         </div>
 

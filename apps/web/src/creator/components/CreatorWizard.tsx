@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Redo2, Undo2 } from "lucide-react";
+import { CircleHelp, Redo2, Undo2 } from "lucide-react";
 import {
   resolveAvatarAppearance,
   type ResolvedAvatarAppearance,
@@ -9,10 +9,12 @@ import {
   Button,
   Card,
   Dialog,
+  Hint,
   IconButton,
   InlineAlert,
   Placard,
   ProgressBar,
+  StatusLine,
   Stepper,
   formatNumber,
   t,
@@ -20,6 +22,21 @@ import {
   type MessageKey,
   type StepperStep,
 } from "@our-museum/ui";
+import {
+  disposeFeedbackAudio,
+  playFeedbackSound,
+  triggerHaptic,
+} from "../../lib/feedback.js";
+import { getCreatorHintSpec, getGuideImageSrc } from "../../lib/guideCatalog.js";
+import {
+  hideAllHints,
+  isFirstHostHint,
+  loadGuideState,
+  markHintSeen,
+  shouldShowHint,
+  subscribeGuideState,
+  type GuideState,
+} from "../../lib/guideState.js";
 import { useAppStore } from "../../store.js";
 import { ensureOriginPreconnect, getApiBaseUrl, getRealtimeEndpoints } from "../../lib/endpoints.js";
 import {
@@ -71,6 +88,9 @@ const ThemePreviewModal = lazy(() =>
 const CharacterCustomizer = lazy(() =>
   import("../../avatar/CharacterCustomizer.js").then((m) => ({ default: m.CharacterCustomizer })),
 );
+const CreatorGuideModal = lazy(() =>
+  import("../../components/CreatorGuideModal.js").then((m) => ({ default: m.CreatorGuideModal })),
+);
 
 const STEP_HEADING_KEYS: Record<CreatorStepId, MessageKey> = {
   purpose: "creator.purposeHeading",
@@ -106,16 +126,46 @@ export function CreatorWizard() {
   const [confirmStartFreshRemote, setConfirmStartFreshRemote] = useState(false);
   const [themePreviewOpen, setThemePreviewOpen] = useState(false);
   const [characterModalOpen, setCharacterModalOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideState, setGuideState] = useState<GuideState>(() => loadGuideState());
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const statusTimerRef = useRef<number | null>(null);
   const [transitionDir, setTransitionDir] = useState<"fwd" | "back">("fwd");
   const [stepAnnouncement, setStepAnnouncement] = useState("");
   const [topbarTarget, setTopbarTarget] = useState<HTMLElement | null>(null);
   const scrollByStepRef = useRef<Partial<Record<CreatorStepId, number>>>({});
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const prevStepRef = useRef<CreatorStepId>("purpose");
+  const prevUploadingRef = useRef<boolean>(false);
+  const prevUploadErrorCountRef = useRef<number>(0);
+
+  useEffect(() => {
+    const unsub = subscribeGuideState(() => setGuideState(loadGuideState()));
+    return () => {
+      unsub();
+      disposeFeedbackAudio();
+      if (statusTimerRef.current !== null) {
+        window.clearTimeout(statusTimerRef.current);
+      }
+    };
+  }, []);
+
+  const flashStatus = useCallback((msg: string) => {
+    setStatusMessage(msg);
+    if (statusTimerRef.current !== null) {
+      window.clearTimeout(statusTimerRef.current);
+    }
+    statusTimerRef.current = window.setTimeout(() => {
+      setStatusMessage(null);
+      statusTimerRef.current = null;
+    }, 2000);
+  }, []);
 
   const creator = useCreatorDraft({
     locale,
     consumeCreatorDraftFallback,
+    onDidUndo: () => flashStatus(t(locale, "status.undone")),
+    onDidRedo: () => flashStatus(t(locale, "status.redone")),
   });
 
   const { draft, editorState, activeLayout, sizeValidation } = creator;
@@ -340,6 +390,61 @@ export function CreatorWizard() {
   );
 
   const isUploading = creator.uploadQueue.some((q) => q.status === "processing");
+  const uploadErrorCount = creator.uploadQueue.filter((q) => q.status === "error").length;
+
+  // Quiet feedback sounds & haptics on batch upload complete or upload failure (Section 3.1/3.2)
+  useEffect(() => {
+    if (prevUploadingRef.current && !isUploading && uploadErrorCount === 0 && draft.artworks.length > 0) {
+      playFeedbackSound("uploads_complete");
+      triggerHaptic("success");
+    }
+    prevUploadingRef.current = isUploading;
+  }, [isUploading, uploadErrorCount, draft.artworks.length]);
+
+  useEffect(() => {
+    if (uploadErrorCount > prevUploadErrorCountRef.current) {
+      playFeedbackSound("action_failed");
+      triggerHaptic("error");
+    }
+    prevUploadErrorCountRef.current = uploadErrorCount;
+  }, [uploadErrorCount]);
+
+  const handleUndoWithStatus = useCallback(() => {
+    if (!editorState.canUndo) return;
+    creator.handleUndo();
+  }, [creator, editorState.canUndo]);
+
+  const handleRedoWithStatus = useCallback(() => {
+    if (!editorState.canRedo) return;
+    creator.handleRedo();
+  }, [creator, editorState.canRedo]);
+
+  const handleAddFilesWithFeedback = useCallback(
+    (files: FileList | File[]) => {
+      if (files.length > 0) {
+        playFeedbackSound("photos_chosen", { fromGesture: true });
+        triggerHaptic("select");
+      }
+      creator.handleAddFiles(files);
+    },
+    [creator],
+  );
+
+  const handleAssignToSlotWithFeedback = useCallback(
+    (artworkId: string, slotId: string): boolean => {
+      const ok = creator.handleAssignToSlot(artworkId, slotId);
+      if (ok) {
+        playFeedbackSound("artwork_placed", { fromGesture: true });
+        triggerHaptic("place");
+      } else {
+        playFeedbackSound("action_failed", { fromGesture: true });
+        triggerHaptic("error");
+      }
+      return ok;
+    },
+    [creator],
+  );
+
   const canGoNext =
     draft.currentStep === "size"
       ? sizeValidation.ok
@@ -388,7 +493,7 @@ export function CreatorWizard() {
         tooltip={t(locale, "creator.undoTooltip")}
         disabled={!editorState.canUndo}
         data-testid="topbar-undo-btn"
-        onClick={creator.handleUndo}
+        onClick={handleUndoWithStatus}
       />
       <IconButton
         icon={<Redo2 size={20} strokeWidth={1.5} className="om-icon-mirror" aria-hidden="true" />}
@@ -396,10 +501,24 @@ export function CreatorWizard() {
         tooltip={t(locale, "creator.redoTooltip")}
         disabled={!editorState.canRedo}
         data-testid="topbar-redo-btn"
-        onClick={creator.handleRedo}
+        onClick={handleRedoWithStatus}
       />
     </>
   );
+
+  const guideButton = (
+    <IconButton
+      icon={<CircleHelp size={20} strokeWidth={1.5} aria-hidden="true" />}
+      label={t(locale, "guide.title")}
+      tooltip={t(locale, "guide.title")}
+      data-testid="creator-guide-btn"
+      onClick={() => setGuideOpen(true)}
+    />
+  );
+
+  const currentHintSpec = getCreatorHintSpec(draft.currentStep);
+  const showCurrentHint = shouldShowHint(guideState, "host", currentHintSpec.id);
+  const showHideAllOnHint = isFirstHostHint(guideState);
 
   return (
     <div
@@ -412,11 +531,13 @@ export function CreatorWizard() {
         {stepAnnouncement}
       </div>
 
-      {/* Top bar Undo/Redo on Look, Arrange, Words (R-219) */}
-      {showUndoRedo &&
-        topbarTarget &&
+      {/* Top bar Guide button (all widths & steps) + Undo/Redo (>= 480px on Look, Arrange, Words) */}
+      {topbarTarget &&
         createPortal(
-          <div className="om-topbar-undo-group">{undoRedoButtons}</div>,
+          <div className="om-topbar-undo-group">
+            {showUndoRedo ? <span className="om-topbar-undo-only">{undoRedoButtons}</span> : null}
+            {guideButton}
+          </div>,
           topbarTarget,
         )}
 
@@ -532,6 +653,24 @@ export function CreatorWizard() {
                 {t(locale, `creator.hint.${draft.currentStep}` as MessageKey)}
               </p>
 
+              <StatusLine message={statusMessage} testId="creator-status-line" />
+
+              {showCurrentHint && (
+                <Hint
+                  variant="inline"
+                  regionLabel={t(locale, "guide.title")}
+                  placardLabel={t(locale, "guide.placard", { num: currentHintSpec.numeral })}
+                  text={t(locale, currentHintSpec.textKey)}
+                  imageSrc={getGuideImageSrc(currentHintSpec.imageStem, locale)}
+                  imageAlt={t(locale, currentHintSpec.textKey)}
+                  dismissLabel={t(locale, "guide.gotIt")}
+                  hideAllLabel={showHideAllOnHint ? t(locale, "guide.hideAll") : undefined}
+                  onDismiss={() => setGuideState(markHintSeen("host", currentHintSpec.id))}
+                  onHideAll={showHideAllOnHint ? () => setGuideState(hideAllHints("host")) : undefined}
+                  testId={`creator-hint-${currentHintSpec.id}`}
+                />
+              )}
+
               {showUndoRedo && <div className="om-wizard-mobile-undo">{undoRedoButtons}</div>}
             </header>
 
@@ -568,8 +707,9 @@ export function CreatorWizard() {
                   onRequestIdeas={ai.requestIdeas}
                   onAcceptCard={ai.acceptCard}
                   onIgnoreCard={ai.ignoreCard}
-                  onUndo={creator.handleUndo}
-                  onRedo={creator.handleRedo}
+                  onRestoreCard={ai.restoreCard}
+                  onUndo={handleUndoWithStatus}
+                  onRedo={handleRedoWithStatus}
                   onChangePhotoAiConsent={(enabled: boolean) => {
                     creator.commitUndoableDraft("photo-ai-consent", (prev) => ({
                       ...prev,
@@ -643,7 +783,7 @@ export function CreatorWizard() {
                   queue={creator.uploadQueue}
                   duplicateSkippedCount={creator.duplicateSkippedCount}
                   thumbUrls={creator.thumbUrls}
-                  onAddFiles={creator.handleAddFiles}
+                  onAddFiles={handleAddFilesWithFeedback}
                   onCancelQueueItem={creator.handleCancelQueueItem}
                   onRetryQueueItem={creator.handleRetryQueueItem}
                   onRemoveQueueItem={creator.handleRemoveQueueItem}
@@ -662,7 +802,7 @@ export function CreatorWizard() {
                   canUndo={editorState.canUndo}
                   canRedo={editorState.canRedo}
                   onSelectArtwork={creator.setSelectedArtworkId}
-                  onAssignToSlot={creator.handleAssignToSlot}
+                  onAssignToSlot={handleAssignToSlotWithFeedback}
                   onMoveToTray={creator.handleMoveToTray}
                   onDeleteArtwork={creator.handleDeleteArtwork}
                   onApplyAutoArrange={creator.handleApplyAutoArrange}
@@ -671,8 +811,8 @@ export function CreatorWizard() {
                   onToggleFavorite={creator.handleToggleFavorite}
                   onSaveVoiceNote={creator.handleSaveVoiceNote}
                   onDeleteVoiceNote={creator.handleDeleteVoiceNote}
-                  onUndo={creator.handleUndo}
-                  onRedo={creator.handleRedo}
+                  onUndo={handleUndoWithStatus}
+                  onRedo={handleRedoWithStatus}
                   onWalkIn3D={() => void handleWalkIn3D()}
                 />
               )}
@@ -684,8 +824,8 @@ export function CreatorWizard() {
                   layout={activeLayout}
                   canUndo={editorState.canUndo}
                   canRedo={editorState.canRedo}
-                  onUndo={creator.handleUndo}
-                  onRedo={creator.handleRedo}
+                  onUndo={handleUndoWithStatus}
+                  onRedo={handleRedoWithStatus}
                   onSelectOccasionTemplate={creator.handleSelectOccasionTemplate}
                   onChangeRecipientName={creator.handleChangeRecipientName}
                   onUpsertWallText={creator.handleUpsertWallText}
@@ -706,6 +846,7 @@ export function CreatorWizard() {
                   apiAvailable={Boolean(apiBaseUrl)}
                   remotePublish={publish.remotePublish}
                   publishState={publish.publishState}
+                  publishCount={publish.publishCount}
                   onPublishShare={(opts) => void publish.handlePublishShare(opts)}
                   onStopSharing={() => void publish.handleStopSharing()}
                   onDeleteEverything={() => void publish.handleDeleteEverything()}
@@ -888,6 +1029,17 @@ export function CreatorWizard() {
           </div>,
           document.body,
         )}
+
+      {/* Creator Guide Sheet (Phase 10, Sections 2.5 & 3.3 — lazy loaded) */}
+      {guideOpen && (
+        <Suspense fallback={null}>
+          <CreatorGuideModal
+            open={guideOpen}
+            onClose={() => setGuideOpen(false)}
+            locale={locale}
+          />
+        </Suspense>
+      )}
 
       {/* Confirmation Dialog before discarding local recovery credentials for a published cloud museum */}
       <Dialog

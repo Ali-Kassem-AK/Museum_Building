@@ -44,6 +44,9 @@ const TARGET_FILES = [
   path.join(ROOT, "apps", "web", "src", "artwork", "LookCloserModal.tsx"),
   path.join(ROOT, "apps", "web", "src", "wallText", "GuestbookModal.tsx"),
   path.join(ROOT, "apps", "web", "src", "creator", "components", "PhotoAiPrivacySection.tsx"),
+  path.join(ROOT, "apps", "web", "src", "components", "CreatorGuideModal.tsx"),
+  path.join(ROOT, "apps", "web", "src", "components", "WalkGuideModal.tsx"),
+  path.join(ROOT, "apps", "web", "src", "components", "FeedbackPreferencesSection.tsx"),
 ];
 
 function walkTsx(dir) {

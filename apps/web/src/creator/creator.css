@@ -205,6 +205,18 @@ html[data-low-end="true"] .om-step-stage[data-dir="back"] {
   border-inline-end: 1px solid var(--om-line);
 }
 
+.om-topbar-undo-only {
+  display: none;
+}
+
+@media (min-width: 480px) {
+  .om-topbar-undo-only {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--om-sp-1);
+  }
+}
+
 /* Landscape phone optimization (Section 2A.3): hide hint line, compact 48px sticky bar */
 @media (max-height: 500px) and (orientation: landscape) {
   .om-step-hint {
@@ -810,6 +822,15 @@ html[data-low-end="true"] .om-step-stage[data-dir="back"] {
   opacity: 1;
 }
 
+@keyframes omLookCheckIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .om-look-check {
   position: absolute;
   inset-block-start: var(--om-sp-2);
@@ -822,6 +843,7 @@ html[data-low-end="true"] .om-step-stage[data-dir="back"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  animation: omLookCheckIn var(--om-dur-exit) var(--om-ease) both;
 }
 
 .om-look-meta {
@@ -2265,6 +2287,50 @@ html[data-low-end="true"] .om-step-stage[data-dir="back"] {
   display: flex;
   flex-direction: column;
   gap: var(--om-sp-4);
+}
+
+.om-share-invitation-header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--om-sp-3);
+}
+
+/* Upload-done 600ms success progress line fade (Section 3.4) */
+@keyframes omPhotoDoneFade {
+  0%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.om-photo-done-bar {
+  animation: omPhotoDoneFade 600ms var(--om-ease) forwards;
+  pointer-events: none;
+}
+
+/* AI row dismiss 150ms fade (Section 3.4) */
+.om-ai-row {
+  transition: opacity var(--om-dur-exit) var(--om-ease);
+}
+
+.om-ai-row--dismissing {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .om-look-check,
+  .om-photo-done-bar {
+    animation: none;
+  }
+}
+
+html[data-low-end="true"] .om-look-check,
+html[data-low-end="true"] .om-photo-done-bar {
+  animation: none;
 }
 
 /* Signature moment: 240ms quiet cross-fade on publish completion (Section 2B.4, R-086) */

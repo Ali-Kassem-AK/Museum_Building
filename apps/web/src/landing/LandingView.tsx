@@ -53,18 +53,23 @@ function extractInviteToken(raw: string): string | null {
 }
 
 function FadeInShot({
-  src,
-  srcSet,
+  stem,
+  locale,
   alt,
 }: {
-  src: string;
-  srcSet: string;
+  stem: string;
+  locale: "en" | "ar";
   alt: string;
 }) {
+  const suffix = locale === "ar" ? "ar" : "en";
+  const src = `./landing/${stem}-${suffix}-1600.webp`;
+  const webpSrcSet = `./landing/${stem}-${suffix}-800.webp 800w, ./landing/${stem}-${suffix}-1600.webp 1600w`;
+  const avifSrcSet = `./landing/${stem}-${suffix}-800.avif 800w, ./landing/${stem}-${suffix}-1600.avif 1600w`;
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
+    setLoaded(false);
     const el = imgRef.current;
     if (el && el.complete && el.naturalWidth > 0) {
       setLoaded(true);
@@ -72,20 +77,27 @@ function FadeInShot({
   }, [src]);
 
   return (
-    <img
-      ref={imgRef}
-      src={src}
-      srcSet={srcSet}
-      sizes="(min-width: 1024px) 46vw, calc(100vw - 64px)"
-      width={1600}
-      height={1000}
-      loading="lazy"
-      decoding="async"
-      alt={alt}
-      className="om-how-img"
-      data-loaded={loaded ? "true" : undefined}
-      onLoad={() => setLoaded(true)}
-    />
+    <picture>
+      <source
+        type="image/avif"
+        srcSet={avifSrcSet}
+        sizes="(min-width: 1024px) 46vw, calc(100vw - 64px)"
+      />
+      <img
+        ref={imgRef}
+        src={src}
+        srcSet={webpSrcSet}
+        sizes="(min-width: 1024px) 46vw, calc(100vw - 64px)"
+        width={1600}
+        height={1000}
+        loading="lazy"
+        decoding="async"
+        alt={alt}
+        className="om-how-img"
+        data-loaded={loaded ? "true" : undefined}
+        onLoad={() => setLoaded(true)}
+      />
+    </picture>
   );
 }
 
@@ -330,8 +342,8 @@ export function LandingView() {
             <div className="om-how-media">
               <MatFrame innerClassName="om-how-frame-inner">
                 <FadeInShot
-                  src="./landing/how-01-photos-1600.webp"
-                  srcSet="./landing/how-01-photos-800.webp 800w, ./landing/how-01-photos-1600.webp 1600w"
+                  stem="how-01-look"
+                  locale={locale}
                   alt={t(locale, "landing.how1Alt")}
                 />
               </MatFrame>
@@ -349,8 +361,8 @@ export function LandingView() {
             <div className="om-how-media">
               <MatFrame innerClassName="om-how-frame-inner">
                 <FadeInShot
-                  src="./landing/how-02-arrange-1600.webp"
-                  srcSet="./landing/how-02-arrange-800.webp 800w, ./landing/how-02-arrange-1600.webp 1600w"
+                  stem="how-02-arrange"
+                  locale={locale}
                   alt={t(locale, "landing.how2Alt")}
                 />
               </MatFrame>
@@ -368,8 +380,8 @@ export function LandingView() {
             <div className="om-how-media">
               <MatFrame innerClassName="om-how-frame-inner">
                 <FadeInShot
-                  src="./landing/how-03-walk-1600.webp"
-                  srcSet="./landing/how-03-walk-800.webp 800w, ./landing/how-03-walk-1600.webp 1600w"
+                  stem="how-03-walk"
+                  locale={locale}
                   alt={t(locale, "landing.how3Alt")}
                 />
               </MatFrame>

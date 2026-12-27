@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ArrowLeft, Eye, Menu, Mic, MicOff, X } from "lucide-react";
+import { ArrowLeft, Compass, Eye, Hand, Image as ImageIcon, Menu, MessageSquare, Mic, MicOff, Volume2 } from "lucide-react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import {
@@ -26,7 +26,17 @@ import {
   type MuseumWallText,
   type ResolvedAvatarAppearance,
 } from "@our-museum/shared";
-import { Button, InlineAlert, ProgressBar, t, useLowEndMode } from "@our-museum/ui";
+import { Button, Hint, InlineAlert, ProgressBar, t, useLowEndMode } from "@our-museum/ui";
+import { disposeFeedbackAudio } from "../lib/feedback.js";
+import { getGuestHintSpec } from "../lib/guideCatalog.js";
+import {
+  loadGuideState,
+  markHintSeen,
+  shouldShowHint,
+  subscribeGuideState,
+  type GuestHintId,
+  type GuideState,
+} from "../lib/guideState.js";
 import { generateLayout } from "@our-museum/layout";
 import { useAppStore, type GeneratedWalkSession } from "../store.js";
 import "./hud.css";
@@ -119,6 +129,12 @@ const WallTextLayer = lazy(() =>
 const GuestbookModal = lazy(() =>
   import("../wallText/GuestbookModal.js").then((m) => ({
     default: m.GuestbookModal,
+  })),
+);
+
+const WalkGuideModal = lazy(() =>
+  import("../components/WalkGuideModal.js").then((m) => ({
+    default: m.WalkGuideModal,
   })),
 );
 
@@ -772,7 +788,6 @@ const INITIAL_PERF: WalkPerfSnapshot = {
   animState: "idle",
 };
 
-const WALK_HINT_STORAGE_KEY = "om_walk_hint_seen_v2";
 
 function parseCaptureParams(): {
   themeId: string;
@@ -979,6 +994,12 @@ export function WalkDemo() {
   const [pointerLocked, setPointerLocked] = useState(false);
   const [copied, setCopied] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [walkGuideOpen, setWalkGuideOpen] = useState(false);
+  const [guideState, setGuideState] = useState<GuideState>(() => loadGuideState());
+  const [activeWalkHint, setActiveWalkHint] = useState<GuestHintId | null>(null);
+  const lastWalkHintShownAtRef = useRef<number>(0);
+  const cumulativeWalkSecRef = useRef<number>(0);
+  const lastWalkPosRef = useRef<{ x: number; z: number } | null>(null);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const [activeLocalEmote, setActiveLocalEmote] = useState<MuseumEmoteId | null>(null);
   const [holdDisabledReason, setHoldDisabledReason] = useState<HoldHandsDisableReason>("no_partner");
@@ -992,13 +1013,6 @@ export function WalkDemo() {
   const [hudRevealed, setHudRevealed] = useState<boolean>(false);
   const [hudIdle, setHudIdle] = useState<boolean>(false);
   const hudIdleRef = useRef(false);
-  const [hintDismissed, setHintDismissed] = useState<boolean>(() => {
-    try {
-      return typeof window !== "undefined" && window.localStorage.getItem(WALK_HINT_STORAGE_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
   const [perfDisplay, setPerfDisplay] = useState<WalkPerfSnapshot>(INITIAL_PERF);
   const [lookCloser, setLookCloser] = useState<LookCloserArtworkContext | null>(null);
   const [inspectedPlacement, setInspectedPlacement] = useState<GlbModelPlacement | null>(null);
@@ -1297,13 +1311,20 @@ export function WalkDemo() {
     });
   }, [framing]);
 
-  const dismissWalkHint = useCallback(() => {
-    setHintDismissed(true);
-    try {
-      window.localStorage.setItem(WALK_HINT_STORAGE_KEY, "1");
-    } catch {
-      // Ignore storage quota errors
+  const dismissWalkHint = useCallback((id?: GuestHintId) => {
+    const targetId = id ?? activeWalkHint;
+    if (targetId) {
+      setGuideState(markHintSeen("guest", targetId));
     }
+    setActiveWalkHint(null);
+  }, [activeWalkHint]);
+
+  useEffect(() => {
+    const unsub = subscribeGuideState(() => setGuideState(loadGuideState()));
+    return () => {
+      unsub();
+      disposeFeedbackAudio();
+    };
   }, []);
 
   // First-frame 400ms loading fade -> 600ms delay -> 240ms HUD reveal (Section 2B.4, R-088, R-158)
@@ -1363,16 +1384,10 @@ export function WalkDemo() {
     audioRef.current.setVoiceDucking(voiceActive);
   }, [voiceState.status, voiceState.muted, voiceState.remoteSpeaking]);
 
-  // Auto-dismiss first-use hint after 6 seconds (Section 8.2, R-165)
-  useEffect(() => {
-    if (hintDismissed || !hudRevealed) return;
-    const timer = window.setTimeout(dismissWalkHint, 6000);
-    return () => window.clearTimeout(timer);
-  }, [hintDismissed, hudRevealed, dismissWalkHint]);
-
   // HUD Auto-Hide after 4s idle while walking; paused when any overlay/sheet/modal is open (R-164, R-242)
   const overlayBlocksAutoHide =
     menuOpen ||
+    walkGuideOpen ||
     reactionsOpen ||
     chatOpen ||
     guestbookOpen ||
@@ -1381,6 +1396,87 @@ export function WalkDemo() {
     Boolean(inspectedPlacement) ||
     Boolean(selfiePreview) ||
     keepsakesOpen;
+
+  const holdBlocksHint =
+    mpState?.holdState.status === "incoming" || mpState?.holdState.status === "requesting";
+
+  // Phase 10 Section 2.4: Trigger-driven Guest walk hints (max 1 per 20 s; zero render-loop cost)
+  useEffect(() => {
+    if (!hudRevealed || hideHudForCapture || debugMode) return;
+    const maybeTrigger = (id: GuestHintId) => {
+      if (activeWalkHint !== null) return false;
+      if (overlayBlocksAutoHide || holdBlocksHint || Boolean(nearbyVideo)) return false;
+      const latest = loadGuideState();
+      if (!shouldShowHint(latest, "guest", id)) return false;
+      const now = Date.now();
+      if (lastWalkHintShownAtRef.current > 0 && now - lastWalkHintShownAtRef.current < 20_000) {
+        return false;
+      }
+      lastWalkHintShownAtRef.current = now;
+      setActiveWalkHint(id);
+      return true;
+    };
+
+    if (maybeTrigger("first_frame")) return;
+
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      const pos = walkStateRef.current.playerPos;
+      if (lastWalkPosRef.current) {
+        const moved = Math.hypot(pos.x - lastWalkPosRef.current.x, pos.z - lastWalkPosRef.current.z);
+        if (moved > 0.15) {
+          cumulativeWalkSecRef.current += 1;
+        }
+      }
+      lastWalkPosRef.current = { x: pos.x, z: pos.z };
+
+      const curMp = mpStateRef.current;
+      const curVoice = voiceStateRef.current;
+      const partner = curMp?.partner ?? null;
+
+      if (partner && (partner.voiceSpeaking || curVoice.remoteSpeaking)) {
+        if (maybeTrigger("partner_speaks")) return;
+      }
+      if (partner) {
+        const pPose = partner.participantId
+          ? remoteRegistryRef.current.get(partner.participantId)?.getState()
+          : undefined;
+        const px = pPose ? pPose.x : partner.x;
+        const pz = pPose ? pPose.z : partner.z;
+        if (Math.hypot(pos.x - px, pos.z - pz) <= 1.6) {
+          if (maybeTrigger("partner_close")) return;
+        }
+        if (maybeTrigger("partner_joins")) return;
+      }
+      const sess = walkSessionRef.current;
+      if (sess?.artworks && sess.artworks.length > 0) {
+        const slotMap = new Map(sess.layout.slots.map((s) => [s.id, s]));
+        for (const art of sess.artworks) {
+          const sl = slotMap.get(art.slotId);
+          if (!sl) continue;
+          if (Math.hypot(pos.x - sl.position[0], pos.z - sl.position[2]) <= 2.4) {
+            if (maybeTrigger("near_artwork")) return;
+            break;
+          }
+        }
+      }
+      if (cumulativeWalkSecRef.current >= 5) {
+        if (maybeTrigger("walked_5s")) return;
+      }
+      maybeTrigger("first_frame");
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [
+    hudRevealed,
+    hideHudForCapture,
+    debugMode,
+    activeWalkHint,
+    overlayBlocksAutoHide,
+    holdBlocksHint,
+    nearbyVideo,
+    guideState,
+  ]);
 
   useEffect(() => {
     if (overlayBlocksAutoHide) {
@@ -1409,10 +1505,10 @@ export function WalkDemo() {
   const markInteracted = useCallback((kind: "move" | "look") => {
     if (kind === "move") interactedMoveRef.current = true;
     else interactedLookRef.current = true;
-    if (interactedMoveRef.current && interactedLookRef.current) {
-      dismissWalkHint();
+    if (interactedMoveRef.current && interactedLookRef.current && activeWalkHint === "first_frame") {
+      dismissWalkHint("first_frame");
     }
-  }, [dismissWalkHint]);
+  }, [activeWalkHint, dismissWalkHint]);
 
   const ensureAudioUnlocked = useCallback(() => {
     audioRef.current.unlock();
@@ -2926,24 +3022,40 @@ export function WalkDemo() {
           </div>
         )}
 
-        {/* First-Run 6s Dismissible Hint Pill (Section 8.2, R-165) */}
-        {hudRevealed && !hintDismissed && !debugMode && !nearbyVideo && !menuOpen && !chatOpen && (
-          <div data-walk-hud="hint" className="om-walk-hint om-hud-surface">
-            <span>
-              {viewport.isCoarsePointer
-                ? t(locale, "walk.firstHintMobile")
-                : t(locale, "walk.firstHintDesktop")}
-            </span>
-            <button
-              type="button"
-              onClick={dismissWalkHint}
-              aria-label={t(locale, "walk.dismissHint")}
-              className="om-walk-hint-close"
-            >
-              <X size={16} strokeWidth={1.5} aria-hidden="true" />
-            </button>
-          </div>
-        )}
+        {/* Phase 10 Section 2.4: Trigger-Driven Guest Walk Hint (bottom-center above controls, never blocking joystick/buttons) */}
+        {hudRevealed &&
+          activeWalkHint &&
+          !debugMode &&
+          !nearbyVideo &&
+          !overlayBlocksAutoHide &&
+          !holdBlocksHint && (() => {
+            const spec = getGuestHintSpec(activeWalkHint);
+            const icon =
+              activeWalkHint === "first_frame" ? (
+                <Compass size={20} strokeWidth={1.5} />
+              ) : activeWalkHint === "walked_5s" ? (
+                <Eye size={20} strokeWidth={1.5} />
+              ) : activeWalkHint === "near_artwork" ? (
+                <ImageIcon size={20} strokeWidth={1.5} />
+              ) : activeWalkHint === "partner_joins" ? (
+                <MessageSquare size={20} strokeWidth={1.5} />
+              ) : activeWalkHint === "partner_close" ? (
+                <Hand size={20} strokeWidth={1.5} />
+              ) : (
+                <Volume2 size={20} strokeWidth={1.5} />
+              );
+            return (
+              <Hint
+                variant="hud"
+                regionLabel={t(locale, "guide.title")}
+                text={t(locale, viewport.isCoarsePointer ? spec.mobileKey : spec.desktopKey)}
+                dismissLabel={t(locale, "guide.gotIt")}
+                onDismiss={() => dismissWalkHint(activeWalkHint)}
+                icon={icon}
+                testId={`walk-hint-${activeWalkHint}`}
+              />
+            );
+          })()}
 
         {/* Developer Diagnostics ONLY when explicitly enabled via ?debug=1 */}
         {debugMode && (
@@ -3087,6 +3199,11 @@ export function WalkDemo() {
           mpClientRef.current?.stopFollow();
         }}
         onOpenReactions={handleOpenReactions}
+        onOpenGuide={() => {
+          inputRef.current.clearAll();
+          if (document.pointerLockElement) document.exitPointerLock?.();
+          setWalkGuideOpen(true);
+        }}
         onSendEmote={(emoteId: MuseumEmoteId) => {
           handleTriggerLocalEmote(emoteId);
         }}
@@ -3106,6 +3223,18 @@ export function WalkDemo() {
           void voiceClientRef.current?.toggleMute();
         }}
       />
+
+      {/* Phase 10 Reopenable Walk Guide Sheet (Sections 2.5 & 3.3 — lazy loaded) */}
+      {walkGuideOpen && (
+        <Suspense fallback={null}>
+          <WalkGuideModal
+            open={walkGuideOpen}
+            onClose={() => setWalkGuideOpen(false)}
+            locale={locale}
+            isTouch={viewport.isCoarsePointer}
+          />
+        </Suspense>
+      )}
 
       {/* Phase 9 Compact Reactions Bottom Sheet (Section 8.3) */}
       <ReactionsSheet

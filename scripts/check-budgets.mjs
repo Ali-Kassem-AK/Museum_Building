@@ -120,6 +120,28 @@ function main() {
     }
   }
 
+  // Landing "How it works" phone 800w captures (Phase 10 Section 2.1: <= 60 KB each, EN + AR, WebP + AVIF)
+  const howPhoneStems = [
+    "how-01-look-en-800",
+    "how-01-look-ar-800",
+    "how-02-arrange-en-800",
+    "how-02-arrange-ar-800",
+    "how-03-walk-en-800",
+    "how-03-walk-ar-800",
+  ];
+  let maxHowPhoneBytes = 0;
+  let missingHowPhone = 0;
+  for (const stem of howPhoneStems) {
+    for (const ext of ["webp", "avif"]) {
+      const p = path.join(PUBLIC_DIR, "landing", `${stem}.${ext}`);
+      if (!fs.existsSync(p)) {
+        missingHowPhone += 1;
+      } else {
+        maxHowPhoneBytes = Math.max(maxHowPhoneBytes, rawSize(p));
+      }
+    }
+  }
+
   // Approximate Landing total transferred on phone first load (entry JS gz + CSS gz + active EN fonts + WebP fallback hero)
   const landingTotalPhoneBytes = landingJsGz + landingCssGz + enFontBytes + Math.max(heroPhoneAvifBytes, heroPhoneWebpBytes);
 
@@ -177,6 +199,12 @@ function main() {
       actual: creatorChunkGz,
       limit: BUDGETS.creatorJsGzipBytes,
       ok: creatorChunkGz <= BUDGETS.creatorJsGzipBytes,
+    },
+    {
+      name: "Landing How-It-Works phone 800w max",
+      actual: maxHowPhoneBytes,
+      limit: 60 * 1024,
+      ok: missingHowPhone === 0 && maxHowPhoneBytes > 0 && maxHowPhoneBytes <= 60 * 1024,
     },
   ];
 

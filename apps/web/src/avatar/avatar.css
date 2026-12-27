@@ -92,6 +92,35 @@
   outline-offset: -2px;
 }
 
+/* 150ms preview crossfade on avatar appearance change (Phase 10, Section 3.4) */
+@keyframes omAvatarCrossfade {
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.om-avatar-stage-inner {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.om-avatar-stage-inner--fade {
+  animation: omAvatarCrossfade var(--om-dur-exit) var(--om-ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .om-avatar-stage-inner--fade {
+    animation: none;
+  }
+}
+
+html[data-low-end="true"] .om-avatar-stage-inner--fade {
+  animation: none;
+}
+
 .om-avatar-drag-hint {
   position: absolute;
   inset-block-end: var(--om-sp-2);

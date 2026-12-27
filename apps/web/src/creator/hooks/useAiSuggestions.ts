@@ -107,6 +107,15 @@ export function useAiSuggestions({
     });
   }, []);
 
+  const restoreCard = useCallback((cardId: string) => {
+    setDismissedAiCardIds((prev) => {
+      if (!prev.has(cardId)) return prev;
+      const next = new Set(prev);
+      next.delete(cardId);
+      return next;
+    });
+  }, []);
+
   const resetAi = useCallback(() => {
     aiAbortRef.current?.abort();
     setAiLoading(false);
@@ -128,6 +137,7 @@ export function useAiSuggestions({
     requestIdeas,
     acceptCard,
     ignoreCard,
+    restoreCard,
     resetAi,
   };
 }

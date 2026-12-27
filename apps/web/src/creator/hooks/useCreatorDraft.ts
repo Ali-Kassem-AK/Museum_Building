@@ -59,11 +59,15 @@ export function errorCodeToSaveStatus(code: StorageErrorCode): SaveStatus {
 export interface UseCreatorDraftArgs {
   locale: "en" | "ar";
   consumeCreatorDraftFallback: () => CreatorDraft | null;
+  onDidUndo?: () => void;
+  onDidRedo?: () => void;
 }
 
 export function useCreatorDraft({
   locale,
   consumeCreatorDraftFallback,
+  onDidUndo,
+  onDidRedo,
 }: UseCreatorDraftArgs) {
   const storage = useMemo(() => getCreatorStorage(), []);
 
@@ -297,14 +301,16 @@ export function useCreatorDraft({
     if (!res.changed) return;
     setEditorState(res.state);
     scheduleMediaGc(res.state.draft);
-  }, [getController, scheduleMediaGc]);
+    onDidUndo?.();
+  }, [getController, onDidUndo, scheduleMediaGc]);
 
   const handleRedo = useCallback(() => {
     const res = getController().redo();
     if (!res.changed) return;
     setEditorState(res.state);
     scheduleMediaGc(res.state.draft);
-  }, [getController, scheduleMediaGc]);
+    onDidRedo?.();
+  }, [getController, onDidRedo, scheduleMediaGc]);
 
   // Keyboard shortcuts for Undo / Redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y)
   useEffect(() => {

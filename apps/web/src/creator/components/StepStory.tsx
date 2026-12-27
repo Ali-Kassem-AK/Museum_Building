@@ -25,6 +25,7 @@ export interface StepStoryProps {
   onRequestIdeas?: (forceFallback?: boolean) => boolean | void;
   onAcceptCard?: (card: AiRecommendationCard, explicitTitleOverride?: boolean) => void;
   onIgnoreCard?: (cardId: string) => void;
+  onRestoreCard?: (cardId: string) => void;
   onUndo?: () => void;
   onRedo?: () => void;
   onChangePhotoAiConsent?: (enabled: boolean) => void;
@@ -57,6 +58,7 @@ export function StepStory({
   onRequestIdeas = NOOP,
   onAcceptCard = NOOP,
   onIgnoreCard = NOOP,
+  onRestoreCard,
   onUndo = NOOP,
   onRedo = NOOP,
   onChangePhotoAiConsent = NOOP,
@@ -147,6 +149,7 @@ export function StepStory({
         onRequestIdeas={onRequestIdeas}
         onAcceptCard={onAcceptCard}
         onIgnoreCard={onIgnoreCard}
+        onRestoreCard={onRestoreCard}
         onUndo={onUndo}
         onRedo={onRedo}
         onChangePhotoAiConsent={onChangePhotoAiConsent}

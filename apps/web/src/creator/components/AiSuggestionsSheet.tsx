@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, Info } from "lucide-react";
 import {
   AVAILABLE_THEME_IDS,
@@ -45,6 +45,7 @@ export interface AiSuggestionsSheetProps {
   onRequestIdeas: (forceFallback?: boolean) => void;
   onAcceptCard: (card: AiRecommendationCard, explicitTitleOverride?: boolean) => void;
   onIgnoreCard: (cardId: string) => void;
+  onRestoreCard?: (cardId: string) => void;
   onUndo: () => void;
   onRedo: () => void;
   onChangePhotoAiConsent: (enabled: boolean) => void;
@@ -85,6 +86,7 @@ function SuggestionRow({
   onAppliedToast: () => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
 
   const [editThemeId, setEditThemeId] = useState<AvailableThemeId>(
     card.category === "theme" ? card.payload.themeId : "cherry-blossom-garden",
@@ -181,7 +183,7 @@ function SuggestionRow({
 
   return (
     <div
-      className="om-ai-row"
+      className={dismissing ? "om-ai-row om-ai-row--dismissing" : "om-ai-row"}
       data-testid={`ai-card-${card.id}`}
       data-card-category={card.category}
     >
@@ -313,7 +315,10 @@ function SuggestionRow({
             type="button"
             className="om-ai-text-btn"
             data-testid={`ai-ignore-${card.id}`}
-            onClick={() => onIgnore(card.id)}
+            onClick={() => {
+              setDismissing(true);
+              window.setTimeout(() => onIgnore(card.id), 150);
+            }}
           >
             {t(locale, "ai.ignoreBtn")}
           </button>
@@ -343,6 +348,7 @@ export function AiSuggestionsSheet({
   onRequestIdeas,
   onAcceptCard,
   onIgnoreCard,
+  onRestoreCard,
   onUndo,
   onRedo,
   onChangePhotoAiConsent,
@@ -350,6 +356,16 @@ export function AiSuggestionsSheet({
   const { showToast } = useToast();
   // Section 2A.7 (R-072): Never open a modal on top of a sheet — navigate within the sheet with a back arrow
   const [sheetView, setSheetView] = useState<"ideas" | "privacy">("ideas");
+  const [loadingSlow, setLoadingSlow] = useState(false);
+
+  useEffect(() => {
+    if (!loading) {
+      setLoadingSlow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setLoadingSlow(true), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
 
   const handleClose = () => {
     setSheetView("ideas");
@@ -371,6 +387,15 @@ export function AiSuggestionsSheet({
       message: t(locale, "ai.appliedToast"),
       actionLabel: t(locale, "ai.undoBtn"),
       onAction: onUndo,
+    });
+  };
+
+  const handleIgnoreWithToast = (cardId: string) => {
+    onIgnoreCard(cardId);
+    showToast({
+      message: t(locale, "ai.dismissedToast"),
+      actionLabel: onRestoreCard ? t(locale, "ai.undoBtn") : undefined,
+      onAction: onRestoreCard ? () => onRestoreCard(cardId) : undefined,
     });
   };
 
@@ -501,6 +526,16 @@ export function AiSuggestionsSheet({
           {loading && (
             <div className="om-ai-skeleton-list" data-testid="ai-loading-state">
               <p className="om-small om-ai-row-meta">{t(locale, "ai.loading")}</p>
+              {loadingSlow && (
+                <InlineAlert
+                  tone="warning"
+                  testId="ai-slow-alert"
+                  actionLabel={t(locale, "ai.retryBtn")}
+                  onAction={() => onRequestIdeas(false)}
+                >
+                  {t(locale, "status.takingLonger")}
+                </InlineAlert>
+              )}
               {[0, 1, 2].map((i) => (
                 <div key={i} className="om-ai-skeleton-row">
                   <Skeleton className="om-skel-label" />
@@ -520,7 +555,7 @@ export function AiSuggestionsSheet({
                   locale={locale}
                   accepted={acceptedCardIds.has(card.id)}
                   onAccept={onAcceptCard}
-                  onIgnore={onIgnoreCard}
+                  onIgnore={handleIgnoreWithToast}
                   onAppliedToast={handleAppliedToast}
                 />
               ))}

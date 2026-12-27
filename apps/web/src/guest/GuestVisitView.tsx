@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   InlineAlert,
+  InvitationSeal,
   Placard,
   ProgressBar,
   TextField,
@@ -15,6 +16,7 @@ import {
   formatPlural,
   t,
 } from "@our-museum/ui";
+import { playFeedbackSound, triggerHaptic } from "../lib/feedback.js";
 import { loadGuestVisitAvatar, saveGuestVisitAvatar } from "../avatar/guestAvatarStorage.js";
 import { getThemePackById } from "../creator/themeCatalog.js";
 import { ensureOriginPreconnect, getApiBaseUrl, getRealtimeEndpoints } from "../lib/endpoints.js";
@@ -213,12 +215,16 @@ export function GuestVisitView() {
     }
 
     if (res.code === "WRONG_PASSCODE" || res.code === "PASSCODE_REQUIRED") {
+      playFeedbackSound("action_failed", { fromGesture: true });
+      triggerHaptic("error");
       setStage({
         ...stage,
         errorKey: "guest.passcodeWrong",
         remainingAttempts: res.remainingAttempts,
       });
     } else if (res.code === "PASSCODE_RATE_LIMITED") {
+      playFeedbackSound("action_failed", { fromGesture: true });
+      triggerHaptic("error");
       setStage({
         ...stage,
         errorKey: "guest.passcodeRateLimited",
@@ -484,12 +490,8 @@ export function GuestVisitView() {
         if (!stage.unwrapped) {
           return (
             <div className="om-invitation-stage">
-              <div className="om-invitation-flap-wrap" aria-hidden="true">
-                <div className="om-invitation-flap-border" />
-                <div className="om-invitation-flap-fill" />
-              </div>
-
               <section className="om-invitation-card" data-testid="guest-gift-box">
+                <InvitationSeal animate testId="guest-invitation-seal" />
                 <div className="om-invitation-line om-invitation-line--1">
                   <Placard label={t(locale, "guest.invitationPlacard")} />
                 </div>

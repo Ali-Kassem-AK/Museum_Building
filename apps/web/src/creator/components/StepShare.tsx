@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
-import { Check, Copy, ExternalLink } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, ExternalLink, Share2 } from "lucide-react";
 import type { Locale, MuseumLayout } from "@our-museum/shared";
 import {
   Button,
   Card,
   Dialog,
   InlineAlert,
+  InvitationSeal,
   MatFrame,
   Placard,
   ProgressBar,
   Select,
+  StatusLine,
   Switch,
   TextField,
   formatNumber,
@@ -19,6 +21,7 @@ import {
   type SelectOption,
 } from "@our-museum/ui";
 import { copyText } from "../../lib/clipboard.js";
+import { playFeedbackSound, triggerHaptic } from "../../lib/feedback.js";
 import type { RemotePublishRecord } from "../../lib/museumApiClient.js";
 import type { CreatorDraft } from "../creatorDraft.js";
 import { getThemePackById } from "../themeCatalog.js";
@@ -54,6 +57,8 @@ export interface StepShareProps {
   apiAvailable?: boolean;
   remotePublish?: RemotePublishRecord | null;
   publishState?: PublishPhaseState;
+  /** Incremented strictly on fresh in-session publications so InvitationSeal animates once per publish, never on refresh. */
+  publishCount?: number;
   onPublishShare?: (options: { passcode: string | null; expiresInHours: number | null }) => void;
   onStopSharing?: () => void;
   onDeleteEverything?: () => void;
@@ -79,6 +84,7 @@ export function StepShare({
   apiAvailable = false,
   remotePublish = null,
   publishState = { status: "idle" },
+  publishCount = 0,
   onPublishShare,
   onStopSharing,
   onDeleteEverything,
@@ -102,11 +108,38 @@ export function StepShare({
   const [enableExpiry, setEnableExpiry] = useState(Boolean(remotePublish?.expiresAt));
   const [expiryChoice, setExpiryChoice] = useState<"24" | "168" | "720">("168");
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
+  const [shareStatusMsg, setShareStatusMsg] = useState<string | null>(null);
+  const [sharingInFlight, setSharingInFlight] = useState(false);
+  const [publishSlow, setPublishSlow] = useState(false);
   const [confirmStopOpen, setConfirmStopOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const animatedPublishRef = useRef<number>(0);
 
   const isBusy = publishState.status === "waking" || publishState.status === "publishing";
   const hasActiveShare = Boolean(remotePublish?.active);
+  const canNativeShare =
+    typeof navigator !== "undefined" && typeof navigator.share === "function";
+  const shouldAnimateSeal = publishCount > 0 && publishCount !== animatedPublishRef.current;
+
+  useEffect(() => {
+    if (publishCount > 0 && hasActiveShare) {
+      const id = window.setTimeout(() => {
+        animatedPublishRef.current = publishCount;
+      }, 720);
+      return () => window.clearTimeout(id);
+    }
+    return undefined;
+  }, [publishCount, hasActiveShare]);
+
+  useEffect(() => {
+    if (!isBusy) {
+      setPublishSlow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setPublishSlow(true), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [isBusy]);
 
   useEffect(() => {
     if (!copied) return;
@@ -118,6 +151,8 @@ export function StepShare({
     if (!onPublishShare || isBusy) return;
     const trimmed = requirePasscode ? passcodeInput.trim() : "";
     const expiresInHours = enableExpiry ? Number(expiryChoice) : null;
+    setCopyError(false);
+    setShareStatusMsg(null);
     onPublishShare({
       passcode: trimmed.length > 0 ? trimmed : null,
       expiresInHours,
@@ -126,9 +161,64 @@ export function StepShare({
 
   const handleCopyLink = async () => {
     if (!remotePublish?.shareUrl) return;
-    await copyText(remotePublish.shareUrl);
-    setCopied(true);
-    showToast({ message: t(locale, "share.copiedToast") });
+    setCopyError(false);
+    const ok = await copyText(remotePublish.shareUrl);
+    if (ok) {
+      setCopied(true);
+      setShareStatusMsg(t(locale, "share.copiedToast"));
+      showToast({ message: t(locale, "share.copiedToast") });
+      playFeedbackSound("link_shared", { fromGesture: true });
+      triggerHaptic("success");
+    } else {
+      setCopyError(true);
+      setShareStatusMsg(t(locale, "share.copyFailedMsg"));
+      playFeedbackSound("action_failed", { fromGesture: true });
+      triggerHaptic("error");
+    }
+  };
+
+  const handleNativeShare = async () => {
+    if (!remotePublish?.shareUrl || sharingInFlight) return;
+    if (typeof navigator === "undefined" || typeof navigator.share !== "function") {
+      await handleCopyLink();
+      return;
+    }
+    const museumTitle = draft.title.trim() || t(locale, "app.name");
+    const payload: ShareData = {
+      title: museumTitle,
+      text: t(locale, "share.nativeShareText"),
+      url: remotePublish.shareUrl,
+    };
+    if (typeof navigator.canShare === "function") {
+      try {
+        if (!navigator.canShare(payload)) {
+          await handleCopyLink();
+          return;
+        }
+      } catch {
+        // Proceed to navigator.share directly if canShare rejects
+      }
+    }
+    setSharingInFlight(true);
+    setCopyError(false);
+    try {
+      await navigator.share(payload);
+      const msg = t(locale, "share.sharedDeviceToast");
+      setShareStatusMsg(msg);
+      showToast({ message: msg });
+      playFeedbackSound("link_shared", { fromGesture: true });
+      triggerHaptic("success");
+    } catch (err) {
+      const name = err instanceof Error ? err.name : "";
+      if (name !== "AbortError") {
+        setCopyError(true);
+        setShareStatusMsg(t(locale, "share.copyFailedMsg"));
+        playFeedbackSound("action_failed", { fromGesture: true });
+        triggerHaptic("error");
+      }
+    } finally {
+      setSharingInFlight(false);
+    }
   };
 
   const summaryCounts = [
@@ -301,6 +391,11 @@ export function StepShare({
                   <div className="om-share-progress-block" role="status" aria-live="polite">
                     <ProgressBar value={progressPct} label={progressStageText} />
                     <p className="om-small om-tabular om-share-muted">{progressStageText}</p>
+                    {publishSlow && (
+                      <p className="om-small om-share-muted" data-testid="share-slow-notice">
+                        {t(locale, "status.takingLonger")}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -329,25 +424,38 @@ export function StepShare({
                 </InlineAlert>
               )}
 
-              {/* Active Private Link Panel (240ms quiet cross-fade signature moment, R-086) */}
+              {/* Active Private Link Panel (Phase 10 Section 5.1 & 5.2: InvitationSeal -> AN INVITATION -> Title -> Share/Copy -> Link) */}
               {remotePublish && remotePublish.active && (
                 <div
                   className="om-share-active om-share-divider om-share-reveal"
                   data-testid="share-active-panel"
                 >
-                  <TextField
-                    label={t(locale, "share.readyTitle")}
-                    hint={t(locale, "share.readyHint")}
-                    readOnly
-                    value={remotePublish.shareUrl}
-                    data-testid="share-link-url"
-                    onFocus={(e) => e.currentTarget.select()}
-                  />
+                  <div className="om-share-invitation-header">
+                    <InvitationSeal animate={shouldAnimateSeal} testId="share-invitation-seal" />
+                    <Placard label={t(locale, "guest.invitationPlacard")} />
+                    <h3 className="om-h2">
+                      {draft.title.trim() || t(locale, "landing.draftUntitled")}
+                    </h3>
+                  </div>
 
                   <div className="om-share-active-actions">
+                    {canNativeShare && (
+                      <Button
+                        variant="primary"
+                        size="lg"
+                        disabled={sharingInFlight}
+                        loading={sharingInFlight}
+                        leadingIcon={<Share2 size={16} strokeWidth={1.5} aria-hidden="true" />}
+                        data-testid="share-native-btn"
+                        onClick={() => void handleNativeShare()}
+                      >
+                        {t(locale, "share.nativeShareBtn")}
+                      </Button>
+                    )}
+
                     <Button
-                      variant="primary"
-                      size="md"
+                      variant={canNativeShare ? "secondary" : "primary"}
+                      size={canNativeShare ? "md" : "lg"}
                       leadingIcon={
                         copied ? (
                           <Check size={16} strokeWidth={1.5} aria-hidden="true" />
@@ -381,6 +489,23 @@ export function StepShare({
                       <ExternalLink size={14} strokeWidth={1.5} aria-hidden="true" />
                     </a>
                   </div>
+
+                  <StatusLine message={shareStatusMsg} testId="share-status-line" />
+
+                  {copyError && (
+                    <InlineAlert tone="warning" testId="share-copy-error">
+                      {t(locale, "share.copyFailedMsg")}
+                    </InlineAlert>
+                  )}
+
+                  <TextField
+                    label={t(locale, "share.readyTitle")}
+                    hint={t(locale, "share.readyHint")}
+                    readOnly
+                    value={remotePublish.shareUrl}
+                    data-testid="share-link-url"
+                    onFocus={(e) => e.currentTarget.select()}
+                  />
                 </div>
               )}
             </div>

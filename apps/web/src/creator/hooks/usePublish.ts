@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { MuseumLayout } from "@our-museum/shared";
+import { playFeedbackSound, triggerHaptic } from "../../lib/feedback.js";
 import {
   MuseumApiError,
   deleteRemoteMuseumEverything,
@@ -32,6 +33,7 @@ export function usePublish({
 }: UsePublishArgs) {
   const [remotePublish, setRemotePublish] = useState<RemotePublishRecord | null>(null);
   const [publishState, setPublishState] = useState<PublishPhaseState>({ status: "idle" });
+  const [publishCount, setPublishCount] = useState(0);
 
   useEffect(() => {
     if (hydratedRemotePublish) {
@@ -68,6 +70,8 @@ export function usePublish({
       const awake = await wakeBackendWithBackoff(apiBaseUrl, { maxAttempts: 4 });
       if (!awake) {
         setPublishState({ status: "error", messageKey: "share.errGeneric" });
+        playFeedbackSound("action_failed");
+        triggerHaptic("error");
         return;
       }
 
@@ -89,8 +93,13 @@ export function usePublish({
           },
         });
         setRemotePublish(record);
+        setPublishCount((c) => c + 1);
         setPublishState({ status: "idle" });
+        playFeedbackSound("published");
+        triggerHaptic("success");
       } catch (err) {
+        playFeedbackSound("action_failed");
+        triggerHaptic("error");
         if (err instanceof MuseumApiError) {
           if (err.code === "MISSING_LOCAL_MEDIA") {
             setPublishState({ status: "error", messageKey: "share.errMissingMedia" });
@@ -150,6 +159,7 @@ export function usePublish({
     remotePublish,
     setRemotePublish,
     publishState,
+    publishCount,
     handlePublishShare,
     handleStopSharing,
     handleDeleteEverything,

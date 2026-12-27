@@ -1291,7 +1291,16 @@
   color: var(--om-ink-2);
 }
 
-/* Phase 9 — Hold Hands non-blocking bottom chips & incoming invite card (Section 8.2) */
+@keyframes omHoldFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Phase 9 & 10 — Hold Hands non-blocking bottom chips & incoming invite card (150ms fade + countdown hairline) */
 .om-hold-bottom-slot {
   position: fixed;
   inset-block-end: max(76px, calc(env(safe-area-inset-bottom) + 72px));
@@ -1300,6 +1309,7 @@
   z-index: 30;
   pointer-events: auto;
   max-inline-size: min(360px, calc(100vw - 32px));
+  animation: omHoldFadeIn var(--om-dur-exit) var(--om-ease) both;
 }
 
 [dir="rtl"] .om-hold-bottom-slot {
