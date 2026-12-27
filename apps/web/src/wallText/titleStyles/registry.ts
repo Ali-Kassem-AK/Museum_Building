@@ -4,6 +4,7 @@ import { goldenEngravedStyle } from "./styles/goldenEngraved.js";
 import { neonGlowStyle } from "./styles/neonGlow.js";
 import { chalkboardStyle } from "./styles/chalkboard.js";
 import { handwrittenInkStyle } from "./styles/handwrittenInk.js";
+import { calligraphyStyle } from "./styles/calligraphy.js";
 import { createPendingStyleStub } from "./styles/placeholderStyle.js";
 
 const REGISTRY: Readonly<Record<WallTextStyleId, TitleStyleDefinition>> = {
@@ -11,7 +12,7 @@ const REGISTRY: Readonly<Record<WallTextStyleId, TitleStyleDefinition>> = {
   neon: neonGlowStyle,
   chalkboard: chalkboardStyle,
   "handwritten-ink": handwrittenInkStyle,
-  calligraphy: createPendingStyleStub("calligraphy", "#F1E6CC", "#2A1B14"),
+  calligraphy: calligraphyStyle,
   "animated-brush": createPendingStyleStub("animated-brush", "#FAF7F0", "#23305C"),
   "flower-wreath": createPendingStyleStub("flower-wreath", "#EFF1E6", "#3A2A33"),
   "string-lights": createPendingStyleStub("string-lights", "#101B33", "#FFF3DC"),
