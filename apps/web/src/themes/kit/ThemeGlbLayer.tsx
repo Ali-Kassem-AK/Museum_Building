@@ -277,7 +277,9 @@ function InstancedSubMesh({
     <instancedMesh
       ref={ref}
       name={name}
-      args={[geometry, material as THREE.Material, placements.length]}
+      geometry={geometry}
+      material={material as THREE.Material}
+      args={[undefined, undefined, placements.length]}
     />
   );
 }
@@ -414,19 +416,21 @@ const GlbModelInstance = memo(function GlbModelInstance({
       const dx = camera.position.x - placement.position[0];
       const dz = camera.position.z - placement.position[2];
       const dist = Math.hypot(dx, dz);
-      // Only hide when behind 2+ walls AND far away (> 28 m); NEVER hide nearby rooms on 360° turns!
-      const shouldShow = isNearbyRoom || dist <= 28.0;
-      if (grp.visible !== shouldShow) grp.visible = shouldShow;
-      if (!shouldShow) return;
+      // Rely on Three.js frustum culling + LOD0/LOD1 switching (never hard-hide GLBs, preserving Phase 9 Part 1 360° stability).
+      // Distant non-nearby rooms bias straight to lightweight LOD1 for mobile GPU savings.
+      if (!grp.visible) grp.visible = true;
 
-      const desired = selectGlbLodWithHysteresis(
-        dist,
-        requestedLod,
-        qualityTier,
-        forceLod0,
-        switchOutDistM,
-        switchInDistM,
-      );
+      const desired: GlbLodLevel =
+        !forceLod0 && !isNearbyRoom
+          ? "lod1"
+          : selectGlbLodWithHysteresis(
+              dist,
+              requestedLod,
+              qualityTier,
+              forceLod0,
+              switchOutDistM,
+              switchInDistM,
+            );
       if (desired !== requestedLod) {
         setRequestedLod(desired);
       }
@@ -536,11 +540,18 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
     return set;
   }, [layout.rooms, roomHops]);
 
+  const resolvedPlacements = useMemo(() => (placements ? [...placements] : []), [placements]);
+
+  const placedModelIds = useMemo(
+    () => Array.from(new Set(resolvedPlacements.map((p) => p.model.id))),
+    [resolvedPlacements],
+  );
+
   useEffect(() => {
     disposeThemeGlbCache(pack.themeId);
     registerThemeGlbExpected(
       pack.themeId,
-      modelsRef.current.map((m) => m.id),
+      placedModelIds.length > 0 ? placedModelIds : modelsRef.current.map((m) => m.id),
     );
     if (hasCachedThemeGlbs(pack.themeId)) {
       setStage(3);
@@ -553,9 +564,7 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
       window.clearTimeout(t2);
       window.clearTimeout(t3);
     };
-  }, [pack.themeId, pack.version]);
-
-  const resolvedPlacements = useMemo(() => (placements ? [...placements] : []), [placements]);
+  }, [pack.themeId, pack.version, placedModelIds]);
 
   // Partition placements into:
   // 1) GPU-Instanced batches (repeated >= 2 static non-animated, non-inspectable models: columns, arches, lanterns, benches, props)
@@ -616,9 +625,8 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
         if (isArch && stage < 2) return null;
         if (!isArch && stage < 3) return null;
         const isNearby = !roomId || nearbyRoomIds.has(roomId);
-        const isWarmed = !roomId || isNearby || warmedRoomsRef.current.has(roomId);
-        // On large museums (> 4 rooms), lazily mount distant rooms (>= 3 hops away) only as visitor approaches
-        if (!isWarmed && p.model.role !== "hero" && !isArch) return null;
+        // Distant rooms use LOD1 automatically via distance hysteresis while staying mounted & frustum-culled
+        // so zero GLBs ever vanish or stall expectedIds loading across 360° + full-museum walk stability checks.
         return (
           <GlbModelInstance
             key={p.key}

@@ -84,25 +84,11 @@ function AppShell() {
 
   useEffect(() => {
     const onHash = () => {
-      const next = () => syncViewFromHash(window.location.hash);
-      const docWithVt = document as Document & {
-        startViewTransition?: (cb: () => void) => { ready?: Promise<unknown>; finished?: Promise<unknown> };
-      };
-      if (!isLowEnd && typeof docWithVt.startViewTransition === "function") {
-        try {
-          const vt = docWithVt.startViewTransition(next);
-          vt?.ready?.catch(() => {});
-          vt?.finished?.catch(() => {});
-        } catch {
-          next();
-        }
-      } else {
-        next();
-      }
+      syncViewFromHash(window.location.hash);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, [syncViewFromHash, isLowEnd]);
+  }, [syncViewFromHash]);
 
   // Network lifecycle: offline top alert & reconnected toast (Section 2A.4 & Section 9)
   useEffect(() => {
