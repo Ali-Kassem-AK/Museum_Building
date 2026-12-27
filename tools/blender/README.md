@@ -1,10 +1,12 @@
-# Our Museum — Reproducible Blender Render Pipeline
+# Our Museum — Reproducible Blender 5.3 Asset & Render Pipelines
 
-This directory contains the scripted Blender 5.3 + Cycles scene builder and `sharp` responsive export pipeline for the authored hero gallery renders (Section 2B.2).
+This directory contains three headless Blender 5.3 + Cycles Python pipelines (all offline build tools — nothing from Blender runs at runtime in the browser):
 
-Nothing from Blender runs at runtime in the browser; the live 3D walk engine remains untouched.
+1. **Landing Hero & Editorial Renders (`build_gallery.py`, `build_characters.py`, `build_girl_plates.py`, `render.py`, `export_images.mjs`)** — responsive AVIF/WebP hero stills and social preview plates.
+2. **Phase 9 Theme GLB Packs (`phase9_lib/` + `themes/<theme-id>/`)** — Cycles-baked PBR Meshopt+WebP LOD0/LOD1 `.glb` architectural modules, heroes, sculptures, and props for all 16 museum themes (`apps/web/public/themes/<theme-id>/models/*.glb`), validated against triangle/texture/size budgets (`scripts/verify-theme-richness.mjs`).
+3. **Phase 9 Stylized Avatars (`avatars/build_avatars.py`, `avatars/export_modular_parts.py`)** — 4 showcase GLBs plus 5 single-primitive `COLOR_0` vertex-color-masked modular runtime GLBs (`apps/web/public/avatars/`).
 
-## One-command regeneration
+## One-command hero regeneration
 
 From the repository root (requires Blender 5.3+ and `pnpm install`):
 

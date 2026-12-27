@@ -1,4 +1,4 @@
-# Our Museum — Product Specification (v0.1)
+# Our Museum — Product Specification (v0.9)
 
 ## 1. Purpose
 **Our Museum** is a mobile-first 3D web app where one person (the **creator**) turns personal pictures and videos into a themed 3D museum, writes messages on its walls, and sends a private link so two people far apart can walk through it together on their phones with separate avatars (male/female), first- and third-person views, and voice chat.

@@ -11,9 +11,35 @@
     "ar": "رخام أبيض دافئ مع إزار فخاري وأعمدة دورية ومناور شمسية وإطارات برونزية."
   },
   "category": "classic",
-  "tags": ["classic", "marble", "greek", "roman", "columns", "ancient", "bronze", "mediterranean", "terracotta", "sculpture", "sunlit"],
-  "tagsAr": ["كلاسيكي", "رخام", "إغريقي", "روماني", "أعمدة", "برونز", "متوسطي", "أثري"],
-  "occasions": ["wedding", "anniversary", "graduation", "custom"],
+  "tags": [
+    "classic",
+    "marble",
+    "greek",
+    "roman",
+    "columns",
+    "ancient",
+    "bronze",
+    "mediterranean",
+    "terracotta",
+    "sculpture",
+    "sunlit"
+  ],
+  "tagsAr": [
+    "كلاسيكي",
+    "رخام",
+    "إغريقي",
+    "روماني",
+    "أعمدة",
+    "برونز",
+    "متوسطي",
+    "أثري"
+  ],
+  "occasions": [
+    "wedding",
+    "anniversary",
+    "graduation",
+    "custom"
+  ],
   "previewAssetId": "preview",
   "preview": "themes/greek-roman-marble/preview.webp",
   "palette": {
@@ -39,16 +65,52 @@
     "aoDarkenAmount": 0.18
   },
   "lighting": {
-    "ambient": { "color": "#EAF1F8", "intensity": 0.7 },
-    "key": { "color": "#FFF4D6", "intensity": 0.9, "direction": [-0.35, -1, -0.3], "castShadows": false },
-    "artworkSpot": { "color": "#FFF6E2", "intensity": 2.0, "angleDeg": 38, "penumbra": 0.6 },
-    "artworkPool": { "color": "#FFF5DE", "intensity": 0.85, "radius": 1.3, "opacity": 0.26 },
-    "hemisphere": { "sky": "#EAF1F8", "ground": "#C4B49D", "intensity": 0.44 },
-    "timeOfDay": ["day", "golden"],
+    "ambient": {
+      "color": "#EAF1F8",
+      "intensity": 0.7
+    },
+    "key": {
+      "color": "#FFF4D6",
+      "intensity": 0.9,
+      "direction": [
+        -0.35,
+        -1,
+        -0.3
+      ],
+      "castShadows": false
+    },
+    "artworkSpot": {
+      "color": "#FFF6E2",
+      "intensity": 2,
+      "angleDeg": 38,
+      "penumbra": 0.6
+    },
+    "artworkPool": {
+      "color": "#FFF5DE",
+      "intensity": 0.85,
+      "radius": 1.3,
+      "opacity": 0.26
+    },
+    "hemisphere": {
+      "sky": "#EAF1F8",
+      "ground": "#C4B49D",
+      "intensity": 0.44
+    },
+    "timeOfDay": [
+      "day",
+      "golden"
+    ],
     "shadows": false,
-    "mobile": { "ambientBoost": 1.06, "keyMultiplier": 0.96 }
+    "mobile": {
+      "ambientBoost": 1.06,
+      "keyMultiplier": 0.96
+    }
   },
-  "skybox": { "type": "gradient", "colorTop": "#C8DDF0", "colorBottom": "#F4F1EB" },
+  "skybox": {
+    "type": "gradient",
+    "colorTop": "#C8DDF0",
+    "colorBottom": "#F4F1EB"
+  },
   "sky": {
     "type": "interior-clerestory",
     "topColor": "#C8DDF0",
@@ -71,17 +133,31 @@
     "ceilingKit": "flat-skylight",
     "openingKit": "roman-arch",
     "columnKit": "doric",
-    "baseboard": { "color": "#B4674A", "height": 0.16, "depth": 0.03 },
-    "cornice": { "color": "#E2DACB", "height": 0.22 },
+    "baseboard": {
+      "color": "#B4674A",
+      "height": 0.16,
+      "depth": 0.03
+    },
+    "cornice": {
+      "color": "#E2DACB",
+      "height": 0.22
+    },
     "wainscotHeight": 0.92,
-    "columnModuleM": 3.0,
+    "columnModuleM": 3,
     "ceilingRibColor": "#C8BEB0",
-    "furniture": ["plinth-bust-abstract", "urn", "olive-tree"]
+    "furniture": [
+      "plinth-bust-abstract",
+      "urn",
+      "olive-tree"
+    ]
   },
   "frames": [
     {
       "id": "frame_bronze_flat",
-      "name": { "en": "Bronze Flat", "ar": "برونزي مسطح" },
+      "name": {
+        "en": "Bronze Flat",
+        "ar": "برونزي مسطح"
+      },
       "assetId": "frame_bronze_flat",
       "innerMargin": 0.038,
       "default": true,
@@ -96,7 +172,10 @@
     },
     {
       "id": "frame_white_marble_stepped",
-      "name": { "en": "White Marble Stepped", "ar": "رخام أبيض متدرج" },
+      "name": {
+        "en": "White Marble Stepped",
+        "ar": "رخام أبيض متدرج"
+      },
       "assetId": "frame_white_marble_stepped",
       "innerMargin": 0.042,
       "profile": "stepped",
@@ -110,7 +189,10 @@
     },
     {
       "id": "frame_none",
-      "name": { "en": "Frameless", "ar": "بدون إطار" },
+      "name": {
+        "en": "Frameless",
+        "ar": "بدون إطار"
+      },
       "assetId": "frame_none",
       "innerMargin": 0,
       "profile": "none",
@@ -125,7 +207,11 @@
       "placement": "corner",
       "density": 0.85,
       "maxPerRoom": 2,
-      "roomKinds": ["lobby", "hall", "gallery"],
+      "roomKinds": [
+        "lobby",
+        "hall",
+        "gallery"
+      ],
       "color": "#E4DDD0",
       "accentColor": "#CBC1B2",
       "hasCollider": true
@@ -137,7 +223,11 @@
       "placement": "besideDoor",
       "density": 0.8,
       "maxPerRoom": 2,
-      "roomKinds": ["lobby", "hall", "gallery"],
+      "roomKinds": [
+        "lobby",
+        "hall",
+        "gallery"
+      ],
       "color": "#B4674A",
       "accentColor": "#8A6A3F",
       "hasCollider": true
@@ -149,13 +239,23 @@
       "placement": "corner",
       "density": 0.75,
       "maxPerRoom": 1,
-      "roomKinds": ["lobby", "hall", "gallery", "nook"],
+      "roomKinds": [
+        "lobby",
+        "hall",
+        "gallery",
+        "nook"
+      ],
       "color": "#B4674A",
       "accentColor": "#728263",
       "hasCollider": true
     }
   ],
-  "particles": [{ "type": "none", "count": 0 }],
+  "particles": [
+    {
+      "type": "none",
+      "count": 0
+    }
+  ],
   "audio": {
     "ambient": "audio_ambient",
     "recipe": {
@@ -173,7 +273,7 @@
       "events": {
         "kind": "water-drop",
         "minIntervalSec": 4.5,
-        "maxIntervalSec": 10.0,
+        "maxIntervalSec": 10,
         "gain": 0.032
       }
     }
@@ -185,7 +285,10 @@
     "arabicBody": "IBM Plex Sans Arabic"
   },
   "layoutPreferences": {
-    "preferredShapes": ["hubSpoke", "rotunda"],
+    "preferredShapes": [
+      "hubSpoke",
+      "rotunda"
+    ],
     "roomHeight": 4.8,
     "corridorWidth": 3.4,
     "wallSpacingPerArtwork": 2.6,
@@ -193,7 +296,10 @@
     "outdoorFeel": false
   },
   "layout": {
-    "shapes": ["hubSpoke", "rotunda"],
+    "shapes": [
+      "hubSpoke",
+      "rotunda"
+    ],
     "roomHeight": 4.8,
     "corridorWidth": 3.4,
     "artSpacing": 1.2,
@@ -217,15 +323,28 @@
       "anchor": "end_wall_hero",
       "lod0": "themes/greek-roman-marble/models/gr_nike_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_nike_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "smallRoomScale": 0.78,
-      "colliderHalfExtents": [0.70, 1.24, 0.80],
+      "colliderHalfExtents": [
+        1.15,
+        1.31,
+        1.02
+      ],
       "inspectable": {
-        "name": { "en": "Winged Victory on Ship Prow", "ar": "تمثال النصر المجنّح على مقدمة سفينة" },
-        "note": { "en": "Inspired by Hellenistic marble victory statues sculpted with sweeping layered feathers and windswept drapery atop a ship prow.", "ar": "مستوحى من تماثيل النصر الهلنستية الرخامية بأجنحة من الريش المتراكب وثنيات رداء متحركة فوق مقدمة سفينة." },
+        "name": {
+          "en": "Winged Victory on Ship Prow",
+          "ar": "تمثال النصر المجنّح على مقدمة سفينة"
+        },
+        "note": {
+          "en": "Inspired by Hellenistic marble victory statues sculpted with sweeping layered feathers and windswept drapery atop a ship prow.",
+          "ar": "مستوحى من تماثيل النصر الهلنستية الرخامية بأجنحة من الريش المتراكب وثنيات رداء متحركة فوق مقدمة سفينة."
+        },
         "orbitDistance": 3.6
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_column",
@@ -233,14 +352,23 @@
       "anchor": "column_module",
       "lod0": "themes/greek-roman-marble/models/gr_column_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_column_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 14,
       "inspectable": {
-        "name": { "en": "Doric Peristyle Column", "ar": "عمود دوري مخدّد" },
-        "note": { "en": "Inspired by the Greek Doric order — alongside the Ionic and Corinthian orders — with twenty sharp flutes, entasis, and bronze annulets.", "ar": "مستوحى من الطراز الدوري الإغريقي — إلى جانب الطرازين الأيوني والكورنثي — بعشرين أخدوداً حاداً وحلقة برونزية." },
+        "name": {
+          "en": "Doric Peristyle Column",
+          "ar": "عمود دوري مخدّد"
+        },
+        "note": {
+          "en": "Inspired by the Greek Doric order — alongside the Ionic and Corinthian orders — with twenty sharp flutes, entasis, and bronze annulets.",
+          "ar": "مستوحى من الطراز الدوري الإغريقي — إلى جانب الطرازين الأيوني والكورنثي — بعشرين أخدوداً حاداً وحلقة برونزية."
+        },
         "orbitDistance": 3.2
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_pediment",
@@ -248,14 +376,23 @@
       "anchor": "doorway_frame",
       "lod0": "themes/greek-roman-marble/models/gr_pediment_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_pediment_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 10,
       "inspectable": {
-        "name": { "en": "Pedimented Temple Portal", "ar": "بوابة المعبد المثلثة" },
-        "note": { "en": "Inspired by classical Greek temple doorways framed by Doric proportions, terracotta tympana, and bronze akroteria palmettes.", "ar": "مستوحاة من بوابات المعابد الإغريقية الكلاسيكية ذات الجملون الطيني وزخارف الأكروتيريا البرونزية." },
+        "name": {
+          "en": "Pedimented Temple Portal",
+          "ar": "بوابة المعبد المثلثة"
+        },
+        "note": {
+          "en": "Inspired by classical Greek temple doorways framed by Doric proportions, terracotta tympana, and bronze akroteria palmettes.",
+          "ar": "مستوحاة من بوابات المعابد الإغريقية الكلاسيكية ذات الجملون الطيني وزخارف الأكروتيريا البرونزية."
+        },
         "orbitDistance": 3.6
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_discus_thrower",
@@ -266,13 +403,26 @@
       "scale": 0.96,
       "smallRoomScale": 0.78,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.46, 1.05, 0.48],
+      "colliderHalfExtents": [
+        0.46,
+        1.05,
+        0.48
+      ],
       "inspectable": {
-        "name": { "en": "Marble Discus Athlete", "ar": "تمثال رامي القرص الرخامي" },
-        "note": { "en": "Inspired by 5th-century BCE classical athletic bronze and marble studies balancing coiled torsion and calm symmetry.", "ar": "مستوحى من منحوتات الرياضيين الإغريقية في القرن الخامس قبل الميلاد التي تجمع بين الحركة المتوازنة والتناسق الهادئ." },
+        "name": {
+          "en": "Marble Discus Athlete",
+          "ar": "تمثال رامي القرص الرخامي"
+        },
+        "note": {
+          "en": "Inspired by 5th-century BCE classical athletic bronze and marble studies balancing coiled torsion and calm symmetry.",
+          "ar": "مستوحى من منحوتات الرياضيين الإغريقية في القرن الخامس قبل الميلاد التي تجمع بين الحركة المتوازنة والتناسق الهادئ."
+        },
         "orbitDistance": 2.6
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_goddess_owl",
@@ -283,13 +433,26 @@
       "scale": 0.96,
       "smallRoomScale": 0.78,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.48, 1.12, 0.46],
+      "colliderHalfExtents": [
+        0.48,
+        1.12,
+        0.46
+      ],
       "inspectable": {
-        "name": { "en": "Draped Muse with Owl", "ar": "تمثال الحكمة الرخامي مع البومة" },
-        "note": { "en": "Inspired by classical Attic civic statues pairing deeply fluted marble drapery with a perched bronze owl of wisdom.", "ar": "مستوحى من تماثيل أثينا الكلاسيكية التي تجمع بين ثنيات الرخام المتقنة وبومة الحكمة البرونزية." },
+        "name": {
+          "en": "Draped Muse with Owl",
+          "ar": "تمثال الحكمة الرخامي مع البومة"
+        },
+        "note": {
+          "en": "Inspired by classical Attic civic statues pairing deeply fluted marble drapery with a perched bronze owl of wisdom.",
+          "ar": "مستوحى من تماثيل أثينا الكلاسيكية التي تجمع بين ثنيات الرخام المتقنة وبومة الحكمة البرونزية."
+        },
         "orbitDistance": 2.6
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_philosopher",
@@ -297,15 +460,28 @@
       "anchor": "corner",
       "lod0": "themes/greek-roman-marble/models/gr_philosopher_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_philosopher_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.28, 0.88, 0.28],
+      "colliderHalfExtents": [
+        0.28,
+        0.88,
+        0.28
+      ],
       "inspectable": {
-        "name": { "en": "Bearded Philosopher Bust", "ar": "تمثال نصفي لفيلسوف ملتحٍ" },
-        "note": { "en": "Inspired by Hellenistic marble portrait busts set atop fluted classical pedestals to honor thinkers and teachers.", "ar": "مستوحى من التماثيل النصفية الهلنستية الرخامية المعروضة على قواعد مخددة تكريماً للفلاسفة والمعلمين." },
+        "name": {
+          "en": "Bearded Philosopher Bust",
+          "ar": "تمثال نصفي لفيلسوف ملتحٍ"
+        },
+        "note": {
+          "en": "Inspired by Hellenistic marble portrait busts set atop fluted classical pedestals to honor thinkers and teachers.",
+          "ar": "مستوحى من التماثيل النصفية الهلنستية الرخامية المعروضة على قواعد مخددة تكريماً للفلاسفة والمعلمين."
+        },
         "orbitDistance": 2.1
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_philosopher_b",
@@ -313,15 +489,28 @@
       "anchor": "corner",
       "lod0": "themes/greek-roman-marble/models/gr_philosopher_b_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_philosopher_b_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.28, 0.88, 0.28],
+      "colliderHalfExtents": [
+        0.28,
+        0.88,
+        0.28
+      ],
       "inspectable": {
-        "name": { "en": "Classical Orator Bust", "ar": "تمثال نصفي لخطيب كلاسيكي" },
-        "note": { "en": "Inspired by Roman travertine and marble gallery portraits depicting draped thinkers from antiquity.", "ar": "مستوحى من التماثيل النصفية الرومانية من حجر الترافرتين والرخام التي تصوّر مفكري العصور القديمة." },
+        "name": {
+          "en": "Classical Orator Bust",
+          "ar": "تمثال نصفي لخطيب كلاسيكي"
+        },
+        "note": {
+          "en": "Inspired by Roman travertine and marble gallery portraits depicting draped thinkers from antiquity.",
+          "ar": "مستوحى من التماثيل النصفية الرومانية من حجر الترافرتين والرخام التي تصوّر مفكري العصور القديمة."
+        },
         "orbitDistance": 2.1
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_horsehead",
@@ -331,13 +520,26 @@
       "lod1": "themes/greek-roman-marble/models/gr_horsehead_lod1.glb",
       "scale": 0.96,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.34, 0.86, 0.38],
+      "colliderHalfExtents": [
+        0.34,
+        0.86,
+        0.38
+      ],
       "inspectable": {
-        "name": { "en": "Carved Marble Horse Head", "ar": "رأس حصان رخامي منحوت" },
-        "note": { "en": "Inspired by classical Greek temple pediment horse sculptures carved with flared nostrils and wavy stone mane locks.", "ar": "مستوحى من منحوتات رؤوس الخيل في واجهات المعابد الإغريقية الكلاسيكية بلبدة منحوتة بدقة." },
+        "name": {
+          "en": "Carved Marble Horse Head",
+          "ar": "رأس حصان رخامي منحوت"
+        },
+        "note": {
+          "en": "Inspired by classical Greek temple pediment horse sculptures carved with flared nostrils and wavy stone mane locks.",
+          "ar": "مستوحى من منحوتات رؤوس الخيل في واجهات المعابد الإغريقية الكلاسيكية بلبدة منحوتة بدقة."
+        },
         "orbitDistance": 2.2
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_lion",
@@ -348,13 +550,26 @@
       "scale": 0.94,
       "smallRoomScale": 0.76,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.38, 0.65, 0.72],
+      "colliderHalfExtents": [
+        0.38,
+        0.65,
+        0.72
+      ],
       "inspectable": {
-        "name": { "en": "Marble Sanctuary Lion", "ar": "أسد المعبد الرخامي" },
-        "note": { "en": "Inspired by guardian marble lions that lined sacred processional terraces in ancient Greek sanctuaries.", "ar": "مستوحى من الأسود الرخامية الحارسة التي كانت تصطف على طرق المعابد الإغريقية القديمة." },
+        "name": {
+          "en": "Marble Sanctuary Lion",
+          "ar": "أسد المعبد الرخامي"
+        },
+        "note": {
+          "en": "Inspired by guardian marble lions that lined sacred processional terraces in ancient Greek sanctuaries.",
+          "ar": "مستوحى من الأسود الرخامية الحارسة التي كانت تصطف على طرق المعابد الإغريقية القديمة."
+        },
         "orbitDistance": 2.6
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_amphora_rack",
@@ -364,13 +579,26 @@
       "lod1": "themes/greek-roman-marble/models/gr_amphora_rack_lod1.glb",
       "scale": 0.92,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.80, 0.48, 0.24],
+      "colliderHalfExtents": [
+        0.8,
+        0.48,
+        0.24
+      ],
       "inspectable": {
-        "name": { "en": "Symposium Amphora Rack", "ar": "حامل جرار الأمفورا الفخارية" },
-        "note": { "en": "Inspired by ancient Greek symposium pottery: narrow-necked terracotta amphorae painted in geometric bands for olive oil and wine.", "ar": "مستوحى من فخار المآدب الإغريقية القديمة: جرار أمفورا طينية مزخرفة بأشرطة هندسية." },
+        "name": {
+          "en": "Symposium Amphora Rack",
+          "ar": "حامل جرار الأمفورا الفخارية"
+        },
+        "note": {
+          "en": "Inspired by ancient Greek symposium pottery: narrow-necked terracotta amphorae painted in geometric bands for olive oil and wine.",
+          "ar": "مستوحى من فخار المآدب الإغريقية القديمة: جرار أمفورا طينية مزخرفة بأشرطة هندسية."
+        },
         "orbitDistance": 2.4
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_lyre",
@@ -378,15 +606,28 @@
       "anchor": "between_art",
       "lod0": "themes/greek-roman-marble/models/gr_lyre_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_lyre_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.26, 0.84, 0.26],
+      "colliderHalfExtents": [
+        0.26,
+        0.84,
+        0.26
+      ],
       "inspectable": {
-        "name": { "en": "Classical Bronze Kithara Lyre", "ar": "قيثارة إغريقية برونزية" },
-        "note": { "en": "Inspired by seven-stringed concert lyres played during Greek poetry recitals and festivals.", "ar": "مستوحاة من القيثارات ذات الأوتار السبعة التي كانت تُعزف في أمسيات الشعر والمهرجانات الإغريقية." },
-        "orbitDistance": 2.0
+        "name": {
+          "en": "Classical Bronze Kithara Lyre",
+          "ar": "قيثارة إغريقية برونزية"
+        },
+        "note": {
+          "en": "Inspired by seven-stringed concert lyres played during Greek poetry recitals and festivals.",
+          "ar": "مستوحاة من القيثارات ذات الأوتار السبعة التي كانت تُعزف في أمسيات الشعر والمهرجانات الإغريقية."
+        },
+        "orbitDistance": 2
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_laurel_case",
@@ -394,15 +635,28 @@
       "anchor": "between_art",
       "lod0": "themes/greek-roman-marble/models/gr_laurel_case_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_laurel_case_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.36, 0.68, 0.30],
+      "colliderHalfExtents": [
+        0.36,
+        0.68,
+        0.3
+      ],
       "inspectable": {
-        "name": { "en": "Gilded Laurel Wreath Vitrine", "ar": "خزانة إكليل الغار المذهّب" },
-        "note": { "en": "Inspired by gilded bronze bay-leaf crowns awarded to poets, musicians, and victors in ancient Greek games.", "ar": "مستوحى من أكاليل أوراق الغار البرونزية المذهبة التي كانت تُمنح للشعراء والفائزين في الألعاب القديمة." },
-        "orbitDistance": 2.0
+        "name": {
+          "en": "Gilded Laurel Wreath Vitrine",
+          "ar": "خزانة إكليل الغار المذهّب"
+        },
+        "note": {
+          "en": "Inspired by gilded bronze bay-leaf crowns awarded to poets, musicians, and victors in ancient Greek games.",
+          "ar": "مستوحى من أكاليل أوراق الغار البرونزية المذهبة التي كانت تُمنح للشعراء والفائزين في الألعاب القديمة."
+        },
+        "orbitDistance": 2
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_frieze",
@@ -412,13 +666,22 @@
       "lod1": "themes/greek-roman-marble/models/gr_frieze_lod1.glb",
       "scale": 0.68,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.85, 0.35, 0.20],
       "inspectable": {
-        "name": { "en": "Doric Triglyph & Rosette Frieze", "ar": "إفريز دوري بالوريدات والتريغليف" },
-        "note": { "en": "Inspired by classical Doric entablatures alternating three-channelled triglyphs with carved rosette metopes.", "ar": "مستوحى من الإفريز الدوري الكلاسيكي الذي تتعاقب فيه الأخاديد الثلاثية مع الوريدات المنحوتة." },
+        "name": {
+          "en": "Doric Triglyph & Rosette Frieze",
+          "ar": "إفريز دوري بالوريدات والتريغليف"
+        },
+        "note": {
+          "en": "Inspired by classical Doric entablatures alternating three-channelled triglyphs with carved rosette metopes.",
+          "ar": "مستوحى من الإفريز الدوري الكلاسيكي الذي تتعاقب فيه الأخاديد الثلاثية مع الوريدات المنحوتة."
+        },
         "orbitDistance": 2.4
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      },
+      "yOffset": 1.5
     },
     {
       "id": "gr_mosaic_medallion",
@@ -426,14 +689,23 @@
       "anchor": "courtyard_center",
       "lod0": "themes/greek-roman-marble/models/gr_mosaic_medallion_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_mosaic_medallion_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 1,
       "inspectable": {
-        "name": { "en": "Greek Key Floor Mosaic Medallion", "ar": "ميدالية فسيفساء الأرضية الإغريقية" },
-        "note": { "en": "Inspired by Roman and Hellenistic stone-tessera floor mosaics framed by geometric meander borders.", "ar": "مستوحاة من فسيفساء الأرضيات الرومانية والهلنستية المؤطرة بزخرفة المتاهة الهندسية." },
+        "name": {
+          "en": "Greek Key Floor Mosaic Medallion",
+          "ar": "ميدالية فسيفساء الأرضية الإغريقية"
+        },
+        "note": {
+          "en": "Inspired by Roman and Hellenistic stone-tessera floor mosaics framed by geometric meander borders.",
+          "ar": "مستوحاة من فسيفساء الأرضيات الرومانية والهلنستية المؤطرة بزخرفة المتاهة الهندسية."
+        },
         "orbitDistance": 2.6
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_marble_table",
@@ -443,13 +715,26 @@
       "lod1": "themes/greek-roman-marble/models/gr_marble_table_lod1.glb",
       "scale": 0.94,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.64, 0.48, 0.32],
+      "colliderHalfExtents": [
+        0.64,
+        0.48,
+        0.32
+      ],
       "inspectable": {
-        "name": { "en": "Roman Marble Cartibulum Table", "ar": "مائدة رخامية رومانية منحوتة" },
-        "note": { "en": "Inspired by carved Roman atrium marble tables supported by sculpted trestle legs and holding symposium vessels.", "ar": "مستوحاة من موائد الرخام الرومانية ذات القوائم المنحوتة التي كانت توضع في أفنية المنازل القديمة." },
+        "name": {
+          "en": "Roman Marble Cartibulum Table",
+          "ar": "مائدة رخامية رومانية منحوتة"
+        },
+        "note": {
+          "en": "Inspired by carved Roman atrium marble tables supported by sculpted trestle legs and holding symposium vessels.",
+          "ar": "مستوحاة من موائد الرخام الرومانية ذات القوائم المنحوتة التي كانت توضع في أفنية المنازل القديمة."
+        },
         "orbitDistance": 2.2
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_oil_lamp_stand",
@@ -457,15 +742,28 @@
       "anchor": "corner",
       "lod0": "themes/greek-roman-marble/models/gr_oil_lamp_stand_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_oil_lamp_stand_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 3,
-      "colliderHalfExtents": [0.24, 0.78, 0.24],
+      "colliderHalfExtents": [
+        0.24,
+        0.78,
+        0.24
+      ],
       "inspectable": {
-        "name": { "en": "Bronze Sanctuary Lamp Stand", "ar": "حامل مصباح برونزي كلاسيكي" },
-        "note": { "en": "Inspired by slender Greco-Roman bronze candelabra on clawed tripods supporting terracotta oil lamps.", "ar": "مستوحى من الشمعدانات البرونزية الإغريقية والرومانية ذات القوائم الثلاثية التي تحمل مصابيح الزيت الفخارية." },
+        "name": {
+          "en": "Bronze Sanctuary Lamp Stand",
+          "ar": "حامل مصباح برونزي كلاسيكي"
+        },
+        "note": {
+          "en": "Inspired by slender Greco-Roman bronze candelabra on clawed tripods supporting terracotta oil lamps.",
+          "ar": "مستوحى من الشمعدانات البرونزية الإغريقية والرومانية ذات القوائم الثلاثية التي تحمل مصابيح الزيت الفخارية."
+        },
         "orbitDistance": 2.1
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_amphora_a",
@@ -473,9 +771,17 @@
       "anchor": "between_art",
       "lod0": "themes/greek-roman-marble/models/gr_amphora_a_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_amphora_a_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      },
+      "colliderHalfExtents": [
+        0.24,
+        0.4,
+        0.21
+      ]
     },
     {
       "id": "gr_krater",
@@ -483,10 +789,17 @@
       "anchor": "corner",
       "lod0": "themes/greek-roman-marble/models/gr_krater_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_krater_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.32, 0.46, 0.32],
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "colliderHalfExtents": [
+        0.32,
+        0.46,
+        0.32
+      ],
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_bench",
@@ -494,10 +807,17 @@
       "anchor": "between_art",
       "lod0": "themes/greek-roman-marble/models/gr_bench_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_bench_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.95, 0.26, 0.30],
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "colliderHalfExtents": [
+        0.95,
+        0.26,
+        0.3
+      ],
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_tripod",
@@ -505,10 +825,17 @@
       "anchor": "corner",
       "lod0": "themes/greek-roman-marble/models/gr_tripod_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_tripod_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.36, 0.56, 0.36],
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "colliderHalfExtents": [
+        0.36,
+        0.56,
+        0.36
+      ],
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "gr_laurel",
@@ -516,27 +843,139 @@
       "anchor": "corner",
       "lod0": "themes/greek-roman-marble/models/gr_laurel_lod0.glb",
       "lod1": "themes/greek-roman-marble/models/gr_laurel_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 3,
-      "colliderHalfExtents": [0.36, 0.90, 0.36],
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "colliderHalfExtents": [
+        0.36,
+        0.9,
+        0.36
+      ],
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     }
   ],
   "assets": [
-    { "id": "preview", "type": "webp", "path": "themes/greek-roman-marble/preview.webp", "source": "file", "license": "original", "status": "final" },
-    { "id": "kit_wall", "type": "procedural", "path": "procedural/marble-veined", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "kit_floor", "type": "procedural", "path": "procedural/border-marble", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/flat-skylight", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "kit_column", "type": "procedural", "path": "procedural/doric", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "kit_door", "type": "procedural", "path": "procedural/roman-arch", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_bust", "type": "procedural", "path": "procedural/plinth-bust-abstract", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_urn", "type": "procedural", "path": "procedural/urn", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "prop_olive", "type": "procedural", "path": "procedural/olive-tree", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "frame_bronze_flat", "type": "procedural", "path": "procedural/frame-flat", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "frame_white_marble_stepped", "type": "procedural", "path": "procedural/frame-stepped", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "frame_none", "type": "procedural", "path": "procedural/frame-none", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-breeze-water", "source": "procedural", "license": "original", "status": "final" }
+    {
+      "id": "preview",
+      "type": "webp",
+      "path": "themes/greek-roman-marble/preview.webp",
+      "source": "file",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "kit_wall",
+      "type": "procedural",
+      "path": "procedural/marble-veined",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "kit_floor",
+      "type": "procedural",
+      "path": "procedural/border-marble",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "kit_ceiling",
+      "type": "procedural",
+      "path": "procedural/flat-skylight",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "kit_column",
+      "type": "procedural",
+      "path": "procedural/doric",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "kit_door",
+      "type": "procedural",
+      "path": "procedural/roman-arch",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "kit_baseboard",
+      "type": "procedural",
+      "path": "procedural/baseboard",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "kit_cinema",
+      "type": "procedural",
+      "path": "procedural/cinema",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "prop_bust",
+      "type": "procedural",
+      "path": "procedural/plinth-bust-abstract",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "prop_urn",
+      "type": "procedural",
+      "path": "procedural/urn",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "prop_olive",
+      "type": "procedural",
+      "path": "procedural/olive-tree",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "frame_bronze_flat",
+      "type": "procedural",
+      "path": "procedural/frame-flat",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "frame_white_marble_stepped",
+      "type": "procedural",
+      "path": "procedural/frame-stepped",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "frame_none",
+      "type": "procedural",
+      "path": "procedural/frame-none",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "audio_ambient",
+      "type": "procedural",
+      "path": "procedural/audio-breeze-water",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    }
   ]
 }

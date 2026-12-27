@@ -7,6 +7,8 @@ sdk: docker
 app_port: 7860
 ---
 
-# Our Museum — Media Processing Service
+# Our Museum — Media Sanitization Service (`apps/media`)
 
-Phase 0 skeleton exposing `GET /health`. EXIF verification, thumbnails, and BlurHash arrive in Phase 5.
+FastAPI + Pillow media validation and EXIF/GPS metadata stripping parity service (`GET /health`, binary JPEG/PNG/WebP verification and sanitization).
+
+In zero-cost production (`apps/api-edge`), pure TypeScript binary magic-byte validation, dimension checks (`<= 8192 px`), and JPEG/PNG/WebP EXIF/GPS/XMP/IPTC stripping run directly inside Cloudflare Workers (`apps/api/src/core/mediaSanitizer.ts`), while `apps/media` remains tested in CI (`pytest apps/media/test_media.py`) for future container/ffmpeg workloads.

@@ -838,6 +838,11 @@ export function WalkDemo() {
   );
   const activeColliders = useMemo<readonly MuseumCollider[]>(() => {
     if (!walkSession) return PHASE1_TEST_ROOM.colliders;
+    // ThemedMuseumScene renders theme GLB/props rather than unthemed layout.props benches,
+    // so strip layout `col_prop_*` colliders whenever a theme pack is active to prevent invisible blocks.
+    const baseColliders = activeThemePack
+      ? walkSession.layout.colliders.filter((c) => !c.id.startsWith("col_prop_"))
+      : walkSession.layout.colliders;
     const extra: MuseumCollider[] = [];
     if (themePropsData && themePropsData.colliders.length > 0 && !(activeThemePack?.models?.length)) {
       extra.push(...themePropsData.colliders);
@@ -845,9 +850,62 @@ export function WalkDemo() {
     if (themeAnchorData && themeAnchorData.colliders.length > 0) {
       extra.push(...themeAnchorData.colliders);
     }
-    return extra.length > 0 ? [...walkSession.layout.colliders, ...extra] : walkSession.layout.colliders;
+    return extra.length > 0 ? [...baseColliders, ...extra] : baseColliders;
   }, [walkSession, themePropsData, themeAnchorData, activeThemePack]);
-  const activeSpawn = walkSession ? walkSession.spawn : PHASE1_TEST_ROOM.spawn;
+  const activeSpawn = useMemo(() => {
+    if (!walkSession) return PHASE1_TEST_ROOM.spawn;
+    const raw = walkSession.spawn;
+    const layout = walkSession.layout;
+    // Find the lobby room containing spawn so we can frame a clean, centered first view
+    // down the walkway toward the archway/photo rather than staring into a doorway jamb.
+    const lobby = layout.rooms.find((r) => {
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const [fx, fz] of r.footprint) {
+        if (fx < minX) minX = fx;
+        if (fx > maxX) maxX = fx;
+        if (fz < minZ) minZ = fz;
+        if (fz > maxZ) maxZ = fz;
+      }
+      return raw.x >= minX && raw.x <= maxX && raw.z >= minZ && raw.z <= maxZ;
+    });
+    if (!lobby) return raw;
+
+    const lobbyDoors = layout.doors.filter((d) => d.roomIds.includes(lobby.id));
+    let x = raw.x;
+    let z = raw.z;
+    let yawRad = raw.yawRad;
+
+    if (lobbyDoors.length > 0) {
+      const door = lobbyDoors[0]!;
+      const isVert = door.rotationY === 90 || door.rotationY === 270;
+      // In single-player / creator preview, center neatly on the doorway axis for a symmetrical vista.
+      // In multiplayer, preserve host/guest side-by-side separation and aim cleanly through the doorway.
+      if (!walkSession.multiplayer) {
+        if (isVert) z = door.position[2];
+        else x = door.position[0];
+      }
+      // Aim camera through the doorway toward the next room's featured gallery vista
+      const dirX = door.position[0] - x;
+      const dirZ = door.position[2] - z;
+      const dist = Math.hypot(dirX, dirZ);
+      if (dist > 0.25) {
+        yawRad = Math.atan2(-dirX, -dirZ);
+      }
+    } else {
+      // Single-room cozy museum: aim cleanly at the main featured photo slot if present
+      const featured =
+        layout.slots.find((s) => s.special === "mainHall") ??
+        layout.slots.find((s) => s.kind === "image");
+      if (featured) {
+        const dirX = featured.position[0] - x;
+        const dirZ = featured.position[2] - z;
+        if (Math.hypot(dirX, dirZ) > 0.25) {
+          yawRad = Math.atan2(-dirX, -dirZ);
+        }
+      }
+    }
+    return { ...raw, x, z, yawRad };
+  }, [walkSession]);
   const viewport = useMobileViewport();
   const { isLowEnd } = useLowEndMode();
 
@@ -1124,7 +1182,18 @@ export function WalkDemo() {
     partnerZ: 0,
   });
   const benchesRef = useRef<readonly BenchSeatSpec[]>([]);
-  benchesRef.current = themePropsData?.benches ?? [];
+  benchesRef.current = useMemo(() => {
+    if (activeThemePack?.models?.length && themeAnchorData) {
+      const seats: BenchSeatSpec[] = [];
+      for (const p of themeAnchorData.placements) {
+        if (/(bench|settee|banquette|chair|sofa|stool|cushion)/i.test(p.model.id)) {
+          seats.push({ x: p.position[0], z: p.position[2], rotY: p.rotationY });
+        }
+      }
+      return seats;
+    }
+    return themePropsData?.benches ?? [];
+  }, [activeThemePack, themeAnchorData, themePropsData]);
   const holdStatusRef = useRef<MuseumRtHoldState["status"]>("idle");
   holdStatusRef.current = mpState?.holdState?.status ?? "idle";
   const layoutWallsRef = useRef(walkSession?.layout.walls ?? []);

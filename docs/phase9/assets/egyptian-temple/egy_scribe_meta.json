@@ -6,14 +6,14 @@
   "dimensions_m": [
     0.958,
     0.958,
-    1.63
+    1.593
   ],
-  "lod0_tris": 11616,
-  "lod1_tris": 3455,
-  "lod0_kb": 146.9,
-  "lod1_kb": 60.7,
+  "lod0_tris": 11615,
+  "lod1_tris": 3456,
+  "lod0_kb": 138.8,
+  "lod1_kb": 59.8,
   "lod0_webp_quality": 80,
-  "lod1_webp_quality": 24,
+  "lod1_webp_quality": 34,
   "budget_max_lod0_tris": 16500,
   "budget_max_lod1_tris": 3600,
   "budget_max_kb": 215,
@@ -28,7 +28,7 @@
   ],
   "turntable": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_scribe_turntable.png",
   "closeup": "C:\\Users\\alika\\Desktop\\Study\\SelfStudy\\Projects\\our-museum\\docs\\phase9\\assets\\egyptian-temple\\egy_scribe_closeup.png",
-  "elapsed_s": 7.83,
+  "elapsed_s": 12.9,
   "reference_notes": [
     "Part 2 seated cross-legged Egyptian limestone scribe holding papyrus scroll"
   ]

@@ -1,15 +1,20 @@
-# museum-contract-kit
+# `@our-museum/shared`
 
-The starting contract for "Our Museum". Drop these folders into the repo at `packages/shared/` (or copy `schemas/` to `packages/shared/schemas/` and `examples/` to `packages/shared/examples/`).
+The single shared contract package for **Our Museum**, consumed by `apps/web`, `apps/api`, `apps/api-edge`, `apps/realtime`, `apps/realtime-edge`, `packages/layout`, `packages/ui`, and mirrored to `apps/ai/theme_manifest.json`.
 
 ## Files
-| File | What it is |
+| Path | What it is |
 |---|---|
-| `schemas/museum.schema.json` | The one document every service shares: meta, theme ref, layout (rooms, walls, doors, colliders, slots, spawn points, minimap), artworks, wall texts, guestbook, audio notes, settings |
-| `schemas/theme.schema.json` | A theme pack as pure data (palette, lighting, skybox, kit, frames, props, particles, audio, fonts, layout preferences, budgets, licensed asset manifest) |
-| `examples/theme.cherry-blossom-garden.json` | First sample theme. Asset files are listed as `placeholder` — the agent/asset lab creates the real ones |
-| `examples/museum.example.json` | A tiny valid museum (lobby + gallery, 3 photos, 2 wall texts, 1 guestbook entry) |
-| `scripts/validate.mjs` | Schema validation + cross-reference checks. Run: `npm install && npm run validate` |
+| `schemas/museum.schema.json` | Canonical museum JSON Schema (draft 2020-12): meta, theme ref, layout (rooms, walls, doors, colliders, slots, spawn points, minimap), artworks, wall texts, guestbook, audio notes, characters, settings |
+| `schemas/theme.schema.json` | Declarative theme pack JSON Schema (palette, lighting, sky, architecture kits, frames, props, GLB models, particles, WebAudio recipes, budgets, licensed asset manifest) |
+| `src/museum.ts` / `src/theme.ts` | Zod mirrors of the museum & theme schemas |
+| `src/avatar.ts` | Stylized avatar schema (`male`/`female`, 8 skin tones, 8 hair colors, 10 outfit colors, 11 hair styles incl. `f-hijab`, 10 outfits, 6 presets/base) |
+| `src/wallText.ts` | 11 data-driven wall-text visual styles & 9 occasion templates (EN + AR) |
+| `src/museumRealtime.ts` / `src/realtime.ts` | Realtime WebSocket protocol v2 (`auth`, `pose`/`poses`, `profile`, `emote`, `hold_*`, `chat`, `guestbook_*`) |
+| `src/api.ts` & `src/ai.ts` | API REST payloads, signed media/ticket types, and AI recommendation schemas |
+| `src/generated/themeManifest.{json,ts}` | Build-time metadata manifest for all 16 themes (`pnpm run generate:themes`) |
+| `examples/` | Valid sample `museum.example.json` and sample theme fixture |
+| `scripts/validate.mjs` | Ajv strict JSON Schema validation + cross-reference checks (`pnpm run validate`) |
 
 ## Conventions (also in the schema description)
 - Meters and degrees. Y up, right-handed. 2D points are `[x, z]`.
@@ -28,11 +33,5 @@ The starting contract for "Our Museum". Drop these folders into the repo at `pac
 7. Guestbook entries only on a slot with `special: "guestbook"`.
 8. Theme `lighting.fog.far > lighting.fog.near`, and `theme.frames` must have exactly one frame with `default: true`.
 
-## Not covered yet (next tasks for the agent)
-- `textStyles` schema (wall-text styles such as golden_engraved, neon, flower_wreath) — the example uses style ids that don't have a definition file yet.
-- `emotes` and `avatarParts` schemas.
-- Realtime message protocol (Colyseus room state) and API request/response schemas.
-- Theme "occasion templates" (Birthday/Valentine/...) as a separate JSON file.
-
 ## Validation status
-Verified by running `scripts/validate.mjs` with Ajv 8 (draft 2020-12, strict mode): the example museum and theme pass, and three deliberately broken museums (unknown slot, videos disabled but videoCount > 0, unsupported language) are rejected. Wall colliders in the example were computed from the walls by script, not by hand.
+Run `pnpm run validate` from the repo root (or `pnpm --filter @our-museum/shared test`) to verify Ajv draft 2020-12 strict schemas, Zod mirrors, cross-reference invariants, and all 16 bundled theme packs.

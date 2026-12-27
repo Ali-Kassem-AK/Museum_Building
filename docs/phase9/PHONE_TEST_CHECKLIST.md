@@ -19,6 +19,10 @@
   - [ ] Search bar (EN & AR, e.g. `turkey` / `تركيا`), category tabs (`All / Classic / Modern / Cultural / Dreamy`), and empty-search reset work cleanly with one thumb.
 - [ ] Tap **Preview in 3D** — full-screen preview opens cleanly; prev/next arrows crossfade through the `#F7F4EE` veil; tapping **Use this theme** preserves photos, captions, and wall texts.
 - [ ] Inside a museum, spin 360° forward and back, look up/down, walk through all rooms, and return to the entrance — confirm **zero vanishing statues, props, frames, or architecture** and tap a sculpture to verify its EN/AR `"inspired by"` placard & close-up orbit.
+- [ ] Verify the **2026-12-27 layout & movement polish** on at least Moroccan Riad and Egyptian Temple:
+  - [ ] At spawn, you face a clear `~2 m` corridor toward framed artworks with no objects blocking the walkway or hiding any photo.
+  - [ ] Walk directly across center floor rugs (e.g. Moroccan Riad) and through every doorway — zero invisible blocks, smooth sliding along wall/prop edges, and wall mirrors/doors sit flush against bare walls.
+  - [ ] Walk up to the Egyptian Temple guardian colossi, sphinx, and seated scribe — verify clean heads/faces with no clipping geometry.
 - [ ] Switch across 10+ themes consecutively — zero crash, zero WebGL context loss, flat memory.
 - [ ] Tap into the museum and confirm ambient WebAudio starts only after tap, respects the Menu volume slider & mute switch, ducks when speaking on voice chat, and pauses when switching apps/tabs.
 

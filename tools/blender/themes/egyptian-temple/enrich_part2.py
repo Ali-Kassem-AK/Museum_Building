@@ -24,7 +24,11 @@ from mathutils import Vector
 THIS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = THIS_DIR.parents[3]
 sys.path.insert(0, str(REPO_ROOT / "tools" / "blender"))
+if str(THIS_DIR) not in sys.path:
+    sys.path.insert(0, str(THIS_DIR))
 
+from colossus import build_egy_colossus
+from sphinx import build_egy_sphinx
 from phase9_lib.materials import get_material
 from phase9_lib.pipeline import count_tris, export_asset_pipeline
 from phase9_lib.recipes import (
@@ -77,90 +81,16 @@ def _mats():
 
 
 def build_egy_colossus_rich(name: str, mirror: bool = False) -> bpy.types.Object:
-    """HERO `egy_colossus_l/r` (>= 26,500 tris): Monumental 2.8 m seated guardian king with striped nemes headdress, turquoise & gold broad collar, pleated kilt, hands flat on knees & block throne."""
-    m = _mats()
-    parts: list[bpy.types.Object] = []
-    # Stepped sandstone pedestal + carved block throne with recessed geometric lotus panel (NO invented hieroglyphs!)
-    parts.append(R4_plinth(f"{name}_base", width=1.18, depth=1.52, height=0.28, mat_body=m["sandstone"], mat_accent=m["granite"]))
-    parts.append(make_beveled_box(f"{name}_throne", (0.94, 0.88, 0.96), (0, 0.20, 0.76), bevel=0.022, mat=m["sandstone"]))
-    parts.append(make_beveled_box(f"{name}_back", (0.86, 0.16, 1.54), (0, 0.56, 1.54), bevel=0.020, mat=m["sandstone"]))
-    for side in (-1.0, 1.0):
-        parts.append(make_beveled_box(f"{name}_rel_{side}", (0.04, 0.62, 0.64), (side * 0.47, 0.20, 0.76), bevel=0.010, mat=m["lapis"]))
-        parts.append(make_beveled_box(f"{name}_rel2_{side}", (0.05, 0.46, 0.48), (side * 0.48, 0.20, 0.76), bevel=0.008, mat=m["gold"]))
-
-    # Seated 7.5-head royal king body (sculpted musculature, knees, shins, bare feet, hands flat on knees!)
-    king = build_classical_human_statue(
-        f"{name}_king",
-        height_m=2.36,
-        pose="seated_scholar",
-        mat=m["granite"],
-        accent_mat=m["gold"],
-        hair_style="none",
-        bearded=False,
-        voxel_remesh_body=True,
-    )
-    parts.append(_place(king, (0, 0.08, 0.34)))
-
-    # Pleated royal linen kilt (shendyt) with gold belt & central apron flap
-    kilt_rings = [(0.92, 0, -0.14, 0.34, 0.38), (1.12, 0, -0.06, 0.32, 0.34), (1.32, 0, 0.04, 0.28, 0.24)]
-    parts.append(build_sculpted_draped_garment(f"{name}_kilt", kilt_rings, folds=22, fold_depth=0.022, mat=m["linen"]))
-    parts.append(make_beveled_box(f"{name}_belt", (0.58, 0.44, 0.09), (0, 0.02, 1.34), bevel=0.014, mat=m["gold"]))
-
-    # Broad jeweled wesekh collar (3 concentric gold, turquoise & lapis rings around shoulders)
-    for ci, (crad, cz, cmat) in enumerate([(0.30, 1.84, m["gold"]), (0.25, 1.88, m["turq"]), (0.20, 1.92, m["lapis"])]):
-        bpy.ops.mesh.primitive_torus_add(major_segments=36, minor_segments=12, major_radius=crad, minor_radius=0.028, location=(0, 0.04, cz))
-        cl = bpy.context.active_object
-        cl.name = f"{name}_col_{ci}"
-        cl.scale = (1.12, 0.88, 0.65)
-        _assign_mat(cl, cmat)
-        parts.append(cl)
-
-    # Iconic striped nemes royal headdress (wide flared side wings + front lappet flaps + braided royal chin beard)
-    for side in (-1.0, 1.0):
-        parts.append(build_sculpted_limb(
-            f"{name}_nemes_wing_{side}",
-            [(side * 0.14, 0.04, 2.38), (side * 0.28, 0.06, 2.24), (side * 0.24, -0.08, 1.98), (side * 0.18, -0.16, 1.82)],
-            [(0.065, 0.055), (0.088, 0.065), (0.072, 0.048), (0.048, 0.028)], segments=14, mat=m["lapis"] if side < 0 else m["gold"],
-        ))
-        # Alternating gold & lapis horizontal stripes across front flaps
-        for si in range(6):
-            parts.append(make_beveled_box(f"{name}_nstr_{side}_{si}", (0.11, 0.055, 0.036), (side * 0.21, -0.11 - si * 0.01, 2.24 - si * 0.068), bevel=0.006, mat=m["gold"] if si % 2 == 0 else m["lapis"]))
-    parts.append(make_beveled_box(f"{name}_nheadband", (0.34, 0.34, 0.06), (0, 0.04, 2.36), bevel=0.012, mat=m["gold"]))
-    parts.append(build_sculpted_limb(f"{name}_rbeard", [(0, -0.11, 2.12), (0, -0.12, 1.96)], [(0.026, 0.022), (0.030, 0.024)], segments=10, mat=m["lapis"]))
-
-    out = join_objects(parts, name)
-    if mirror:
-        out.scale.x = -1.0
-        bpy.ops.object.select_all(action="DESELECT")
-        out.select_set(True)
-        bpy.context.view_layer.objects.active = out
-        bpy.ops.object.transform_apply(scale=True)
-        bpy.ops.object.mode_set(mode="EDIT")
-        bpy.ops.mesh.select_all(action="SELECT")
-        bpy.ops.mesh.normals_make_consistent(inside=False)
-        bpy.ops.object.mode_set(mode="OBJECT")
-    return out
+    """HERO `egy_colossus_l/r`: Uses the clean anatomical seated guardian king from `colossus.py` (fitted arched nemes behind face plane, inlaid eyes, snug collar, seamless beard, zero z-fighting)."""
+    side = "r" if mirror else "l"
+    obj = build_egy_colossus(side)
+    obj.name = name
+    return obj
 
 
 def build_egy_sphinx_rich() -> bpy.types.Object:
-    """Couchant 1.8 m sandstone royal sphinx with muscular lion body, extended paws, striped lapis/gold nemes & carved plinth."""
-    m = _mats()
-    parts: list[bpy.types.Object] = []
-    parts.append(R4_plinth("egy_sp_pl", width=0.82, depth=1.84, height=0.42, mat_body=m["sandstone"], mat_accent=m["lapis"]))
-    body = build_anatomical_quadruped("egy_sp_lion", species="panther", length_m=1.68, mat=m["sandstone"], accent_mat=m["gold"], pose="couchant")
-    parts.append(_place(body, (0, 0.08, 0.415)))
-    # Royal sculpted face + flared lapis-and-gold striped nemes headdress
-    head = build_detailed_classical_head("egy_sp_hd", head_h=0.30, mat=m["sandstone"], hair_style="none", bearded=False)
-    parts.append(_place(head, (0, -0.56, 1.06)))
-    for side in (-1.0, 1.0):
-        parts.append(build_sculpted_limb(
-            f"egy_sp_nem_{side}",
-            [(side * 0.12, -0.52, 1.30), (side * 0.24, -0.48, 1.16), (side * 0.20, -0.58, 0.90)],
-            [(0.055, 0.048), (0.075, 0.058), (0.052, 0.036)], segments=12, mat=m["lapis"],
-        ))
-        for si in range(5):
-            parts.append(make_beveled_box(f"egy_sp_st_{side}_{si}", (0.09, 0.045, 0.03), (side * 0.18, -0.56, 1.22 - si * 0.065), bevel=0.005, mat=m["gold"] if si % 2 == 0 else m["lapis"]))
-    return join_objects(parts, "egy_sphinx")
+    """Couchant 1.8 m sandstone royal sphinx using clean `sphinx.py` geometry (unobstructed human face + arched nemes headdress, zero feline head overlap)."""
+    return build_egy_sphinx()
 
 
 def build_egy_falcon() -> bpy.types.Object:
@@ -247,12 +177,44 @@ def build_egy_scribe() -> bpy.types.Object:
     for sx in (-0.17, 0.17):
         parts.append(_place(revolve_profile(f"egy_sc_roll_{sx}", [(0.022, -0.13), (0.022, 0.13)], segments=16, mat=m["sandstone"]), (sx, -0.14, 0.905), (math.pi * 0.5, 0, 0)))
 
-    # Sculpted attentive scribe head + black flared Egyptian bob wig (anchored to torso)
-    parts.append(revolve_profile("egy_sc_neck", [(0.068, 1.24), (0.056, 1.38)], segments=16, mat=m["ochre"]))
-    head = build_detailed_classical_head("egy_sc_hd", head_h=0.22, mat=m["ochre"], hair_style="none", bearded=False)
+    # Sculpted attentive scribe head + Egyptian bob wig seated cleanly BEHIND the facial plane
+    parts.append(revolve_profile("egy_sc_neck", [(0.064, 1.24), (0.052, 1.38)], segments=16, mat=m["ochre"]))
+    head = build_detailed_classical_head("egy_sc_hd", head_h=0.22, mat=m["ochre"], hair_style="bald", bearded=False)
     parts.append(_place(head, (0, 0.02, 1.35)))
-    wig = revolve_profile("egy_sc_wig", [(0.13, 1.32), (0.125, 1.44), (0.11, 1.56), (0.06, 1.62), (0.01, 1.63)], segments=26, mat=m["basalt"])
-    parts.append(_place(wig, (0, 0.05, 0.0)))
+    # Smooth upper-rear hair crown cap sitting above forehead & behind face
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, radius=1.0, location=(0.0, 0.042, 1.505))
+    wcap = bpy.context.active_object
+    wcap.name = "egy_sc_wig_cap"
+    wcap.scale = (0.096, 0.106, 0.088)
+    _assign_mat(wcap, m["basalt"])
+    set_smooth(wcap, 60.0)
+    parts.append(wcap)
+    # Rear hair curtain behind head/neck (strictly y >= 0.05) + flared side bob curtains framing cheeks
+    parts.append(build_sculpted_limb(
+        "egy_sc_wig_back",
+        [(0.0, 0.092, 1.51), (0.0, 0.105, 1.42), (0.0, 0.112, 1.31)],
+        [(0.094, 0.045), (0.108, 0.048), (0.118, 0.046)],
+        segments=14,
+        mat=m["basalt"],
+    ))
+    for side in (-1.0, 1.0):
+        parts.append(build_sculpted_limb(
+            f"egy_sc_wig_side_{side}",
+            [(side * 0.082, 0.045, 1.52), (side * 0.105, 0.036, 1.42), (side * 0.118, 0.028, 1.31)],
+            [(0.032, 0.048), (0.036, 0.056), (0.040, 0.052)],
+            segments=12,
+            mat=m["basalt"],
+        ))
+    # Subtle inlaid eyes on scribe's face
+    for side in (-1.0, 1.0):
+        parts.append(make_beveled_box(
+            f"egy_sc_eye_{side}",
+            (0.022, 0.010, 0.010),
+            (side * 0.029, -0.068, 1.472),
+            bevel=0.003,
+            segments=1,
+            mat=m["basalt"],
+        ))
     return join_objects(parts, "egy_scribe")
 
 

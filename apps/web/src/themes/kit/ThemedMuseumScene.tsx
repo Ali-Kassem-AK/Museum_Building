@@ -771,13 +771,13 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
           />
           <InstancedGlowBoxes items={propsData.glows} opacity={0.92} />
           <InstancedGlowBoxes items={propsData.flickerGlows} flicker opacity={0.86} />
+          <InstancedPlaneDecals
+            items={propsData.blobShadows}
+            map={textures.blobShadow}
+            opacity={0.85}
+          />
         </>
       )}
-      <InstancedPlaneDecals
-        items={propsData.blobShadows}
-        map={textures.blobShadow}
-        opacity={0.85}
-      />
 
       {/* Blender 5.3 Progressive Meshopt WebP GLB Assets (B3/B8/B9/B13) */}
       {hasGlbModels && (

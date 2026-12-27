@@ -777,11 +777,33 @@ export function buildThemeArchitectureData(
     }
   }
 
-  // 3. Declarative Door / Opening Trim
+  // 3. Declarative Door / Opening Trim + clean solid doorway jamb liners
+  // The jamb liners cap the 0.24 m exposed wall end-faces inside every doorway so
+  // horizontal wall patterns (zellige/dado/blocks) never stretch vertically across door reveals.
   const trimColor = pack.materials?.trimColor ?? pack.palette.secondary;
   const accentColor = pack.palette.accent;
+  const jambLinerColor = pack.materials?.trimColor ?? pack.palette.wall;
   for (const door of layout.doors) {
     addOpeningGeometry(openingKit, door, trimColor, accentColor, openingTrims, openingAccents);
+    if (!isOutdoorPanels) {
+      const isVert = door.rotationY === 90 || door.rotationY === 270;
+      const halfW = door.width * 0.5;
+      const dx = door.position[0];
+      const dz = door.position[2];
+      const linerThick = 0.018;
+      const linerDepth = 0.256; // slightly proud of 0.24m wall thickness to prevent z-fighting
+      if (isVert) {
+        wallLintels.push(
+          { position: [dx, door.height * 0.5, dz - halfW + linerThick * 0.35], rotationYRad: 0, scale: [linerDepth, door.height, linerThick], color: jambLinerColor },
+          { position: [dx, door.height * 0.5, dz + halfW - linerThick * 0.35], rotationYRad: 0, scale: [linerDepth, door.height, linerThick], color: jambLinerColor },
+        );
+      } else {
+        wallLintels.push(
+          { position: [dx - halfW + linerThick * 0.35, door.height * 0.5, dz], rotationYRad: 0, scale: [linerThick, door.height, linerDepth], color: jambLinerColor },
+          { position: [dx + halfW - linerThick * 0.35, door.height * 0.5, dz], rotationYRad: 0, scale: [linerThick, door.height, linerDepth], color: jambLinerColor },
+        );
+      }
+    }
   }
 
   // 4. Warm Gradient Artwork Light-Pool Decals above every artwork slot (Section 2)

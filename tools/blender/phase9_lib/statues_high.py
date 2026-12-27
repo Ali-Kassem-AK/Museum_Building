@@ -202,7 +202,7 @@ def build_detailed_classical_head(
     )
 
     # Sculpted hair locks (14-24 flowing wavy locks radiating from crown/part — NEVER a smooth helmet cap!)
-    if hair_style != "bald":
+    if hair_style not in ("bald", "none", ""):
         num_locks = 22 if hair_style in ("wavy_bun", "flowing", "classical_curls") else 16
         for i in range(num_locks):
             ang = -math.pi * 0.92 + (i / max(1, num_locks - 1)) * math.pi * 1.84

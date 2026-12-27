@@ -1,0 +1,83 @@
+# Our Museum
+
+**A quiet, private, mobile-first 3D museum built out of photos and videos of someone you love — then walked through together online from two phones.**
+
+- **Live App (Hugging Face Static Space):** https://aliiis-museum-web.static.hf.space/
+- **Languages:** English & Arabic (`RTL` supported throughout UI and 3D wall lettering)
+- **Hosting Cost:** \$0/month (Hugging Face Static Space + Cloudflare Workers Free, D1, Private KV, Durable Objects + LiveKit Cloud Free Build + Groq Free Tier)
+
+---
+
+## Features
+
+- **Creator Wizard (`#create`):** Free-text occasion & story prompt with optional AI suggestions (Groq `qwen/qwen3.8-27b` + deterministic EN/AR rule-based fallback; photos are never sent to AI), free photo & video counts, client-side + server-side EXIF/GPS stripping, drag/tap slot arrangement, per-photo frame styles/captions/voice notes, 3D wall messages in 11 styles, live 3D preview, and private share link with optional passcode & expiry.
+- **16 Original 3D Gallery Themes:** Classic (`grand-gallery`, `greek-roman-marble`, `renaissance-palazzo`, `gothic-cathedral`), Modern (`white-cube`, `industrial-loft`, `art-deco`, `scandinavian-cozy`), Cultural (`egyptian-temple`, `islamic-geometric-courtyard`, `japanese-zen`, `moroccan-riad`, `ottoman-turkish-palace`), and Dreamy (`cherry-blossom-garden`, `starry-night`, `cozy-cottage`) — data-driven JSON packs with Blender 5.3 Cycles-baked Meshopt WebP GLBs, procedural textures, and WebAudio soundscapes.
+- **Photo-First Museum Layout:** Deterministic single-level generator (`@our-museum/layout`) + architectural anchor placement keeping continuous `~2.0 m` walkways, `2.0 m` clear viewing space in front of every framed photo, wall-flush ornaments, curated entry vistas facing ahead of spawn, and 1:1 visual-to-collider accuracy.
+- **Walk Together Online (`#visit/<token>`):** Gift-box reveal, customizable male & female stylized avatars (including `f-hijab`), smooth first-person & third-person camera toggle, realtime multiplayer sync over Cloudflare Durable Objects, LiveKit WebRTC voice chat (with graceful text-chat fallback), synchronized emotes (`wave`, `heart`, `happy`, `dance`, `sit`), server-authoritative **Hold hands**, persistent guestbook wall, and **Selfie Together** local keepsakes.
+- **Mobile-First Performance:** Unified `low`/`medium`/`high` quality tiers, GPU instancing for repeated architecture/GLBs, room-proximity lazy loading, progressive artwork texture streaming (`BlurHash -> thumb -> 1K`), max 2 concurrent `playsinline` videos, and `57.8 kB` gzip Landing JS (`0 B` Three.js upfront).
+
+---
+
+## Repository Layout
+
+```text
+apps/
+  web/            Vite + React + React Three Fiber client (-> HF Static Space: AliiiS/museum-web)
+  api-edge/       Production Cloudflare Workers + D1 + Private KV API (museums, media, guestbook, tickets, voice, AI)
+  realtime-edge/  Production Cloudflare Workers + SQLite Durable Objects realtime rooms
+  api/            Shared core (src/core/) + Fastify Node reference server
+  realtime/       Colyseus Node reference server
+  ai/             FastAPI + Groq Python SDK reference recommender
+  media/          FastAPI + Pillow media sanitization parity service
+packages/
+  shared/         Single contract: JSON Schemas, Zod validators, avatar/wall-text/AI/realtime types, theme manifest
+  layout/         Pure deterministic generateLayout() engine + property/reachability tests
+  ui/             Quiet-gallery design tokens, primitives, EN + AR (RTL) i18n
+docs/             Architecture, spec, design system, themes & avatars, credits, phase guides & deployment log
+tools/blender/    Reproducible Blender 5.3 Python builders for hero renders, all 16 themes, and avatars
+tests/e2e/        Live dual-context Playwright E2E suites (Phases 6–9)
+```
+
+---
+
+## Quick Start
+
+Requires **Node.js `>= 20`** and **pnpm**.
+
+```bash
+pnpm install
+pnpm run build:packages
+pnpm run dev:web
+```
+
+### Common Commands
+
+```bash
+pnpm run validate          # Schemas, all 16 theme packs, WCAG AA contrast, zero inline styles
+pnpm run verify:richness   # Theme geometry/material/download budgets across all 16 maps
+pnpm run typecheck         # TypeScript strict check across all workspaces
+pnpm run lint              # ESLint
+pnpm run test              # Vitest across all packages and apps
+pnpm run build             # Production build
+pnpm run check:budgets     # Mobile bundle & first-load budget check
+pnpm run test:stability    # 360° & walk-through vanishing stability check
+```
+
+---
+
+## Documentation Index
+
+- [AGENTS.md](./AGENTS.md) — Engineering workflow, budgets, privacy rules, and tech stack
+- [TASKS.md](./TASKS.md) — Phase roadmap, checklist, and session reports
+- [DECISIONS.md](./DECISIONS.md) — Architecture and product decision log (`D1`–`D36`)
+- [docs/SPEC.md](./docs/SPEC.md) — Product specification
+- [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) — Active zero-cost system topology, quotas, and security model
+- [docs/DESIGN_SYSTEM.md](./docs/DESIGN_SYSTEM.md) — "A Quiet Private Gallery" UI system & tokens
+- [docs/THEMES_AND_AVATARS.md](./docs/THEMES_AND_AVATARS.md) — 16 theme packs, avatars, emotes, and Hold hands protocol
+- [docs/CREATOR_WIZARD.md](./docs/CREATOR_WIZARD.md) — Creator editor & local storage seam
+- [docs/API_PHASE5.md](./docs/API_PHASE5.md) — Private museum API, signed uploads/downloads, and share tokens
+- [docs/PHASE6_MULTIPLAYER_VOICE.md](./docs/PHASE6_MULTIPLAYER_VOICE.md) — Realtime sync & LiveKit voice architecture
+- [docs/PHASE7_WALL_TEXTS.md](./docs/PHASE7_WALL_TEXTS.md) — 3D wall typography (EN + AR RTL) & persistent guestbook
+- [docs/PHASE8_AI_RECOMMENDATIONS.md](./docs/PHASE8_AI_RECOMMENDATIONS.md) — Groq `qwen/qwen3.8-27b` recommendations & photo privacy boundary
+- [docs/phase9/DEPLOYMENT.md](./docs/phase9/DEPLOYMENT.md) — Live deployed versions, health checks, and rollback commands
+- [docs/CREDITS.md](./docs/CREDITS.md) — Fonts, icons, CC0 plates, and original Blender 3D asset attributions

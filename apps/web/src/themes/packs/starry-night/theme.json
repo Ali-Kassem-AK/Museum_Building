@@ -11,9 +11,38 @@
     "ar": "قاعات نيلية تحت سماء مرصعة بالنجوم مع أقواس فضية وإضاءة دافئة تبرز كل صورة."
   },
   "category": "dreamy",
-  "tags": ["night", "stars", "dreamy", "indigo", "celestial", "lantern", "ramadan", "eid", "newyear", "christmas", "romantic", "observatory"],
-  "tagsAr": ["ليل", "نجوم", "حالم", "رمضان", "عيد", "سماء", "فوانيس", "تلسكوب"],
-  "occasions": ["ramadan", "eid", "newyear", "christmas", "missYou", "valentine"],
+  "tags": [
+    "night",
+    "stars",
+    "dreamy",
+    "indigo",
+    "celestial",
+    "lantern",
+    "ramadan",
+    "eid",
+    "newyear",
+    "christmas",
+    "romantic",
+    "observatory"
+  ],
+  "tagsAr": [
+    "ليل",
+    "نجوم",
+    "حالم",
+    "رمضان",
+    "عيد",
+    "سماء",
+    "فوانيس",
+    "تلسكوب"
+  ],
+  "occasions": [
+    "ramadan",
+    "eid",
+    "newyear",
+    "christmas",
+    "missYou",
+    "valentine"
+  ],
   "previewAssetId": "preview",
   "preview": "themes/starry-night/preview.webp",
   "palette": {
@@ -38,17 +67,57 @@
     "aoDarkenAmount": 0.14
   },
   "lighting": {
-    "ambient": { "color": "#C9D8FA", "intensity": 1.38 },
-    "key": { "color": "#ECF2FF", "intensity": 1.42, "direction": [-0.35, -1, -0.35], "castShadows": false },
-    "artworkSpot": { "color": "#FFE8B8", "intensity": 2.6, "angleDeg": 38, "penumbra": 0.6 },
-    "artworkPool": { "color": "#FFE4A6", "intensity": 1.25, "radius": 1.45, "opacity": 0.46 },
-    "hemisphere": { "sky": "#99B1E8", "ground": "#4F649E", "intensity": 0.96 },
-    "fog": { "color": "#1E2B54", "near": 28, "far": 95 },
-    "timeOfDay": ["night", "dusk"],
+    "ambient": {
+      "color": "#C9D8FA",
+      "intensity": 1.38
+    },
+    "key": {
+      "color": "#ECF2FF",
+      "intensity": 1.42,
+      "direction": [
+        -0.35,
+        -1,
+        -0.35
+      ],
+      "castShadows": false
+    },
+    "artworkSpot": {
+      "color": "#FFE8B8",
+      "intensity": 2.6,
+      "angleDeg": 38,
+      "penumbra": 0.6
+    },
+    "artworkPool": {
+      "color": "#FFE4A6",
+      "intensity": 1.25,
+      "radius": 1.45,
+      "opacity": 0.46
+    },
+    "hemisphere": {
+      "sky": "#99B1E8",
+      "ground": "#4F649E",
+      "intensity": 0.96
+    },
+    "fog": {
+      "color": "#1E2B54",
+      "near": 28,
+      "far": 95
+    },
+    "timeOfDay": [
+      "night",
+      "dusk"
+    ],
     "shadows": false,
-    "mobile": { "ambientBoost": 1.28, "keyMultiplier": 1.1 }
+    "mobile": {
+      "ambientBoost": 1.28,
+      "keyMultiplier": 1.1
+    }
   },
-  "skybox": { "type": "gradient", "colorTop": "#070B1A", "colorBottom": "#27365F" },
+  "skybox": {
+    "type": "gradient",
+    "colorTop": "#070B1A",
+    "colorBottom": "#27365F"
+  },
   "sky": {
     "type": "gradient-stars",
     "topColor": "#070B1A",
@@ -72,13 +141,23 @@
     "ceilingKit": "open-sky",
     "openingKit": "roman-arch",
     "columnKit": "none",
-    "baseboard": { "color": "#2A365D", "height": 0.12, "depth": 0.03 },
-    "furniture": ["telescope", "lantern-hanging"]
+    "baseboard": {
+      "color": "#2A365D",
+      "height": 0.12,
+      "depth": 0.03
+    },
+    "furniture": [
+      "telescope",
+      "lantern-hanging"
+    ]
   },
   "frames": [
     {
       "id": "frame_silver_float",
-      "name": { "en": "Silver Float", "ar": "فضي عائم" },
+      "name": {
+        "en": "Silver Float",
+        "ar": "فضي عائم"
+      },
       "assetId": "frame_silver_float",
       "innerMargin": 0.032,
       "default": true,
@@ -93,7 +172,10 @@
     },
     {
       "id": "frame_gold_thin",
-      "name": { "en": "Gold Thin", "ar": "ذهبي رفيع" },
+      "name": {
+        "en": "Gold Thin",
+        "ar": "ذهبي رفيع"
+      },
       "assetId": "frame_gold_thin",
       "innerMargin": 0.034,
       "profile": "flat",
@@ -106,7 +188,10 @@
     },
     {
       "id": "frame_midnight_shadowbox",
-      "name": { "en": "Midnight Shadowbox", "ar": "صندوق ظل ليلي" },
+      "name": {
+        "en": "Midnight Shadowbox",
+        "ar": "صندوق ظل ليلي"
+      },
       "assetId": "frame_midnight_shadowbox",
       "innerMargin": 0.048,
       "profile": "shadowbox",
@@ -142,11 +227,20 @@
     "recipe": {
       "masterGain": 0.16,
       "footstepStyle": "marble",
-      "drone": { "freqs": [130.81, 196.0, 246.94], "wave": "sine", "filterHz": 460, "gain": 0.032 },
+      "drone": {
+        "freqs": [
+          130.81,
+          196,
+          246.94
+        ],
+        "wave": "sine",
+        "filterHz": 460,
+        "gain": 0.032
+      },
       "events": {
         "kind": "glass",
         "minIntervalSec": 5.5,
-        "maxIntervalSec": 12.0,
+        "maxIntervalSec": 12,
         "gain": 0.045
       }
     }
@@ -158,17 +252,23 @@
     "arabicBody": "IBM Plex Sans Arabic"
   },
   "layoutPreferences": {
-    "preferredShapes": ["loop", "hubSpoke"],
+    "preferredShapes": [
+      "loop",
+      "hubSpoke"
+    ],
     "roomHeight": 4.5,
-    "corridorWidth": 3.0,
+    "corridorWidth": 3,
     "wallSpacingPerArtwork": 2.8,
     "ceilingStyle": "open-sky",
     "outdoorFeel": true
   },
   "layout": {
-    "shapes": ["loop", "hubSpoke"],
+    "shapes": [
+      "loop",
+      "hubSpoke"
+    ],
     "roomHeight": 4.5,
-    "corridorWidth": 3.0,
+    "corridorWidth": 3,
     "artSpacing": 1.6,
     "ceilingStyle": "open-sky",
     "indoor": false
@@ -190,15 +290,28 @@
       "anchor": "end_wall_hero",
       "lod0": "themes/starry-night/models/sn_orrery_lod0.glb",
       "lod1": "themes/starry-night/models/sn_orrery_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "smallRoomScale": 0.78,
-      "colliderHalfExtents": [0.82, 1.25, 0.82],
+      "colliderHalfExtents": [
+        1.09,
+        0.95,
+        1.09
+      ],
       "inspectable": {
-        "name": { "en": "Grand Brass Celestial Orrery", "ar": "المجسم الفلكي النحاسي الكبير" },
-        "note": { "en": "Inspired by historic brass observatory orreries created by astronomers who have charted the stars and planets for millennia.", "ar": "مستوحى من المجسمات الفلكية النحاسية التي صنعها علماء الفلك لتتبع الكواكب والنجوم عبر آلاف السنين." },
+        "name": {
+          "en": "Grand Brass Celestial Orrery",
+          "ar": "المجسم الفلكي النحاسي الكبير"
+        },
+        "note": {
+          "en": "Inspired by historic brass observatory orreries created by astronomers who have charted the stars and planets for millennia.",
+          "ar": "مستوحى من المجسمات الفلكية النحاسية التي صنعها علماء الفلك لتتبع الكواكب والنجوم عبر آلاف السنين."
+        },
         "orbitDistance": 3.6
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_astronomer",
@@ -206,15 +319,28 @@
       "anchor": "doorway_flank_l",
       "lod0": "themes/starry-night/models/sn_astronomer_lod0.glb",
       "lod1": "themes/starry-night/models/sn_astronomer_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.46, 0.96, 0.46],
+      "colliderHalfExtents": [
+        0.46,
+        0.96,
+        0.46
+      ],
       "inspectable": {
-        "name": { "en": "Brass Astronomer with Telescope", "ar": "تمثال الفلكي النحاسي مع المنظار" },
-        "note": { "en": "Inspired by historic observatory statues honoring stargazers who mapped constellations using brass refracting telescopes.", "ar": "مستوحى من تماثيل المراصد التاريخية التي تكرم الفلكيين الذين رسموا خرائط السماء بالمناظير النحاسية." },
+        "name": {
+          "en": "Brass Astronomer with Telescope",
+          "ar": "تمثال الفلكي النحاسي مع المنظار"
+        },
+        "note": {
+          "en": "Inspired by historic observatory statues honoring stargazers who mapped constellations using brass refracting telescopes.",
+          "ar": "مستوحى من تماثيل المراصد التاريخية التي تكرم الفلكيين الذين رسموا خرائط السماء بالمناظير النحاسية."
+        },
         "orbitDistance": 2.4
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_armillary",
@@ -222,15 +348,28 @@
       "anchor": "doorway_flank_r",
       "lod0": "themes/starry-night/models/sn_armillary_lod0.glb",
       "lod1": "themes/starry-night/models/sn_armillary_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.38, 0.88, 0.38],
+      "colliderHalfExtents": [
+        0.38,
+        0.88,
+        0.38
+      ],
       "inspectable": {
-        "name": { "en": "Gilded Brass Armillary Sphere", "ar": "الكرة الحلقية الفلكية المذهبة" },
-        "note": { "en": "Inspired by classical brass armillary spheres whose graduated rings modeled the ecliptic and celestial equator.", "ar": "مستوحاة من الكرات الحلقية الفلكية النحاسية التي كانت تمثل المدارات وخط الاستواء السماوي." },
+        "name": {
+          "en": "Gilded Brass Armillary Sphere",
+          "ar": "الكرة الحلقية الفلكية المذهبة"
+        },
+        "note": {
+          "en": "Inspired by classical brass armillary spheres whose graduated rings modeled the ecliptic and celestial equator.",
+          "ar": "مستوحاة من الكرات الحلقية الفلكية النحاسية التي كانت تمثل المدارات وخط الاستواء السماوي."
+        },
         "orbitDistance": 2.2
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_constellation_ram",
@@ -238,15 +377,28 @@
       "anchor": "between_art",
       "lod0": "themes/starry-night/models/sn_constellation_ram_lod0.glb",
       "lod1": "themes/starry-night/models/sn_constellation_ram_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 4,
-      "colliderHalfExtents": [0.34, 0.72, 0.56],
+      "colliderHalfExtents": [
+        0.34,
+        0.72,
+        0.56
+      ],
       "inspectable": {
-        "name": { "en": "Aries Constellation Ram Sculpture", "ar": "منحوتة كبش كوكبة الحمل السماوية" },
-        "note": { "en": "Inspired by ancient celestial atlases that imagined star clusters along the zodiac as golden constellations.", "ar": "مستوحاة من الأطالس الفلكية القديمة التي تخيلت مجموعات النجوم على هيئة كوكبات مذهبة." },
+        "name": {
+          "en": "Aries Constellation Ram Sculpture",
+          "ar": "منحوتة كبش كوكبة الحمل السماوية"
+        },
+        "note": {
+          "en": "Inspired by ancient celestial atlases that imagined star clusters along the zodiac as golden constellations.",
+          "ar": "مستوحاة من الأطالس الفلكية القديمة التي تخيلت مجموعات النجوم على هيئة كوكبات مذهبة."
+        },
         "orbitDistance": 2.2
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_constellation_swan",
@@ -254,15 +406,28 @@
       "anchor": "between_art",
       "lod0": "themes/starry-night/models/sn_constellation_swan_lod0.glb",
       "lod1": "themes/starry-night/models/sn_constellation_swan_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 4,
-      "colliderHalfExtents": [0.48, 0.76, 0.44],
+      "colliderHalfExtents": [
+        0.77,
+        0.71,
+        0.56
+      ],
       "inspectable": {
-        "name": { "en": "Cygnus Constellation Swan Sculpture", "ar": "منحوتة بجعة كوكبة الدجاجة السماوية" },
-        "note": { "en": "Inspired by northern-sky star charts naming the sweeping summer Milky Way constellation Cygnus the Swan.", "ar": "مستوحاة من خرائط نجوم الشمال التي أطلقت على كوكبة درب التبانة الصيفية اسم البجعة." },
+        "name": {
+          "en": "Cygnus Constellation Swan Sculpture",
+          "ar": "منحوتة بجعة كوكبة الدجاجة السماوية"
+        },
+        "note": {
+          "en": "Inspired by northern-sky star charts naming the sweeping summer Milky Way constellation Cygnus the Swan.",
+          "ar": "مستوحاة من خرائط نجوم الشمال التي أطلقت على كوكبة درب التبانة الصيفية اسم البجعة."
+        },
         "orbitDistance": 2.2
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_meteorite",
@@ -270,15 +435,28 @@
       "anchor": "corner",
       "lod0": "themes/starry-night/models/sn_meteorite_lod0.glb",
       "lod1": "themes/starry-night/models/sn_meteorite_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 4,
-      "colliderHalfExtents": [0.38, 0.74, 0.38],
+      "colliderHalfExtents": [
+        0.38,
+        0.74,
+        0.38
+      ],
       "inspectable": {
-        "name": { "en": "Iron Meteorite Specimen on Cradle", "ar": "نيزك حديدي على حامل نحاسي" },
-        "note": { "en": "Inspired by natural history observatory displays exhibiting thumbprint-pitted iron meteorites from deep space.", "ar": "مستوحى من معروضات المراصد العلمية للنيازك الحديدية ذات الحفر الطبيعية القادمة من الفضاء." },
-        "orbitDistance": 2.0
+        "name": {
+          "en": "Iron Meteorite Specimen on Cradle",
+          "ar": "نيزك حديدي على حامل نحاسي"
+        },
+        "note": {
+          "en": "Inspired by natural history observatory displays exhibiting thumbprint-pitted iron meteorites from deep space.",
+          "ar": "مستوحى من معروضات المراصد العلمية للنيازك الحديدية ذات الحفر الطبيعية القادمة من الفضاء."
+        },
+        "orbitDistance": 2
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_star_globe",
@@ -286,15 +464,28 @@
       "anchor": "courtyard_center",
       "lod0": "themes/starry-night/models/sn_star_globe_lod0.glb",
       "lod1": "themes/starry-night/models/sn_star_globe_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.42, 0.68, 0.42],
+      "colliderHalfExtents": [
+        0.42,
+        0.68,
+        0.42
+      ],
       "inspectable": {
-        "name": { "en": "Indigo and Gold Celestial Star Globe", "ar": "كرة النجوم السماوية النيلية والمذهبة" },
-        "note": { "en": "Inspired by hand-gilded celestial globes mounted in calibrated brass meridian cradles for night-sky study.", "ar": "مستوحاة من الكرات السماوية المذهبة المثبتة على حوامل نحاسية مدرّجة لدراسة مواقع النجوم." },
+        "name": {
+          "en": "Indigo and Gold Celestial Star Globe",
+          "ar": "كرة النجوم السماوية النيلية والمذهبة"
+        },
+        "note": {
+          "en": "Inspired by hand-gilded celestial globes mounted in calibrated brass meridian cradles for night-sky study.",
+          "ar": "مستوحاة من الكرات السماوية المذهبة المثبتة على حوامل نحاسية مدرّجة لدراسة مواقع النجوم."
+        },
         "orbitDistance": 2.1
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_arch",
@@ -302,9 +493,12 @@
       "anchor": "doorway_frame",
       "lod0": "themes/starry-night/models/sn_arch_lod0.glb",
       "lod1": "themes/starry-night/models/sn_arch_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 8,
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_column",
@@ -312,9 +506,12 @@
       "anchor": "column_module",
       "lod0": "themes/starry-night/models/sn_column_lod0.glb",
       "lod1": "themes/starry-night/models/sn_column_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 10,
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_moon",
@@ -322,15 +519,28 @@
       "anchor": "corner",
       "lod0": "themes/starry-night/models/sn_moon_lod0.glb",
       "lod1": "themes/starry-night/models/sn_moon_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.46, 0.72, 0.46],
+      "colliderHalfExtents": [
+        0.46,
+        0.72,
+        0.46
+      ],
       "inspectable": {
-        "name": { "en": "Sculpted Lunar Globe", "ar": "مجسم القمر المنحوت" },
-        "note": { "en": "Inspired by early lunar relief globes mapping craters and maria on a brushed silver pedestal.", "ar": "مستوحى من المجسمات القمرية البارزة التي ترسم فوهات القمر على قاعدة فضية مصقولة." },
+        "name": {
+          "en": "Sculpted Lunar Globe",
+          "ar": "مجسم القمر المنحوت"
+        },
+        "note": {
+          "en": "Inspired by early lunar relief globes mapping craters and maria on a brushed silver pedestal.",
+          "ar": "مستوحى من المجسمات القمرية البارزة التي ترسم فوهات القمر على قاعدة فضية مصقولة."
+        },
         "orbitDistance": 2.4
       },
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_telescope",
@@ -338,10 +548,17 @@
       "anchor": "corner",
       "lod0": "themes/starry-night/models/sn_telescope_lod0.glb",
       "lod1": "themes/starry-night/models/sn_telescope_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.42, 0.85, 0.42],
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "colliderHalfExtents": [
+        0.42,
+        0.85,
+        0.42
+      ],
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_sundial",
@@ -349,10 +566,17 @@
       "anchor": "corner",
       "lod0": "themes/starry-night/models/sn_sundial_lod0.glb",
       "lod1": "themes/starry-night/models/sn_sundial_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.24, 0.72, 0.24],
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "colliderHalfExtents": [
+        0.24,
+        0.72,
+        0.24
+      ],
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_sextant_case",
@@ -360,10 +584,17 @@
       "anchor": "between_art",
       "lod0": "themes/starry-night/models/sn_sextant_case_lod0.glb",
       "lod1": "themes/starry-night/models/sn_sextant_case_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.34, 0.52, 0.30],
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "colliderHalfExtents": [
+        0.34,
+        0.52,
+        0.3
+      ],
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_lunar_cabinet",
@@ -371,10 +602,17 @@
       "anchor": "between_art",
       "lod0": "themes/starry-night/models/sn_lunar_cabinet_lod0.glb",
       "lod1": "themes/starry-night/models/sn_lunar_cabinet_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.64, 0.50, 0.32],
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "colliderHalfExtents": [
+        0.64,
+        0.5,
+        0.32
+      ],
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_star_chart_table",
@@ -382,10 +620,17 @@
       "anchor": "between_art",
       "lod0": "themes/starry-night/models/sn_star_chart_table_lod0.glb",
       "lod1": "themes/starry-night/models/sn_star_chart_table_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.62, 0.44, 0.38],
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "colliderHalfExtents": [
+        0.62,
+        0.44,
+        0.38
+      ],
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_bench",
@@ -393,10 +638,17 @@
       "anchor": "corner",
       "lod0": "themes/starry-night/models/sn_bench_lod0.glb",
       "lod1": "themes/starry-night/models/sn_bench_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.82, 0.28, 0.34],
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "colliderHalfExtents": [
+        0.82,
+        0.28,
+        0.34
+      ],
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_balustrade",
@@ -406,7 +658,15 @@
       "lod1": "themes/starry-night/models/sn_balustrade_lod1.glb",
       "scale": 0.72,
       "maxInstances": 2,
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      },
+      "colliderHalfExtents": [
+        0.75,
+        0.42,
+        0.09
+      ]
     },
     {
       "id": "sn_lanterns",
@@ -414,10 +674,13 @@
       "anchor": "ceiling_center",
       "lod0": "themes/starry-night/models/sn_lanterns_lod0.glb",
       "lod1": "themes/starry-night/models/sn_lanterns_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "yOffset": -0.92,
       "maxInstances": 3,
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_hourglass",
@@ -425,34 +688,121 @@
       "anchor": "between_art",
       "lod0": "themes/starry-night/models/sn_hourglass_lod0.glb",
       "lod1": "themes/starry-night/models/sn_hourglass_lod1.glb",
-      "scale": 1.0,
+      "scale": 1,
       "maxInstances": 2,
-      "colliderHalfExtents": [0.22, 0.42, 0.22],
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "colliderHalfExtents": [
+        0.22,
+        0.42,
+        0.22
+      ],
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     },
     {
       "id": "sn_clouds",
       "role": "small",
-      "anchor": "corner",
+      "anchor": "ceiling_center",
       "lod0": "themes/starry-night/models/sn_clouds_lod0.glb",
       "lod1": "themes/starry-night/models/sn_clouds_lod1.glb",
       "scale": 0.65,
-      "yOffset": -0.85,
+      "yOffset": -0.55,
       "maxInstances": 2,
-      "credit": { "author": "Our Museum (Original Blender 5.3)", "license": "original" }
+      "credit": {
+        "author": "Our Museum (Original Blender 5.3)",
+        "license": "original"
+      }
     }
   ],
   "assets": [
-    { "id": "preview", "type": "webp", "path": "themes/starry-night/preview.webp", "source": "file", "license": "original", "status": "final" },
-    { "id": "kit_wall", "type": "procedural", "path": "procedural/plaster", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "kit_floor", "type": "procedural", "path": "procedural/glass-dark", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "kit_ceiling", "type": "procedural", "path": "procedural/open-sky", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "kit_door", "type": "procedural", "path": "procedural/roman-arch", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "kit_baseboard", "type": "procedural", "path": "procedural/baseboard", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "kit_cinema", "type": "procedural", "path": "procedural/cinema", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "frame_silver_float", "type": "procedural", "path": "procedural/frame-float", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "frame_gold_thin", "type": "procedural", "path": "procedural/frame-flat", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "frame_midnight_shadowbox", "type": "procedural", "path": "procedural/frame-shadowbox", "source": "procedural", "license": "original", "status": "final" },
-    { "id": "audio_ambient", "type": "procedural", "path": "procedural/audio-night-pad", "source": "procedural", "license": "original", "status": "final" }
+    {
+      "id": "preview",
+      "type": "webp",
+      "path": "themes/starry-night/preview.webp",
+      "source": "file",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "kit_wall",
+      "type": "procedural",
+      "path": "procedural/plaster",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "kit_floor",
+      "type": "procedural",
+      "path": "procedural/glass-dark",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "kit_ceiling",
+      "type": "procedural",
+      "path": "procedural/open-sky",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "kit_door",
+      "type": "procedural",
+      "path": "procedural/roman-arch",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "kit_baseboard",
+      "type": "procedural",
+      "path": "procedural/baseboard",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "kit_cinema",
+      "type": "procedural",
+      "path": "procedural/cinema",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "frame_silver_float",
+      "type": "procedural",
+      "path": "procedural/frame-float",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "frame_gold_thin",
+      "type": "procedural",
+      "path": "procedural/frame-flat",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "frame_midnight_shadowbox",
+      "type": "procedural",
+      "path": "procedural/frame-shadowbox",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    },
+    {
+      "id": "audio_ambient",
+      "type": "procedural",
+      "path": "procedural/audio-night-pad",
+      "source": "procedural",
+      "license": "original",
+      "status": "final"
+    }
   ]
 }

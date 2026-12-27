@@ -18,7 +18,7 @@ Deployed in prescribed backward-compatible order: `our-museum-realtime` -> `our-
 |---|---|---|---|
 | `our-museum-realtime` (`apps/realtime-edge`) | `https://our-museum-realtime.our-museum-realtime-edge.workers.dev` | `f2b2afce-c171-4b4b-873d-dfce49c60e00` | `GET /health` -> `200`, `ok: true`, `ticketAuthConfigured: true` |
 | `our-museum-api` (`apps/api-edge`, 16-theme manifest incl. Turkish Palace) | `https://our-museum-api.our-museum-realtime-edge.workers.dev` | `0abe663a-8304-4d8b-98bd-a433fda94c7b` | `GET /health` -> `200`, `ok: true`, `aiConfigured: true`, `aiModel: "qwen/qwen3.8-27b"`, `voiceConfigured: true` |
-| `AliiiS/museum-web` (HF Static Space — all 16 enriched Blender 3D themes, vanishing fix, B10 avatars) | `https://aliiis-museum-web.static.hf.space` | `f80db652af4b01af84a7bbfa800acc77865341e1` | `GET /health.json` -> `200`, `GET /robots.txt` -> `200`, `GET /themes/ottoman-turkish-palace/preview.webp` -> `200` (`48.7 KB`), `GET /themes/ottoman-turkish-palace/models/tr_fountain_lod0.glb` -> `200` (`250.5 KB`) |
+| `AliiiS/museum-web` (HF Static Space — all 16 themes, layout/collider/spawn overhaul, Egyptian statue head fix, updated 16 preview thumbnails, GLB instancing + room-proximity loading) | `https://aliiis-museum-web.static.hf.space` | `180c83fac59cddea8d9f7c9ec2a89f929ee161c8` | `GET /` serves `index-DWWZXEUL.js`, `GET /health.json` -> `200`, updated `themes/*/preview.webp` -> `200` |
 
 ## Live Post-Deploy Verification Results
 

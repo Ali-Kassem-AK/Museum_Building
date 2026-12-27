@@ -17,12 +17,15 @@ apps/web/src/themes/
   kit/
     textures.ts                    # Deterministic procedural canvas textures (512 px med/high, 256 px low)
     frames.ts                      # 10 frame profiles (flat, bevel, stepped, ogee, ornate-carved, ...)
-    architecture.ts                # 12 walls, 14 floors, 12 ceilings, 12 openings, 9 columns, 0.25 m AO
-    props.ts                       # 22 prop kinds + clearance-safe deterministic placer + colliders
+    architecture.ts                # 12 walls, 14 floors, 12 ceilings, 12 openings (w/ doorway jamb liners), 9 columns, 0.25 m AO
+    props.ts                       # 22 procedural prop kinds (suppressed when theme GLBs are active)
+    anchorPlacement.ts             # Clearance-safe multi-room GLB placer (~2 m walkways, 2 m photo front clear, 1:1 colliders)
+    ThemeGlbLayer.tsx              # Progressive GLB loader, GPU InstancedMesh batching, room-BFS loading, LOD0/LOD1 hysteresis
     skyAndParticles.tsx            # 4 skies + 6 instanced particle styles
     ThemedMuseumScene.tsx          # Declarative R3F renderer (zero per-theme if branches)
 apps/web/public/themes/<theme-id>/
-  preview.webp                     # Real-engine captured 4:3 card preview (<= 40 KB)
+  preview.webp                     # Real-engine captured 4:3 card preview (800x600, <= 80 KB)
+  models/*.glb                     # Blender 5.3 Cycles-baked Meshopt+WebP LOD0/LOD1 3D models
 packages/shared/src/generated/
   themeManifest.json               # Build-time tiny metadata manifest shared with API & apps/ai
   themeManifest.ts                 # Typed manifest export
@@ -36,13 +39,13 @@ Every `theme.json` defines:
 - **Materials & Architecture:** `wallKit` (`treatment`, `color`, `wainscotColor?`, `dadoHeightM?`), `floorKit` (`pattern`, `color`, `secondaryColor?`, `tileScaleM?`), `ceilingKit` (`type`, `color`, `trimColor?`, `ribColor?`), `openingKit` (`type`, `trimColor`, `glassTint?`), `columnKit` (`type`, `color`, `moduleM: 3.0`), `baseboard`, `furniture[]`.
 - **Lighting & Sky:** `ambient`, `key` (or `sun`), `artworkSpot` / `artworkPool`, optional `fog`, `timeOfDay[]`, `shadows`, `mobile`, `sky` (`gradient | gradient-stars | garden-horizon | interior-clerestory`).
 - **Frames:** `frames[]` with **exactly one** `isDefault: true`, chosen from `flat | bevel | stepped | ogee | ornate-carved | float | shadowbox | scroll-mount | tile-border | none`.
-- **Props:** `props[]` from the 22 declarative kinds (`bench`, `plinth-vase`, `plinth-bust-abstract`, `potted-plant`, `olive-tree`, `sakura-tree`, `lantern-hanging`, `lamp-floor`, `lamp-wall`, `candelabrum`, `fountain`, `stone-lantern`, `bamboo`, `screen`, `rug`, `bookshelf`, `armchair`, `fireplace`, `telescope`, `pendant-industrial`, `urn`, `reflecting-pool`), placed deterministically with hard clearance checks (`>= 1.2 m` walk width, `>= 1.0 m` in front of every artwork, `>= 0.6 m` around openings, `>= 1.0 m` around spawns) and colliders on every large prop.
+- **Props & GLB Placement (`anchorPlacement.ts` + `ThemeGlbLayer.tsx`):** Every theme combines architectural modules with `>= 20` unique Blender-modeled objects and `>= 7` sculptures placed deterministically across every room with strict gallery clearance rules: continuous `~2.0 m` walkable corridors through every room and doorway, `>= 2.0 m` clear viewing zone directly in front of every photo/slot, curated entry room (`<= 4` forward-framing objects ahead of spawn so the first view highlights framed memories), flush bare-wall mounting for wall-hung/relief models (mirrors, doors, windows, friezes, sconces), even distribution across all rooms, and 1:1 visual-to-collider parity (unrendered layout `col_prop_*` bench colliders are stripped when a theme pack is active; flat rugs and high wall/ceiling items have zero floor colliders). Repeated static GLB models share GPU `THREE.InstancedMesh` batches, and rooms load progressively via room-adjacency BFS with far-room culling (`>= 3` room hops and `> 28 m`).
 - **Particles & Audio:** optional `particles` (`petals | fireflies | stars | dust-motes | embers | none`); declarative `audio.recipe` (`droneHz`, `noiseBed`, `notesHz[]`, `intervalSec`, `eventKind`, `gain`) synthesized cleanly via WebAudio (starts after user gesture, 1.5 s crossfade, ducks to 30% during voice, suspends when tab hidden, disposed on scene destroy).
 - **Layout preferences & Budgets:** `layout { shapes[], roomHeight, corridorWidth, artSpacing, ceilingStyle, indoor }`, `budgets { downloadKB, textureMB, triangles, drawCalls }`, and `assets[]` (`id`, `type`, `source`, `license`, `status`).
 
 ### Discovery & Adding a New Theme Without Code Edits
 1. Create `apps/web/src/themes/packs/<new-theme-id>/theme.json` following `theme.schema.json` using the declarative vocabulary above (pick a unique `(floorKit.pattern, ceilingKit.type, openingKit.type)` combination).
-2. Add or capture its `apps/web/public/themes/<new-theme-id>/preview.webp` (4:3, `<= 40 KB`) via `node scripts/capture-theme-previews.mjs`.
+2. Add or capture its `apps/web/public/themes/<new-theme-id>/preview.webp` (800×600 4:3, `<= 80 KB`) via `node scripts/capture-theme-previews.mjs`.
 3. Run `pnpm run generate:themes` to refresh the tiny build-time metadata manifest (`themeManifest.json`) consumed by the Look picker, `@our-museum/shared`, API Worker, and `apps/ai`.
 4. Run `pnpm run validate` — `scripts/validate-themes.mjs` verifies schema, unique IDs, EN+AR text, hex colors, lighting ranges, exactly one default frame, `>= 1.6:1` frame-to-wall contrast, file existence, no path traversal, no external URLs, valid audio recipe, license (`original` / `CC0` / `CC-BY-4.0`), zero `placeholder` assets, and `<= 350 KB` gzip download budget.
 No TypeScript or renderer edits are required; `import.meta.glob` discovers the new folder automatically, lazy-loads it on demand, and renders it in Creator preview, Look picker, 3D Preview modal, Published Guest view, Multiplayer, and Selfie.
@@ -97,7 +100,7 @@ Driven identically on local and remote avatars from `(emoteId, startedAt)` with 
 ```bash
 pnpm run validate          # JSON schema, all 16 themes, WCAG AA contrast, zero inline styles
 pnpm run verify:richness   # Part 4 richness floors across all 16 themes
-pnpm run verify:360        # Part 1 360-degree + walk-through vanishing stability across 16 themes x 3 tiers
+pnpm run test:stability    # Part 1 360-degree + walk-through vanishing stability across 16 themes x 3 tiers
 pnpm run typecheck         # All 9 workspaces
 pnpm run lint              # ESLint (0 errors, 0 warnings)
 pnpm run test              # Vitest across shared, layout, ui, api, api-edge, realtime, realtime-edge, web

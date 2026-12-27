@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { MuseumLayout, ThemeModelAsset, ThemePack } from "@our-museum/shared";
@@ -15,12 +15,14 @@ import {
 } from "../runtime/glbAssetLoader.js";
 
 /**
- * Phase 9 Part B3/B8/B9/B13 — Declarative Progressive GLB Model Layer.
- *
- * - Progressive 3-stage loading: arch_* first (~80 ms), then hero/statue/furniture/small (~180 ms),
- *   fading cleanly into view over 300 ms (respecting prefers-reduced-motion).
- * - Distance-based LOD swap (4 m LOD0/LOD1 threshold; low tier pinned to LOD1) & 28 m culling.
- * - Ambient animations (slow_spin, flame_flicker, pendulum) paused on low tier or hidden tabs.
+ * Progressive, Mobile-Optimized GLB Model Layer:
+ * - GPU Instancing (`THREE.InstancedMesh`) for repeated static models (columns, doorway arches,
+ *   ceiling fixtures, repeated furniture/props) — slashing mobile draw calls dramatically.
+ * - Room-proximity lazy loading & occlusion culling: keeps current room + 2-hop neighbors
+ *   (and anything within 24 m) 100% loaded and visible during any 360° turn, while deferring
+ *   distant rooms behind 2+ walls (`>= 3` room hops AND `> 26 m` away) on large museums.
+ * - Distance-based LOD swap with hysteresis (`low` pinned to LOD1; `medium` tight mobile switch).
+ * - Exact bounding-box/sphere recomputation so frustum culling NEVER vanishes objects.
  * - Single-theme GPU disposal whenever `pack.themeId` changes.
  */
 
@@ -34,55 +36,250 @@ export interface GlbModelPlacement {
   fitRoomHeight?: number;
 }
 
-function buildFallbackPlacements(layout: MuseumLayout, pack: ThemePack): GlbModelPlacement[] {
-  const models = pack.models ?? [];
-  if (models.length === 0) return [];
-  const mainRoom = layout.rooms[0];
-  if (!mainRoom) return [];
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const [fx, fz] of mainRoom.footprint) {
-    if (fx < minX) minX = fx;
-    if (fx > maxX) maxX = fx;
-    if (fz < minZ) minZ = fz;
-    if (fz > maxZ) maxZ = fz;
-  }
-  const cx = (minX + maxX) * 0.5;
-  const cz = (minZ + maxZ) * 0.5;
-  const isSmall = Math.min(maxX - minX, maxZ - minZ) < 6.0;
-  const out: GlbModelPlacement[] = [];
+interface RoomRect {
+  id: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
 
-  for (let i = 0; i < models.length; i += 1) {
-    const m = models[i]!;
-    if (m.role === "arch_wall" || m.role === "arch_floor" || m.role === "arch_ceiling" || m.role === "frame") {
-      continue;
+function buildRoomRects(layout: MuseumLayout): RoomRect[] {
+  return layout.rooms.map((r) => {
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const [fx, fz] of r.footprint) {
+      if (fx < minX) minX = fx;
+      if (fx > maxX) maxX = fx;
+      if (fz < minZ) minZ = fz;
+      if (fz > maxZ) maxZ = fz;
     }
-    const sc = isSmall && m.smallRoomScale ? m.smallRoomScale : (m.scale ?? 1.0);
-    const y = m.yOffset ?? 0;
-    if (m.anchor === "end_wall_hero" || m.anchor === "entry_hero") {
-      out.push({ key: `${m.id}_0`, model: m, position: [cx, y, minZ + 1.35], rotationY: 0, scale: sc });
-    } else if (m.anchor === "courtyard_center" || m.anchor === "ceiling_center") {
-      out.push({ key: `${m.id}_0`, model: m, position: [cx, y, cz], rotationY: 0, scale: sc });
-    } else if (m.anchor === "doorway_flank_l") {
-      out.push({ key: `${m.id}_0`, model: m, position: [cx - 1.5, y, maxZ - 1.1], rotationY: Math.PI, scale: sc });
-    } else if (m.anchor === "doorway_flank_r") {
-      out.push({ key: `${m.id}_0`, model: m, position: [cx + 1.5, y, maxZ - 1.1], rotationY: Math.PI, scale: sc });
-    } else if (m.anchor === "corner") {
-      const idx = i % 4;
-      const sx = idx % 2 === 0 ? 1 : -1;
-      const sz = idx < 2 ? 1 : -1;
-      out.push({
-        key: `${m.id}_0`,
-        model: m,
-        position: [sx > 0 ? maxX - 1.1 : minX + 1.1, y, sz > 0 ? maxZ - 1.1 : minZ + 1.1],
-        rotationY: 0,
-        scale: sc,
-      });
-    } else {
-      const offset = (i - models.length * 0.5) * 1.4;
-      out.push({ key: `${m.id}_0`, model: m, position: [cx + offset, y, cz - 1.0], rotationY: 0, scale: sc });
+    return { id: r.id, minX, maxX, minZ, maxZ };
+  });
+}
+
+function findRoomIdAt(x: number, z: number, rects: readonly RoomRect[]): string | null {
+  for (const r of rects) {
+    if (x >= r.minX - 0.15 && x <= r.maxX + 0.15 && z >= r.minZ - 0.15 && z <= r.maxZ + 0.15) {
+      return r.id;
     }
   }
-  return out;
+  return null;
+}
+
+function computeRoomHops(layout: MuseumLayout, startRoomId: string | null): Map<string, number> {
+  const hops = new Map<string, number>();
+  if (!startRoomId) return hops;
+  const adj = new Map<string, string[]>();
+  for (const r of layout.rooms) adj.set(r.id, []);
+  for (const d of layout.doors) {
+    const [a, b] = d.roomIds;
+    if (a && b) {
+      adj.get(a)?.push(b);
+      adj.get(b)?.push(a);
+    }
+  }
+  hops.set(startRoomId, 0);
+  const queue: string[] = [startRoomId];
+  for (let qi = 0; qi < queue.length; qi += 1) {
+    const cur = queue[qi]!;
+    const dist = hops.get(cur)!;
+    for (const nxt of adj.get(cur) ?? []) {
+      if (!hops.has(nxt)) {
+        hops.set(nxt, dist + 1);
+        queue.push(nxt);
+      }
+    }
+  }
+  return hops;
+}
+
+function resolveFitScale(
+  template: THREE.Group,
+  placement: GlbModelPlacement,
+): number {
+  let resolvedScale = placement.scale;
+  if (
+    placement.fitRoomHeight &&
+    (placement.model.role === "arch_column" || placement.model.role === "arch_opening")
+  ) {
+    const box = new THREE.Box3().setFromObject(template);
+    const nativeH = box.max.y - box.min.y;
+    if (nativeH > 0.25) {
+      const targetH =
+        placement.model.role === "arch_column"
+          ? placement.fitRoomHeight
+          : Math.min(nativeH, placement.fitRoomHeight - 0.03);
+      resolvedScale = targetH / nativeH;
+    }
+  }
+  return resolvedScale;
+}
+
+/**
+ * True GPU-instanced renderer for repeated static GLB models (`>= 2` placements).
+ * Batches every sub-mesh of a GLB template into ONE `THREE.InstancedMesh` across all placements!
+ */
+const InstancedGlbGroup = memo(function InstancedGlbGroup({
+  themeId,
+  model,
+  placements,
+  qualityTier,
+}: {
+  themeId: string;
+  model: ThemeModelAsset;
+  placements: readonly GlbModelPlacement[];
+  qualityTier: QualityTier;
+}) {
+  const { gl } = useThree();
+  const useLambert = getQualityTierConfig(qualityTier).useLambertMaterials;
+  // Repeated architectural & accent GLBs use LOD1 on low/medium phones for fast GPU performance, LOD0 on high desktop
+  const lod: GlbLodLevel = qualityTier === "high" ? "lod0" : "lod1";
+  const activeHandleRef = useRef<AcquiredGlbAsset | null>(null);
+  const [subMeshes, setSubMeshes] = useState<
+    Array<{
+      key: string;
+      geometry: THREE.BufferGeometry;
+      material: THREE.Material | THREE.Material[];
+      localMatrix: THREE.Matrix4;
+      nativeHeight: number;
+    }>
+  >([]);
+
+  useEffect(() => {
+    return () => {
+      activeHandleRef.current?.release();
+      activeHandleRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const path = lod === "lod0" ? model.lod0 : model.lod1;
+    const maxAniso = gl?.capabilities?.getMaxAnisotropy?.() ?? 4;
+    acquireThemeGlbAsset(themeId, model.id, lod, path, {
+      maxAnisotropy: maxAniso,
+      useLambert,
+    })
+      .then((handle) => {
+        if (cancelled) {
+          handle.release();
+          return;
+        }
+        recordThemeGlbLodState(themeId, model.id, lod);
+        const root = handle.group;
+        root.updateMatrixWorld(true);
+        const rootInv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+        const box = new THREE.Box3().setFromObject(root);
+        const nativeHeight = box.max.y - box.min.y;
+        const extracted: Array<{
+          key: string;
+          geometry: THREE.BufferGeometry;
+          material: THREE.Material | THREE.Material[];
+          localMatrix: THREE.Matrix4;
+          nativeHeight: number;
+        }> = [];
+        let mIdx = 0;
+        root.traverse((obj) => {
+          if (!(obj instanceof THREE.Mesh)) return;
+          if (!(obj.geometry instanceof THREE.BufferGeometry)) return;
+          const localMatrix = new THREE.Matrix4().multiplyMatrices(rootInv, obj.matrixWorld);
+          extracted.push({
+            key: `${model.id}_${lod}_sm_${mIdx++}`,
+            geometry: obj.geometry,
+            material: obj.material,
+            localMatrix,
+            nativeHeight,
+          });
+        });
+        const prevHandle = activeHandleRef.current;
+        activeHandleRef.current = handle;
+        setSubMeshes(extracted);
+        if (prevHandle && prevHandle !== handle) {
+          prevHandle.release();
+        }
+      })
+      .catch(() => {
+        // Optional GLB failure degrades safely
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [themeId, model, lod, useLambert, gl]);
+
+  if (subMeshes.length === 0 || placements.length === 0) return null;
+
+  return (
+    <group name={`glb_inst_${model.id}`}>
+      {subMeshes.map((sm) => (
+        <InstancedSubMesh
+          key={`${sm.key}_${placements.length}`}
+          name={`glb_im_${sm.key}`}
+          geometry={sm.geometry}
+          material={sm.material}
+          localMatrix={sm.localMatrix}
+          nativeHeight={sm.nativeHeight}
+          placements={placements}
+        />
+      ))}
+    </group>
+  );
+});
+
+function InstancedSubMesh({
+  name,
+  geometry,
+  material,
+  localMatrix,
+  nativeHeight,
+  placements,
+}: {
+  name: string;
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material | THREE.Material[];
+  localMatrix: THREE.Matrix4;
+  nativeHeight: number;
+  placements: readonly GlbModelPlacement[];
+}) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh || placements.length === 0) return;
+    const dummy = new THREE.Object3D();
+    const combined = new THREE.Matrix4();
+    for (let i = 0; i < placements.length; i += 1) {
+      const p = placements[i]!;
+      let sc = p.scale;
+      if (
+        p.fitRoomHeight &&
+        nativeHeight > 0.25 &&
+        (p.model.role === "arch_column" || p.model.role === "arch_opening")
+      ) {
+        const targetH =
+          p.model.role === "arch_column"
+            ? p.fitRoomHeight
+            : Math.min(nativeHeight, p.fitRoomHeight - 0.03);
+        sc = targetH / nativeHeight;
+      }
+      dummy.position.set(p.position[0], p.position[1], p.position[2]);
+      dummy.rotation.set(0, p.rotationY, 0);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      combined.multiplyMatrices(dummy.matrix, localMatrix);
+      mesh.setMatrixAt(i, combined);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
+  }, [placements, localMatrix, nativeHeight, geometry, material]);
+
+  return (
+    <instancedMesh
+      ref={ref}
+      name={name}
+      args={[geometry, material as THREE.Material, placements.length]}
+    />
+  );
 }
 
 const GlbModelInstance = memo(function GlbModelInstance({
@@ -90,12 +287,14 @@ const GlbModelInstance = memo(function GlbModelInstance({
   placement,
   qualityTier,
   forceLod0 = false,
+  isNearbyRoom = true,
   onInspect,
 }: {
   themeId: string;
   placement: GlbModelPlacement;
   qualityTier: QualityTier;
   forceLod0?: boolean;
+  isNearbyRoom?: boolean;
   onInspect?: (placement: GlbModelPlacement) => void;
 }) {
   const { gl, camera } = useThree();
@@ -110,14 +309,17 @@ const GlbModelInstance = memo(function GlbModelInstance({
     obj: THREE.Group;
     scale: number;
   } | null>(null);
+
   const isMajorForm =
     placement.model.role === "hero" ||
     placement.model.role === "arch_column" ||
     placement.model.role === "arch_opening" ||
     placement.model.role === "statue";
-  // Part 1.2 #3: LOD hysteresis (switch out at 11 m / 13 m for hero, switch back in at 9 m / 10.5 m)
-  const switchOutDistM = isMajorForm ? 13.0 : 11.0;
-  const switchInDistM = isMajorForm ? 10.5 : 9.0;
+
+  // Tighter mobile LOD hysteresis on medium phones; low tier pinned to LOD1
+  const switchOutDistM = qualityTier === "medium" ? (isMajorForm ? 11.5 : 8.5) : isMajorForm ? 13.0 : 11.0;
+  const switchInDistM = qualityTier === "medium" ? (isMajorForm ? 9.0 : 6.5) : isMajorForm ? 10.5 : 9.0;
+
   const [requestedLod, setRequestedLod] = useState<GlbLodLevel>(() =>
     forceLod0 ? "lod0" : qualityTier === "low" ? "lod1" : "lod0",
   );
@@ -138,7 +340,6 @@ const GlbModelInstance = memo(function GlbModelInstance({
     }
   }, [forceLod0, qualityTier, requestedLod]);
 
-  // Release active GPU ref-count handle strictly on component unmount
   useEffect(() => {
     return () => {
       activeHandleRef.current?.release();
@@ -167,34 +368,25 @@ const GlbModelInstance = memo(function GlbModelInstance({
           hasRevealedRef.current = true;
           fadeRef.current = reducedMotion ? 1 : 0.05;
         } else {
-          // Never re-shrink or hide during an LOD swap or quality tier change
           fadeRef.current = 1;
         }
-        let resolvedScale = placement.scale;
-        if (
-          placement.fitRoomHeight &&
-          (placement.model.role === "arch_column" || placement.model.role === "arch_opening")
-        ) {
-          const box = new THREE.Box3().setFromObject(clone);
-          const nativeH = box.max.y - box.min.y;
-          if (nativeH > 0.25) {
-            const targetH =
-              placement.model.role === "arch_column"
-                ? placement.fitRoomHeight
-                : Math.min(nativeH, placement.fitRoomHeight - 0.03);
-            resolvedScale = targetH / nativeH;
-          }
-        }
+        const resolvedScale = resolveFitScale(clone, {
+          key: "",
+          model: placement.model,
+          position: [0, 0, 0],
+          rotationY: 0,
+          scale: placement.scale,
+          fitRoomHeight: placement.fitRoomHeight,
+        });
         const prevHandle = activeHandleRef.current;
         activeHandleRef.current = handle;
         setLoadedGroup({ lod: requestedLod, obj: clone, scale: resolvedScale });
-        // Release previous handle only AFTER the replacement is bound
         if (prevHandle && prevHandle !== handle) {
           prevHandle.release();
         }
       })
       .catch(() => {
-        // Missing optional GLB degrades safely; keep existing loadedGroup mounted if already visible
+        // Missing optional GLB degrades safely
       });
     return () => {
       cancelled = true;
@@ -206,7 +398,6 @@ const GlbModelInstance = memo(function GlbModelInstance({
     if (!grp) return;
     const dt = Math.min(rawDelta, 0.05);
 
-    // 300 ms progressive scale-in ease ONLY on first reveal (never during LOD swap)
     const targetScale = loadedGroup?.scale ?? placement.scale;
     if (fadeRef.current < 1) {
       fadeRef.current = Math.min(1, fadeRef.current + dt / 0.3);
@@ -217,14 +408,17 @@ const GlbModelInstance = memo(function GlbModelInstance({
       grp.scale.setScalar(targetScale);
     }
 
-    // Distance-based LOD swap with hysteresis (Part 1.2 #3: never hide by distance/direction!)
     checkTimerRef.current += dt;
     if (checkTimerRef.current >= 0.25) {
       checkTimerRef.current = 0;
       const dx = camera.position.x - placement.position[0];
       const dz = camera.position.z - placement.position[2];
       const dist = Math.hypot(dx, dz);
-      if (!grp.visible) grp.visible = true;
+      // Only hide when behind 2+ walls AND far away (> 28 m); NEVER hide nearby rooms on 360° turns!
+      const shouldShow = isNearbyRoom || dist <= 28.0;
+      if (grp.visible !== shouldShow) grp.visible = shouldShow;
+      if (!shouldShow) return;
+
       const desired = selectGlbLodWithHysteresis(
         dist,
         requestedLod,
@@ -238,8 +432,7 @@ const GlbModelInstance = memo(function GlbModelInstance({
       }
     }
 
-    // Ambient animation (paused on low tier or hidden tab per B13)
-    if (qualityTier === "low" || (typeof document !== "undefined" && document.hidden)) return;
+    if (qualityTier === "low" || !grp.visible || (typeof document !== "undefined" && document.hidden)) return;
     const anim = placement.model.animate;
     if (anim === "slow_spin") {
       grp.rotation.y = placement.rotationY + state.clock.elapsedTime * 0.22;
@@ -288,13 +481,61 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
   inspectedModelId = null,
   onInspectModel,
 }: ThemeGlbLayerProps) {
+  const { camera } = useThree();
   const models = useMemo(() => pack.models ?? [], [pack.models]);
   const modelsRef = useRef(models);
   modelsRef.current = models;
   const [stage, setStage] = useState<1 | 2 | 3>(() => (hasCachedThemeGlbs(pack.themeId) ? 3 : 1));
 
-  // Evict previous theme GLB cache whenever active themeId/version changes (B13: 1 theme in memory).
-  // Skip stage-1 unmounting when templates are already cached (e.g. quality tier transition).
+  const roomRects = useMemo(() => buildRoomRects(layout), [layout]);
+  const initialRoomId = useMemo(() => {
+    const sp = layout.spawnPoints.find((s) => s.role === "host") ?? layout.spawnPoints[0];
+    if (sp) return findRoomIdAt(sp.position[0], sp.position[2], roomRects);
+    return layout.rooms[0]?.id ?? null;
+  }, [layout, roomRects]);
+  const [activeRoomId, setActiveRoomId] = useState<string | null>(initialRoomId);
+  const activeRoomRef = useRef<string | null>(initialRoomId);
+  const roomTimerRef = useRef(0);
+
+  // Track which room the visitor is currently standing in (only updates state on room transition!)
+  useFrame((_state, rawDelta) => {
+    if (roomRects.length <= 4) return; // Small museums keep all rooms warm
+    roomTimerRef.current += Math.min(rawDelta, 0.05);
+    if (roomTimerRef.current < 0.35) return;
+    roomTimerRef.current = 0;
+    const rid = findRoomIdAt(camera.position.x, camera.position.z, roomRects);
+    if (rid && rid !== activeRoomRef.current) {
+      activeRoomRef.current = rid;
+      setActiveRoomId(rid);
+    }
+  });
+
+  const roomHops = useMemo(
+    () => computeRoomHops(layout, activeRoomId),
+    [layout, activeRoomId],
+  );
+
+  // Track visited/warmed rooms so once a room loads it stays smoothly cached
+  const warmedRoomsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    warmedRoomsRef.current = new Set();
+  }, [pack.themeId, layout]);
+
+  const nearbyRoomIds = useMemo(() => {
+    const set = new Set<string>();
+    if (layout.rooms.length <= 4) {
+      for (const r of layout.rooms) set.add(r.id);
+      return set;
+    }
+    for (const [rid, h] of roomHops.entries()) {
+      if (h <= 2) {
+        set.add(rid);
+        warmedRoomsRef.current.add(rid);
+      }
+    }
+    return set;
+  }, [layout.rooms, roomHops]);
+
   useEffect(() => {
     disposeThemeGlbCache(pack.themeId);
     registerThemeGlbExpected(
@@ -314,19 +555,70 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
     };
   }, [pack.themeId, pack.version]);
 
-  const resolvedPlacements = useMemo(
-    () => (placements ? [...placements] : buildFallbackPlacements(layout, pack)),
-    [placements, layout, pack],
-  );
+  const resolvedPlacements = useMemo(() => (placements ? [...placements] : []), [placements]);
+
+  // Partition placements into:
+  // 1) GPU-Instanced batches (repeated >= 2 static non-animated, non-inspectable models: columns, arches, lanterns, benches, props)
+  // 2) Individual GLB instances (heroes, inspectable statues, animated props, single-instance models)
+  const { instancedGroups, individualPlacements } = useMemo(() => {
+    const byModel = new Map<string, GlbModelPlacement[]>();
+    for (const p of resolvedPlacements) {
+      const list = byModel.get(p.model.id) ?? [];
+      list.push(p);
+      byModel.set(p.model.id, list);
+    }
+
+    const instGroups: Array<{ model: ThemeModelAsset; list: GlbModelPlacement[]; isArch: boolean }> = [];
+    const indiv: Array<{ placement: GlbModelPlacement; roomId: string | null }> = [];
+
+    for (const [, list] of byModel.entries()) {
+      const model = list[0]!.model;
+      const isArch = model.role.startsWith("arch_");
+      const hasAnim = Boolean(model.animate && model.animate !== "none");
+      const canInstance =
+        list.length >= 2 &&
+        !hasAnim &&
+        model.role !== "hero" &&
+        !model.inspectable &&
+        inspectedModelId !== model.id;
+
+      if (canInstance) {
+        instGroups.push({ model, list, isArch });
+      } else {
+        for (const p of list) {
+          indiv.push({ placement: p, roomId: findRoomIdAt(p.position[0], p.position[2], roomRects) });
+        }
+      }
+    }
+
+    return { instancedGroups: instGroups, individualPlacements: indiv };
+  }, [resolvedPlacements, inspectedModelId, roomRects]);
 
   if (models.length === 0 || resolvedPlacements.length === 0) return null;
 
   return (
     <group name={`glb-layer-${pack.themeId}`}>
-      {resolvedPlacements.map((p) => {
+      {instancedGroups.map((g) => {
+        if (g.isArch && stage < 2) return null;
+        if (!g.isArch && stage < 3) return null;
+        return (
+          <InstancedGlbGroup
+            key={`inst_${pack.themeId}_${g.model.id}`}
+            themeId={pack.themeId}
+            model={g.model}
+            placements={g.list}
+            qualityTier={qualityTier}
+          />
+        );
+      })}
+      {individualPlacements.map(({ placement: p, roomId }) => {
         const isArch = p.model.role.startsWith("arch_");
         if (isArch && stage < 2) return null;
         if (!isArch && stage < 3) return null;
+        const isNearby = !roomId || nearbyRoomIds.has(roomId);
+        const isWarmed = !roomId || isNearby || warmedRoomsRef.current.has(roomId);
+        // On large museums (> 4 rooms), lazily mount distant rooms (>= 3 hops away) only as visitor approaches
+        if (!isWarmed && p.model.role !== "hero" && !isArch) return null;
         return (
           <GlbModelInstance
             key={p.key}
@@ -334,6 +626,7 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
             placement={p}
             qualityTier={qualityTier}
             forceLod0={inspectedModelId === p.model.id}
+            isNearbyRoom={isNearby}
             onInspect={onInspectModel}
           />
         );
