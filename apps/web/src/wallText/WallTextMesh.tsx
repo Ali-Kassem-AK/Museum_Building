@@ -114,9 +114,6 @@ export const WallTextMesh = memo(function WallTextMesh({
   const rootRef = useRef<THREE.Group>(null);
   const revealCurtainRef = useRef<THREE.Mesh>(null);
   const glowMatRef = useRef<THREE.MeshStandardMaterial>(null);
-  const bulbMatRef = useRef<THREE.MeshStandardMaterial>(null);
-  const balloonGroupRef = useRef<THREE.Group>(null);
-  const confettiGroupRef = useRef<THREE.Group>(null);
   const revealProgressRef = useRef(0);
 
   // Reset brush reveal when text/style/animation changes
@@ -164,23 +161,8 @@ export const WallTextMesh = memo(function WallTextMesh({
       const base = style.material.emissiveIntensity;
       glowMatRef.current.emissiveIntensity =
         effectiveAnimation === "glow" || style.decoration === "neon-halo"
-          ? base * (0.85 + 0.25 * Math.sin(t * 2.6))
+          ? base * (0.94 + 0.06 * Math.sin(t * 1.57))
           : base;
-    }
-
-    // 4. Twinkling string-light bulbs
-    if (bulbMatRef.current) {
-      bulbMatRef.current.emissiveIntensity = 0.85 + 0.45 * Math.sin(t * 3.1);
-    }
-
-    // 5. Buoyant festive balloons bobbing gently
-    if (balloonGroupRef.current) {
-      balloonGroupRef.current.position.y = Math.sin(t * 2.1) * 0.032;
-    }
-
-    // 6. Subtle celebration confetti shimmer
-    if (confettiGroupRef.current) {
-      confettiGroupRef.current.position.y = Math.sin(t * 2.4) * 0.018;
     }
   });
 
@@ -257,76 +239,6 @@ export const WallTextMesh = memo(function WallTextMesh({
             roughness={0.85}
           />
         </mesh>
-      )}
-
-      {/* Style-specific lightweight 3D physical accents (<= 6 simple meshes per plaque) */}
-      {style.decoration === "chalk-frame" && (
-        <mesh position={[0, -plaqueH * 0.5 - 0.035, backingDepth + 0.028]}>
-          <boxGeometry args={[plaqueW * 0.72, 0.032, 0.055]} />
-          <meshStandardMaterial color="#8C6239" roughness={0.78} />
-        </mesh>
-      )}
-
-      {style.decoration === "string-lights" && (
-        <group position={[0, plaqueH * 0.5 + 0.02, backingDepth + 0.025]}>
-          {[-0.4, -0.2, 0, 0.2, 0.4].map((frac) => (
-            <mesh key={frac} position={[plaqueW * frac, -Math.cos(frac * Math.PI) * 0.03, 0]}>
-              <sphereGeometry args={[0.022, 10, 10]} />
-              <meshStandardMaterial
-                ref={frac === 0 ? bulbMatRef : undefined}
-                color="#FFF7D6"
-                emissive="#FFD166"
-                emissiveIntensity={1.0}
-                roughness={0.25}
-              />
-            </mesh>
-          ))}
-        </group>
-      )}
-
-      {style.decoration === "balloons" && (
-        <group ref={balloonGroupRef} position={[0, 0, backingDepth + 0.05]}>
-          <mesh position={[-plaqueW * 0.54, plaqueH * 0.26, 0]} scale={[0.85, 1.08, 0.85]}>
-            <sphereGeometry args={[0.09, 14, 14]} />
-            <meshStandardMaterial color="#FF6B9D" roughness={0.25} metalness={0.08} />
-          </mesh>
-          <mesh position={[plaqueW * 0.54, plaqueH * 0.24, 0]} scale={[0.85, 1.08, 0.85]}>
-            <sphereGeometry args={[0.085, 14, 14]} />
-            <meshStandardMaterial color="#FFD166" roughness={0.25} metalness={0.08} />
-          </mesh>
-        </group>
-      )}
-
-      {style.decoration === "flower-wreath" && (
-        <group position={[0, 0, backingDepth + 0.022]}>
-          {[
-            [-plaqueW * 0.47, plaqueH * 0.44, "#F28BA8"],
-            [plaqueW * 0.47, plaqueH * 0.44, "#FFB3C6"],
-            [-plaqueW * 0.47, -plaqueH * 0.44, "#F7B267"],
-            [plaqueW * 0.47, -plaqueH * 0.44, "#E86A8A"],
-          ].map(([fx, fy, col], idx) => (
-            <mesh key={idx} position={[fx as number, fy as number, 0]}>
-              <dodecahedronGeometry args={[0.042, 0]} />
-              <meshStandardMaterial color={col as string} roughness={0.6} />
-            </mesh>
-          ))}
-        </group>
-      )}
-
-      {style.decoration === "confetti" && (
-        <group ref={confettiGroupRef} position={[0, 0, backingDepth + 0.025]}>
-          {[
-            [-plaqueW * 0.52, plaqueH * 0.42, "#FF5D8F", 0.3],
-            [plaqueW * 0.52, plaqueH * 0.38, "#38BDF8", -0.4],
-            [-plaqueW * 0.5, -plaqueH * 0.38, "#FFD166", 0.5],
-            [plaqueW * 0.5, -plaqueH * 0.4, "#A855F7", -0.25],
-          ].map(([cx, cy, col, rot], idx) => (
-            <mesh key={idx} position={[cx as number, cy as number, 0]} rotation={[0, 0, rot as number]}>
-              <boxGeometry args={[0.045, 0.022, 0.008]} />
-              <meshStandardMaterial color={col as string} roughness={0.4} metalness={0.2} />
-            </mesh>
-          ))}
-        </group>
       )}
     </group>
   );

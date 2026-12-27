@@ -1,0 +1,22 @@
+import type { WallTextStyleId } from "@our-museum/shared";
+import type { TitleStyleDefinition } from "./types.js";
+import { goldenEngravedStyle } from "./styles/goldenEngraved.js";
+import { createPendingStyleStub } from "./styles/placeholderStyle.js";
+
+const REGISTRY: Readonly<Record<WallTextStyleId, TitleStyleDefinition>> = {
+  "golden-engraved": goldenEngravedStyle,
+  neon: createPendingStyleStub("neon", "#0E0C14", "#FF3D8B"),
+  chalkboard: createPendingStyleStub("chalkboard", "#22372F", "#F2F0E6"),
+  "handwritten-ink": createPendingStyleStub("handwritten-ink", "#8C7B6B", "#1F2A4D"),
+  calligraphy: createPendingStyleStub("calligraphy", "#F1E6CC", "#2A1B14"),
+  "animated-brush": createPendingStyleStub("animated-brush", "#FAF7F0", "#23305C"),
+  "flower-wreath": createPendingStyleStub("flower-wreath", "#EFF1E6", "#3A2A33"),
+  "string-lights": createPendingStyleStub("string-lights", "#101B33", "#FFF3DC"),
+  balloons: createPendingStyleStub("balloons", "#BFDCE5", "#24324A"),
+  "carved-stone": createPendingStyleStub("carved-stone", "#CFC6B4", "#8A7F6C"),
+  confetti: createPendingStyleStub("confetti", "#0F4C5C", "#FFF8E7"),
+};
+
+export function getTitleStyleDefinition(styleId: string): TitleStyleDefinition {
+  return REGISTRY[styleId as WallTextStyleId] ?? REGISTRY["golden-engraved"];
+}

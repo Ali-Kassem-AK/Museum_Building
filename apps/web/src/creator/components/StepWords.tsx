@@ -11,7 +11,6 @@ import { ArrowLeft, ChevronDown, List, Plus } from "lucide-react";
 import {
   OCCASION_TEMPLATES,
   WALL_TEXT_FONTS,
-  WALL_TEXT_STYLES,
   getOccasionTemplate,
   getWallTextStyle,
   type Locale,
@@ -32,7 +31,6 @@ import {
   InlineAlert,
   MatFrame,
   Placard,
-  RadioCards,
   SegmentedControl,
   Select,
   Sheet,
@@ -44,7 +42,6 @@ import {
   t,
   useToast,
   type MessageKey,
-  type RadioCardOption,
   type SegmentedOption,
   type SelectOption,
   type TabItem,
@@ -54,6 +51,7 @@ import {
   useLazyWallThumbnails,
   type LazyWallThumbSpec,
 } from "../hooks/useLazyWallStyleThumbnails.js";
+import { StyleGrid } from "../../wallText/titleStyles/StyleGrid.js";
 
 const WallTextPreview3D = lazy(() =>
   import("./WallTextPreview3D.js").then((m) => ({ default: m.WallTextPreview3D })),
@@ -261,31 +259,12 @@ export function StepWords({
     animation,
   ]);
 
-  // Real canvas-rendered style thumbnails (lazily rendered 1 per frame, R-066, R-241)
+  // Sample or user-typed title rendered by the unified 1600x1000 title style renderer
   const styleThumbSampleText = useMemo(() => {
     const raw = (editLang === "ar" ? deferredTextAr : deferredTextEn).trim();
-    if (raw) return raw.slice(0, 32);
+    if (raw) return raw;
     return editLang === "ar" ? t(locale, "walls.sampleWordAr") : t(locale, "walls.sampleWordEn");
   }, [deferredTextAr, deferredTextEn, editLang, locale]);
-
-  const styleThumbSpecs = useMemo<LazyWallThumbSpec[]>(
-    () =>
-      WALL_TEXT_STYLES.map((st) => ({
-        id: st.id,
-        styleId: st.id,
-        text: styleThumbSampleText,
-        direction: editLang === "ar" ? "rtl" : "ltr",
-        fontId: editLang === "ar" ? st.defaultFontAr : st.defaultFontEn,
-        color: st.primaryColor,
-      })),
-    [editLang, styleThumbSampleText],
-  );
-
-  const { containerRef: styleGridRef, thumbs: styleThumbs } = useLazyWallThumbnails(
-    styleThumbSpecs,
-    true,
-    locale,
-  );
 
   // Real canvas-rendered 9 occasion template preview tiles inside the Template Sheet (R-213)
   const templateThumbSpecs = useMemo<LazyWallThumbSpec[]>(
@@ -389,32 +368,6 @@ export function StepWords({
     { value: "en", label: t(locale, "walls.tabEn"), testId: "walls-lang-tab-en" },
     { value: "ar", label: t(locale, "walls.tabAr"), testId: "walls-lang-tab-ar" },
   ];
-
-  const styleOptions: RadioCardOption<WallTextStyleId>[] = WALL_TEXT_STYLES.map((st) => {
-    const label = locale === "ar" ? st.displayName.ar : st.displayName.en;
-    const thumb = styleThumbs[st.id];
-    return {
-      value: st.id,
-      label,
-      testId: `wall-style-btn-${st.id}`,
-      content: (
-        <span className="om-wall-style-card-inner">
-          <span className="om-wall-style-thumb">
-            {thumb ? (
-              <img
-                src={thumb}
-                alt=""
-                aria-hidden="true"
-                decoding="async"
-                className="om-wall-style-thumb-img"
-              />
-            ) : null}
-          </span>
-          <span className="om-small om-wall-style-name">{label}</span>
-        </span>
-      ),
-    };
-  });
 
   const fontSelectOptions: SelectOption[] = WALL_TEXT_FONTS.map((f) => ({
     value: f.id,
@@ -616,19 +569,17 @@ export function StepWords({
               />
             </section>
 
-            {/* Section 2: 11 Real Canvas-rendered Style RadioCards */}
+            {/* Section 2: 11 Redesigned Title Styles Grid */}
             <section className="om-words-section">
               <h2 className="om-h3">{t(locale, "walls.styleLabel")}</h2>
-              <div ref={styleGridRef} data-testid="wall-style-picker">
-                <RadioCards<WallTextStyleId>
-                  ariaLabel={t(locale, "walls.styleLabel")}
-                  value={styleId}
-                  onChange={handleStyleChange}
-                  options={styleOptions}
-                  className="om-wall-style-grid"
-                  cardClassName="om-wall-style-card"
-                />
-              </div>
+              <StyleGrid
+                locale={locale}
+                ariaLabel={t(locale, "walls.styleLabel")}
+                value={styleId}
+                sampleText={styleThumbSampleText}
+                textDirection={editLang === "ar" ? "rtl" : "ltr"}
+                onChange={handleStyleChange}
+              />
             </section>
 
             {/* Section 3: Collapsed More options disclosure (Section 7.8 & 2A.7) */}
