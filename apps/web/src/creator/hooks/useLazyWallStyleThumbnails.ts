@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Locale, WallTextStyleId } from "@our-museum/shared";
-import { renderWallTextToCanvas } from "../../wallText/wallTextCanvas.js";
+import { exportTitleStyleToCanvas } from "../../wallText/titleStyles/exportCanvas.js";
 
 export interface LazyWallThumbSpec {
   id: string;
@@ -28,17 +28,15 @@ function setCachedThumb(key: string, url: string): void {
   THUMB_CACHE.set(key, url);
 }
 
-function renderThumbnailDataUrl(spec: LazyWallThumbSpec): string | null {
+async function renderThumbnailDataUrl(spec: LazyWallThumbSpec): Promise<string | null> {
   if (typeof document === "undefined") return null;
   try {
-    const full = renderWallTextToCanvas({
+    const full = await exportTitleStyleToCanvas({
       text: spec.text,
       direction: spec.direction,
       styleId: spec.styleId,
-      fontId: spec.fontId,
-      color: spec.color,
-      slotWidth: 1.6,
-      slotHeight: 1.0,
+      width: 480,
+      height: 300,
     });
     const out = document.createElement("canvas");
     out.width = THUMB_W;
@@ -46,7 +44,7 @@ function renderThumbnailDataUrl(spec: LazyWallThumbSpec): string | null {
     const ctx = out.getContext("2d");
     if (!ctx) return null;
     ctx.drawImage(full, 0, 0, THUMB_W, THUMB_H);
-    const webp = out.toDataURL("image/webp", 0.78);
+    const webp = out.toDataURL("image/webp", 0.8);
     return webp.startsWith("data:image/webp") ? webp : out.toDataURL("image/png");
   } catch {
     return null;
@@ -155,18 +153,23 @@ export function useLazyWallThumbnails(
           const spec = pending[idx]!;
           idx += 1;
           const key = cacheKeyFor(spec);
-          let url = THUMB_CACHE.get(key) ?? null;
-          if (!url) {
-            url = renderThumbnailDataUrl(spec);
+          const cachedUrl = THUMB_CACHE.get(key) ?? null;
+          if (cachedUrl) {
+            if (!cancelled) {
+              setThumbs((prev) =>
+                prev[spec.id] === cachedUrl ? prev : { ...prev, [spec.id]: cachedUrl },
+              );
+            }
+            scheduleNext();
+            return;
+          }
+          void renderThumbnailDataUrl(spec).then((url) => {
             if (url) setCachedThumb(key, url);
-          }
-          if (url && !cancelled) {
-            const resolvedUrl = url;
-            setThumbs((prev) =>
-              prev[spec.id] === resolvedUrl ? prev : { ...prev, [spec.id]: resolvedUrl },
-            );
-          }
-          scheduleNext();
+            if (url && !cancelled) {
+              setThumbs((prev) => (prev[spec.id] === url ? prev : { ...prev, [spec.id]: url }));
+            }
+            scheduleNext();
+          });
         };
 
         if (typeof win.requestIdleCallback === "function") {

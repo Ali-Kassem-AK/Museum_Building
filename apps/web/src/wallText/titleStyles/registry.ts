@@ -2,12 +2,13 @@ import type { WallTextStyleId } from "@our-museum/shared";
 import type { TitleStyleDefinition } from "./types.js";
 import { goldenEngravedStyle } from "./styles/goldenEngraved.js";
 import { neonGlowStyle } from "./styles/neonGlow.js";
+import { chalkboardStyle } from "./styles/chalkboard.js";
 import { createPendingStyleStub } from "./styles/placeholderStyle.js";
 
 const REGISTRY: Readonly<Record<WallTextStyleId, TitleStyleDefinition>> = {
   "golden-engraved": goldenEngravedStyle,
   neon: neonGlowStyle,
-  chalkboard: createPendingStyleStub("chalkboard", "#22372F", "#F2F0E6"),
+  chalkboard: chalkboardStyle,
   "handwritten-ink": createPendingStyleStub("handwritten-ink", "#8C7B6B", "#1F2A4D"),
   calligraphy: createPendingStyleStub("calligraphy", "#F1E6CC", "#2A1B14"),
   "animated-brush": createPendingStyleStub("animated-brush", "#FAF7F0", "#23305C"),
