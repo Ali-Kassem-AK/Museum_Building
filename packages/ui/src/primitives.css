@@ -74,10 +74,10 @@
   min-width: var(--om-touch-min);
   white-space: nowrap;
   transition:
-    background-color var(--om-dur-fast) var(--om-ease),
-    border-color var(--om-dur-fast) var(--om-ease),
-    color var(--om-dur-fast) var(--om-ease),
-    transform var(--om-dur-fast) var(--om-ease);
+    background-color var(--om-dur-press) var(--om-ease),
+    border-color var(--om-dur-press) var(--om-ease),
+    color var(--om-dur-press) var(--om-ease),
+    transform var(--om-dur-press) var(--om-ease);
 }
 
 .om-btn--sm {
@@ -167,6 +167,20 @@
 .om-btn--primary:not(:disabled):active {
   background: var(--om-accent-press);
   border-color: var(--om-accent-press);
+}
+
+.om-btn--secondary:not(:disabled):active,
+.om-btn--ghost:not(:disabled):active {
+  background: var(--om-surface-2);
+}
+
+.om-btn--danger:not(:disabled):active {
+  background: #7d2b1d;
+  border-color: #7d2b1d;
+}
+
+.om-btn--danger-secondary:not(:disabled):active {
+  background: var(--om-danger-soft);
 }
 
 .om-btn:disabled,
@@ -1159,6 +1173,440 @@ html[dir="rtl"] .om-progress-fill {
   animation: omProgressIndeterminate 1.4s var(--om-ease) infinite;
 }
 
+.om-progress-fill[data-state="complete"] {
+  background: var(--om-success);
+  transition: background-color var(--om-dur-fast) var(--om-ease), opacity var(--om-dur-exit) var(--om-ease);
+}
+
+/* ── StatusLine (Phase 10, Section 3.4) ────────────────────────────────────── */
+.om-status-line {
+  margin: 0;
+  color: var(--om-ink-2);
+  min-height: 1rem;
+  opacity: 0;
+  transition: opacity var(--om-dur-exit) var(--om-ease);
+}
+
+.om-status-line--visible {
+  opacity: 1;
+}
+
+/* ── Hint (Phase 10, Sections 2.2 & 2.4) ───────────────────────────────────── */
+@keyframes omHintEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.om-hint {
+  background: var(--om-surface);
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-card);
+  padding: var(--om-sp-4);
+  margin-block-start: var(--om-sp-4);
+  animation: omHintEnter var(--om-dur-enter) var(--om-ease) both;
+}
+
+.om-hint-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--om-sp-4);
+}
+
+.om-hint-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+}
+
+.om-hint-body {
+  margin: 0;
+  color: var(--om-ink);
+}
+
+.om-hint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--om-sp-2) var(--om-sp-4);
+  margin-block-start: var(--om-sp-1);
+}
+
+.om-hint-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--om-touch-min);
+  padding-inline: var(--om-sp-1);
+  border: 0;
+  border-radius: var(--om-r-control);
+  background: transparent;
+  color: var(--om-ink-2);
+  font-family: var(--om-font-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--om-dur-press) var(--om-ease), transform var(--om-dur-press) var(--om-ease);
+}
+
+.om-hint-action--primary {
+  color: var(--om-accent);
+  font-weight: 600;
+}
+
+.om-hint-action:active {
+  transform: translateY(1px);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .om-hint-action:hover {
+    color: var(--om-ink);
+  }
+  .om-hint-action--primary:hover {
+    color: var(--om-accent-hover);
+  }
+}
+
+.om-hint-media-frame {
+  flex: 0 0 auto;
+  width: 96px;
+  height: 72px;
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-image);
+  background: var(--om-surface-2);
+  overflow: hidden;
+}
+
+.om-hint-media {
+  display: block;
+  width: 96px;
+  height: 72px;
+  object-fit: cover;
+}
+
+@media (max-width: 359px) {
+  .om-hint-main {
+    flex-direction: column;
+  }
+}
+
+/* HUD-dark walk hint bar (Section 2.4): clears mobile 96px joystick + partner chip */
+.om-hud-hint {
+  position: fixed;
+  inset-block-end: max(180px, calc(env(safe-area-inset-bottom) + 180px));
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  pointer-events: auto;
+  width: calc(100vw - 32px);
+  max-width: 320px;
+  display: flex;
+  align-items: center;
+  gap: var(--om-sp-3);
+  padding: var(--om-sp-2) var(--om-sp-3);
+  border-radius: var(--om-r-card);
+  animation: omHudHintEnter var(--om-dur-enter) var(--om-ease) both;
+}
+
+@media (min-width: 640px) {
+  .om-hud-hint {
+    inset-block-end: max(20px, calc(env(safe-area-inset-bottom) + 16px));
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .om-hud-hint {
+    inset-block-end: max(16px, env(safe-area-inset-bottom));
+  }
+}
+
+html[dir="rtl"] .om-hud-hint {
+  transform: translateX(50%);
+}
+
+@keyframes omHudHintEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.om-hud-hint-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--om-hud-ink);
+}
+
+.om-hud-hint-text {
+  margin: 0;
+  flex: 1 1 auto;
+  color: var(--om-hud-ink);
+}
+
+.om-hud-hint-btn {
+  flex: 0 0 auto;
+  min-width: var(--om-touch-min);
+  min-height: var(--om-touch-min);
+  padding-inline: var(--om-sp-2);
+  border: 0;
+  border-radius: var(--om-r-control);
+  background: transparent;
+  color: var(--om-hud-ink);
+  font-family: var(--om-font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ── GuideSheet & Feedback Preferences (Phase 10, Sections 2.5 & 3.3) ──────── */
+.om-guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-4);
+}
+
+.om-guide-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.om-guide-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--om-sp-3);
+  padding-block: var(--om-sp-4);
+  border-block-start: 1px solid var(--om-line);
+}
+
+.om-guide-row:first-child {
+  border-block-start: 0;
+  padding-block-start: 0;
+}
+
+.om-guide-thumb-frame {
+  flex: 0 0 auto;
+  width: 120px;
+  height: 90px;
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-image);
+  background: var(--om-surface-2);
+  overflow: hidden;
+}
+
+.om-guide-thumb {
+  display: block;
+  width: 120px;
+  height: 90px;
+  object-fit: cover;
+}
+
+.om-guide-icon-box {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-control);
+  background: var(--om-surface-2);
+  color: var(--om-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.om-guide-row-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-1);
+}
+
+.om-guide-row-text {
+  margin: 0;
+  color: var(--om-ink);
+}
+
+.om-guide-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-4);
+  width: 100%;
+}
+
+.om-guide-footer-actions {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.om-feedback-prefs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-2);
+}
+
+.om-feedback-prefs-heading {
+  margin: 0;
+  color: var(--om-ink-2);
+}
+
+.om-feedback-prefs-row {
+  padding-block: var(--om-sp-2);
+  border-block-start: 1px solid var(--om-line);
+}
+
+.om-feedback-volume-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-1);
+}
+
+.om-feedback-volume-slider {
+  width: 100%;
+  min-height: var(--om-touch-min);
+  accent-color: var(--om-accent);
+  cursor: pointer;
+}
+
+/* ── InvitationSeal (Phase 10, Section 5.2: 240x160 pure CSS/SVG, 670ms) ───── */
+.om-seal {
+  position: relative;
+  width: 240px;
+  max-width: 100%;
+  height: 160px;
+  background: var(--om-surface);
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-card);
+  overflow: hidden;
+  user-select: none;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.om-seal-inset {
+  position: absolute;
+  inset: 8px;
+  border: 1px solid var(--om-line);
+  border-radius: calc(var(--om-r-card) - 4px);
+  pointer-events: none;
+}
+
+.om-seal-flap {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 100%;
+  height: 96px;
+  transform-origin: top center;
+  pointer-events: none;
+}
+
+.om-seal-wax {
+  position: absolute;
+  inset-block-start: 60px;
+  inset-inline-start: 50%;
+  width: 48px;
+  height: 48px;
+  margin-inline-start: -24px;
+  border-radius: var(--om-r-full);
+  background: var(--om-accent);
+  color: var(--om-paper);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.om-seal-letter {
+  font-family: var(--om-font-wordmark);
+  font-size: 1.375rem;
+  line-height: 1;
+  font-weight: 500;
+  color: var(--om-paper);
+}
+
+@keyframes omSealCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes omSealFlapClose {
+  from {
+    transform: scaleY(0.15);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes omSealWaxStamp {
+  from {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.om-seal--animate {
+  animation: omSealCardIn 240ms var(--om-ease) 0ms both;
+}
+
+.om-seal--animate .om-seal-flap {
+  animation: omSealFlapClose 300ms var(--om-ease) 200ms both;
+}
+
+.om-seal--animate .om-seal-wax {
+  animation: omSealWaxStamp 220ms var(--om-ease) 450ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .om-hint,
+  .om-hud-hint,
+  .om-seal--animate,
+  .om-seal--animate .om-seal-flap,
+  .om-seal--animate .om-seal-wax {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+html[data-low-end="true"] .om-hint,
+html[data-low-end="true"] .om-hud-hint,
+html[data-low-end="true"] .om-seal--animate,
+html[data-low-end="true"] .om-seal--animate .om-seal-flap,
+html[data-low-end="true"] .om-seal--animate .om-seal-wax {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+
 /* ── Avatar (Section 5: 32/40 circle) ──────────────────────────────────────── */
 .om-avatar {
   display: inline-flex;
@@ -1202,6 +1650,8 @@ html[dir="rtl"] .om-progress-fill {
   .om-dialog,
   .om-sheet,
   .om-alert,
+  .om-hint,
+  .om-seal,
   .om-switch-track,
   .om-checkbox-box,
   .om-segmented {

@@ -30,3 +30,7 @@ export * from "./components/EmptyState.js";
 export * from "./components/InlineAlert.js";
 export * from "./components/ProgressBar.js";
 export * from "./components/Avatar.js";
+export * from "./components/Hint.js";
+export * from "./components/GuideSheet.js";
+export * from "./components/InvitationSeal.js";
+export * from "./components/StatusLine.js";

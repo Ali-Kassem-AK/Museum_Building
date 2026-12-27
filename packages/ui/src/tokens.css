@@ -66,10 +66,13 @@
   --om-primary-min: 48px;
   --om-keyboard-inset: 0px;
 
-  /* Motion */
+  /* Motion (Phase 10 lock: enter 200ms, exit 150ms, press 80ms; instant on reduced/low-end) */
   --om-ease: cubic-bezier(0.2, 0, 0, 1);
+  --om-dur-press: 80ms;
   --om-dur-fast: 150ms;
+  --om-dur-exit: 150ms;
   --om-dur-std: 180ms;
+  --om-dur-enter: 200ms;
   --om-dur-med: 240ms;
 
   /* Fonts */
@@ -124,16 +127,22 @@ html[lang="ar"] {
 
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --om-dur-fast: 80ms;
-    --om-dur-std: 80ms;
-    --om-dur-med: 80ms;
+    --om-dur-press: 0ms;
+    --om-dur-fast: 0ms;
+    --om-dur-exit: 0ms;
+    --om-dur-std: 0ms;
+    --om-dur-enter: 0ms;
+    --om-dur-med: 0ms;
   }
 }
 
 html[data-low-end="true"] {
-  --om-dur-fast: 80ms;
-  --om-dur-std: 80ms;
-  --om-dur-med: 80ms;
+  --om-dur-press: 0ms;
+  --om-dur-fast: 0ms;
+  --om-dur-exit: 0ms;
+  --om-dur-std: 0ms;
+  --om-dur-enter: 0ms;
+  --om-dur-med: 0ms;
 }
 
 /* Base typography & touch reset */
