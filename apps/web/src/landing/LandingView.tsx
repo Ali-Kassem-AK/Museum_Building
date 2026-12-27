@@ -56,15 +56,19 @@ function FadeInShot({
   stem,
   locale,
   alt,
+  localized = true,
 }: {
   stem: string;
   locale: "en" | "ar";
   alt: string;
+  localized?: boolean;
 }) {
-  const suffix = locale === "ar" ? "ar" : "en";
-  const src = `./landing/${stem}-${suffix}-1600.webp`;
-  const webpSrcSet = `./landing/${stem}-${suffix}-800.webp 800w, ./landing/${stem}-${suffix}-1600.webp 1600w`;
-  const avifSrcSet = `./landing/${stem}-${suffix}-800.avif 800w, ./landing/${stem}-${suffix}-1600.avif 1600w`;
+  const base = localized ? `${stem}-${locale === "ar" ? "ar" : "en"}` : stem;
+  const src = `./landing/${base}-1600.webp`;
+  const webpSrcSet = `./landing/${base}-800.webp 800w, ./landing/${base}-1600.webp 1600w`;
+  const avifSrcSet = localized
+    ? `./landing/${base}-800.avif 800w, ./landing/${base}-1600.avif 1600w`
+    : null;
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [loaded, setLoaded] = useState(false);
 
@@ -78,11 +82,13 @@ function FadeInShot({
 
   return (
     <picture>
-      <source
-        type="image/avif"
-        srcSet={avifSrcSet}
-        sizes="(min-width: 1024px) 46vw, calc(100vw - 64px)"
-      />
+      {avifSrcSet && (
+        <source
+          type="image/avif"
+          srcSet={avifSrcSet}
+          sizes="(min-width: 1024px) 46vw, calc(100vw - 64px)"
+        />
+      )}
       <img
         ref={imgRef}
         src={src}
@@ -382,6 +388,7 @@ export function LandingView() {
                 <FadeInShot
                   stem="how-03-walk"
                   locale={locale}
+                  localized={false}
                   alt={t(locale, "landing.how3Alt")}
                 />
               </MatFrame>
