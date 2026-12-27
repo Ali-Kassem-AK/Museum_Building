@@ -6,6 +6,7 @@ import { chalkboardStyle } from "./styles/chalkboard.js";
 import { handwrittenInkStyle } from "./styles/handwrittenInk.js";
 import { calligraphyStyle } from "./styles/calligraphy.js";
 import { animatedBrushStyle } from "./styles/animatedBrush.js";
+import { flowerWreathStyle } from "./styles/flowerWreath.js";
 import { createPendingStyleStub } from "./styles/placeholderStyle.js";
 
 const REGISTRY: Readonly<Record<WallTextStyleId, TitleStyleDefinition>> = {
@@ -15,7 +16,7 @@ const REGISTRY: Readonly<Record<WallTextStyleId, TitleStyleDefinition>> = {
   "handwritten-ink": handwrittenInkStyle,
   calligraphy: calligraphyStyle,
   "animated-brush": animatedBrushStyle,
-  "flower-wreath": createPendingStyleStub("flower-wreath", "#EFF1E6", "#3A2A33"),
+  "flower-wreath": flowerWreathStyle,
   "string-lights": createPendingStyleStub("string-lights", "#101B33", "#FFF3DC"),
   balloons: createPendingStyleStub("balloons", "#BFDCE5", "#24324A"),
   "carved-stone": createPendingStyleStub("carved-stone", "#CFC6B4", "#8A7F6C"),
