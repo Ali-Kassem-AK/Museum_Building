@@ -68,7 +68,7 @@ function AppShell() {
   const setView = useAppStore((s) => s.setView);
   const syncViewFromHash = useAppStore((s) => s.syncViewFromHash);
 
-  const { isLowEnd } = useLowEndMode();
+  useLowEndMode();
   useVisualViewport();
   const { showToast } = useToast();
 
