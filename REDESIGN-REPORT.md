@@ -43,7 +43,7 @@
 - [x] Codebase audit & BEFORE screenshots captured
 - [x] Shared 1600×1000 stage system (seeded PRNG `mulberry32`, 512×512 monochrome grain tile, font loader, optical text layout/wrapping/RTL, easing/spring, static bitmap caching, unified Canvas/3D bridge, Style Grid UI)
 - [x] 2.1 Golden Engraved (`golden-engraved`) — EN & AR verified
-- [ ] 2.2 Neon Glow (`neon`) — EN & AR verified
+- [x] 2.2 Neon Glow (`neon`) — EN & AR verified
 - [ ] 2.3 Chalkboard (`chalkboard`) — EN & AR verified
 - [ ] 2.4 Handwritten Ink (`handwritten-ink`) — EN & AR verified
 - [ ] 2.5 Calligraphy (`calligraphy`) — EN & AR verified
