@@ -52,8 +52,8 @@
 - [x] 2.8 String Lights (`string-lights`) — EN & AR verified (Pass 2: leafy botanical dusk silhouettes + unclipped userSpaceOnUse bulb glows)
 - [x] 2.9 Festive Balloons (`balloons`) — EN & AR verified (Pass 2: widened cluster clearance & z-order so balloons never cover text)
 - [x] 2.10 Carved Stone (`carved-stone`) — EN & AR verified
-- [ ] 2.11 Confetti Party (`confetti`) — EN & AR verified
-- [ ] 3D wall preview + Template previews wired to unified renderer
+- [x] 2.11 Confetti Party (`confetti`) — EN & AR verified (Pass 2: batched rear/front offscreen blur passes + scaled 1600×1000 stage confetti proportions & burst arcs)
+- [x] 3D wall preview + Template previews wired to unified renderer
 - [ ] Production build, unit tests, lint, typecheck, budgets, contrast, inline-styles PASS
 - [ ] Headless browser tests (Desktop + 390px, EN + AR, create/select/save/reopen, long/two-line titles, greyscale check) PASS
 - [ ] Deploy to `AliiiS/museum-web` & live URL verification PASS

@@ -10,7 +10,7 @@ import { flowerWreathStyle } from "./styles/flowerWreath.js";
 import { stringLightsStyle } from "./styles/stringLights.js";
 import { festiveBalloonsStyle } from "./styles/festiveBalloons.js";
 import { carvedStoneStyle } from "./styles/carvedStone.js";
-import { createPendingStyleStub } from "./styles/placeholderStyle.js";
+import { confettiPartyStyle } from "./styles/confettiParty.js";
 
 const REGISTRY: Readonly<Record<WallTextStyleId, TitleStyleDefinition>> = {
   "golden-engraved": goldenEngravedStyle,
@@ -23,7 +23,7 @@ const REGISTRY: Readonly<Record<WallTextStyleId, TitleStyleDefinition>> = {
   "string-lights": stringLightsStyle,
   balloons: festiveBalloonsStyle,
   "carved-stone": carvedStoneStyle,
-  confetti: createPendingStyleStub("confetti", "#0F4C5C", "#FFF8E7"),
+  confetti: confettiPartyStyle,
 };
 
 export function getTitleStyleDefinition(styleId: string): TitleStyleDefinition {
