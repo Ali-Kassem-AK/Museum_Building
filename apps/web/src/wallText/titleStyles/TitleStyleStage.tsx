@@ -332,7 +332,7 @@ export function TitleStyleStage({
         {def.renderSvgLayer({
           styleId,
           text: fittedText,
-          elapsedMs,
+          elapsedMs: Number.isFinite(elapsedMs) ? elapsedMs : 0,
           isStill,
           uid,
           compact,

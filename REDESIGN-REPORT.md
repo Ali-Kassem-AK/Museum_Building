@@ -47,7 +47,7 @@
 - [x] 2.3 Chalkboard (`chalkboard`) — EN & AR verified (Pass 2: adjusted Arabic underline clearance below Mirza descenders)
 - [x] 2.4 Handwritten Ink (`handwritten-ink`) — EN & AR verified (Pass 2-3: refined matte tape opacity & perpendicular angle across pressed-flower stem)
 - [x] 2.5 Calligraphy (`calligraphy`) — EN & AR verified (Pass 2: aligned single SVG tile to exact 60px band centerline on all 4 rails)
-- [ ] 2.6 Animated Brush (`animated-brush`) — EN & AR verified
+- [x] 2.6 Animated Brush (`animated-brush`) — EN & AR verified (Pass 2: fixed non-finite `elapsedMs` guard & organic watercolor drying edge)
 - [ ] 2.7 Flower Wreath (`flower-wreath`) — EN & AR verified
 - [ ] 2.8 String Lights (`string-lights`) — EN & AR verified
 - [ ] 2.9 Festive Balloons (`balloons`) — EN & AR verified
