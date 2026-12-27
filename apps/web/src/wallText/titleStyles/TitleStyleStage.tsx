@@ -237,7 +237,7 @@ export function TitleStyleStage({
     }
 
     let rafId = 0;
-    let startTime = performance.now();
+    const startTime = performance.now();
     let prevTime = startTime;
     setElapsedMs(0);
 
