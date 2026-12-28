@@ -1,0 +1,127 @@
+{
+  "status": "PASS",
+  "themeId": "grand-gallery",
+  "targetDurationSec": 120,
+  "actualDurationSec": 122.1,
+  "samplesWritten": 36,
+  "samplesPath": "docs\\phase11\\soak-rehearsal-samples.jsonl",
+  "thirdParticipantRejected": true,
+  "holdHandsVerified": true,
+  "controlledDrops": [
+    {
+      "tSec": 45.9,
+      "role": "guest",
+      "reconnectMs": 832.3
+    }
+  ],
+  "maxDrawCalls": 44,
+  "hostAvgFpsMedian": 18.2,
+  "guestAvgFpsMedian": 18.2,
+  "avgRttMs": 5.0,
+  "hostHeapStartEndGrowthPct": {
+    "startMB": 30.16,
+    "warmupMB": 24.39,
+    "peakMB": 30.8,
+    "endMB": 29.67,
+    "warmupToEndPct": 21.6
+  },
+  "guestHeapStartEndGrowthPct": {
+    "startMB": 20.96,
+    "warmupMB": 22.27,
+    "peakMB": 25.63,
+    "endMB": 22.8,
+    "warmupToEndPct": 2.4
+  },
+  "tokenLeakedInUrls": false,
+  "cleanedUp": true,
+  "hostErrors": {
+    "console": 0,
+    "page": 0,
+    "crashed": 0,
+    "samples": []
+  },
+  "guestErrors": {
+    "console": 0,
+    "page": 0,
+    "crashed": 0,
+    "samples": []
+  },
+  "finalHost": {
+    "tSec": 120.5,
+    "role": "host",
+    "avgFps": 13,
+    "avgFrameMs": 76.83,
+    "p95FrameMs": 116.7,
+    "longFrames": 33,
+    "frameSamples": 59,
+    "heapMB": 29.41,
+    "drawCalls": 16,
+    "triangles": 12028,
+    "textures": 82,
+    "geometries": 62,
+    "pos": [
+      9,
+      3.44
+    ],
+    "mpStatus": "connected",
+    "rttMs": 1,
+    "avgRttMs": 3,
+    "reconnectCount": 0,
+    "movesSent": 42,
+    "posesReceived": 37,
+    "invalidMsgs": 0,
+    "remoteCount": 1,
+    "remotePos": [
+      8.11,
+      3.81
+    ],
+    "voiceStatus": "idle",
+    "glbFailed": 0,
+    "glbInFlight": 0,
+    "artFailed": 0,
+    "artInFlight": 0,
+    "holdPhase": "idle",
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "crashed": 0
+  },
+  "finalGuest": {
+    "tSec": 120.5,
+    "role": "guest",
+    "avgFps": 13,
+    "avgFrameMs": 77.12,
+    "p95FrameMs": 116.7,
+    "longFrames": 32,
+    "frameSamples": 59,
+    "heapMB": 28.82,
+    "drawCalls": 20,
+    "triangles": 14532,
+    "textures": 91,
+    "geometries": 65,
+    "pos": [
+      8.11,
+      3.81
+    ],
+    "mpStatus": "connected",
+    "rttMs": 1,
+    "avgRttMs": 2,
+    "reconnectCount": 1,
+    "movesSent": 37,
+    "posesReceived": 34,
+    "invalidMsgs": 0,
+    "remoteCount": 1,
+    "remotePos": [
+      9,
+      3.44
+    ],
+    "voiceStatus": "idle",
+    "glbFailed": 0,
+    "glbInFlight": 0,
+    "artFailed": 0,
+    "artInFlight": 0,
+    "holdPhase": "idle",
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "crashed": 0
+  }
+}

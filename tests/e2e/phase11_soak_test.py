@@ -397,24 +397,34 @@ def run_soak(args: argparse.Namespace) -> int:
                         )
                         time.sleep(0.8)
                         host_page.evaluate("() => window.__WALK_DIAGNOSTICS__?.()?.requestHoldHands?.()")
-                        time.sleep(0.7)
-                        guest_page.evaluate("() => window.__WALK_DIAGNOSTICS__?.()?.respondHoldHands?.(true)")
-                        time.sleep(0.8)
+                        time.sleep(0.9)
+                        guest_page.evaluate(
+                            """() => {
+                                const d = window.__WALK_DIAGNOSTICS__?.();
+                                const rid = d?.holdState?.requestId;
+                                if (rid) d?.respondHoldHands?.(rid, true);
+                            }"""
+                        )
+                        time.sleep(0.9)
                         hs = host_page.evaluate("() => window.__WALK_DIAGNOSTICS__?.()?.holdState?.status")
                         if hs == "holding":
                             hold_hands_tested = True
                             time.sleep(0.5)
                             host_page.evaluate("() => window.__WALK_DIAGNOSTICS__?.()?.endHoldHands?.()")
 
-                    # Controlled network drop & reconnect verification
-                    if now >= next_drop_t and (args.duration_sec - elapsed) > 20:
+                    # Controlled network drop & automatic reconnect verification
+                    if now >= next_drop_t and (args.duration_sec - elapsed) > 25:
                         target_role = "guest" if len(drop_events) % 2 == 0 else "host"
                         target_pg = guest_page if target_role == "guest" else host_page
                         t_drop = time.time()
+                        # simulateNetworkDrop() triggers real client-side automatic reconnect + fresh ticket fetch
                         target_pg.evaluate("() => window.__WALK_DIAGNOSTICS__?.()?.multiplayer?.simulateNetworkDrop?.()")
-                        time.sleep(1.0)
-                        target_pg.evaluate("() => window.__WALK_DIAGNOSTICS__?.()?.multiplayer?.reconnectNow?.()")
-                        wait_diag(target_pg, "d.multiplayer && d.multiplayer.status === 'connected'", timeout_s=25.0, label=f"{target_role} reconnect")
+                        wait_diag(
+                            target_pg,
+                            "d.multiplayer && d.multiplayer.status === 'connected' && d.multiplayer.partner !== null",
+                            timeout_s=30.0,
+                            label=f"{target_role} auto-reconnect",
+                        )
                         reconn_ms = round((time.time() - t_drop) * 1000, 1)
                         drop_events.append({"tSec": round(elapsed, 1), "role": target_role, "reconnectMs": reconn_ms})
                         next_drop_t = time.time() + min(max(60.0, args.duration_sec / 4.0), 300.0)

@@ -258,25 +258,29 @@ async function main() {
     }
 
     console.log(`[soak-stack] 4/4 Running phase11_soak_test.py (${DURATION_SEC}s, theme=${THEME})...`);
-    const soakRes = spawnSync(
-      "python",
-      [
-        path.join(ROOT, "tests", "e2e", "phase11_soak_test.py"),
-        "--base-url",
-        `http://127.0.0.1:${WEB_PORT}`,
-        "--duration-sec",
-        String(DURATION_SEC),
-        "--theme",
-        THEME,
-        "--out-prefix",
-        OUT_PREFIX,
-      ],
-      {
-        cwd: ROOT,
-        stdio: "inherit",
-      },
-    );
-    process.exitCode = soakRes.status ?? 1;
+    const exitCode = await new Promise((resolve, reject) => {
+      const soakProc = spawn(
+        "python",
+        [
+          path.join(ROOT, "tests", "e2e", "phase11_soak_test.py"),
+          "--base-url",
+          `http://127.0.0.1:${WEB_PORT}`,
+          "--duration-sec",
+          String(DURATION_SEC),
+          "--theme",
+          THEME,
+          "--out-prefix",
+          OUT_PREFIX,
+        ],
+        {
+          cwd: ROOT,
+          stdio: "inherit",
+        },
+      );
+      soakProc.on("error", reject);
+      soakProc.on("exit", (code) => resolve(code ?? 1));
+    });
+    process.exitCode = exitCode;
   } finally {
     cleanup();
   }

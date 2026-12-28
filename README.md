@@ -69,7 +69,8 @@ pnpm run test:stability    # 360° & walk-through vanishing stability check
 
 - [AGENTS.md](./AGENTS.md) — Engineering workflow, budgets, privacy rules, and tech stack
 - [TASKS.md](./TASKS.md) — Phase roadmap, checklist, and session reports
-- [DECISIONS.md](./DECISIONS.md) — Architecture and product decision log (`D1`–`D36`)
+- [DECISIONS.md](./DECISIONS.md) — Architecture and product decision log (`D1`–`D40`)
+- [docs/phase11/FINAL_REPORT.md](./docs/phase11/FINAL_REPORT.md) — Phase 11 Hardening report (performance, loading, security, backup/restore, Delete Everything, soak & manual phone guide)
 - [docs/SPEC.md](./docs/SPEC.md) — Product specification
 - [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) — Active zero-cost system topology, quotas, and security model
 - [docs/DESIGN_SYSTEM.md](./docs/DESIGN_SYSTEM.md) — "A Quiet Private Gallery" UI system & tokens

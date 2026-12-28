@@ -1,7 +1,7 @@
 # TASKS.md
 
 Legend: [ ] todo  [~] in progress  [x] done  [!] blocked
-**Current phase: 9 — Themes & Avatars (COMPLETE & LIVE-VERIFIED — Physical Phone Checks Pending Supervisor)**   *(Phases 1–8 accepted & closed; Phase 9 automated, cross-browser, and live cloud suites PASS with physical Android/iOS handset checks honestly marked **NOT TESTED**; Phase 10 NOT started)*
+**Current phase: 11 — Hardening (ENGINEERING COMPLETE, PHYSICAL VERIFICATION PENDING)**   *(Phases 1–10 engineering accepted/authorized; Phase 10 quiet UX polish & D38/D39 redesign complete; Phase 11 Hardening P0–P3 engineering, security, backup/restore, Delete Everything, cross-browser E2E, network resilience, 30-min soak & live deployment completed on `phase11/hardening`; physical Android/iOS handsets, real screen readers, and real human tests remain honestly marked **NOT TESTED**; Phase 12 NOT started)*
 
 ---
 
@@ -127,13 +127,17 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
 - [ ] **NOT TESTED** — Physical Android/iOS handset verification (real GPU, WebAudio, real vibration), real screen readers (NVDA/VoiceOver/TalkBack), and 10-minute real non-technical human usability test (`docs/phase10/USABILITY_TEST_CHECKLIST.md`)
 - **Done when:** a first-time non-technical user completes the full flow smoothly without help (automated clean-profile EN & AR phone simulation PASS; real human test honestly marked **NOT TESTED** pending supervisor 10-minute session). Phase 11 NOT started.
 
-## Phase 11 — Hardening
-- [ ] Perf: instancing, atlases, KTX2, meshopt/Draco, baked light, adaptive quality
-- [ ] Playwright e2e for the full flow; device matrix; throttled-network tests
-- [ ] 30-minute soak test with 2 phones (memory, FPS, reconnects)
-- [ ] Security review: token validation, upload abuse, rate limits, CORS, headers
-- [ ] Backup/restore, delete-everything verification
-- **Done when:** all budgets met on test phones; no critical issues in security review.
+## Phase 11 — Hardening (Engineering Complete — Physical Phone Verification Pending; Phase 12 NOT started)
+- [x] **PASS** — P0 Security review, fixes & regression tests (`docs/phase11/SECURITY_REVIEW.md`): 25 MP decompression bomb cap (TS + Python), `Cache-Control: private, no-store, no-transform` on signed media, full defense-in-depth headers (`X-Frame-Options: DENY`, `CSP`, `nosniff`, `Referrer-Policy`, `no-store`, `noindex`) on `api-edge` & `realtime-edge`, `<meta>` CSP on HF Static Space (with `frame-ancestors` residual risk recorded), `workerd`-compliant `limits.ts` module split, strongly consistent D1 gating over eventually consistent KV, zero tracked secrets/backups, `0` unresolved Critical/High issues
+- [x] **PASS** — P0 Delete Everything full verification (`docs/phase11/DELETE_EVERYTHING_REPORT.md`): owner-only auth, photo + 2-chunk video + wall text + guestbook + passcode share + active realtime/voice eviction, simulated KV failure -> `503 DELETION_INCOMPLETE` + outbox retry -> `0` D1 rows & `0` KV keys, sibling isolation, idempotent repeat `404`, honest provider recovery disclosure
+- [x] **PASS** — P0/P2 Backup & restore verification (`docs/phase11/BACKUP_RESTORE_RUNBOOK.md`, `scripts/backup-restore-tool.mjs`, wired in CI): real pre-deploy D1 export verified in disposable SQLite (`PRAGMA integrity_check = ok`, Time Travel bookmark captured, strictly outside Git), zero-dep AES-256-GCM binary-safe KV archiver + per-object SHA-256 + external non-personal Deletion Ledger proven across 2 synthetic restore passes (`docs/phase11/backup-restore-proof.json`)
+- [x] **PASS** — P1 Smartphone performance, quality tiers, memory & WebGL context recovery (`docs/phase11/PERFORMANCE_BASELINE.md`, `PERFORMANCE_REPORT.md`): renderer capability probing (`probeWebGlCapabilities`, zero UA sniffing), `medium` DPR `[1, 1.35]` + `LOD1`-first close-range upgrade (-46%..-58% tris, -75%..-94% SwiftShader p95, `48/48` 360° stability PASS), cautious upward hysteresis + persisted learned tier, `WalkDemo` unmount GLB disposal (`0.0%` route-cycle heap growth, `-7.7%` 120-photo reload growth), background-tab pause, and `webglcontextlost`/`restored` pose recovery
+- [x] **PASS** — P1 D32 gallery loading experience (`docs/phase11/LOADING_EXPERIENCE.md`, `loadingTelemetry.ts`): honest real-count stages, `180 ms` anti-flash, `10 s` slow-network retry, `16 s` escape hatch, room-first priority GLB concurrency queue, EN/AR phone screenshots, cold-cache Fast 4G (`6.30 s <= 8 s`) & Slow 4G (`4.45 s <= 15 s`) PASS
+- [x] **PASS** — P3 Asset optimization evaluation (`docs/phase11/PERFORMANCE_REPORT.md` Section 4): GPU instancing, Meshopt+WebP, Cycles baked lighting, and shell-only SW verified & kept; KTX2/Basis (`~250 KB` transcoder vs `174–308 KB` LOD1 WebP textures) and static material atlases rejected with hard data
+- [x] **PASS** — P2 Cross-browser E2E matrix (`docs/phase11/E2E_MATRIX.md`), network resilience (`docs/phase11/NETWORK_RESILIENCE.md`), and zero-quota local 30-minute two-user soak test + secondary theme runs (`docs/phase11/SOAK_TEST_REPORT.md`, `tests/e2e/phase11_soak_test.py`)
+- [x] **PASS** — Guarded production deployment & short live smoke checks (`docs/phase11/DEPLOYMENT.md`), CI hardening (`.github/workflows/ci.yml`), and plain-language phone guide (`docs/phase11/MANUAL_TESTS.md`)
+- [ ] **NOT TESTED** — Physical Android Chrome & iOS Safari real-device GPU FPS, real cellular Wi-Fi -> 4G handoff, real 2-phone 30-minute thermal/battery soak, and real screen-reader checks (`docs/phase11/MANUAL_TESTS.md`)
+- **Done when:** all budgets met on test phones; no critical issues in security review. *(Status: `ENGINEERING COMPLETE, PHYSICAL VERIFICATION PENDING` — all P0–P3 engineering, security, recovery, deletion, automated matrix, 30-min local soak, CI, and live deployment gates PASS; real physical phones & screen readers remain `NOT TESTED`.)*
 
 ## Phase 12 — Launch
 - [ ] Short-link/domain redirect to hf.space URL
