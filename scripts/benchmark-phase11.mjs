@@ -189,7 +189,7 @@ function measureStaticAssets() {
     const previewBytes = fs.existsSync(previewPath) ? rawSize(previewPath) : 0;
 
     let lod0Raw = 0, lod0Gz = 0, lod0Geo = 0, lod0Tex = 0, lod0Images = 0, lod0Count = 0;
-    let lod1Raw = 0, lod1Gz = 0, lod1Geo = 0, lod1Tex = 0, lod1Images = 0, lod1Count = 0;
+    let lod1Raw = 0, lod1Gz = 0, lod1Geo = 0, lod1Tex = 0, lod1Count = 0;
     const extensions = new Set();
 
     for (const m of pack.models || []) {
@@ -211,7 +211,6 @@ function measureStaticAssets() {
         lod1Gz += info1.gzBytes;
         lod1Geo += info1.geometryBytes;
         lod1Tex += info1.textureBytes;
-        lod1Images += info1.imageCount;
         lod1Count += 1;
       }
     }
@@ -323,7 +322,9 @@ async function runSingleWalkBench(browser, baseUrl, tier, museum) {
     ({ mem, cpu, pref }) => {
       try {
         window.localStorage.setItem("om_graphics_mode_v1", pref);
-      } catch {}
+      } catch {
+        // ignore storage errors
+      }
       Object.defineProperty(navigator, "deviceMemory", { value: mem, configurable: true });
       Object.defineProperty(navigator, "hardwareConcurrency", { value: cpu, configurable: true });
       window.__P11_LONG_TASKS__ = [];
@@ -334,7 +335,9 @@ async function runSingleWalkBench(browser, baseUrl, tier, museum) {
           }
         });
         obs.observe({ entryTypes: ["longtask"] });
-      } catch {}
+      } catch {
+        // ignore unsupported PerformanceObserver
+      }
     },
     { mem: tier.deviceMemory, cpu: tier.hardwareConcurrency, pref: tier.pref },
   );
@@ -564,8 +567,17 @@ async function runMemoryCycles(browser, baseUrl) {
     hasTouch: true,
   });
   const page = await ctx.newPage();
-  const readHeap = () =>
-    page.evaluate(() => (performance.memory ? Math.round((performance.memory.usedJSHeapSize / (1024 * 1024)) * 100) / 100 : null));
+  const cdp = await ctx.newCDPSession(page);
+  const readHeap = async () => {
+    try {
+      await cdp.send("HeapProfiler.collectGarbage");
+    } catch {
+      // ignore if unsupported
+    }
+    return page.evaluate(() =>
+      performance.memory ? Math.round((performance.memory.usedJSHeapSize / (1024 * 1024)) * 100) / 100 : null,
+    );
+  };
 
   // 1. Route cycles: Landing -> #create -> #walk -> Landing (3x)
   const routeSamples = [];

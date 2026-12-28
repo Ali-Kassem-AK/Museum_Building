@@ -27,7 +27,7 @@ describe("Phase 9 Step 1.2 — Unified Quality Tiers & Adaptive Step-Down", () =
     const high = getQualityTierConfig("high");
 
     expect(low.dpr).toEqual([1, 1.25]);
-    expect(med.dpr).toEqual([1, 1.5]);
+    expect(med.dpr).toEqual([1, 1.35]);
     expect(high.dpr).toEqual([1, 1.5]);
 
     expect(low.maxArtworkTexturePx).toBe(768);

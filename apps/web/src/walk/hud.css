@@ -65,7 +65,91 @@
 
 .om-walk-loading-bar {
   width: 100%;
-  max-width: 220px;
+  max-width: 240px;
+}
+
+.om-walk-loading-card {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--om-sp-4);
+  padding: var(--om-sp-6);
+  background: var(--om-surface);
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-card);
+}
+
+.om-walk-loading-placard {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--om-ink-3);
+}
+
+.om-walk-loading-arch {
+  width: 72px;
+  height: 48px;
+  color: var(--om-line-strong);
+}
+
+.om-walk-loading-slow {
+  margin: 0;
+  color: var(--om-ink-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.om-walk-loading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--om-sp-2);
+}
+
+/* Phase 11 — WebGL Context Loss Recovery Overlay (D32 warm paper card, safe areas) */
+.om-context-lost-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  background: var(--om-paper);
+  color: var(--om-ink);
+}
+
+.om-context-lost-card {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-4);
+  padding: var(--om-sp-6);
+  background: var(--om-surface);
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-card);
+}
+
+.om-context-lost-title {
+  margin: 0;
+  font-family: var(--om-font-display);
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--om-ink);
+}
+
+.om-context-lost-body {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--om-ink-2);
 }
 
 /* HUD Entrance & Idle Auto-Hide Layer (R-088, R-164, R-242) */

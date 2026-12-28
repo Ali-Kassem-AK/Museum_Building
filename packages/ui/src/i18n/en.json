@@ -733,5 +733,18 @@
   "feedback.soundsLabel": "Interface sounds",
   "feedback.volumeLabel": "Volume",
   "feedback.hapticsLabel": "Vibration",
-  "feedback.hapticsUnavailable": "Not available on this device"
+  "feedback.hapticsUnavailable": "Not available on this device",
+  "walk.loadingPlacard": "GALLERY",
+  "walk.loadingTitle": "Preparing the gallery",
+  "walk.loadingStageTheme": "Setting up the room",
+  "walk.loadingStageObjects": "Placing objects, {{done}} of {{total}}",
+  "walk.loadingStageArtworks": "Hanging pictures, {{done}} of {{total}}",
+  "walk.loadingStageReady": "Opening the room",
+  "walk.loadingSlow": "This is taking longer than usual on this connection.",
+  "walk.loadingRetry": "Try again",
+  "walk.loadingEnterAnyway": "Enter anyway",
+  "walk.contextLostPlacard": "DISPLAY PAUSED",
+  "walk.contextLostTitle": "The 3D view paused",
+  "walk.contextLostBody": "Your device paused graphics memory. Restoring your place in the gallery.",
+  "walk.contextReloadBtn": "Reload gallery"
 }

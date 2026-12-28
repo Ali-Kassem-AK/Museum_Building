@@ -733,5 +733,18 @@
   "feedback.soundsLabel": "أصوات الواجهة",
   "feedback.volumeLabel": "مستوى الصوت",
   "feedback.hapticsLabel": "الاهتزاز",
-  "feedback.hapticsUnavailable": "غير متاح على هذا الجهاز"
+  "feedback.hapticsUnavailable": "غير متاح على هذا الجهاز",
+  "walk.loadingPlacard": "المعرض",
+  "walk.loadingTitle": "تجهيز المعرض",
+  "walk.loadingStageTheme": "إعداد الغرفة",
+  "walk.loadingStageObjects": "ترتيب العناصر، {{done}} من {{total}}",
+  "walk.loadingStageArtworks": "تعليق الصور، {{done}} من {{total}}",
+  "walk.loadingStageReady": "فتح الغرفة",
+  "walk.loadingSlow": "يستغرق التحميل وقتًا أطول من المعتاد على هذا الاتصال.",
+  "walk.loadingRetry": "حاول مرة أخرى",
+  "walk.loadingEnterAnyway": "ادخل على أي حال",
+  "walk.contextLostPlacard": "توقّف العرض",
+  "walk.contextLostTitle": "توقّف العرض ثلاثي الأبعاد مؤقتًا",
+  "walk.contextLostBody": "أوقف جهازك ذاكرة الرسوميات مؤقتًا. جارٍ استعادة مكانك في المعرض.",
+  "walk.contextReloadBtn": "إعادة تحميل المعرض"
 }

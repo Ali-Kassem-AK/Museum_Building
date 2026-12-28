@@ -6,7 +6,8 @@ import { MAX_MUSEUM_STORAGE_BYTES, VIDEO_CHUNK_BYTES } from "@our-museum/shared"
 import { VARIANT_MAX_BYTES } from "../../api/src/core/mediaSanitizer.js";
 import { MuseumApiService, UPLOAD_CLAIM_LEASE_MS } from "../../api/src/core/service.js";
 import { D1MuseumRepository, KvPrivateObjectStore } from "../src/d1Repo.js";
-import worker, { MAX_CONTROL_JSON_BYTES, type Env } from "../src/index.js";
+import worker, { type Env } from "../src/index.js";
+import { MAX_CONTROL_JSON_BYTES } from "../src/limits.js";
 
 const SCHEMA_SQL = readFileSync(resolve(process.cwd(), "schema.sql"), "utf8");
 
