@@ -1092,10 +1092,12 @@ export function getSharedAvatarBlobShadowMaterial(): THREE.MeshBasicMaterial {
     canvas.height = 64;
     const ctx = canvas.getContext("2d");
     if (ctx) {
-      const grad = ctx.createRadialGradient(32, 32, 3, 32, 32, 30);
-      grad.addColorStop(0, "rgba(29, 27, 25, 0.34)");
-      grad.addColorStop(0.55, "rgba(29, 27, 25, 0.14)");
-      grad.addColorStop(1, "rgba(29, 27, 25, 0)");
+      // Crisp grounded contact shadow directly beneath both shoes fading smoothly outward
+      const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+      grad.addColorStop(0, "rgba(20, 18, 16, 0.56)");
+      grad.addColorStop(0.42, "rgba(20, 18, 16, 0.32)");
+      grad.addColorStop(0.75, "rgba(20, 18, 16, 0.10)");
+      grad.addColorStop(1, "rgba(20, 18, 16, 0)");
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 64, 64);
       sharedBlobShadowTex = new THREE.CanvasTexture(canvas);
@@ -1105,11 +1107,15 @@ export function getSharedAvatarBlobShadowMaterial(): THREE.MeshBasicMaterial {
   }
 
   sharedBlobShadowMat = new THREE.MeshBasicMaterial({
-    color: "#1D1B19",
+    color: "#141210",
     map: sharedBlobShadowTex ?? null,
     transparent: true,
-    opacity: sharedBlobShadowTex ? 1 : 0.24,
+    opacity: sharedBlobShadowTex ? 1 : 0.36,
     depthWrite: false,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   return sharedBlobShadowMat;
 }

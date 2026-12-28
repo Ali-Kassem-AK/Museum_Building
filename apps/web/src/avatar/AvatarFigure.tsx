@@ -147,11 +147,11 @@ export const AvatarFigure = memo(function AvatarFigure({
         <mesh
           name="blobShadow"
           rotation={[-Math.PI / 2, 0, 0]}
-          position={[0, 0.012, 0]}
+          position={[0, 0.008, 0.02]}
           material={shadowMat}
-          renderOrder={1}
+          renderOrder={2}
         >
-          <circleGeometry args={[0.34, 18]} />
+          <circleGeometry args={[0.31, 20]} />
         </mesh>
       )}
 

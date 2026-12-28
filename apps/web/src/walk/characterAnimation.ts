@@ -6,21 +6,27 @@ export interface CharacterPose {
   state: CharacterAnimState;
   leftLegRotX: number;
   rightLegRotX: number;
+  leftKneeRotX?: number;
+  rightKneeRotX?: number;
   leftArmRotX: number;
   rightArmRotX: number;
   torsoBobY: number;
+  chestBreathY?: number;
   torsoLeanX: number;
+  hipYawY?: number;
+  hipSwayX?: number;
   headTiltZ: number;
   footstepTriggered: boolean;
   footstepKind: "walk" | "run" | null;
 }
 
-const IDLE_SPEED_THRESHOLD = 0.15;
+const IDLE_SPEED_THRESHOLD = 0.12;
 const RUN_SPEED_THRESHOLD = WALK_SPEED_MPS * 1.2;
 
 /**
  * Pure frame-rate-independent character animation controller (idle / walk / run)
- * with deterministic footstep stride triggers.
+ * with ground-speed-matched stride cadence (zero foot skating) and deterministic
+ * footstep triggers.
  */
 export class CharacterAnimator {
   private phase = 0;
@@ -53,55 +59,69 @@ export class CharacterAnimator {
     }
     this.currentState = targetState;
 
-    const targetActivity = targetState === "idle" ? 0 : 1;
-    const blendAlpha = 1 - Math.exp(-12 * dt);
+    const isFemale = base === "female";
+    const speedRatio = Math.max(0, Math.min(1.6, actualSpeed / WALK_SPEED_MPS));
+    const targetActivity = targetState === "idle" ? 0 : Math.min(1, Math.max(0.35, speedRatio));
+    const blendAlpha = 1 - Math.exp(-14 * dt);
     this.blendActivity += (targetActivity - this.blendActivity) * blendAlpha;
 
     let footstepTriggered = false;
     let footstepKind: "walk" | "run" | null = null;
 
     if (targetState !== "idle") {
-      // Stride angular frequency scales naturally with walk vs run speed
-      const strideFreq = targetState === "run" ? 11.5 : 7.4;
+      // Match stride frequency to actual floor distance traveled (1 half-cycle = 1 physical step)
+      const stepLengthM =
+        targetState === "run" ? (isFemale ? 0.84 : 0.9) : isFemale ? 0.62 : 0.68;
+      const strideFreq = (Math.max(0.35, actualSpeed) / stepLengthM) * Math.PI;
       this.phase += dt * strideFreq;
 
-      // Trigger one footstep per half-stride (left foot, right foot)
-      const halfCycle = Math.floor(this.phase / Math.PI);
+      // Trigger one footstep per half-stride on heel-strike (left foot, right foot)
+      const halfCycle = Math.floor((this.phase + Math.PI * 0.5) / Math.PI);
       if (halfCycle > this.lastHalfCycle) {
         this.lastHalfCycle = halfCycle;
         footstepTriggered = true;
         footstepKind = targetState;
       }
-    } else {
-      // Reset stride cadence smoothly on stop so next walk starts cleanly
+    } else if (this.blendActivity < 0.02) {
       this.phase = 0;
       this.lastHalfCycle = 0;
     }
 
     const strideSin = Math.sin(this.phase);
-    const strideBounce = Math.abs(Math.cos(this.phase));
+    const strideCos = Math.cos(this.phase);
 
-    // Slightly distinct walk cadence/posture nuances for male vs female placeholders
-    const isFemale = base === "female";
+    // Natural stride amplitudes (male slightly wider stride than female)
     const legAmp =
-      targetState === "run" ? (isFemale ? 0.72 : 0.78) : isFemale ? 0.42 : 0.48;
+      targetState === "run" ? (isFemale ? 0.68 : 0.74) : isFemale ? 0.44 : 0.48;
     const armAmp =
-      targetState === "run" ? (isFemale ? 0.65 : 0.72) : isFemale ? 0.34 : 0.4;
-    const leanTarget = targetState === "run" ? 0.14 : targetState === "walk" ? 0.04 : 0;
-
-    const idleBreath = Math.sin(this.idleTime * 2.2) * 0.015;
-    const moveBob = strideBounce * (targetState === "run" ? 0.07 : 0.035);
+      targetState === "run" ? (isFemale ? 0.62 : 0.68) : isFemale ? 0.34 : 0.4;
+    const kneeSwingAmp = targetState === "run" ? 0.95 : 0.62;
+    const leanTarget = targetState === "run" ? 0.13 : targetState === "walk" ? 0.045 : 0;
 
     const a = this.blendActivity;
+
+    // Three.js +Z forward: negative thigh X swings forward, positive shin X bends knee backward.
+    // When strideCos < 0, Left leg is swinging forward from back -> ahead, so lift its knee!
+    const leftSwingLift = Math.max(0, -strideCos);
+    const rightSwingLift = Math.max(0, strideCos);
+
+    // Subtle upper-chest breathing ONLY (feet stay 100% planted on y = 0.000 at idle!)
+    const chestBreathY = Math.sin(this.idleTime * 2.1) * 0.0045 * (1 - a);
+
     return {
       state: targetState,
       leftLegRotX: strideSin * legAmp * a,
       rightLegRotX: -strideSin * legAmp * a,
+      leftKneeRotX: leftSwingLift * kneeSwingAmp * a,
+      rightKneeRotX: rightSwingLift * kneeSwingAmp * a,
       leftArmRotX: -strideSin * armAmp * a,
       rightArmRotX: strideSin * armAmp * a,
-      torsoBobY: idleBreath * (1 - a) + moveBob * a,
+      torsoBobY: 0,
+      chestBreathY,
       torsoLeanX: leanTarget * a,
-      headTiltZ: Math.sin(this.idleTime * 1.1) * (isFemale ? 0.03 : 0.02) * (1 - a),
+      hipYawY: strideSin * 0.065 * a,
+      hipSwayX: strideCos * 0.015 * a,
+      headTiltZ: Math.sin(this.idleTime * 1.1) * (isFemale ? 0.02 : 0.014) * (1 - a),
       footstepTriggered,
       footstepKind,
     };
