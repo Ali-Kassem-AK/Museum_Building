@@ -340,46 +340,30 @@ export function applyAvatarPoseToBones(
   const w = emote.weight;
   const inv = 1 - w;
 
-  // Compute exact locomotion leg & knee angles first so we can ground-lock hips to y = 0.000!
-  const baseThighL = base.leftLegRotX;
-  const baseThighR = base.rightLegRotX;
-  const baseKneeL = base.leftKneeRotX ?? Math.max(0, -baseThighL * 0.52);
-  const baseKneeR = base.rightKneeRotX ?? Math.max(0, -baseThighR * 0.52);
-
-  // Forward-kinematics distance from hip pivot down to the lowest planted shoe sole:
-  // ensures the stance foot ALWAYS rests solidly on y = 0.000 (zero floating, realistic inverted-pendulum dip!)
-  const reachL =
-    proportions.thighLen * Math.cos(baseThighL) +
-    proportions.shinLen * Math.cos(baseThighL + baseKneeL);
-  const reachR =
-    proportions.thighLen * Math.cos(baseThighR) +
-    proportions.shinLen * Math.cos(baseThighR + baseKneeR);
-  const groundedHipY = Math.max(reachL, reachR);
-
-  const hipYaw = base.hipYawY ?? 0;
-  const hipSwayX = base.hipSwayX ?? 0;
+  // Clamp locomotion vertical offset <= 0 so hips NEVER lift shoes off y = 0.000
+  const groundedBobY = Math.min(0, base.torsoBobY);
   const chestBreathY = base.chestBreathY ?? 0;
 
   if (bones.hips) {
-    bones.hips.position.x = hipSwayX * inv + emote.hipsOffsetX * w;
-    bones.hips.position.y = groundedHipY * inv + (proportions.hipY + emote.hipsOffsetY) * w;
-    bones.hips.rotation.y = hipYaw * inv;
-    bones.hips.rotation.z = -hipSwayX * 1.4 * inv;
+    bones.hips.position.x = emote.hipsOffsetX * w;
+    bones.hips.position.y = proportions.hipY + groundedBobY * inv + emote.hipsOffsetY * w;
+    bones.hips.rotation.y = 0;
+    bones.hips.rotation.z = 0;
   }
   if (bones.spine) {
     bones.spine.rotation.x = base.torsoLeanX * 0.6 * inv + emote.spineRotX * w;
-    bones.spine.rotation.y = -hipYaw * 0.45 * inv;
+    bones.spine.rotation.y = 0;
     bones.spine.rotation.z = emote.spineRotZ * w;
   }
   if (bones.chest) {
     bones.chest.position.y = proportions.chestOffsetY + chestBreathY * inv;
     bones.chest.rotation.x = base.torsoLeanX * 0.4 * inv + emote.chestRotX * w;
-    bones.chest.rotation.y = -hipYaw * 0.75 * inv;
+    bones.chest.rotation.y = 0;
     bones.chest.rotation.z = emote.chestRotZ * w;
   }
   if (bones.head) {
     bones.head.rotation.x = emote.headRotX * w;
-    bones.head.rotation.y = hipYaw * 0.2 * inv;
+    bones.head.rotation.y = 0;
     bones.head.rotation.z = base.headTiltZ * inv + emote.headRotZ * w;
   }
 
@@ -388,8 +372,7 @@ export function applyAvatarPoseToBones(
     bones.upperArmL.rotation.z = emote.upperArmLZ * w;
   }
   if (bones.forearmL) {
-    // Natural forward elbow bend only when swinging forward (arms hang relaxed & straight at idle)
-    const baseElbowL = Math.min(0, base.leftArmRotX * 0.42);
+    const baseElbowL = Math.min(0, base.leftArmRotX * 0.25);
     bones.forearmL.rotation.x = baseElbowL * inv + emote.forearmLX * w;
     bones.forearmL.rotation.z = emote.forearmLZ * w;
   }
@@ -398,26 +381,28 @@ export function applyAvatarPoseToBones(
     bones.upperArmR.rotation.z = emote.upperArmRZ * w;
   }
   if (bones.forearmR) {
-    const baseElbowR = Math.min(0, base.rightArmRotX * 0.42);
+    const baseElbowR = Math.min(0, base.rightArmRotX * 0.25);
     bones.forearmR.rotation.x = baseElbowR * inv + emote.forearmRX * w;
     bones.forearmR.rotation.z = emote.forearmRZ * w;
   }
 
   if (bones.thighL) {
-    bones.thighL.rotation.x = baseThighL * inv + emote.thighLX * w;
+    bones.thighL.rotation.x = base.leftLegRotX * inv + emote.thighLX * w;
     bones.thighL.rotation.y = emote.thighLY * w;
     bones.thighL.rotation.z = emote.thighLZ * w;
   }
   if (bones.shinL) {
+    const baseKneeL = Math.max(0, -base.leftLegRotX * 0.35);
     bones.shinL.rotation.x = baseKneeL * inv + emote.shinLX * w;
     bones.shinL.rotation.z = emote.shinLZ * w;
   }
   if (bones.thighR) {
-    bones.thighR.rotation.x = baseThighR * inv + emote.thighRX * w;
+    bones.thighR.rotation.x = base.rightLegRotX * inv + emote.thighRX * w;
     bones.thighR.rotation.y = emote.thighRY * w;
     bones.thighR.rotation.z = emote.thighRZ * w;
   }
   if (bones.shinR) {
+    const baseKneeR = Math.max(0, -base.rightLegRotX * 0.35);
     bones.shinR.rotation.x = baseKneeR * inv + emote.shinRX * w;
     bones.shinR.rotation.z = emote.shinRZ * w;
   }
