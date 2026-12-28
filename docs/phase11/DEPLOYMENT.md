@@ -53,12 +53,26 @@ See `docs/phase11/BACKUP_RESTORE_RUNBOOK.md` Section 5 (Time Travel bookmark `00
 
 ---
 
-## 3. Post-Deploy Versions & Smoke Verification
+## 3. Post-Deploy Versions & Smoke Verification (2026-12-28)
 
-*(Populated immediately after CI passes and guarded deployments complete.)*
+All preconditions were verified BEFORE deploying: CI run [`52204970309`](https://github.com/Ali-Kassem-AK/Museum_Building/actions/runs/52204970309) green, off-platform pre-deploy D1 backup verified (`d1-our-museum-db-2026-12-28-pre-phase11.sql`, `PRAGMA integrity_check = ok`), and rollback procedures documented above.
 
-| Service | Deployed Version / Commit | Health & Header Check | Smoke Test Result |
+### Rollback Drill & Fix Record (Real Production Incident Prevented by Smoke Test)
+1. First `AliiiS/museum-web` upload (`16a78719446e9f034b98fb73939ae630b79e8fef`) ran the live smoke test and immediately caught that Hugging Face Static Spaces redirects large `.woff2` and `.glb` files through `https://us.aws.cdn.hf.co/xet-bridge-us/...`, which our initial `<meta>` CSP blocked.
+2. Per Section 11 discipline, **rollback was executed first** to pre-Phase-11 `835053b6` (`45e841047aa15b6ee5a2840f6bea296863f07160` in `51 s`) and verified clean via live `curl`, proving the rollback procedure works end-to-end.
+3. Fixed `apps/web/index.html` to include `https://*.hf.co` in `font-src`, `img-src`, `media-src`, and `connect-src`, rebuilt (`check:budgets` PASS), redeployed to **`817894d71bdf59e7b239e0d6e70931341b52458a`**, and re-ran the full live smoke test -> **100% PASS, 0 console/page errors, `failedAssetCount = 0`**.
+
+### Final Live Production Inventory
+
+| Service | Deployed Version / Commit | Health, Bindings & Security Headers | Short Live Smoke Test Result |
 |---|---|---|---|
-| `our-museum-realtime` | *Pending CI green* | *Pending* | *Pending* |
-| `our-museum-api` | *Pending CI green* | *Pending* | *Pending* |
-| `AliiiS/museum-web` | *Pending CI green* | *Pending* | *Pending* |
+| **`our-museum-realtime`** | **`e1365b47-47bf-4cbc-a666-723f378be24b`** (`7 ms` startup; `MUSEUM_ROOMS` DO intact) | `GET /health` HTTP `200`, `ACAO: https://aliiis-museum-web.static.hf.space`, `X-Frame-Options: DENY`, `CSP: default-src 'none'; frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: no-referrer`, `no-store`, `noindex`; `/ws/museum` evil origin rejected (`400`/`403`) | **PASS** (live guest WS `"connected"` in smoke test) |
+| **`our-museum-api`** | **`407e5c0b-34c9-4fac-aa76-140154f02284`** (`10 ms` startup; `MUSEUM_DB`, `MUSEUM_MEDIA_KV`, `REALTIME_SERVICE`, `0 */6 * * *` cron, `voiceConfigured: true`, `aiConfigured: true`, `aiModel: "qwen/qwen3.8-27b"` intact) | `GET /health` & `HEAD /health` HTTP `200`; disallowed `Origin: https://evil.example` -> HTTP `403`; full security headers verified live (`X-Frame-Options: DENY`, `CSP`, `nosniff`, `no-store`, `Referrer-Policy: no-referrer`, `noindex`) | **PASS** (create, upload, publish, share, guest unlock, Delete Everything -> `guest-error-invalid`, `0` orphans) |
+| **`AliiiS/museum-web`** | **`817894d71bdf59e7b239e0d6e70931341b52458a`** (`57.8 kB` gz Landing JS, `0 B` Three.js, `199.8 kB` phone first load) | Live `<meta http-equiv="Content-Security-Policy">` verified with `https://*.hf.co`; HF sends `HSTS`, `COOP: same-origin`, `ETag` | **PASS** (Landing EN + AR `dir="rtl"`, Creator -> upload -> `ottoman-turkish-palace` -> publish -> Guest 3D `dc=23`, `roomReadyMs=3437 ms`, `failedAssetCount=0`, `mp=connected`, Delete Everything verified, **`0` console/page errors**) |
+
+### Environment Results Separation
+- **Local unit/integration/security/deletion/backup:** PASS (`vitest`, `pytest`, `backup-restore-tool --self-test`, `api-edge`, `realtime-edge`).
+- **GitHub Actions CI:** PASS (run [`52204970309`](https://github.com/Ali-Kassem-AK/Museum_Building/actions/runs/52204970309)).
+- **Headless cross-browser Playwright + 30-min local soak:** Verified locally against emulated stack (see `E2E_MATRIX.md`, `NETWORK_RESILIENCE.md`, `SOAK_TEST_REPORT.md`).
+- **Live production short smoke:** PASS (see table above; < 0.05% daily free quota used; zero orphaned museums).
+- **Physical Android & iOS handsets / real human / real screen reader:** **`NOT TESTED`** (`docs/phase11/MANUAL_TESTS.md`).

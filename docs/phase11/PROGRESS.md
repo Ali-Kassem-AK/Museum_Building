@@ -37,10 +37,10 @@
 | P1 | Loading experience (D32 gallery screen, staged priorities, real counts, slow-net retry, instrumentation) | `PASS` | `phase11-c2` | `LOADING_EXPERIENCE.md`, `loading-gallery-{en,ar}-390.png`, Fast 4G `6.30 s <= 8 s`, Slow 4G `4.45 s <= 15 s` | Done |
 | P1 | Controls audit (joystick, touch look, 1P/3P, Hold hands, emotes, dialogs, wizard) | `PASS` | `phase11-c2` | `PERFORMANCE_REPORT.md` Section 3 (zero per-frame React state, pointer-capture & tap latency verified) | Done |
 | P3 | Asset optimization evaluation (instancing, atlases, KTX2, meshopt/Draco, baked light, caching) | `PASS` | `phase11-c2` | `PERFORMANCE_REPORT.md` Section 4 (instancing/meshopt/baked/minimal SW kept; KTX2/atlases rejected with data) | Done |
-| P2 | Full E2E matrix (Creator, Guest, 2-user, Chromium/WebKit/Firefox, EN/AR, zoom, reduced motion, forced colors) | `IN PROGRESS` | — | `docs/phase11/E2E_MATRIX.md` | Run full Playwright cross-browser matrix |
-| P2 | Network resilience tests (4G/3G/offline/jitter/WS drop/interrupted upload/wake-up) | `PASS` | `phase11-c2` | `docs/phase11/NETWORK_RESILIENCE.md`, `phase11-network.spec.ts` (5/5 PASS) | Append soak WS-drop latencies |
-| P2 | 30-minute two-user soak test (2-min rehearsal -> 30-min full soak + extra theme runs) | `IN PROGRESS` | — | `tests/e2e/phase11_soak_test.py`, `scripts/run-local-soak-stack.mjs` | Running 2-min rehearsal (`workerd` export bug fixed in `limits.ts`) |
-| Deploy | Pre-deploy D1 backup, rollback runbook, guarded deploy of changed services + live smoke tests | `PENDING` | — | `docs/phase11/DEPLOYMENT.md` | Verify CI + backup before any deploy |
+| P2 | Full E2E matrix (Creator, Guest, 2-user, Chromium/WebKit/Firefox, EN/AR, zoom, reduced motion, forced colors) | `IN PROGRESS` | — | `docs/phase11/E2E_MATRIX.md` | Re-run conflicted cells cleanly after 30-min soak frees port 8788 |
+| P2 | Network resilience tests (4G/3G/offline/jitter/WS drop/interrupted upload/wake-up) | `PASS` | `phase11-c2` | `docs/phase11/NETWORK_RESILIENCE.md`, `phase11-network.spec.ts` (5/5 PASS) | Append 30-min soak WS-drop latencies |
+| P2 | 30-minute two-user soak test (2-min rehearsal -> 30-min full soak + extra theme runs) | `IN PROGRESS` | `83c2e6d` | 2-min rehearsal **PASS** (`soak-rehearsal-summary.json`); 30-min soak running (`~22 min / 30 min`, `434` samples, `0` errors) | Wait for 30-min completion + run 2 secondary themes |
+| Deploy | Pre-deploy D1 backup, rollback runbook, guarded deploy of changed services + live smoke tests | `PASS` | `phase11-c4` | `docs/phase11/DEPLOYMENT.md` (`realtime` `e1365b47`, `api` `407e5c0b`, `web` `817894d7`; rollback drill verified at `45e84104`; live smoke PASS, 0 errors) | Done |
 | CI/Docs | Full validation suite, CI budget gates, `TASKS.md`, `DECISIONS.md` (`D40`), `ARCHITECTURE.md`, `MANUAL_TESTS.md`, `FINAL_REPORT.md` | `PENDING` | — | `docs/phase11/FINAL_REPORT.md` | Final audit against prompt sections 0–14 |
 
 ---
