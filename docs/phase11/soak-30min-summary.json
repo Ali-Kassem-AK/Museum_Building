@@ -1,0 +1,147 @@
+{
+  "status": "PASS",
+  "themeId": "grand-gallery",
+  "targetDurationSec": 1800,
+  "actualDurationSec": 1801.9,
+  "samplesWritten": 592,
+  "samplesPath": "docs\\phase11\\soak-30min-samples.jsonl",
+  "thirdParticipantRejected": true,
+  "holdHandsVerified": true,
+  "controlledDrops": [
+    {
+      "tSec": 301.4,
+      "role": "guest",
+      "reconnectMs": 2357.6
+    },
+    {
+      "tSec": 604.2,
+      "role": "host",
+      "reconnectMs": 1632.8
+    },
+    {
+      "tSec": 907.3,
+      "role": "guest",
+      "reconnectMs": 900.1
+    },
+    {
+      "tSec": 1208.3,
+      "role": "host",
+      "reconnectMs": 836.3
+    },
+    {
+      "tSec": 1509.5,
+      "role": "guest",
+      "reconnectMs": 829.9
+    }
+  ],
+  "maxDrawCalls": 53,
+  "hostAvgFpsMedian": 12.1,
+  "guestAvgFpsMedian": 12.1,
+  "avgRttMs": 26.8,
+  "hostHeapStartEndGrowthPct": {
+    "startMB": 25.11,
+    "warmupMB": 24.33,
+    "peakMB": 49.13,
+    "endMB": 29.15,
+    "warmupToEndPct": 19.8
+  },
+  "guestHeapStartEndGrowthPct": {
+    "startMB": 21.22,
+    "warmupMB": 23.77,
+    "peakMB": 41.66,
+    "endMB": 33.17,
+    "warmupToEndPct": 39.5
+  },
+  "tokenLeakedInUrls": false,
+  "cleanedUp": true,
+  "hostErrors": {
+    "console": 0,
+    "page": 0,
+    "crashed": 0,
+    "samples": []
+  },
+  "guestErrors": {
+    "console": 0,
+    "page": 0,
+    "crashed": 0,
+    "samples": []
+  },
+  "finalHost": {
+    "tSec": 1800.4,
+    "role": "host",
+    "avgFps": 21.7,
+    "avgFrameMs": 46.18,
+    "p95FrameMs": 83.4,
+    "longFrames": 41,
+    "frameSamples": 131,
+    "heapMB": 41.27,
+    "drawCalls": 15,
+    "triangles": 11164,
+    "textures": 82,
+    "geometries": 63,
+    "pos": [
+      8.93,
+      9.91
+    ],
+    "mpStatus": "connected",
+    "rttMs": 3,
+    "avgRttMs": 2,
+    "reconnectCount": 2,
+    "movesSent": 888,
+    "posesReceived": 886,
+    "invalidMsgs": 0,
+    "remoteCount": 1,
+    "remotePos": [
+      -0.12,
+      9.72
+    ],
+    "voiceStatus": "idle",
+    "glbFailed": 0,
+    "glbInFlight": 0,
+    "artFailed": 0,
+    "artInFlight": 0,
+    "holdPhase": "idle",
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "crashed": 0
+  },
+  "finalGuest": {
+    "tSec": 1800.4,
+    "role": "guest",
+    "avgFps": 21.7,
+    "avgFrameMs": 46.18,
+    "p95FrameMs": 83.4,
+    "longFrames": 40,
+    "frameSamples": 131,
+    "heapMB": 46.11,
+    "drawCalls": 30,
+    "triangles": 30350,
+    "textures": 77,
+    "geometries": 61,
+    "pos": [
+      -0.12,
+      9.72
+    ],
+    "mpStatus": "connected",
+    "rttMs": 1,
+    "avgRttMs": 3,
+    "reconnectCount": 3,
+    "movesSent": 888,
+    "posesReceived": 884,
+    "invalidMsgs": 0,
+    "remoteCount": 1,
+    "remotePos": [
+      8.93,
+      9.91
+    ],
+    "voiceStatus": "idle",
+    "glbFailed": 0,
+    "glbInFlight": 0,
+    "artFailed": 0,
+    "artInFlight": 0,
+    "holdPhase": "idle",
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "crashed": 0
+  }
+}
