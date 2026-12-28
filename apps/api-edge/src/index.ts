@@ -74,6 +74,8 @@ function corsHeadersForOrigin(origin: string | null, allowed: string[]): Record<
     "X-Robots-Tag": "noindex, nofollow",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
     "Vary": "Origin",
   };
   if (origin && allowed.includes(origin)) {
@@ -337,7 +339,17 @@ export default {
       });
     }
 
-    if (method === "GET" && path === "/health") {
+    if ((method === "GET" || method === "HEAD") && path === "/health") {
+      if (method === "HEAD") {
+        return new Response(null, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store",
+            ...baseHeaders,
+          },
+        });
+      }
       const aiDisabled = isAiDisabledFlag(env.AI_DISABLED);
       const aiConfigured = Boolean(env.GROQ_API_KEY && env.GROQ_API_KEY.trim().length >= 12) && !aiDisabled;
       return jsonResponse(
@@ -568,20 +580,6 @@ export default {
       }
     }
 
-    // POST /api/ai/recommend (Phase 8 creator AI recommendations — Groq qwen/qwen3.8-27b + fallback)
-    if (method === "POST" && path === "/api/ai/recommend") {
-      const bodyRes = await readJsonBodyWithLimit(request, MAX_AI_JSON_BYTES);
-      if (!bodyRes.ok) {
-        return jsonResponse(
-          bodyRes.status,
-          { ok: false, code: bodyRes.code, message: bodyRes.message },
-          baseHeaders,
-        );
-      }
-      const res = await service.recommendMuseum(bodyRes.value, clientIp);
-      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
-    }
-
     // POST /api/museums/:museumId/media/upload-url
     const uploadUrlMatch = /^\/api\/museums\/([^/]+)\/media\/upload-url$/.exec(path);
     if (method === "POST" && uploadUrlMatch) {
@@ -595,20 +593,6 @@ export default {
         );
       }
       const res = await service.requestUploadUrl(museumId, authHeader, bodyRes.value, clientIp, baseUrl);
-      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
-    }
-
-    // POST /api/ai/recommend (Phase 8 creator AI recommendations — Groq qwen/qwen3.8-27b + fallback)
-    if (method === "POST" && path === "/api/ai/recommend") {
-      const bodyRes = await readJsonBodyWithLimit(request, MAX_AI_JSON_BYTES);
-      if (!bodyRes.ok) {
-        return jsonResponse(
-          bodyRes.status,
-          { ok: false, code: bodyRes.code, message: bodyRes.message },
-          baseHeaders,
-        );
-      }
-      const res = await service.recommendMuseum(bodyRes.value, clientIp);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
@@ -638,20 +622,6 @@ export default {
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
-    // POST /api/ai/recommend (Phase 8 creator AI recommendations — Groq qwen/qwen3.8-27b + fallback)
-    if (method === "POST" && path === "/api/ai/recommend") {
-      const bodyRes = await readJsonBodyWithLimit(request, MAX_AI_JSON_BYTES);
-      if (!bodyRes.ok) {
-        return jsonResponse(
-          bodyRes.status,
-          { ok: false, code: bodyRes.code, message: bodyRes.message },
-          baseHeaders,
-        );
-      }
-      const res = await service.recommendMuseum(bodyRes.value, clientIp);
-      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
-    }
-
     // POST /api/museums/:museumId/share
     const shareMatch = /^\/api\/museums\/([^/]+)\/share$/.exec(path);
     if (method === "POST" && shareMatch) {
@@ -668,39 +638,11 @@ export default {
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
-    // POST /api/ai/recommend (Phase 8 creator AI recommendations — Groq qwen/qwen3.8-27b + fallback)
-    if (method === "POST" && path === "/api/ai/recommend") {
-      const bodyRes = await readJsonBodyWithLimit(request, MAX_AI_JSON_BYTES);
-      if (!bodyRes.ok) {
-        return jsonResponse(
-          bodyRes.status,
-          { ok: false, code: bodyRes.code, message: bodyRes.message },
-          baseHeaders,
-        );
-      }
-      const res = await service.recommendMuseum(bodyRes.value, clientIp);
-      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
-    }
-
     // POST /api/museums/:museumId/share/revoke
     const revokeMatch = /^\/api\/museums\/([^/]+)\/share\/revoke$/.exec(path);
     if (method === "POST" && revokeMatch) {
       const museumId = decodeURIComponent(revokeMatch[1]!);
       const res = await service.revokeShareLink(museumId, authHeader);
-      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
-    }
-
-    // POST /api/ai/recommend (Phase 8 creator AI recommendations — Groq qwen/qwen3.8-27b + fallback)
-    if (method === "POST" && path === "/api/ai/recommend") {
-      const bodyRes = await readJsonBodyWithLimit(request, MAX_AI_JSON_BYTES);
-      if (!bodyRes.ok) {
-        return jsonResponse(
-          bodyRes.status,
-          { ok: false, code: bodyRes.code, message: bodyRes.message },
-          baseHeaders,
-        );
-      }
-      const res = await service.recommendMuseum(bodyRes.value, clientIp);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 
@@ -717,20 +659,6 @@ export default {
         );
       }
       const res = await service.issueOwnerRealtimeTicket(museumId, authHeader, bodyRes.value, clientIp);
-      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
-    }
-
-    // POST /api/ai/recommend (Phase 8 creator AI recommendations — Groq qwen/qwen3.8-27b + fallback)
-    if (method === "POST" && path === "/api/ai/recommend") {
-      const bodyRes = await readJsonBodyWithLimit(request, MAX_AI_JSON_BYTES);
-      if (!bodyRes.ok) {
-        return jsonResponse(
-          bodyRes.status,
-          { ok: false, code: bodyRes.code, message: bodyRes.message },
-          baseHeaders,
-        );
-      }
-      const res = await service.recommendMuseum(bodyRes.value, clientIp);
       return jsonResponse(res.status, res.body, baseHeaders, res.headers);
     }
 

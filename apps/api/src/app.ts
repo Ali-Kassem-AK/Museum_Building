@@ -158,6 +158,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     reply.header("X-Robots-Tag", "noindex, nofollow");
     reply.header("Referrer-Policy", "no-referrer");
     reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("X-Frame-Options", "DENY");
+    reply.header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
     if (!reply.getHeader("Cache-Control")) {
       reply.header("Cache-Control", "no-store");
     }

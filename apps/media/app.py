@@ -16,6 +16,7 @@ DEFAULT_ORIGINS = [
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_VIDEO_BYTES = 24 * 1024 * 1024
 MAX_DIMENSION = 8192
+MAX_IMAGE_PIXELS = 25_000_000
 
 
 def get_allowed_origins() -> list[str]:
@@ -159,6 +160,9 @@ async def add_privacy_headers(request, call_next):
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    response.headers["Cache-Control"] = "no-store"
     return response
 
 
@@ -198,7 +202,13 @@ async def sanitize_and_inspect(request: Request):
             dims = None
         if not cleaned:
             raise HTTPException(status_code=400, detail="CORRUPT_MEDIA")
-        if dims and (dims[0] < 1 or dims[1] < 1 or dims[0] > MAX_DIMENSION or dims[1] > MAX_DIMENSION):
+        if dims and (
+            dims[0] < 1
+            or dims[1] < 1
+            or dims[0] > MAX_DIMENSION
+            or dims[1] > MAX_DIMENSION
+            or dims[0] * dims[1] > MAX_IMAGE_PIXELS
+        ):
             raise HTTPException(status_code=400, detail="INVALID_IMAGE_DIMENSIONS")
         return {
             "ok": True,

@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Phase 9 Theme Pack Validator (Section 3.5 — wired into `pnpm run validate` & CI).
  *

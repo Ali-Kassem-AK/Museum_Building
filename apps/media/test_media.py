@@ -80,3 +80,18 @@ def test_video_metadata_honestly_reported_unsanitized():
     assert data["mimeType"] == "video/mp4"
     assert data["exifStripped"] is False
     assert data["metadataSanitized"] is False
+
+
+def test_decompression_bomb_png_rejected_and_security_headers_present():
+    def chunk(ctype: bytes, data: bytes) -> bytes:
+        c = ctype + data
+        return struct.pack(">I", len(data)) + c + struct.pack(">I", zlib.crc32(c) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", 8192, 8192, 8, 2, 0, 0, 0)
+    bomb_png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", b"\x78\x9c\x63\x00\x00\x00\x02\x00\x01") + chunk(b"IEND", b"")
+    client = TestClient(app)
+    res = client.post("/sanitize/inspect", content=bomb_png, headers={"Content-Type": "image/png"})
+    assert res.status_code == 400
+    assert res.json()["detail"] == "INVALID_IMAGE_DIMENSIONS"
+    assert res.headers.get("x-frame-options") == "DENY"
+    assert res.headers.get("cache-control") == "no-store"

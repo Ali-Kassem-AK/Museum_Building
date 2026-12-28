@@ -2444,7 +2444,7 @@ export class MuseumApiService {
           bytes: slice,
           mimeType: stored.mimeType,
           headers: {
-            "Cache-Control": "private, max-age=240, no-transform",
+            "Cache-Control": "private, no-store, no-transform",
             "Accept-Ranges": "bytes",
             "Content-Range": `bytes ${parsedRange.start}-${parsedRange.end}/${totalSize}`,
             "Content-Length": String(slice.byteLength),
@@ -2456,7 +2456,7 @@ export class MuseumApiService {
         bytes: stored.bytes,
         mimeType: stored.mimeType,
         headers: {
-          "Cache-Control": "private, max-age=240, no-transform",
+          "Cache-Control": "private, no-store, no-transform",
           "Accept-Ranges": "bytes",
           "Content-Length": String(totalSize),
         },
@@ -2522,7 +2522,7 @@ export class MuseumApiService {
         stream,
         mimeType: meta.mimeType,
         headers: {
-          "Cache-Control": "private, max-age=240, no-transform",
+          "Cache-Control": "private, no-store, no-transform",
           "Accept-Ranges": "bytes",
           "Content-Range": `bytes ${start}-${end}/${totalSize}`,
           "Content-Length": String(outLen),
@@ -2553,7 +2553,7 @@ export class MuseumApiService {
       stream,
       mimeType: meta.mimeType,
       headers: {
-        "Cache-Control": "private, max-age=240, no-transform",
+        "Cache-Control": "private, no-store, no-transform",
         "Accept-Ranges": "bytes",
         "Content-Length": String(totalSize),
       },

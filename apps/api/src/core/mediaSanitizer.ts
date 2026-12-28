@@ -23,6 +23,11 @@ export { VARIANT_MAX_BYTES, VIDEO_CHUNK_BYTES, type MediaVariantName };
  */
 
 export const MAX_IMAGE_DIMENSION = MAX_STORED_IMAGE_DIM_PX;
+/** Maximum total pixel count per image (25 MP = ~100 MB RGBA) to defeat decompression bombs (e.g. 8192x8192 = 67 MP). */
+export const MAX_IMAGE_PIXELS = 25_000_000;
+/** Tighter dimension ceilings per thumbnail/poster variant. */
+export const MAX_THUMB_DIMENSION = 2048;
+export const MAX_POSTER_DIMENSION = 4096;
 
 export type DetectedMimeType =
   | "image/jpeg"
@@ -546,17 +551,25 @@ export async function validateAndSanitizeMediaBytes(
           ? parsePngDimensions(stripped)
           : parseWebpDimensions(stripped);
 
+    const maxVariantDim =
+      variant === "thumb"
+        ? MAX_THUMB_DIMENSION
+        : variant === "poster"
+          ? MAX_POSTER_DIMENSION
+          : MAX_IMAGE_DIMENSION;
+
     if (
       !dims ||
       dims.width < 1 ||
       dims.height < 1 ||
-      dims.width > MAX_IMAGE_DIMENSION ||
-      dims.height > MAX_IMAGE_DIMENSION
+      dims.width > maxVariantDim ||
+      dims.height > maxVariantDim ||
+      dims.width * dims.height > MAX_IMAGE_PIXELS
     ) {
       return {
         ok: false,
         code: "INVALID_IMAGE_DIMENSIONS",
-        message: "Image dimensions are invalid or exceed 8192px.",
+        message: "Image dimensions are invalid or exceed safe server limits.",
       };
     }
 
