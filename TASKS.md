@@ -571,5 +571,15 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
 - **Needs supervisor decision:** Review `REDESIGN-REPORT.md` and the live Space (`https://aliiis-museum-web.static.hf.space/#create`), and merge `redesign/title-styles-11` into `main` when ready.
 - **Next:** Await supervisor review; rollback instructions to `before-redesign` are documented in `REDESIGN-REPORT.md`.
 
+### Session report — 2026-12-28 (Restore Original Step 03 Landing Render & Simple Minimalist 3D Characters)
+- **Done:** Restored both requested pre-Phase-9 visuals and deployed live (`D39`):
+  1. Restored original `how-03-walk-1600.webp` / `how-03-walk-800.webp` couple gallery render on Landing Step 03 (`LandingView.tsx`, commit `6d8329a`), verified live (`9dce86e2`).
+  2. Replaced sculpted Phase 9 B10 GLB heads/bodies with the clean, simple pre-Phase-9 figurine style (`avatarGeometry.ts`, `AvatarFigure.tsx`, `packages/shared/src/avatar.ts`) across all 11 hair styles (including smooth ponytail & hijab) and 10 outfits while preserving the Character Customizer, 17-bone rig, emotes, sitting, and Hold Hands; deployed to `AliiiS/museum-web` (`30fb73b360d3e0ab891051416aeb7aef161cd540`).
+- **Measured:** ESLint 0/0; `packages/shared` 37/37 PASS; `avatarSystem.test.ts` + `blenderAvatarParts.test.ts` 6/6 PASS (`<= 12` draw calls, `<= 4,000` tris); `check-budgets.mjs` ALL PASS (`57.8 kB` gz Landing JS, `199.8 kB` total, `AvatarFigure.js` `14.63 kB`); real-browser screenshots verified Male & Female front/back and 3rd-person Walk with `0` console errors.
+- **Broken / risky / NOT TESTED:** Physical iOS/Android hardware testing remains `NOT TESTED`.
+- **Needs supervisor decision:** Confirm the live characters on `https://aliiis-museum-web.static.hf.space/` match expectations.
+- **Next:** Merge `redesign/title-styles-11` into `main` once supervisor approves.
+
+
 
 
