@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { MAX_MUSEUM_STORAGE_BYTES, VIDEO_CHUNK_BYTES } from "@our-museum/shared";
+import {
+  KV_DEFAULT_SAFETY_HEADROOM_BYTES,
+  KV_FREE_ALLOWANCE_BYTES,
+  VIDEO_CHUNK_BYTES,
+} from "@our-museum/shared";
 import { VARIANT_MAX_BYTES } from "../../api/src/core/mediaSanitizer.js";
 import { MuseumApiService, UPLOAD_CLAIM_LEASE_MS } from "../../api/src/core/service.js";
 import { D1MuseumRepository, KvPrivateObjectStore } from "../src/d1Repo.js";
@@ -134,6 +138,16 @@ function createMockKv(): {
       }
       entries.delete(key);
     },
+    async list() {
+      return {
+        keys: Array.from(entries.entries()).map(([name, item]) => ({
+          name,
+          metadata: item.metadata ?? null,
+        })),
+        list_complete: true,
+        cacheStatus: null,
+      };
+    },
   } as unknown as KVNamespace;
   return {
     kv,
@@ -226,7 +240,7 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     const body = (await res.json()) as { ok: boolean; service: string; phase: number };
     expect(body.ok).toBe(true);
     expect(body.service).toBe("museum-api-edge");
-    expect(body.phase).toBe(8);
+    expect(body.phase).toBe(12);
 
     const robots = await worker.fetch(
       new Request("https://our-museum-api.workers.dev/robots.txt"),
@@ -1180,7 +1194,7 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     expect((rawDb.prepare("SELECT COUNT(*) as c FROM pending_object_deletions").get() as { c: number }).c).toBe(0);
   });
 
-  it("supports chunked private video storage, HTTP Range 206 streaming, codec rejection, 500 MiB quota, and full multi-chunk deletion", async () => {
+  it("supports chunked private video storage, HTTP Range 206 streaming, codec rejection, shared project budget enforcement, and full multi-chunk deletion", async () => {
     const { env, rawDb, kvEntries, failDeleteKeys } = makeEnv();
     const repo = new D1MuseumRepository(env.MUSEUM_DB);
     const objects = new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV);
@@ -1241,7 +1255,8 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     expect(hevcRes.status).toBe(400);
     expect((hevcRes.body as { code: string }).code).toBe("UNSUPPORTED_VIDEO_CODEC");
 
-    // 2. Per-museum 500 MiB storage quota enforcement (create a dedicated museum nearly at quota)
+    // 2. Project-wide shared storage budget enforcement (effective KV Free safe ceiling = 950 MB)
+    const kvEffectiveBudget = KV_FREE_ALLOWANCE_BYTES - KV_DEFAULT_SAFETY_HEADROOM_BYTES;
     const quotaMus = await svc.createMuseum(emptyMuseum, "127.0.0.1");
     const { museumId: qMusId, ownerToken: qTok } = quotaMus.body as {
       museumId: string;
@@ -1255,7 +1270,7 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
       objectKey: "obj_existing_big",
       status: "ready",
       mimeType: "video/mp4",
-      sizeBytes: MAX_MUSEUM_STORAGE_BYTES - 1024,
+      sizeBytes: kvEffectiveBudget - 1024,
       exifStripped: false,
       metadataSanitized: false,
       createdAt: new Date(nowMs).toISOString(),
@@ -1277,7 +1292,11 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
       "https://our-museum-api.workers.dev",
     );
     expect(quotaReq.status).toBe(413);
-    expect((quotaReq.body as { code: string }).code).toBe("MUSEUM_QUOTA_EXCEEDED");
+    expect((quotaReq.body as { code: string }).code).toBe("PROJECT_STORAGE_EXHAUSTED");
+
+    // Deleting `qMusId` frees its shared project capacity immediately for subsequent uploads
+    const delQ = await svc.deleteMuseum(qMusId, `Bearer ${qTok}`);
+    expect(delQ.status).toBe(200);
 
     // 3. Upload a real 3-chunk H.264/MP4 payload OUT OF ORDER (chunks 2, 0, 1) + poster
     const chunk0 = new Uint8Array(64);

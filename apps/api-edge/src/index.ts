@@ -1,8 +1,11 @@
 import {
   SchemaVersionSchema,
+  parseOptionalByteEnv,
+  resolveEffectiveStoragePolicy,
   signInternalRealtimeAuthHeader,
   type GuestbookEntry,
   type InternalRealtimeAction,
+  type StorageBudgetPolicyInput,
 } from "@our-museum/shared";
 import {
   AiRecommendationMetrics,
@@ -14,6 +17,7 @@ import {
 import { LiveKitCloudService } from "../../api/src/core/livekit.js";
 import { MuseumApiService, type RealtimeRoomAdminPort } from "../../api/src/core/service.js";
 import { D1MuseumRepository, KvPrivateObjectStore } from "./d1Repo.js";
+import { R2PrivateObjectStore } from "./r2Store.js";
 import {
   MAX_AI_JSON_BYTES,
   MAX_CONTROL_JSON_BYTES,
@@ -36,6 +40,8 @@ import {
 export interface Env {
   MUSEUM_DB: D1Database;
   MUSEUM_MEDIA_KV: KVNamespace;
+  /** Optional Cloudflare R2 private bucket binding (enables full 9.5 GB shared budget + native multipart without code changes). */
+  MUSEUM_MEDIA_R2?: R2Bucket;
   API_SIGNING_SECRET: string;
   /** Dedicated HMAC secret shared with `our-museum-realtime` for short-lived tickets & eviction. */
   REALTIME_TICKET_SECRET?: string;
@@ -51,6 +57,14 @@ export interface Env {
   GROQ_MODEL?: string;
   /** Optional kill switch (`"true"` / `"1"`) to force rule-based fallback mode. */
   AI_DISABLED?: string;
+  /** Configurable project-wide shared storage target (defaults to 9,500,000,000 B; never exceeds 9.5 GB). */
+  PROJECT_STORAGE_BUDGET_BYTES?: string;
+  /** Configurable backend free allowance ceiling (defaults to 10 GB on R2, 1 GB on KV Free). */
+  STORAGE_BACKEND_FREE_ALLOWANCE_BYTES?: string;
+  /** Account-wide storage used outside Our Museum (subtracted before computing effective free ceiling). */
+  STORAGE_ACCOUNT_OTHER_USAGE_BYTES?: string;
+  /** Safety headroom reserved below the free allowance to prevent any paid overage. */
+  STORAGE_SAFETY_HEADROOM_BYTES?: string;
   /** Test-only hook for deterministic mocked AI provider injection in unit tests. */
   __TEST_AI_PROVIDER__?: AiRecommendationProviderPort;
   CORS_ORIGINS?: string;
@@ -165,6 +179,17 @@ function buildRealtimeAdmin(env: Env, ticketSecret: string): RealtimeRoomAdminPo
   };
 }
 
+function buildStoragePolicyFromEnv(env: Env): StorageBudgetPolicyInput {
+  const backend = env.MUSEUM_MEDIA_R2 ? "r2" : "kv";
+  return {
+    backend,
+    requestedTargetBytes: parseOptionalByteEnv(env.PROJECT_STORAGE_BUDGET_BYTES),
+    accountFreeAllowanceBytes: parseOptionalByteEnv(env.STORAGE_BACKEND_FREE_ALLOWANCE_BYTES),
+    otherAccountUsageBytes: parseOptionalByteEnv(env.STORAGE_ACCOUNT_OTHER_USAGE_BYTES),
+    safetyHeadroomBytes: parseOptionalByteEnv(env.STORAGE_SAFETY_HEADROOM_BYTES),
+  };
+}
+
 function buildService(env: Env): MuseumApiService {
   const realtimeTicketSecret =
     env.REALTIME_TICKET_SECRET && env.REALTIME_TICKET_SECRET.length >= 16
@@ -182,15 +207,19 @@ function buildService(env: Env): MuseumApiService {
       model: env.GROQ_MODEL,
       disabled: isAiDisabledFlag(env.AI_DISABLED),
     });
+  const objects = env.MUSEUM_MEDIA_R2
+    ? new R2PrivateObjectStore(env.MUSEUM_MEDIA_R2)
+    : new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV);
   return new MuseumApiService({
     repo: new D1MuseumRepository(env.MUSEUM_DB),
-    objects: new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV),
+    objects,
     signingSecret: env.API_SIGNING_SECRET,
     realtimeTicketSecret,
     realtimeAdmin: buildRealtimeAdmin(env, realtimeTicketSecret),
     livekit,
     aiProvider,
     aiMetrics: workerAiMetrics,
+    storagePolicy: buildStoragePolicyFromEnv(env),
   });
 }
 
@@ -245,15 +274,24 @@ export default {
       }
       const aiDisabled = isAiDisabledFlag(env.AI_DISABLED);
       const aiConfigured = Boolean(env.GROQ_API_KEY && env.GROQ_API_KEY.trim().length >= 12) && !aiDisabled;
+      const storagePolicy = resolveEffectiveStoragePolicy(buildStoragePolicyFromEnv(env));
       return jsonResponse(
         200,
         {
           ok: true,
           service: "museum-api-edge",
-          version: "0.5.0",
+          version: "0.6.0",
           contractVersion: SchemaVersionSchema.parse("1.0.0"),
-          phase: 8,
-          storage: "cloudflare-d1-kv-private",
+          phase: 12,
+          storage: env.MUSEUM_MEDIA_R2 ? "cloudflare-d1-r2-private" : "cloudflare-d1-kv-private",
+          storageBackend: storagePolicy.backend,
+          storageBudget: {
+            requestedTargetBytes: storagePolicy.requestedTargetBytes,
+            effectiveBudgetBytes: storagePolicy.effectiveBudgetBytes,
+            accountFreeAllowanceBytes: storagePolicy.accountFreeAllowanceBytes,
+            safetyHeadroomBytes: storagePolicy.safetyHeadroomBytes,
+            clampedByFreeTier: storagePolicy.clampedByFreeTier,
+          },
           voiceConfigured: Boolean(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET),
           aiConfigured,
           aiDisabled,
@@ -274,6 +312,12 @@ export default {
 
     const service = buildService(env);
     const authHeader = request.headers.get("Authorization");
+
+    // GET /api/storage/summary — Authoritative project-wide shared storage usage & budget
+    if (method === "GET" && path === "/api/storage/summary") {
+      const res = await service.getPublicStorageSummary(clientIp);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
 
     // POST /api/ai/recommend (Phase 8 creator AI recommendations — Groq qwen/qwen3.8-27b + fallback)
     if (method === "POST" && path === "/api/ai/recommend") {
@@ -473,6 +517,31 @@ export default {
       }
     }
 
+    // GET /api/museums/:museumId/storage — Owner-authenticated museum + shared project storage summary
+    const museumStorageMatch = /^\/api\/museums\/([^/]+)\/storage$/.exec(path);
+    if (method === "GET" && museumStorageMatch) {
+      const museumId = decodeURIComponent(museumStorageMatch[1]!);
+      const res = await service.getOwnerMuseumStorage(museumId, authHeader);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
+    // GET /api/museums/:museumId/media/status — Owner-authenticated resumable upload status map
+    const mediaStatusMatch = /^\/api\/museums\/([^/]+)\/media\/status$/.exec(path);
+    if (method === "GET" && mediaStatusMatch) {
+      const museumId = decodeURIComponent(mediaStatusMatch[1]!);
+      const res = await service.getOwnerMuseumMediaStatus(museumId, authHeader);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
+    // DELETE /api/museums/:museumId/media/upload/:uploadId — Cancel pending/unfinalized upload reservation
+    const cancelUploadMatch = /^\/api\/museums\/([^/]+)\/media\/upload\/([^/]+)$/.exec(path);
+    if (method === "DELETE" && cancelUploadMatch) {
+      const museumId = decodeURIComponent(cancelUploadMatch[1]!);
+      const uploadId = decodeURIComponent(cancelUploadMatch[2]!);
+      const res = await service.cancelUploadReservation(museumId, uploadId, authHeader);
+      return jsonResponse(res.status, res.body, baseHeaders, res.headers);
+    }
+
     // POST /api/museums/:museumId/media/upload-url
     const uploadUrlMatch = /^\/api\/museums\/([^/]+)\/media\/upload-url$/.exec(path);
     if (method === "POST" && uploadUrlMatch) {
@@ -624,6 +693,6 @@ export default {
   async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
     if (!env.API_SIGNING_SECRET) return;
     const service = buildService(env);
-    await service.cleanupExpiredUploads();
+    await service.reconcileStorage();
   },
 };

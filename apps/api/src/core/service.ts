@@ -8,7 +8,6 @@ import {
   GuestbookEntrySchema,
   GuestbookSubmitBodySchema,
   IdSchema,
-  MAX_MUSEUM_STORAGE_BYTES,
   MAX_SINGLE_KV_OBJECT_BYTES,
   MAX_VIDEO_CHUNKS,
   MAX_VIDEO_TOTAL_BYTES,
@@ -17,16 +16,21 @@ import {
   MuseumDisplayNameSchema,
   MuseumSchema,
   OwnerMuseumSettingsPatchSchema,
+  R2_MIN_MULTIPART_PART_BYTES,
   VARIANT_MAX_BYTES,
   VIDEO_CHUNK_BYTES,
   deriveMuseumRealtimeBounds,
+  resolveEffectiveStoragePolicy,
   sanitizeWallOrGuestbookText,
   signMuseumRealtimeTicket,
+  type EffectiveStorageBudgetPolicy,
   type GuestbookEntry,
   type MediaVariantName,
   type Museum,
   type MuseumCharacterBase,
   type MuseumRealtimeRole,
+  type ProjectStorageSummary,
+  type StorageBudgetPolicyInput,
 } from "@our-museum/shared";
 import {
   AiRecommendationMetrics,
@@ -89,6 +93,7 @@ const UploadUrlRequestSchema = z
     chunkIndex: z.number().int().min(0).max(MAX_VIDEO_CHUNKS - 1).optional(),
     totalChunks: z.number().int().min(1).max(MAX_VIDEO_CHUNKS).optional(),
     totalSizeBytes: z.number().int().min(1).max(MAX_VIDEO_TOTAL_BYTES).optional(),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
   })
   .strict();
 
@@ -220,7 +225,21 @@ export interface MuseumApiServiceConfig {
   livekit?: LiveKitServicePort;
   aiProvider?: AiRecommendationProviderPort;
   aiMetrics?: AiRecommendationMetrics;
+  /** Configurable project-wide shared storage policy (9.5 GB target clamped to active backend free capacity). */
+  storagePolicy?: Partial<StorageBudgetPolicyInput>;
   nowFn?: () => number;
+}
+
+export interface StorageReconciliationReport {
+  scannedObjects: number;
+  orphanObjectCount: number;
+  orphanBytes: number;
+  orphanKeysSample: string[];
+  danglingReadyCount: number;
+  drainedDeletions: number;
+  enqueuedExpiredUploads: number;
+  abortedMultiparts: number;
+  sweptMuseums: number;
 }
 
 export function extractBearerToken(authHeader: string | null | undefined): string | null {
@@ -415,7 +434,10 @@ export class MuseumApiService {
   private readonly livekit?: LiveKitServicePort;
   private readonly aiProvider?: AiRecommendationProviderPort;
   private readonly aiMetrics: AiRecommendationMetrics;
+  private readonly storagePolicyInput: StorageBudgetPolicyInput;
   private readonly nowFn: () => number;
+  private lastOrphanCount = 0;
+  private lastOrphanBytes = 0;
 
   constructor(config: MuseumApiServiceConfig) {
     this.repo = config.repo;
@@ -426,7 +448,226 @@ export class MuseumApiService {
     this.livekit = config.livekit;
     this.aiProvider = config.aiProvider;
     this.aiMetrics = config.aiMetrics ?? new AiRecommendationMetrics();
+    this.storagePolicyInput = {
+      backend: config.storagePolicy?.backend ?? config.objects.backendKind ?? "memory",
+      ...(config.storagePolicy ?? {}),
+    };
     this.nowFn = config.nowFn ?? (() => Date.now());
+  }
+
+  /**
+   * Resolves the authoritative live storage policy, accounting for configured other-account usage
+   * PLUS any untracked orphaned bytes detected in the storage backend during reconciliation.
+   */
+  public getEffectiveStoragePolicy(): EffectiveStorageBudgetPolicy {
+    const baseOther = this.storagePolicyInput.otherAccountUsageBytes ?? 0;
+    return resolveEffectiveStoragePolicy({
+      ...this.storagePolicyInput,
+      otherAccountUsageBytes: baseOther + this.lastOrphanBytes,
+    });
+  }
+
+  /**
+   * Computes the authoritative shared project storage summary across ALL museums (plus optional single-museum breakdown).
+   */
+  public async buildProjectStorageSummary(museumId?: string): Promise<ProjectStorageSummary> {
+    const nowMs = this.nowFn();
+    const policy = this.getEffectiveStoragePolicy();
+    const breakdown = await this.repo.getProjectStorageBreakdown(nowMs, museumId);
+    const projectRemainingBytes = Math.max(
+      0,
+      policy.effectiveBudgetBytes - breakdown.projectUsedBytes,
+    );
+    const museumUsedBytes = breakdown.museumUsedBytes;
+    const otherMuseumsUsedBytes =
+      museumUsedBytes !== undefined
+        ? Math.max(0, breakdown.projectUsedBytes - museumUsedBytes)
+        : undefined;
+
+    return {
+      ...policy,
+      projectStoredBytes: breakdown.projectStoredBytes,
+      projectPendingBytes: breakdown.projectPendingBytes,
+      projectPendingDeletionBytes: breakdown.projectPendingDeletionBytes,
+      projectUsedBytes: breakdown.projectUsedBytes,
+      projectRemainingBytes,
+      museumCount: breakdown.museumCount,
+      ...(museumUsedBytes !== undefined ? { museumUsedBytes } : {}),
+      ...(otherMuseumsUsedBytes !== undefined ? { otherMuseumsUsedBytes } : {}),
+      orphanObjectCount: this.lastOrphanCount,
+      orphanBytes: this.lastOrphanBytes,
+    };
+  }
+
+  /**
+   * GET /api/storage/summary — Privacy-safe aggregate shared storage budget & availability
+   * (zero museum IDs, zero user content). Used by Creator Wizard to display live backend storage.
+   */
+  public async getPublicStorageSummary(clientIp: string): Promise<ServiceResponse> {
+    const rl = await this.repo.consumeRateLimit(
+      `storage_summary:${clientIp}`,
+      180,
+      5 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: { ok: false, code: "RATE_LIMITED", message: "Too many storage summary requests." },
+      };
+    }
+    const summary = await this.buildProjectStorageSummary();
+    return {
+      status: 200,
+      body: { ok: true, storage: summary },
+    };
+  }
+
+  /**
+   * GET /api/museums/:museumId/storage — Owner-authenticated shared + per-museum storage summary.
+   */
+  public async getOwnerMuseumStorage(
+    museumId: string,
+    authHeader: string | null | undefined,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+    const summary = await this.buildProjectStorageSummary(museumId);
+    return {
+      status: 200,
+      body: { ok: true, museumId, storage: summary },
+    };
+  }
+
+  /**
+   * GET /api/museums/:museumId/media/status — Owner-authenticated resumable upload status map.
+   * Allows clients to recover cleanly after browser refresh or network dropouts by skipping
+   * parts/variants that are already uploaded or finalized remotely.
+   */
+  public async getOwnerMuseumMediaStatus(
+    museumId: string,
+    authHeader: string | null | undefined,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+
+    const nowMs = this.nowFn();
+    const records = await this.repo.listMediaObjectsForMuseum(museumId);
+    const active = records.filter((r) => r.status === "ready" || r.expiresAtMs > nowMs);
+    const summary = await this.buildProjectStorageSummary(museumId);
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        museumId,
+        storage: summary,
+        items: active.map((r) => ({
+          uploadId: r.uploadId,
+          mediaId: r.mediaId,
+          variant: r.variant,
+          status: r.status,
+          sizeBytes: r.sizeBytes,
+          chunkIndex: r.chunkIndex ?? 0,
+          totalChunks: r.totalChunks ?? 1,
+          totalSizeBytes: r.totalSizeBytes ?? r.sizeBytes,
+          sha256: r.sha256 ?? null,
+          r2Multipart: Boolean(r.r2UploadId),
+        })),
+      },
+    };
+  }
+
+  /**
+   * DELETE /api/museums/:museumId/media/upload/:uploadId — Cancels an unfinalized upload
+   * reservation, aborts any incomplete R2 multipart session, deletes staged bytes if present,
+   * and returns the updated shared storage summary.
+   */
+  public async cancelUploadReservation(
+    museumId: string,
+    uploadId: string,
+    authHeader: string | null | undefined,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyOwner(museumId, authHeader);
+    if (!auth.ok) return auth.response;
+
+    const existing = await this.repo.getMediaObjectByUploadId(uploadId);
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const res = await this.repo.cancelUnfinalizedUpload(uploadId, museumId, nowIso);
+
+    if (res.r2UploadId && existing && this.objects.abortMultipartUpload) {
+      try {
+        await this.objects.abortMultipartUpload(existing.objectKey, res.r2UploadId);
+      } catch {
+        // Best-effort abort; periodic reconciliation cleans up abandoned multiparts
+      }
+    }
+    if (res.enqueuedKeys.length > 0) {
+      await this.drainObjectKeys(res.enqueuedKeys);
+    }
+
+    const summary = await this.buildProjectStorageSummary(museumId);
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        cancelled: res.cancelled,
+        uploadId,
+        storage: summary,
+      },
+    };
+  }
+
+  /**
+   * Periodic storage reconciliation & orphan detection (NEVER deletes user `ready` media!).
+   * - Cleans expired unfinalized upload reservations & drains pending deletions.
+   * - Scans backend storage objects (when `listObjects()` is supported) against tracked D1 keys
+   *   to detect untracked orphaned objects and fold their size into `otherAccountUsageBytes`
+   *   so the effective free-tier ceiling stays strictly protected.
+   */
+  public async reconcileStorage(): Promise<StorageReconciliationReport> {
+    const cleanup = await this.cleanupExpiredUploadsDetailed();
+    let scannedObjects = 0;
+    let orphanObjectCount = 0;
+    let orphanBytes = 0;
+    const orphanKeysSample: string[] = [];
+    const danglingReadyCount = 0;
+
+    if (this.objects.listObjects) {
+      const tracked = await this.repo.listAllTrackedObjectKeys();
+      let cursor: string | undefined;
+      for (let page = 0; page < 20; page += 1) {
+        const listed = await this.objects.listObjects(cursor, 1000);
+        for (const obj of listed.objects) {
+          scannedObjects += 1;
+          if (!tracked.has(obj.key)) {
+            orphanObjectCount += 1;
+            orphanBytes += obj.sizeBytes ?? 0;
+            if (orphanKeysSample.length < 20) {
+              orphanKeysSample.push(obj.key);
+            }
+          }
+        }
+        if (!listed.truncated || !listed.cursor) break;
+        cursor = listed.cursor;
+      }
+    }
+
+    this.lastOrphanCount = orphanObjectCount;
+    this.lastOrphanBytes = orphanBytes;
+
+    return {
+      scannedObjects,
+      orphanObjectCount,
+      orphanBytes,
+      orphanKeysSample,
+      danglingReadyCount,
+      drainedDeletions: cleanup.drainedDeletions,
+      enqueuedExpiredUploads: cleanup.enqueuedExpiredUploads,
+      abortedMultiparts: cleanup.abortedMultiparts,
+      sweptMuseums: cleanup.sweptMuseums,
+    };
   }
 
   getAiMetricsSnapshot(): AiMetricsSnapshot {
@@ -581,15 +822,51 @@ export class MuseumApiService {
   }
 
   /**
-   * Atomically moves up to `batchSize` expired unfinalized uploads into `pending_object_deletions`
-   * and drains queued private-object deletions (retrying any previously failed KV deletions).
+   * Atomically aborts expired R2 multipart sessions, moves up to `batchSize` expired unfinalized
+   * uploads into `pending_object_deletions`, and drains queued private-object deletions.
    */
-  public async cleanupExpiredUploads(batchSize = 100): Promise<number> {
+  public async cleanupExpiredUploadsDetailed(batchSize = 100): Promise<{
+    drainedDeletions: number;
+    enqueuedExpiredUploads: number;
+    abortedMultiparts: number;
+    sweptMuseums: number;
+  }> {
     const nowMs = this.nowFn();
     const nowIso = new Date(nowMs).toISOString();
-    await this.repo.enqueueExpiredUnfinalizedUploads(nowMs, nowIso, batchSize);
+    let abortedMultiparts = 0;
+    if (this.objects.abortMultipartUpload && this.repo.listExpiredR2Multiparts) {
+      const expiredMultiparts = await this.repo.listExpiredR2Multiparts(nowMs, batchSize);
+      const seen = new Set<string>();
+      for (const item of expiredMultiparts) {
+        const baseKey = item.objectKey.replace(/#part_\d+$/, "");
+        const dedupeKey = `${baseKey}::${item.r2UploadId}`;
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
+        try {
+          await this.objects.abortMultipartUpload(baseKey, item.r2UploadId);
+          abortedMultiparts += 1;
+        } catch {
+          // Best-effort abort; continue draining expired rows
+        }
+      }
+    }
+    const enqueuedExpiredUploads = await this.repo.enqueueExpiredUnfinalizedUploads(
+      nowMs,
+      nowIso,
+      batchSize,
+    );
     const drained = await this.drainPendingObjectDeletions(batchSize);
-    return drained.deletedCount;
+    return {
+      drainedDeletions: drained.deletedCount,
+      enqueuedExpiredUploads,
+      abortedMultiparts,
+      sweptMuseums: drained.sweptTombstones,
+    };
+  }
+
+  public async cleanupExpiredUploads(batchSize = 100): Promise<number> {
+    const detail = await this.cleanupExpiredUploadsDetailed(batchSize);
+    return detail.drainedDeletions;
   }
 
   /**
@@ -783,6 +1060,7 @@ export class MuseumApiService {
         objectKey: o.objectKey,
         museumId: o.museumId,
         mediaId: o.mediaId,
+        sizeBytes: o.sizeBytes,
       })),
       "obsolete_media",
       nowIso,
@@ -1036,6 +1314,7 @@ export class MuseumApiService {
       chunkIndex = 0,
       totalChunks = 1,
       totalSizeBytes,
+      sha256: declaredSha256,
     } = parsed.data;
 
     if (totalChunks > 1 && variant !== "video") {
@@ -1082,51 +1361,174 @@ export class MuseumApiService {
       };
     }
 
-    // Opportunistically clean up abandoned incomplete uploads before checking museum quota
+    // Opportunistically clean up abandoned incomplete uploads before checking shared project budget
     await this.cleanupExpiredUploads();
 
     const nowMs = this.nowFn();
-    const activeBytes = await this.repo.sumActiveMuseumMediaBytes(museumId, nowMs);
-    if (activeBytes + sizeBytes > MAX_MUSEUM_STORAGE_BYTES) {
+    const existingForMedia = await this.repo.listMediaObjectsForMediaId(museumId, mediaId);
+
+    // 1. Idempotent duplicate-upload prevention & browser-refresh resume:
+    //    If this exact (mediaId, variant, chunkIndex, totalChunks) is ALREADY `uploaded` or `ready`
+    //    with matching byte size (and optional sha256), return immediately with ZERO new reservation!
+    const existingDone = existingForMedia.find(
+      (r) =>
+        r.variant === variant &&
+        (r.status === "uploaded" || r.status === "ready") &&
+        (r.chunkIndex ?? 0) === chunkIndex &&
+        ((r.totalChunks ?? 1) === totalChunks || (r.status === "ready" && (r.totalChunks ?? 1) === 1 && chunkIndex === 0 && r.sizeBytes === (totalSizeBytes ?? sizeBytes))) &&
+        (r.sizeBytes === sizeBytes || (r.status === "ready" && r.sizeBytes === (totalSizeBytes ?? sizeBytes))) &&
+        (!declaredSha256 || !r.sha256 || r.sha256.toLowerCase() === declaredSha256.toLowerCase()),
+    );
+    if (existingDone) {
       return {
-        status: 413,
+        status: 200,
         body: {
-          ok: false,
-          code: "MUSEUM_QUOTA_EXCEEDED",
-          message: `Museum storage quota (${Math.round(MAX_MUSEUM_STORAGE_BYTES / (1024 * 1024))} MiB) exceeded.`,
+          ok: true,
+          alreadyUploaded: true,
+          uploadId: existingDone.uploadId,
+          objectKey: existingDone.objectKey,
+          status: existingDone.status,
+          chunkIndex: existingDone.chunkIndex ?? 0,
+          totalChunks: existingDone.totalChunks ?? 1,
+          sizeBytes: existingDone.sizeBytes,
         },
       };
     }
 
+    // 2. Reuse an unexpired `pending` reservation for the exact same part/variant (prevents
+    //    double-reserving capacity when retrying after refresh or transient client error).
+    const existingPending = existingForMedia.find(
+      (r) =>
+        r.variant === variant &&
+        r.status === "pending" &&
+        r.expiresAtMs > nowMs &&
+        (r.chunkIndex ?? 0) === chunkIndex &&
+        (r.totalChunks ?? 1) === totalChunks &&
+        r.sizeBytes === sizeBytes,
+    );
+    if (existingPending) {
+      const reusedToken = await signTokenPayload(this.signingSecret, {
+        kind: "upload",
+        uploadId: existingPending.uploadId,
+        museumId,
+        objectKey: existingPending.objectKey,
+        variant,
+        exp: existingPending.expiresAtMs,
+      } satisfies UploadTokenPayload);
+      return {
+        status: 201,
+        body: {
+          ok: true,
+          resumedReservation: true,
+          uploadId: existingPending.uploadId,
+          objectKey: existingPending.objectKey,
+          uploadUrl: `${normalizeBaseUrl(baseUrl)}/api/media/upload/${encodeURIComponent(existingPending.uploadId)}`,
+          uploadToken: reusedToken,
+          expiresAt: new Date(existingPending.expiresAtMs).toISOString(),
+          maxBytes,
+          chunkIndex,
+          totalChunks,
+          r2Multipart: Boolean(existingPending.r2UploadId),
+        },
+      };
+    }
+
+    // 3. Determine whether native R2 Multipart Upload applies (R2 store + totalChunks > 1 + parts >= 5 MiB).
+    const canUseNativeR2Multipart =
+      totalChunks > 1 &&
+      variant === "video" &&
+      typeof this.objects.createMultipartUpload === "function" &&
+      typeof this.objects.uploadMultipartPart === "function" &&
+      typeof this.objects.completeMultipartUpload === "function" &&
+      (totalSizeBytes !== undefined
+        ? totalSizeBytes >= R2_MIN_MULTIPART_PART_BYTES * (totalChunks - 1) + 1
+        : chunkIndex < totalChunks - 1
+          ? sizeBytes >= R2_MIN_MULTIPART_PART_BYTES
+          : false);
+
+    let r2UploadId: string | null = null;
+    let objectKey = generateObjectKey(museumId, variant);
+
+    if (canUseNativeR2Multipart) {
+      const activeMpPeer = existingForMedia.find(
+        (r) =>
+          r.variant === "video" &&
+          r.status !== "ready" &&
+          r.expiresAtMs > nowMs &&
+          (r.totalChunks ?? 1) === totalChunks &&
+          Boolean(r.r2UploadId),
+      );
+      if (activeMpPeer && activeMpPeer.r2UploadId) {
+        const baseKey = activeMpPeer.objectKey.split("#part_")[0]!;
+        r2UploadId = activeMpPeer.r2UploadId;
+        objectKey = chunkIndex === 0 ? baseKey : `${baseKey}#part_${chunkIndex}`;
+      } else {
+        const baseKey = generateObjectKey(museumId, variant);
+        const createdMp = await this.objects.createMultipartUpload!(baseKey, mimeType);
+        r2UploadId = createdMp.uploadId;
+        objectKey = chunkIndex === 0 ? baseKey : `${baseKey}#part_${chunkIndex}`;
+      }
+    }
+
     const expiresAtMs = nowMs + UPLOAD_URL_TTL_MS;
     const uploadId = generateId("upl", 12);
-    const objectKey = generateObjectKey(museumId, variant);
+    const policy = this.getEffectiveStoragePolicy();
 
-    // Atomically insert ONLY if museum still exists and `deleting_at IS NULL`!
-    const inserted = await this.repo.createMediaObjectIfMuseumActive({
-      uploadId,
-      museumId,
-      mediaId,
-      variant,
-      objectKey,
-      status: "pending",
-      mimeType,
-      sizeBytes,
-      exifStripped: false,
-      metadataSanitized: false,
-      createdAt: new Date(nowMs).toISOString(),
-      expiresAtMs,
-      chunkIndex,
-      totalChunks,
-      totalSizeBytes: totalSizeBytes ?? sizeBytes,
-    });
-    if (!inserted) {
+    // 4. ATOMIC single-statement reservation against the SHARED project-wide budget across ALL museums!
+    //    Two simultaneous uploads (same museum or different museums) can NEVER double-reserve capacity.
+    const reserveResult = await this.repo.reserveMediaUploadSlot(
+      {
+        uploadId,
+        museumId,
+        mediaId,
+        variant,
+        objectKey,
+        status: "pending",
+        mimeType,
+        sizeBytes,
+        exifStripped: false,
+        metadataSanitized: false,
+        createdAt: new Date(nowMs).toISOString(),
+        expiresAtMs,
+        chunkIndex,
+        totalChunks,
+        totalSizeBytes: totalSizeBytes ?? sizeBytes,
+        r2UploadId,
+      },
+      nowMs,
+      policy.effectiveBudgetBytes,
+    );
+
+    if (reserveResult === "museum_inactive") {
+      if (r2UploadId && chunkIndex === 0 && this.objects.abortMultipartUpload) {
+        await this.objects.abortMultipartUpload(objectKey.split("#part_")[0]!, r2UploadId).catch(() => {});
+      }
       return {
         status: 409,
         body: {
           ok: false,
           code: "MUSEUM_DELETING",
           message: "Museum is no longer active or is being deleted.",
+        },
+      };
+    }
+
+    if (reserveResult === "budget_exceeded") {
+      if (r2UploadId && this.objects.abortMultipartUpload) {
+        const hasOtherMpPeers = existingForMedia.some((r) => r.r2UploadId === r2UploadId);
+        if (!hasOtherMpPeers) {
+          await this.objects.abortMultipartUpload(objectKey.split("#part_")[0]!, r2UploadId).catch(() => {});
+        }
+      }
+      const summary = await this.buildProjectStorageSummary(museumId);
+      return {
+        status: 413,
+        body: {
+          ok: false,
+          code: "PROJECT_STORAGE_EXHAUSTED",
+          message:
+            "The shared private storage budget is full. Delete unused media or an old museum to free space.",
+          storage: summary,
         },
       };
     }
@@ -1152,6 +1554,7 @@ export class MuseumApiService {
         maxBytes,
         chunkIndex,
         totalChunks,
+        r2Multipart: Boolean(r2UploadId),
       },
     };
   }
@@ -1351,20 +1754,43 @@ export class MuseumApiService {
       };
     }
 
-    // Write strictly to THIS attempt's unique `stagingObjectKey` so a stale attempt can NEVER
-    // overwrite or corrupt a newer winning attempt's KV object!
-    try {
-      await this.objects.putObject(attemptKey, sanitized.bytes, sanitized.mimeType);
-    } catch (err) {
-      if (activeClaimId) {
-        await this.repo.releaseUploadClaim(rec.uploadId, activeClaimId);
+    // Native R2 Multipart Part Upload path (when `r2UploadId` is attached)
+    let committedObjectKey = attemptKey;
+    let uploadedPartEtag: string | null = rec.partEtag ?? null;
+    if (rec.r2UploadId && this.objects.uploadMultipartPart) {
+      const baseR2Key = rec.objectKey.split("#part_")[0]!;
+      const partNumber = (rec.chunkIndex ?? 0) + 1;
+      try {
+        const partRes = await this.objects.uploadMultipartPart(
+          baseR2Key,
+          rec.r2UploadId,
+          partNumber,
+          sanitized.bytes,
+        );
+        uploadedPartEtag = partRes.etag;
+        committedObjectKey = rec.objectKey;
+      } catch (err) {
+        if (activeClaimId) {
+          await this.repo.releaseUploadClaim(rec.uploadId, activeClaimId);
+        }
+        throw err;
       }
-      throw err;
+    } else {
+      // Write strictly to THIS attempt's unique `stagingObjectKey` so a stale attempt can NEVER
+      // overwrite or corrupt a newer winning attempt's stored object!
+      try {
+        await this.objects.putObject(attemptKey, sanitized.bytes, sanitized.mimeType);
+      } catch (err) {
+        if (activeClaimId) {
+          await this.repo.releaseUploadClaim(rec.uploadId, activeClaimId);
+        }
+        throw err;
+      }
     }
 
     const updated: MediaObjectRecord = {
       ...rec,
-      objectKey: attemptKey,
+      objectKey: committedObjectKey,
       status: "uploaded",
       mimeType: sanitized.mimeType,
       sizeBytes: sanitized.sizeBytes,
@@ -1376,24 +1802,28 @@ export class MuseumApiService {
       claimId: null,
       claimExpiresAtMs: null,
       stagingObjectKey: null,
+      partEtag: uploadedPartEtag,
     };
-    const committed = await this.repo.completeClaimedUpload(updated, activeClaimId, attemptKey);
+    const committed = await this.repo.completeClaimedUpload(updated, activeClaimId, committedObjectKey);
     if (!committed) {
       // Stale attempt lost its claim! Clean up ONLY this stale attempt's own `attemptKey`
       // without touching the winning attempt's object or metadata.
-      const nowIso = new Date(this.nowFn()).toISOString();
-      await this.repo.enqueuePendingObjectDeletions(
-        [
-          {
-            objectKey: attemptKey,
-            museumId: rec.museumId,
-            mediaId: rec.mediaId,
-            reason: "upload_claim_lost",
-          },
-        ],
-        nowIso,
-      );
-      await this.drainObjectKeys([attemptKey]);
+      if (!rec.r2UploadId) {
+        const nowIso = new Date(this.nowFn()).toISOString();
+        await this.repo.enqueuePendingObjectDeletions(
+          [
+            {
+              objectKey: attemptKey,
+              museumId: rec.museumId,
+              mediaId: rec.mediaId,
+              reason: "upload_claim_lost",
+              sizeBytes: sanitized.bytes.byteLength,
+            },
+          ],
+          nowIso,
+        );
+        await this.drainObjectKeys([attemptKey]);
+      }
       return {
         status: 409,
         body: {
@@ -1421,6 +1851,7 @@ export class MuseumApiService {
         sha256: updated.sha256,
         exifStripped: updated.exifStripped,
         metadataSanitized: updated.metadataSanitized,
+        ...(uploadedPartEtag ? { partEtag: uploadedPartEtag } : {}),
       },
     };
   }
@@ -1548,9 +1979,141 @@ export class MuseumApiService {
       }
     }
 
-    // Verify EVERY object genuinely exists in private KV BEFORE promoting ANY item to `ready`
+    // Native R2 Multipart assembly: if video parts share an active `r2UploadId` and `partEtag`,
+    // complete the R2 multipart upload into ONE native R2 object and normalize metadata cleanly.
+    const r2MultipartVideos = videoItems.filter((v) => Boolean(v.r2UploadId && v.partEtag));
+    const nonR2Items = toFinalize.filter((item) => !r2MultipartVideos.includes(item));
+
+    if (r2MultipartVideos.length > 0 && this.objects.completeMultipartUpload) {
+      const r2UploadId = r2MultipartVideos[0]!.r2UploadId!;
+      const orderedParts = [...r2MultipartVideos].sort(
+        (a, b) => (a.chunkIndex ?? 0) - (b.chunkIndex ?? 0),
+      );
+      const baseKey = orderedParts[0]!.objectKey.split("#part_")[0]!;
+      await this.objects.completeMultipartUpload(
+        baseKey,
+        r2UploadId,
+        orderedParts.map((p) => ({
+          partNumber: (p.chunkIndex ?? 0) + 1,
+          etag: p.partEtag!,
+        })),
+      );
+
+      // Verify assembled R2 object exists cleanly before promoting to `ready`
+      const assembledMeta = this.objects.headObject
+        ? await this.objects.headObject(baseKey)
+        : await this.objects.getObject(baseKey);
+      if (!assembledMeta) {
+        return {
+          status: 400,
+          body: {
+            ok: false,
+            code: "MEDIA_OBJECT_MISSING",
+            message: "Assembled multipart video missing in private R2 storage.",
+          },
+        };
+      }
+
+      const assembledTotalBytes = orderedParts.reduce((acc, p) => acc + p.sizeBytes, 0);
+      const primaryChunk = orderedParts[0]!;
+      const finalizedPrimary: MediaObjectRecord = {
+        ...primaryChunk,
+        objectKey: baseKey,
+        status: "ready",
+        sizeBytes: assembledTotalBytes,
+        totalSizeBytes: assembledTotalBytes,
+        chunkIndex: 0,
+        totalChunks: 1,
+        r2UploadId: null,
+        partEtag: null,
+      };
+      await this.repo.updateMediaObject(finalizedPrimary);
+
+      // Clear temporary continuation part rows (already assembled into single native R2 object `baseKey`,
+      // so no standalone `#part_N` object exists in storage to delete).
+      const nowIso = new Date(this.nowFn()).toISOString();
+      for (const extra of orderedParts.slice(1)) {
+        const res = await this.repo.cancelUnfinalizedUpload(extra.uploadId, museumId, nowIso);
+        if (res.enqueuedKeys.length > 0) {
+          await this.repo.markObjectDeletionsCompleted(res.enqueuedKeys);
+        }
+      }
+
+      // Also verify & promote any non-R2 sibling variants (e.g. video `poster`)
+      for (const item of nonR2Items) {
+        const exists = this.objects.headObject
+          ? await this.objects.headObject(item.objectKey)
+          : await this.objects.getObject(item.objectKey);
+        if (!exists) {
+          return {
+            status: 400,
+            body: {
+              ok: false,
+              code: "MEDIA_OBJECT_MISSING",
+              message: `Uploaded object missing in private storage for variant ${item.variant}.`,
+            },
+          };
+        }
+      }
+      const finalized: MediaObjectRecord[] = [finalizedPrimary];
+      for (const item of nonR2Items) {
+        const next: MediaObjectRecord = { ...item, status: "ready" };
+        await this.repo.updateMediaObject(next);
+        finalized.push(next);
+      }
+
+      // Prune any older superseded `ready` objects for the same `(museumId, mediaId, variant)`
+      // strictly AFTER the replacement has been verified & marked `ready`.
+      const promotedIds = new Set(finalized.map((f) => f.uploadId));
+      const promotedVariants = new Set(finalized.map((f) => f.variant));
+      const superseded = candidates.filter(
+        (c) =>
+          c.status === "ready" &&
+          promotedVariants.has(c.variant) &&
+          !promotedIds.has(c.uploadId),
+      );
+      if (superseded.length > 0) {
+        const enqueuedKeys = await this.repo.enqueueMediaDeletionByUploadIds(
+          superseded.map((s) => ({
+            uploadId: s.uploadId,
+            objectKey: s.objectKey,
+            museumId: s.museumId,
+            mediaId: s.mediaId,
+            sizeBytes: s.sizeBytes,
+          })),
+          "obsolete_media",
+          nowIso,
+        );
+        await this.drainObjectKeys(enqueuedKeys);
+      }
+
+      const storage = await this.buildProjectStorageSummary(museumId);
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          mediaId,
+          storage,
+          variants: finalized.map((f) => ({
+            variant: f.variant,
+            chunkIndex: f.chunkIndex ?? 0,
+            totalChunks: f.totalChunks ?? 1,
+            mimeType: f.mimeType,
+            sizeBytes: f.sizeBytes,
+            width: f.width,
+            height: f.height,
+            exifStripped: f.exifStripped,
+            metadataSanitized: f.metadataSanitized,
+          })),
+        },
+      };
+    }
+
+    // Verify EVERY object genuinely exists in private storage BEFORE promoting ANY item to `ready`
     for (const item of toFinalize) {
-      const stored = await this.objects.getObject(item.objectKey);
+      const stored = this.objects.headObject
+        ? await this.objects.headObject(item.objectKey)
+        : await this.objects.getObject(item.objectKey);
       if (!stored) {
         return {
           status: 400,
@@ -1570,11 +2133,39 @@ export class MuseumApiService {
       finalized.push(next);
     }
 
+    // Prune older superseded `ready` objects for the same `(museumId, mediaId, variant)`
+    // strictly AFTER the replacement has been verified & marked `ready`.
+    const promotedIds = new Set(finalized.map((f) => f.uploadId));
+    const promotedVariants = new Set(finalized.map((f) => f.variant));
+    const superseded = candidates.filter(
+      (c) =>
+        c.status === "ready" &&
+        promotedVariants.has(c.variant) &&
+        !promotedIds.has(c.uploadId),
+    );
+    if (superseded.length > 0) {
+      const nowIso = new Date(this.nowFn()).toISOString();
+      const enqueuedKeys = await this.repo.enqueueMediaDeletionByUploadIds(
+        superseded.map((s) => ({
+          uploadId: s.uploadId,
+          objectKey: s.objectKey,
+          museumId: s.museumId,
+          mediaId: s.mediaId,
+          sizeBytes: s.sizeBytes,
+        })),
+        "obsolete_media",
+        nowIso,
+      );
+      await this.drainObjectKeys(enqueuedKeys);
+    }
+
+    const storage = await this.buildProjectStorageSummary(museumId);
     return {
       status: 200,
       body: {
         ok: true,
         mediaId,
+        storage,
         variants: finalized.map((f) => ({
           variant: f.variant,
           chunkIndex: f.chunkIndex ?? 0,
@@ -2422,8 +3013,69 @@ export class MuseumApiService {
       };
     }
 
-    // Single-object path (images, voice notes, and single-chunk videos)
+    // Single-object path (images, voice notes, R2-assembled videos, and single-chunk videos)
     if ((meta.totalChunks ?? 1) <= 1) {
+      // Zero-buffer streaming path (R2 native Range streaming — avoids loading large videos into Worker RAM)
+      if (this.objects.getObjectStream && this.objects.headObject) {
+        const head = await this.objects.headObject(objectKey);
+        if (!head) {
+          return {
+            status: 404,
+            errorBody: { ok: false, code: "MEDIA_NOT_FOUND", message: "Media object missing." },
+          };
+        }
+        const totalSize = head.sizeBytes;
+        if (rangeHeader) {
+          const parsedRange = parseSingleByteRange(rangeHeader, totalSize);
+          if (!parsedRange.ok) {
+            return {
+              status: 416,
+              headers: { "Content-Range": `bytes */${totalSize}` },
+              errorBody: { ok: false, code: "RANGE_NOT_SATISFIABLE", message: "Invalid byte range." },
+            };
+          }
+          const length = parsedRange.end - parsedRange.start + 1;
+          const streamed = await this.objects.getObjectStream(objectKey, {
+            offset: parsedRange.start,
+            length,
+          });
+          if (!streamed) {
+            return {
+              status: 404,
+              errorBody: { ok: false, code: "MEDIA_NOT_FOUND", message: "Media object missing." },
+            };
+          }
+          return {
+            status: 206,
+            stream: streamed.stream,
+            mimeType: streamed.mimeType,
+            headers: {
+              "Cache-Control": "private, no-store, no-transform",
+              "Accept-Ranges": "bytes",
+              "Content-Range": `bytes ${parsedRange.start}-${parsedRange.end}/${totalSize}`,
+              "Content-Length": String(length),
+            },
+          };
+        }
+        const streamed = await this.objects.getObjectStream(objectKey);
+        if (!streamed) {
+          return {
+            status: 404,
+            errorBody: { ok: false, code: "MEDIA_NOT_FOUND", message: "Media object missing." },
+          };
+        }
+        return {
+          status: 200,
+          stream: streamed.stream,
+          mimeType: streamed.mimeType,
+          headers: {
+            "Cache-Control": "private, no-store, no-transform",
+            "Accept-Ranges": "bytes",
+            "Content-Length": String(totalSize),
+          },
+        };
+      }
+
       const stored = await this.objects.getObject(objectKey);
       if (!stored) {
         return {

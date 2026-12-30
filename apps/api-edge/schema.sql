@@ -1,4 +1,4 @@
--- Phase 5 D1 (SQLite) relational schema for Our Museum API (Free tier, $0/mo, no credit card)
+-- Our Museum D1 (SQLite) relational schema (Free tier, $0/mo, shared project storage budget)
 
 CREATE TABLE IF NOT EXISTS museums (
   id TEXT PRIMARY KEY,
@@ -31,7 +31,9 @@ CREATE TABLE IF NOT EXISTS media_objects (
   staging_object_key TEXT,
   chunk_index INTEGER NOT NULL DEFAULT 0,
   total_chunks INTEGER NOT NULL DEFAULT 1,
-  total_size_bytes INTEGER
+  total_size_bytes INTEGER,
+  r2_upload_id TEXT,
+  part_etag TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_media_museum ON media_objects (museum_id);
@@ -58,12 +60,13 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   reset_at_ms INTEGER NOT NULL
 );
 
--- Durable deletion outbox so KV deletion failures NEVER orphan private objects
+-- Durable deletion outbox so storage deletion failures NEVER orphan private objects OR falsely free budget early
 CREATE TABLE IF NOT EXISTS pending_object_deletions (
   object_key TEXT PRIMARY KEY,
   museum_id TEXT,
   media_id TEXT,
   reason TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL DEFAULT 0,
   attempts INTEGER NOT NULL DEFAULT 0,
   last_error TEXT,
   created_at TEXT NOT NULL,

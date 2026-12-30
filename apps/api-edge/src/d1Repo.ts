@@ -1,5 +1,6 @@
 import type { MediaVariantName, Museum } from "@our-museum/shared";
 import type {
+  ListedPrivateObject,
   MediaObjectRecord,
   MediaObjectStatus,
   MuseumRecord,
@@ -8,6 +9,8 @@ import type {
   ObjectDeletionReason,
   PendingObjectDeletionRecord,
   PrivateObjectStore,
+  ProjectStorageBreakdown,
+  ReserveUploadSlotResult,
   ShareLinkRecord,
   StoredPrivateObject,
 } from "../../api/src/core/ports.js";
@@ -54,6 +57,8 @@ interface MediaRow {
   chunk_index: number | null;
   total_chunks: number | null;
   total_size_bytes: number | null;
+  r2_upload_id?: string | null;
+  part_etag?: string | null;
 }
 
 interface ShareRow {
@@ -72,6 +77,7 @@ interface PendingDeletionRow {
   museum_id: string | null;
   media_id: string | null;
   reason: string;
+  size_bytes?: number | null;
   attempts: number;
   last_error: string | null;
   created_at: string;
@@ -119,6 +125,8 @@ function rowToMedia(row: MediaRow): MediaObjectRecord {
     chunkIndex: row.chunk_index ?? 0,
     totalChunks: row.total_chunks ?? 1,
     totalSizeBytes: row.total_size_bytes ?? null,
+    r2UploadId: row.r2_upload_id ?? null,
+    partEtag: row.part_etag ?? null,
   };
 }
 
@@ -141,6 +149,7 @@ function rowToPendingDeletion(row: PendingDeletionRow): PendingObjectDeletionRec
     museumId: row.museum_id,
     mediaId: row.media_id,
     reason: row.reason as ObjectDeletionReason,
+    sizeBytes: Number(row.size_bytes ?? 0),
     attempts: row.attempts,
     lastError: row.last_error,
     createdAt: row.created_at,
@@ -149,6 +158,7 @@ function rowToPendingDeletion(row: PendingDeletionRow): PendingObjectDeletionRec
 }
 
 export class KvPrivateObjectStore implements PrivateObjectStore {
+  public readonly backendKind = "kv" as const;
   private readonly kv: KVNamespace;
 
   constructor(kv: KVNamespace) {
@@ -159,18 +169,48 @@ export class KvPrivateObjectStore implements PrivateObjectStore {
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);
     await this.kv.put(key, copy.buffer, {
-      metadata: { mimeType },
+      metadata: { mimeType, sizeBytes: bytes.byteLength },
     });
   }
 
   public async getObject(key: string): Promise<StoredPrivateObject | null> {
-    const res = await this.kv.getWithMetadata<{ mimeType?: string }>(key, {
+    const res = await this.kv.getWithMetadata<{ mimeType?: string; sizeBytes?: number }>(key, {
       type: "arrayBuffer",
     });
     if (!res.value) return null;
     return {
       bytes: new Uint8Array(res.value),
       mimeType: res.metadata?.mimeType ?? "application/octet-stream",
+    };
+  }
+
+  public async headObject(key: string): Promise<{ sizeBytes: number; mimeType?: string } | null> {
+    const res = await this.kv.getWithMetadata<{ mimeType?: string; sizeBytes?: number }>(key, {
+      type: "arrayBuffer",
+    });
+    if (!res.value) return null;
+    return {
+      sizeBytes: res.metadata?.sizeBytes ?? res.value.byteLength,
+      mimeType: res.metadata?.mimeType,
+    };
+  }
+
+  public async listObjects(
+    cursor?: string,
+    limit = 1000,
+  ): Promise<{ objects: ListedPrivateObject[]; cursor?: string; truncated: boolean }> {
+    const listed = await this.kv.list<{ mimeType?: string; sizeBytes?: number }>({
+      ...(cursor ? { cursor } : {}),
+      limit: Math.max(1, Math.min(1000, limit)),
+    });
+    const nextCursor = !listed.list_complete ? listed.cursor : undefined;
+    return {
+      objects: listed.keys.map((k) => ({
+        key: k.name,
+        ...(typeof k.metadata?.sizeBytes === "number" ? { sizeBytes: k.metadata.sizeBytes } : {}),
+      })),
+      ...(nextCursor ? { cursor: nextCursor } : {}),
+      truncated: !listed.list_complete,
     };
   }
 
@@ -287,8 +327,8 @@ export class D1MuseumRepository implements MuseumRepository {
       this.db
         .prepare(
           `INSERT OR IGNORE INTO pending_object_deletions
-            (object_key, museum_id, media_id, reason, attempts, last_error, created_at, updated_at)
-           SELECT object_key, museum_id, media_id, 'delete_museum', 0, NULL, ?2, ?2
+            (object_key, museum_id, media_id, reason, size_bytes, attempts, last_error, created_at, updated_at)
+           SELECT object_key, museum_id, media_id, 'delete_museum', size_bytes, 0, NULL, ?2, ?2
            FROM media_objects
            WHERE museum_id = ?1`,
         )
@@ -296,8 +336,8 @@ export class D1MuseumRepository implements MuseumRepository {
       this.db
         .prepare(
           `INSERT OR IGNORE INTO pending_object_deletions
-            (object_key, museum_id, media_id, reason, attempts, last_error, created_at, updated_at)
-           SELECT staging_object_key, museum_id, media_id, 'delete_museum', 0, NULL, ?2, ?2
+            (object_key, museum_id, media_id, reason, size_bytes, attempts, last_error, created_at, updated_at)
+           SELECT staging_object_key, museum_id, media_id, 'delete_museum', size_bytes, 0, NULL, ?2, ?2
            FROM media_objects
            WHERE museum_id = ?1
              AND staging_object_key IS NOT NULL
@@ -338,6 +378,69 @@ export class D1MuseumRepository implements MuseumRepository {
   }
 
   /**
+   * Single-statement atomic project-wide storage reservation guarded on BOTH:
+   *  1) `museums.deleting_at IS NULL`, AND
+   *  2) `(active media_objects bytes across ALL museums + pending_object_deletions bytes + new sizeBytes) <= effectiveBudgetBytes`.
+   *
+   * Two concurrent uploads (same museum or different museums) can NEVER reserve the same remaining capacity.
+   */
+  public async reserveMediaUploadSlot(
+    record: MediaObjectRecord,
+    nowMs: number,
+    effectiveBudgetBytes: number,
+  ): Promise<ReserveUploadSlotResult> {
+    const res = await this.db
+      .prepare(
+        `INSERT INTO media_objects
+          (upload_id, museum_id, media_id, variant, object_key, status, mime_type, size_bytes,
+           width, height, sha256, exif_stripped, metadata_sanitized, created_at, expires_at_ms,
+           claim_expires_at_ms, claim_id, staging_object_key, chunk_index, total_chunks, total_size_bytes,
+           r2_upload_id, part_etag)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23
+         WHERE EXISTS (
+           SELECT 1 FROM museums WHERE id = ?2 AND deleting_at IS NULL
+         )
+         AND (
+           COALESCE((SELECT SUM(size_bytes) FROM media_objects WHERE status = 'ready' OR expires_at_ms > ?24), 0)
+           + COALESCE((SELECT SUM(size_bytes) FROM pending_object_deletions), 0)
+           + ?8
+         ) <= ?25`,
+      )
+      .bind(
+        record.uploadId,
+        record.museumId,
+        record.mediaId,
+        record.variant,
+        record.objectKey,
+        record.status,
+        record.mimeType,
+        record.sizeBytes,
+        record.width ?? null,
+        record.height ?? null,
+        record.sha256 ?? null,
+        record.exifStripped ? 1 : 0,
+        record.metadataSanitized ? 1 : 0,
+        record.createdAt,
+        record.expiresAtMs,
+        record.claimExpiresAtMs ?? null,
+        record.claimId ?? null,
+        record.stagingObjectKey ?? null,
+        record.chunkIndex ?? 0,
+        record.totalChunks ?? 1,
+        record.totalSizeBytes ?? null,
+        record.r2UploadId ?? null,
+        record.partEtag ?? null,
+        nowMs,
+        effectiveBudgetBytes,
+      )
+      .run();
+
+    if ((res.meta?.changes ?? 0) > 0) return "reserved";
+    const activeMuseum = await this.getMuseum(record.museumId);
+    return activeMuseum ? "budget_exceeded" : "museum_inactive";
+  }
+
+  /**
    * Single-statement atomic `INSERT ... SELECT` guarded on `museums.deleting_at IS NULL`.
    * Cannot create an orphan media row if `beginMuseumDeletionCascade()` runs concurrently.
    */
@@ -347,8 +450,9 @@ export class D1MuseumRepository implements MuseumRepository {
         `INSERT INTO media_objects
           (upload_id, museum_id, media_id, variant, object_key, status, mime_type, size_bytes,
            width, height, sha256, exif_stripped, metadata_sanitized, created_at, expires_at_ms,
-           claim_expires_at_ms, claim_id, staging_object_key, chunk_index, total_chunks, total_size_bytes)
-         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21
+           claim_expires_at_ms, claim_id, staging_object_key, chunk_index, total_chunks, total_size_bytes,
+           r2_upload_id, part_etag)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23
          WHERE EXISTS (
            SELECT 1 FROM museums WHERE id = ?2 AND deleting_at IS NULL
          )`,
@@ -375,6 +479,8 @@ export class D1MuseumRepository implements MuseumRepository {
         record.chunkIndex ?? 0,
         record.totalChunks ?? 1,
         record.totalSizeBytes ?? null,
+        record.r2UploadId ?? null,
+        record.partEtag ?? null,
       )
       .run();
     return (res.meta?.changes ?? 0) > 0;
@@ -386,8 +492,9 @@ export class D1MuseumRepository implements MuseumRepository {
         `INSERT INTO media_objects
           (upload_id, museum_id, media_id, variant, object_key, status, mime_type, size_bytes,
            width, height, sha256, exif_stripped, metadata_sanitized, created_at, expires_at_ms,
-           claim_expires_at_ms, claim_id, staging_object_key, chunk_index, total_chunks, total_size_bytes)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)`,
+           claim_expires_at_ms, claim_id, staging_object_key, chunk_index, total_chunks, total_size_bytes,
+           r2_upload_id, part_etag)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)`,
       )
       .bind(
         record.uploadId,
@@ -411,6 +518,8 @@ export class D1MuseumRepository implements MuseumRepository {
         record.chunkIndex ?? 0,
         record.totalChunks ?? 1,
         record.totalSizeBytes ?? null,
+        record.r2UploadId ?? null,
+        record.partEtag ?? null,
       )
       .run();
   }
@@ -457,13 +566,135 @@ export class D1MuseumRepository implements MuseumRepository {
   public async sumActiveMuseumMediaBytes(museumId: string, nowMs: number): Promise<number> {
     const row = await this.db
       .prepare(
-        `SELECT COALESCE(SUM(size_bytes), 0) as total
-         FROM media_objects
-         WHERE museum_id = ?1 AND (status = 'ready' OR expires_at_ms > ?2)`,
+        `SELECT
+           COALESCE((SELECT SUM(size_bytes) FROM media_objects WHERE museum_id = ?1 AND (status = 'ready' OR expires_at_ms > ?2)), 0)
+           + COALESCE((SELECT SUM(size_bytes) FROM pending_object_deletions WHERE museum_id = ?1), 0)
+           AS total`,
       )
       .bind(museumId, nowMs)
       .first<{ total: number }>();
     return Number(row?.total ?? 0);
+  }
+
+  public async getProjectStorageBreakdown(
+    nowMs: number,
+    museumId?: string,
+  ): Promise<ProjectStorageBreakdown> {
+    const projRow = await this.db
+      .prepare(
+        `SELECT
+           COALESCE((SELECT SUM(size_bytes) FROM media_objects WHERE status = 'ready'), 0) AS stored_bytes,
+           COALESCE((SELECT SUM(size_bytes) FROM media_objects WHERE status != 'ready' AND expires_at_ms > ?1), 0) AS pending_bytes,
+           COALESCE((SELECT SUM(size_bytes) FROM pending_object_deletions), 0) AS pending_del_bytes,
+           COALESCE((SELECT COUNT(*) FROM museums WHERE deleting_at IS NULL), 0) AS museum_count`,
+      )
+      .bind(nowMs)
+      .first<{
+        stored_bytes: number;
+        pending_bytes: number;
+        pending_del_bytes: number;
+        museum_count: number;
+      }>();
+
+    const projectStoredBytes = Number(projRow?.stored_bytes ?? 0);
+    const projectPendingBytes = Number(projRow?.pending_bytes ?? 0);
+    const projectPendingDeletionBytes = Number(projRow?.pending_del_bytes ?? 0);
+    const projectUsedBytes =
+      projectStoredBytes + projectPendingBytes + projectPendingDeletionBytes;
+    const museumCount = Number(projRow?.museum_count ?? 0);
+
+    if (museumId !== undefined) {
+      const museumUsedBytes = await this.sumActiveMuseumMediaBytes(museumId, nowMs);
+      return {
+        projectStoredBytes,
+        projectPendingBytes,
+        projectPendingDeletionBytes,
+        projectUsedBytes,
+        museumCount,
+        museumUsedBytes,
+      };
+    }
+
+    return {
+      projectStoredBytes,
+      projectPendingBytes,
+      projectPendingDeletionBytes,
+      projectUsedBytes,
+      museumCount,
+    };
+  }
+
+  public async listAllTrackedObjectKeys(): Promise<Set<string>> {
+    const [mediaRes, delRes] = await Promise.all([
+      this.db
+        .prepare(`SELECT object_key, staging_object_key FROM media_objects`)
+        .all<{ object_key: string; staging_object_key: string | null }>(),
+      this.db
+        .prepare(`SELECT object_key FROM pending_object_deletions`)
+        .all<{ object_key: string }>(),
+    ]);
+    const keys = new Set<string>();
+    for (const r of mediaRes.results ?? []) {
+      keys.add(r.object_key);
+      if (r.staging_object_key) keys.add(r.staging_object_key);
+    }
+    for (const r of delRes.results ?? []) {
+      keys.add(r.object_key);
+    }
+    return keys;
+  }
+
+  public async cancelUnfinalizedUpload(
+    uploadId: string,
+    museumId: string,
+    nowIso: string,
+  ): Promise<{ cancelled: boolean; enqueuedKeys: string[]; r2UploadId: string | null }> {
+    const existing = await this.getMediaObjectByUploadId(uploadId);
+    if (!existing || existing.museumId !== museumId || existing.status === "ready") {
+      return { cancelled: false, enqueuedKeys: [], r2UploadId: null };
+    }
+    const enqueuedKeys: string[] = [];
+    const stmts: D1PreparedStatement[] = [];
+    if (existing.status === "uploaded" || existing.status === "uploading") {
+      stmts.push(
+        this.db
+          .prepare(
+            `INSERT OR IGNORE INTO pending_object_deletions
+              (object_key, museum_id, media_id, reason, size_bytes, attempts, last_error, created_at, updated_at)
+             SELECT object_key, museum_id, media_id, 'cancelled_upload', size_bytes, 0, NULL, ?3, ?3
+             FROM media_objects
+             WHERE upload_id = ?1 AND museum_id = ?2 AND status != 'ready'`,
+          )
+          .bind(uploadId, museumId, nowIso),
+        this.db
+          .prepare(
+            `INSERT OR IGNORE INTO pending_object_deletions
+              (object_key, museum_id, media_id, reason, size_bytes, attempts, last_error, created_at, updated_at)
+             SELECT staging_object_key, museum_id, media_id, 'cancelled_upload', size_bytes, 0, NULL, ?3, ?3
+             FROM media_objects
+             WHERE upload_id = ?1 AND museum_id = ?2 AND status != 'ready'
+               AND staging_object_key IS NOT NULL AND staging_object_key != object_key`,
+          )
+          .bind(uploadId, museumId, nowIso),
+      );
+      enqueuedKeys.push(existing.objectKey);
+      if (existing.stagingObjectKey && existing.stagingObjectKey !== existing.objectKey) {
+        enqueuedKeys.push(existing.stagingObjectKey);
+      }
+    }
+    stmts.push(
+      this.db
+        .prepare(`DELETE FROM media_objects WHERE upload_id = ?1 AND museum_id = ?2 AND status != 'ready'`)
+        .bind(uploadId, museumId),
+    );
+    const results = await this.db.batch(stmts);
+    const delResult = results[results.length - 1];
+    const cancelled = (delResult?.meta?.changes ?? 0) > 0;
+    return {
+      cancelled,
+      enqueuedKeys: cancelled ? enqueuedKeys : [],
+      r2UploadId: cancelled ? (existing.r2UploadId ?? null) : null,
+    };
   }
 
   public async updateMediaObject(record: MediaObjectRecord): Promise<void> {
@@ -472,7 +703,9 @@ export class D1MuseumRepository implements MuseumRepository {
         `UPDATE media_objects
          SET status = ?2, mime_type = ?3, size_bytes = ?4, width = ?5, height = ?6,
              sha256 = ?7, exif_stripped = ?8, metadata_sanitized = ?9,
-             claim_expires_at_ms = ?10, claim_id = ?11, staging_object_key = ?12
+             claim_expires_at_ms = ?10, claim_id = ?11, staging_object_key = ?12,
+             r2_upload_id = ?13, part_etag = ?14,
+             object_key = ?15, chunk_index = ?16, total_chunks = ?17, total_size_bytes = ?18
          WHERE upload_id = ?1`,
       )
       .bind(
@@ -488,6 +721,12 @@ export class D1MuseumRepository implements MuseumRepository {
         record.claimExpiresAtMs ?? null,
         record.claimId ?? null,
         record.stagingObjectKey ?? null,
+        record.r2UploadId ?? null,
+        record.partEtag ?? null,
+        record.objectKey,
+        record.chunkIndex ?? 0,
+        record.totalChunks ?? 1,
+        record.totalSizeBytes ?? null,
       )
       .run();
   }
@@ -513,8 +752,8 @@ export class D1MuseumRepository implements MuseumRepository {
       this.db
         .prepare(
           `INSERT OR IGNORE INTO pending_object_deletions
-            (object_key, museum_id, media_id, reason, attempts, last_error, created_at, updated_at)
-           SELECT staging_object_key, museum_id, media_id, 'superseded_staging', 0, NULL, ?5, ?5
+            (object_key, museum_id, media_id, reason, size_bytes, attempts, last_error, created_at, updated_at)
+           SELECT staging_object_key, museum_id, media_id, 'superseded_staging', size_bytes, 0, NULL, ?5, ?5
            FROM media_objects
            WHERE upload_id = ?1
              AND museum_id = ?2
@@ -607,6 +846,7 @@ export class D1MuseumRepository implements MuseumRepository {
              sha256 = ?6,
              exif_stripped = ?7,
              metadata_sanitized = ?8,
+             part_etag = ?11,
              claim_id = NULL,
              claim_expires_at_ms = NULL,
              staging_object_key = NULL
@@ -623,6 +863,7 @@ export class D1MuseumRepository implements MuseumRepository {
         record.metadataSanitized ? 1 : 0,
         finalObjectKey,
         claimId,
+        record.partEtag ?? null,
       )
       .run();
     return (res.meta?.changes ?? 0) > 0;
@@ -640,8 +881,8 @@ export class D1MuseumRepository implements MuseumRepository {
       this.db
         .prepare(
           `INSERT OR IGNORE INTO pending_object_deletions
-            (object_key, museum_id, media_id, reason, attempts, last_error, created_at, updated_at)
-           SELECT object_key, museum_id, media_id, 'delete_media', 0, NULL, ?3, ?3
+            (object_key, museum_id, media_id, reason, size_bytes, attempts, last_error, created_at, updated_at)
+           SELECT object_key, museum_id, media_id, 'delete_media', size_bytes, 0, NULL, ?3, ?3
            FROM media_objects
            WHERE museum_id = ?1 AND media_id = ?2`,
         )
@@ -649,8 +890,8 @@ export class D1MuseumRepository implements MuseumRepository {
       this.db
         .prepare(
           `INSERT OR IGNORE INTO pending_object_deletions
-            (object_key, museum_id, media_id, reason, attempts, last_error, created_at, updated_at)
-           SELECT staging_object_key, museum_id, media_id, 'delete_media', 0, NULL, ?3, ?3
+            (object_key, museum_id, media_id, reason, size_bytes, attempts, last_error, created_at, updated_at)
+           SELECT staging_object_key, museum_id, media_id, 'delete_media', size_bytes, 0, NULL, ?3, ?3
            FROM media_objects
            WHERE museum_id = ?1
              AND media_id = ?2
@@ -665,7 +906,13 @@ export class D1MuseumRepository implements MuseumRepository {
   }
 
   public async enqueueMediaDeletionByUploadIds(
-    items: Array<{ uploadId: string; objectKey: string; museumId: string; mediaId: string }>,
+    items: Array<{
+      uploadId: string;
+      objectKey: string;
+      museumId: string;
+      mediaId: string;
+      sizeBytes?: number;
+    }>,
     reason: ObjectDeletionReason,
     nowIso: string,
   ): Promise<string[]> {
@@ -677,18 +924,18 @@ export class D1MuseumRepository implements MuseumRepository {
         this.db
           .prepare(
             `INSERT OR IGNORE INTO pending_object_deletions
-              (object_key, museum_id, media_id, reason, attempts, last_error, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, 0, NULL, ?5, ?5)`,
+              (object_key, museum_id, media_id, reason, size_bytes, attempts, last_error, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, 0, NULL, ?6, ?6)`,
           )
-          .bind(item.objectKey, item.museumId, item.mediaId, reason, nowIso),
+          .bind(item.objectKey, item.museumId, item.mediaId, reason, item.sizeBytes ?? 0, nowIso),
       );
       const placeholders = slice.map((_, idx) => `?${idx + 1}`).join(", ");
       stmts.push(
         this.db
           .prepare(
             `INSERT OR IGNORE INTO pending_object_deletions
-              (object_key, museum_id, media_id, reason, attempts, last_error, created_at, updated_at)
-             SELECT staging_object_key, museum_id, media_id, ?${slice.length + 1}, 0, NULL, ?${slice.length + 2}, ?${slice.length + 2}
+              (object_key, museum_id, media_id, reason, size_bytes, attempts, last_error, created_at, updated_at)
+             SELECT staging_object_key, museum_id, media_id, ?${slice.length + 1}, size_bytes, 0, NULL, ?${slice.length + 2}, ?${slice.length + 2}
              FROM media_objects
              WHERE upload_id IN (${placeholders})
                AND staging_object_key IS NOT NULL
@@ -706,6 +953,29 @@ export class D1MuseumRepository implements MuseumRepository {
     return items.map((i) => i.objectKey);
   }
 
+  public async listExpiredR2Multiparts(
+    nowMs: number,
+    batchSize = 100,
+  ): Promise<Array<{ objectKey: string; r2UploadId: string }>> {
+    const limit = Math.max(1, Math.min(200, Math.floor(batchSize)));
+    const rows = await this.db
+      .prepare(
+        `SELECT object_key, r2_upload_id
+         FROM media_objects
+         WHERE status != 'ready' AND expires_at_ms <= ?1 AND r2_upload_id IS NOT NULL
+         ORDER BY expires_at_ms ASC, upload_id ASC
+         LIMIT ?2`,
+      )
+      .bind(nowMs, limit)
+      .all<Record<string, unknown>>();
+    return (rows.results ?? [])
+      .filter((r) => typeof r.r2_upload_id === "string" && r.r2_upload_id.length > 0)
+      .map((r) => ({
+        objectKey: String(r.object_key),
+        r2UploadId: String(r.r2_upload_id),
+      }));
+  }
+
   /**
    * Zero-pre-SELECT atomic batched enqueue of expired unfinalized uploads inside ONE D1 transaction.
    * Both `INSERT`s and `DELETE` target the exact same deterministic `LIMIT ?` batch.
@@ -720,8 +990,10 @@ export class D1MuseumRepository implements MuseumRepository {
       this.db
         .prepare(
           `INSERT OR IGNORE INTO pending_object_deletions
-            (object_key, museum_id, media_id, reason, attempts, last_error, created_at, updated_at)
-           SELECT object_key, museum_id, media_id, 'expired_upload', 0, NULL, ?3, ?3
+            (object_key, museum_id, media_id, reason, size_bytes, attempts, last_error, created_at, updated_at)
+           SELECT object_key, museum_id, media_id, 'expired_upload',
+                  CASE WHEN status = 'pending' THEN 0 ELSE size_bytes END,
+                  0, NULL, ?3, ?3
            FROM media_objects
            WHERE upload_id IN (
              SELECT upload_id FROM media_objects
@@ -734,8 +1006,8 @@ export class D1MuseumRepository implements MuseumRepository {
       this.db
         .prepare(
           `INSERT OR IGNORE INTO pending_object_deletions
-            (object_key, museum_id, media_id, reason, attempts, last_error, created_at, updated_at)
-           SELECT staging_object_key, museum_id, media_id, 'expired_upload', 0, NULL, ?3, ?3
+            (object_key, museum_id, media_id, reason, size_bytes, attempts, last_error, created_at, updated_at)
+           SELECT staging_object_key, museum_id, media_id, 'expired_upload', size_bytes, 0, NULL, ?3, ?3
            FROM media_objects
            WHERE upload_id IN (
              SELECT upload_id FROM media_objects
@@ -768,6 +1040,7 @@ export class D1MuseumRepository implements MuseumRepository {
       museumId: string | null;
       mediaId: string | null;
       reason: ObjectDeletionReason;
+      sizeBytes?: number;
     }>,
     nowIso: string,
   ): Promise<void> {
@@ -776,10 +1049,10 @@ export class D1MuseumRepository implements MuseumRepository {
       this.db
         .prepare(
           `INSERT OR IGNORE INTO pending_object_deletions
-            (object_key, museum_id, media_id, reason, attempts, last_error, created_at, updated_at)
-           VALUES (?1, ?2, ?3, ?4, 0, NULL, ?5, ?5)`,
+            (object_key, museum_id, media_id, reason, size_bytes, attempts, last_error, created_at, updated_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, 0, NULL, ?6, ?6)`,
         )
-        .bind(item.objectKey, item.museumId, item.mediaId, item.reason, nowIso),
+        .bind(item.objectKey, item.museumId, item.mediaId, item.reason, item.sizeBytes ?? 0, nowIso),
     );
     await this.db.batch(stmts);
   }

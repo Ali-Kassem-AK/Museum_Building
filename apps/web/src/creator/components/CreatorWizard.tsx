@@ -849,7 +849,11 @@ export function CreatorWizard() {
                   remotePublish={publish.remotePublish}
                   publishState={publish.publishState}
                   publishCount={publish.publishCount}
+                  storageSummary={publish.storageSummary}
+                  storageLoading={publish.storageLoading}
+                  onRefreshStorage={() => void publish.refreshStorageSummary()}
                   onPublishShare={(opts) => void publish.handlePublishShare(opts)}
+                  onCancelPublish={publish.handleCancelPublish}
                   onStopSharing={() => void publish.handleStopSharing()}
                   onDeleteEverything={() => void publish.handleDeleteEverything()}
                   photoAiConsent={draft.photoAiConsent}
