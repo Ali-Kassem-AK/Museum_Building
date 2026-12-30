@@ -1,40 +1,80 @@
 /**
- * Centralized Phase 4/5 media size limits, chunked video constants, storage quotas,
- * and cross-browser supported format/codec policy.
+ * Centralized media size limits, resumable multipart/chunked upload constants,
+ * project-wide shared storage budget policy, and cross-browser codec policy.
  *
  * Single source of truth imported by:
- * - `apps/web` (Creator file validation, mediaProcessor, museumApiClient, error copy)
- * - `apps/api` (UploadUrlRequestSchema, mediaSanitizer, MuseumApiService)
- * - `apps/api-edge` (Cloudflare Worker streaming caps, D1 quota & chunk persistence)
+ * - `apps/web` (Creator file validation, mediaProcessor, museumApiClient, Storage Panel)
+ * - `apps/api` (UploadUrlRequestSchema, mediaSanitizer, MuseumApiService, StorageBudget)
+ * - `apps/api-edge` (Cloudflare Worker R2/KV adapters, streaming caps, D1 atomic reservations)
  *
- * Free-tier alignment ($0/month, no credit card):
- * - Cloudflare KV Free hard per-value cap = 25 MiB; total free namespace storage = 1 GB.
- * - Every single stored KV value is strictly <= 20 MiB (`MAX_SINGLE_KV_OBJECT_BYTES`).
- * - Videos > 10 MiB are stored as ordered 10 MiB chunks (up to 15 chunks = 150 MiB max),
- *   so Worker RAM (~128 MiB) only buffers one 10 MiB chunk at a time during upload or streaming.
+ * Storage architecture ($0/month strict, zero paid overages, zero credit-card surprise):
+ * - Requested project-wide shared storage target across ALL museums:
+ *     `PROJECT_STORAGE_TARGET_BYTES = 9,500,000,000` bytes (9.5 GB).
+ * - There is NO arbitrary 500 MB per-museum restriction. A single museum may use up to the
+ *   entire available shared project budget when other museums are not using it.
+ * - The authoritative backend computes the live effective storage ceiling dynamically as:
+ *     `min(min(configuredTargetBytes, 9.5 GB), max(0, backendFreeAllowance - otherAccountUsage - safetyHeadroom))`
+ *   so the application NEVER exceeds either the requested 9.5 GB project cap OR the active
+ *   backend's safely available free-tier capacity (10 GB-month on Cloudflare R2 Standard Free
+ *   -> 9.5 GB effective with 0.5 GB headroom; 1 GB on Cloudflare Workers KV Free when R2 is
+ *   not enabled -> 950 MB effective with 50 MB headroom).
  */
 
 export const MIB = 1024 * 1024;
+export const MB_DECIMAL = 1_000_000;
+export const GB_DECIMAL = 1_000_000_000;
 
 export type MediaVariantName = "thumb" | "large" | "master" | "poster" | "video" | "voice";
+export type StorageBackendKind = "r2" | "kv" | "memory";
 
-/** Strict safety margin below Cloudflare KV Free 25 MiB per-value cap. */
+/**
+ * Exact requested project-wide shared storage target across ALL museums: 9.5 GB (9,500,000,000 bytes).
+ * Hard ceiling: configuration may lower this target, never silently raise it above 9.5 GB.
+ */
+export const PROJECT_STORAGE_TARGET_BYTES = 9_500_000_000;
+
+/** Official Cloudflare R2 always-free Standard storage allowance: 10 GB-month. */
+export const R2_FREE_ALLOWANCE_BYTES = 10_000_000_000;
+/** Default R2 safety headroom (~0.5 GB) keeping account usage below the 10 GB free ceiling. */
+export const R2_DEFAULT_SAFETY_HEADROOM_BYTES = 500_000_000;
+
+/** Official Cloudflare Workers KV Free account-wide storage allowance: 1 GB. */
+export const KV_FREE_ALLOWANCE_BYTES = 1_000_000_000;
+/** Default KV safety headroom (50 MB = 5%) keeping account usage safely below the 1 GB free ceiling. */
+export const KV_DEFAULT_SAFETY_HEADROOM_BYTES = 50_000_000;
+
+/** Strict safety margin below Cloudflare KV Free 25 MiB per-value cap (also safe inside Worker 128 MiB RAM). */
 export const MAX_SINGLE_KV_OBJECT_BYTES = 20 * MIB;
 
-/** Chunk size for multi-chunk private video uploads & streaming (10 MiB). */
+/** Cloudflare R2 minimum multipart part size (5 MiB) for all non-final parts. */
+export const R2_MIN_MULTIPART_PART_BYTES = 5 * MIB;
+/** Cloudflare R2 maximum parts per multipart upload (official limit: 10,000). */
+export const R2_MAX_MULTIPART_PARTS = 10_000;
+
+/**
+ * Resumable multipart / chunk size for large video uploads & Range streaming (10 MiB).
+ * Satisfies EVERY platform constraint simultaneously:
+ * - >= 5 MiB Cloudflare R2 minimum multipart part size
+ * - <= 25 MiB Cloudflare KV per-value cap (when KV fallback is active)
+ * - <= 100 MiB Cloudflare Workers Free request body limit
+ * - Small 10 MiB RAM footprint on weak smartphones and 128 MiB Workers
+ */
 export const VIDEO_CHUNK_BYTES = 10 * MIB;
 
-/** Maximum total size of a single video file across all chunks (150 MiB = 15 × 10 MiB). */
-export const MAX_VIDEO_TOTAL_BYTES = 150 * MIB;
+/**
+ * Maximum total size of a single video file across resumable 10 MiB parts (500 MiB = 50 × 10 MiB).
+ * Individual museum total storage is bounded ONLY by the shared project storage budget (no 500 MB cap).
+ */
+export const MAX_VIDEO_TOTAL_BYTES = 500 * MIB;
 
-/** Maximum number of chunks permitted for a single video item. */
-export const MAX_VIDEO_CHUNKS = Math.ceil(MAX_VIDEO_TOTAL_BYTES / VIDEO_CHUNK_BYTES); // 15
+/** Maximum number of resumable parts permitted for a single video item (50 << R2's 10,000 limit). */
+export const MAX_VIDEO_CHUNKS = Math.ceil(MAX_VIDEO_TOTAL_BYTES / VIDEO_CHUNK_BYTES); // 50
 
-/** Maximum video duration in seconds (3 minutes). */
-export const MAX_VIDEO_DURATION_SEC = 180;
+/** Maximum video duration in seconds (10 minutes). */
+export const MAX_VIDEO_DURATION_SEC = 600;
 
-/** Maximum original image file size accepted from the user's device before 1K compression. */
-export const MAX_ORIGINAL_IMAGE_BYTES = 25 * MIB;
+/** Maximum original image file size accepted from the user's device before client rendition processing. */
+export const MAX_ORIGINAL_IMAGE_BYTES = 30 * MIB;
 
 /** Minimum/maximum image pixel dimensions. */
 export const MIN_IMAGE_DIM_PX = 32;
@@ -49,13 +89,13 @@ export const RENDITION_MASTER_MAX_DIM = 4096;
 export const RENDITION_MASTER_MAX_PIXELS = 16_777_216; // 4096 × 4096
 
 /**
- * Authoritative per-variant maximum size for a SINGLE uploaded object/chunk.
+ * Authoritative per-variant maximum size for a SINGLE uploaded object/part.
  * - `thumb` / `poster`: 2 MiB
  * - `voice`: 5 MiB
- * - `large` (2K high-detail wall display image): 20 MiB (safe single-KV-object maximum)
+ * - `large` (2K high-detail wall display image): 20 MiB
  * - `master` (up to 4K sanitized private master for close inspection): 20 MiB
- * - `video` (single-object upload): 20 MiB; chunked uploads enforce `VIDEO_CHUNK_BYTES` (10 MiB) per chunk
- *   up to `MAX_VIDEO_TOTAL_BYTES` (150 MiB) total.
+ * - `video` (single-object upload): 20 MiB; resumable multipart/chunked uploads enforce
+ *   `VIDEO_CHUNK_BYTES` (10 MiB) per part up to `MAX_VIDEO_TOTAL_BYTES` (500 MiB) total.
  */
 export const VARIANT_MAX_BYTES: Readonly<Record<MediaVariantName, number>> = {
   thumb: 2 * MIB,
@@ -66,11 +106,140 @@ export const VARIANT_MAX_BYTES: Readonly<Record<MediaVariantName, number>> = {
   video: MAX_SINGLE_KV_OBJECT_BYTES,
 };
 
+export interface StorageBudgetPolicyInput {
+  backend: StorageBackendKind;
+  /** Desired project-wide shared budget (defaults to 9,500,000,000 B; hard-clamped <= 9.5 GB). */
+  requestedTargetBytes?: number;
+  /** Account-wide free allowance for the active backend (10 GB R2 / 1 GB KV). */
+  accountFreeAllowanceBytes?: number;
+  /** Verified usage outside Our Museum's tracked D1 objects (other buckets/namespaces/orphans). */
+  otherAccountUsageBytes?: number;
+  /** Safety headroom reserved below the free allowance to prevent paid overages. */
+  safetyHeadroomBytes?: number;
+  /** Optional explicit human explanation when backend free allowance clamps below requested target. */
+  clampedReason?: string | null;
+}
+
+export interface EffectiveStorageBudgetPolicy {
+  backend: StorageBackendKind;
+  requestedTargetBytes: number;
+  accountFreeAllowanceBytes: number;
+  otherAccountUsageBytes: number;
+  safetyHeadroomBytes: number;
+  safeAvailableFreeBytes: number;
+  effectiveBudgetBytes: number;
+  clampedByFreeTier: boolean;
+  clampedReason: string | null;
+}
+
+export interface ProjectStorageSummary {
+  backend: StorageBackendKind;
+  requestedTargetBytes: number;
+  accountFreeAllowanceBytes: number;
+  otherAccountUsageBytes: number;
+  safetyHeadroomBytes: number;
+  safeAvailableFreeBytes: number;
+  effectiveBudgetBytes: number;
+  clampedByFreeTier: boolean;
+  clampedReason: string | null;
+  /** Ready stored bytes across ALL museums in Our Museum. */
+  projectStoredBytes: number;
+  /** Active non-expired upload reservations across ALL museums. */
+  projectPendingBytes: number;
+  /** Bytes still awaiting physical deletion in storage (not freed until actually deleted). */
+  projectPendingDeletionBytes: number;
+  /** Total committed + reserved + pending-deletion bytes across ALL museums. */
+  projectUsedBytes: number;
+  /** Remaining available bytes in the shared project pool (`max(0, effectiveBudgetBytes - projectUsedBytes)`). */
+  projectRemainingBytes: number;
+  /** Total active museums currently holding media or metadata. */
+  museumCount: number;
+  /** Stored + reserved bytes for the queried museum (when museumId is specified). */
+  museumUsedBytes?: number;
+  /** Stored + reserved bytes used by all OTHER museums (`projectUsedBytes - museumUsedBytes`). */
+  otherMuseumsUsedBytes?: number;
+  /** Last reconciliation orphan counters (if available). */
+  orphanObjectCount?: number;
+  orphanBytes?: number;
+}
+
+function clampNonNegativeInt(value: number | undefined, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    return fallback;
+  }
+  return Math.floor(value);
+}
+
 /**
- * Total remote private storage quota per museum (500 MiB).
- * Keeps individual museums safely within Cloudflare KV Free's 1 GB namespace allowance.
+ * Computes the authoritative effective project-wide storage ceiling without ever exceeding:
+ *  1) `PROJECT_STORAGE_TARGET_BYTES` (9,500,000,000 bytes = 9.5 GB), OR
+ *  2) The safely available free allowance of the active backend after subtracting other
+ *     account usage and safety headroom.
  */
-export const MAX_MUSEUM_STORAGE_BYTES = 500 * MIB;
+export function resolveEffectiveStoragePolicy(
+  input: StorageBudgetPolicyInput,
+): EffectiveStorageBudgetPolicy {
+  const defaultFreeAllowance =
+    input.backend === "kv" ? KV_FREE_ALLOWANCE_BYTES : R2_FREE_ALLOWANCE_BYTES;
+  const defaultHeadroom =
+    input.backend === "kv"
+      ? KV_DEFAULT_SAFETY_HEADROOM_BYTES
+      : R2_DEFAULT_SAFETY_HEADROOM_BYTES;
+
+  const requestedTargetBytes = Math.min(
+    PROJECT_STORAGE_TARGET_BYTES,
+    clampNonNegativeInt(input.requestedTargetBytes, PROJECT_STORAGE_TARGET_BYTES),
+  );
+  const accountFreeAllowanceBytes = clampNonNegativeInt(
+    input.accountFreeAllowanceBytes,
+    defaultFreeAllowance,
+  );
+  const otherAccountUsageBytes = clampNonNegativeInt(input.otherAccountUsageBytes, 0);
+  const safetyHeadroomBytes = clampNonNegativeInt(input.safetyHeadroomBytes, defaultHeadroom);
+
+  const safeAvailableFreeBytes = Math.max(
+    0,
+    accountFreeAllowanceBytes - otherAccountUsageBytes - safetyHeadroomBytes,
+  );
+  const effectiveBudgetBytes = Math.min(requestedTargetBytes, safeAvailableFreeBytes);
+  const clampedByFreeTier = effectiveBudgetBytes < requestedTargetBytes;
+
+  let clampedReason = input.clampedReason ?? null;
+  if (clampedByFreeTier && !clampedReason) {
+    if (input.backend === "kv") {
+      clampedReason =
+        "Cloudflare R2 is not enabled on this account; active free storage backend is Workers KV Free (1.0 GB free allowance minus safety headroom).";
+    } else if (otherAccountUsageBytes > 0) {
+      clampedReason =
+        "Effective storage budget is reduced to preserve free-tier headroom alongside other account storage usage.";
+    } else {
+      clampedReason =
+        "Effective storage budget is capped to remain safely within the active account free storage allowance.";
+    }
+  }
+
+  return {
+    backend: input.backend,
+    requestedTargetBytes,
+    accountFreeAllowanceBytes,
+    otherAccountUsageBytes,
+    safetyHeadroomBytes,
+    safeAvailableFreeBytes,
+    effectiveBudgetBytes,
+    clampedByFreeTier,
+    clampedReason,
+  };
+}
+
+/**
+ * Parses an optional integer byte string from environment variables (`wrangler.jsonc` / `process.env`).
+ */
+export function parseOptionalByteEnv(raw: string | undefined): number | undefined {
+  if (!raw || !raw.trim()) return undefined;
+  const parsed = Number(raw.trim());
+  if (!Number.isFinite(parsed) || parsed < 0) return undefined;
+  return Math.floor(parsed);
+}
 
 /** Supported image MIME types for Creator selection (re-encoded to sanitized WebP/JPEG/PNG on client). */
 export const SUPPORTED_IMAGE_INPUT_MIMES = [
@@ -86,10 +255,7 @@ export const SUPPORTED_IMAGE_INPUT_MIMES = [
  * Formats decoded opportunistically when the user's browser natively supports them (e.g., HEIC/HEIF on Safari/iOS).
  * Browsers that cannot decode them receive a clear, honest unsupported-format message.
  */
-export const OPTIONAL_DECODE_IMAGE_MIMES = [
-  "image/heic",
-  "image/heif",
-] as const;
+export const OPTIONAL_DECODE_IMAGE_MIMES = ["image/heic", "image/heif"] as const;
 
 /**
  * Cross-browser supported video MIME types:
@@ -104,4 +270,26 @@ export const SUPPORTED_VIDEO_MIMES = ["video/mp4", "video/webm"] as const;
 export function formatMiB(bytes: number): string {
   const mib = bytes / MIB;
   return Number.isInteger(mib) ? `${mib} MB` : `${mib.toFixed(1)} MB`;
+}
+
+/**
+ * Formats byte counts in clean SI units (`B`, `KB`, `MB`, `GB`) so `9,500,000,000` bytes
+ * renders accurately as `9.5 GB` and `950,000,000` bytes renders as `950 MB`.
+ */
+export function formatStorageSize(bytes: number): string {
+  const safe = Math.max(0, Number.isFinite(bytes) ? bytes : 0);
+  if (safe >= GB_DECIMAL) {
+    const gb = safe / GB_DECIMAL;
+    const rounded = Math.round(gb * 100) / 100;
+    return `${rounded % 1 === 0 ? rounded.toFixed(0) : Number(rounded.toFixed(2))} GB`;
+  }
+  if (safe >= MB_DECIMAL) {
+    const mb = safe / MB_DECIMAL;
+    const rounded = Math.round(mb * 10) / 10;
+    return `${rounded % 1 === 0 ? rounded.toFixed(0) : rounded.toFixed(1)} MB`;
+  }
+  if (safe >= 1000) {
+    return `${Math.round(safe / 1000)} KB`;
+  }
+  return `${Math.round(safe)} B`;
 }

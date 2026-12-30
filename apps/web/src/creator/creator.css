@@ -2276,6 +2276,67 @@ html[data-low-end="true"] .om-step-stage[data-dir="back"] {
   align-items: flex-start;
 }
 
+.om-share-publish-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--om-sp-3);
+}
+
+/* Live Shared Private Storage Panel (D32 Quiet Private Gallery) */
+.om-storage-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-4);
+}
+
+.om-storage-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--om-sp-3);
+}
+
+.om-storage-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-1);
+}
+
+.om-storage-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--om-sp-3);
+}
+
+.om-storage-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--om-sp-2);
+}
+
+.om-storage-metric-used {
+  color: var(--om-ink);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.om-storage-metric-avail {
+  color: var(--om-ink-2);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.om-storage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--om-sp-2);
+}
+
 .om-share-progress-block {
   width: 100%;
   display: flex;

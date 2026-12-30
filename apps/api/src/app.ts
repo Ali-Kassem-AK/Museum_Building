@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
-import { SchemaVersionSchema } from "@our-museum/shared";
+import { SchemaVersionSchema, type StorageBudgetPolicyInput } from "@our-museum/shared";
 import { generateId } from "./core/crypto.js";
 import {
   MemoryMuseumRepository,
@@ -58,6 +58,7 @@ export interface BuildAppOptions {
   livekit?: LiveKitServicePort;
   aiProvider?: AiRecommendationProviderPort;
   aiMetrics?: AiRecommendationMetrics;
+  storagePolicy?: StorageBudgetPolicyInput;
   nowFn?: () => number;
   allowedOrigins?: string[];
   publicBaseUrl?: string;
@@ -106,6 +107,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     livekit,
     aiProvider,
     aiMetrics,
+    ...(options.storagePolicy ? { storagePolicy: options.storagePolicy } : {}),
     ...(options.nowFn ? { nowFn: options.nowFn } : {}),
   });
 
@@ -183,6 +185,46 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       aiModel: aiProvider.model,
     };
   });
+
+  // ── Shared Storage Budget Summary & Resumable Upload Routes ────────────────
+  app.get("/api/storage/summary", async (req, reply) => {
+    const res = await service.getPublicStorageSummary(req.ip || "local");
+    if (res.headers) {
+      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
+    }
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.get<{ Params: { museumId: string } }>("/api/museums/:museumId/storage", async (req, reply) => {
+    const res = await service.getOwnerMuseumStorage(
+      req.params.museumId,
+      req.headers.authorization,
+    );
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.get<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId/media/status",
+    async (req, reply) => {
+      const res = await service.getOwnerMuseumMediaStatus(
+        req.params.museumId,
+        req.headers.authorization,
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.delete<{ Params: { museumId: string; uploadId: string } }>(
+    "/api/museums/:museumId/media/upload/:uploadId",
+    async (req, reply) => {
+      const res = await service.cancelUploadReservation(
+        req.params.museumId,
+        req.params.uploadId,
+        req.headers.authorization,
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
 
   // ── Phase 8 AI Recommendations Route ────────────────────────────────────────
   const MAX_AI_JSON_BYTES = 16 * 1024;

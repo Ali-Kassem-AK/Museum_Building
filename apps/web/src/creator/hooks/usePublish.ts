@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
-import type { MuseumLayout } from "@our-museum/shared";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { MuseumLayout, ProjectStorageSummary } from "@our-museum/shared";
 import { playFeedbackSound, triggerHaptic } from "../../lib/feedback.js";
 import {
   MuseumApiError,
   deleteRemoteMuseumEverything,
+  fetchOwnerMuseumStorage,
+  fetchProjectStorageSummary,
   publishCreatorMuseum,
   stopSharingRemoteMuseum,
   wakeBackendWithBackoff,
@@ -12,7 +14,7 @@ import {
 import { reconcileArtworksWithLayout } from "../arrangeEngine.js";
 import { reconcileWallTextsWithLayout, type CreatorDraft } from "../creatorDraft.js";
 import type { CreatorStorageAdapter } from "../storageAdapter.js";
-import type { PublishPhaseState } from "../components/StepPreview.js";
+import type { PublishPhaseState } from "../components/StepShare.js";
 
 export interface UsePublishArgs {
   apiBaseUrl: string | null;
@@ -34,12 +36,52 @@ export function usePublish({
   const [remotePublish, setRemotePublish] = useState<RemotePublishRecord | null>(null);
   const [publishState, setPublishState] = useState<PublishPhaseState>({ status: "idle" });
   const [publishCount, setPublishCount] = useState(0);
+  const [storageSummary, setStorageSummary] = useState<ProjectStorageSummary | null>(null);
+  const [storageLoading, setStorageLoading] = useState(false);
+  const publishAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (hydratedRemotePublish) {
       setRemotePublish((prev) => prev ?? hydratedRemotePublish);
     }
   }, [hydratedRemotePublish]);
+
+  const refreshStorageSummary = useCallback(
+    async (overridePublish?: RemotePublishRecord | null) => {
+      if (!apiBaseUrl) {
+        setStorageSummary(null);
+        return null;
+      }
+      setStorageLoading(true);
+      try {
+        const pub = overridePublish !== undefined ? overridePublish : remotePublish;
+        const summary =
+          pub && pub.museumId && pub.ownerToken
+            ? (await fetchOwnerMuseumStorage(apiBaseUrl, pub.museumId, pub.ownerToken)) ??
+              (await fetchProjectStorageSummary(apiBaseUrl))
+            : await fetchProjectStorageSummary(apiBaseUrl);
+        if (summary) {
+          setStorageSummary(summary);
+        }
+        return summary;
+      } finally {
+        setStorageLoading(false);
+      }
+    },
+    [apiBaseUrl, remotePublish],
+  );
+
+  useEffect(() => {
+    if (!apiBaseUrl) return;
+    void refreshStorageSummary();
+  }, [apiBaseUrl, refreshStorageSummary]);
+
+  const handleCancelPublish = useCallback(() => {
+    if (publishAbortRef.current) {
+      publishAbortRef.current.abort();
+      publishAbortRef.current = null;
+    }
+  }, []);
 
   const handlePublishShare = useCallback(
     async (options: { passcode: string | null; expiresInHours: number | null }) => {
@@ -66,8 +108,18 @@ export function usePublish({
         wallTexts: reconcileWallTextsWithLayout(latestDraft.wallTexts, layout),
       };
 
+      const controller = new AbortController();
+      publishAbortRef.current = controller;
+
       setPublishState({ status: "waking" });
-      const awake = await wakeBackendWithBackoff(apiBaseUrl, { maxAttempts: 4 });
+      const awake = await wakeBackendWithBackoff(apiBaseUrl, {
+        maxAttempts: 4,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) {
+        setPublishState({ status: "error", messageKey: "share.errCancelled" });
+        return;
+      }
       if (!awake) {
         setPublishState({ status: "error", messageKey: "share.errGeneric" });
         playFeedbackSound("action_failed");
@@ -85,19 +137,51 @@ export function usePublish({
           existingPublish: remotePublish,
           passcode: options.passcode,
           expiresInHours: options.expiresInHours,
+          signal: controller.signal,
           onProgress: (done, total) => {
-            setPublishState({ status: "publishing", done, total });
+            setPublishState((prev) =>
+              prev.status === "publishing"
+                ? { ...prev, done, total }
+                : { status: "publishing", done, total },
+            );
+          },
+          onUploadDetail: (detail) => {
+            setPublishState({
+              status: "publishing",
+              done: detail.done,
+              total: detail.total,
+              bytesUploaded: detail.bytesUploaded,
+              totalBytes: detail.totalBytes,
+            });
+          },
+          onStorageUpdated: (summary) => {
+            setStorageSummary(summary);
           },
           onRecoverySaved: (partial) => {
             setRemotePublish(partial);
           },
         });
+        publishAbortRef.current = null;
         setRemotePublish(record);
         setPublishCount((c) => c + 1);
         setPublishState({ status: "idle" });
         playFeedbackSound("published");
         triggerHaptic("success");
+        void refreshStorageSummary(record);
       } catch (err) {
+        publishAbortRef.current = null;
+        if (err instanceof MuseumApiError && err.storage) {
+          setStorageSummary(err.storage);
+        } else {
+          void refreshStorageSummary();
+        }
+        if (
+          controller.signal.aborted ||
+          (err instanceof MuseumApiError && err.code === "CANCELLED")
+        ) {
+          setPublishState({ status: "error", messageKey: "share.errCancelled" });
+          return;
+        }
         playFeedbackSound("action_failed");
         triggerHaptic("error");
         if (err instanceof MuseumApiError) {
@@ -117,15 +201,30 @@ export function usePublish({
             setPublishState({ status: "error", messageKey: "share.errFileTooLarge" });
             return;
           }
-          if (err.code === "MUSEUM_QUOTA_EXCEEDED") {
-            setPublishState({ status: "error", messageKey: "share.errQuotaExceeded" });
+          if (
+            err.code === "PROJECT_STORAGE_EXHAUSTED" ||
+            err.code === "MUSEUM_QUOTA_EXCEEDED"
+          ) {
+            setPublishState({
+              status: "error",
+              messageKey: "share.errQuotaExceeded",
+              storageExhausted: err.storage,
+            });
             return;
           }
         }
         setPublishState({ status: "error", messageKey: "share.errGeneric" });
       }
     },
-    [activeLayout, apiBaseUrl, getLatestDraft, locale, remotePublish, storage],
+    [
+      activeLayout,
+      apiBaseUrl,
+      getLatestDraft,
+      locale,
+      refreshStorageSummary,
+      remotePublish,
+      storage,
+    ],
   );
 
   const handleStopSharing = useCallback(async () => {
@@ -145,22 +244,28 @@ export function usePublish({
       await deleteRemoteMuseumEverything(apiBaseUrl, remotePublish, storage);
       setRemotePublish(null);
       setPublishState({ status: "deleted" });
+      void refreshStorageSummary(null);
     } catch {
       setPublishState({ status: "error", messageKey: "share.errGeneric" });
     }
-  }, [apiBaseUrl, remotePublish, storage]);
+  }, [apiBaseUrl, refreshStorageSummary, remotePublish, storage]);
 
   const resetPublishState = useCallback(() => {
+    handleCancelPublish();
     setRemotePublish(null);
     setPublishState({ status: "idle" });
-  }, []);
+  }, [handleCancelPublish]);
 
   return {
     remotePublish,
     setRemotePublish,
     publishState,
     publishCount,
+    storageSummary,
+    storageLoading,
+    refreshStorageSummary,
     handlePublishShare,
+    handleCancelPublish,
     handleStopSharing,
     handleDeleteEverything,
     resetPublishState,

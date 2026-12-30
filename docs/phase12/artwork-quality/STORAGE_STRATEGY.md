@@ -13,7 +13,7 @@ All backend resources run on existing verified free bindings (`apps/api-edge/wra
 | **Cloudflare Workers KV** | `MUSEUM_MEDIA_KV` | **1 GB** total storage, **25 MiB** max single value, **100,000** reads/day, **1,000** writes/day, **1,000** deletes/day | `MAX_SINGLE_KV_OBJECT_BYTES = 24 MiB` (safe headroom under 25 MiB KV limit) |
 | **Cloudflare Workers** | `our-museum-api` | **100,000** requests/day, **10 ms** CPU/invocation | Zero server-side pixel transcoding; fast O(n) binary header/chunk strip only (`< 2 ms`) |
 | **Cloudflare D1** | `our-museum-db` | **5 GB** total (500 MB/DB), **5M** reads/day, **100k** writes/day | Museum JSON stores variant metadata (`~120 B`/variant); zero schema migration needed |
-| **Per-Museum Media Quota** | `MUSEUM_MEDIA_QUOTA_BYTES` | Shared inside 1 GB KV Free tier | **`500 MiB`** per museum (`MAX_ORIGINAL_IMAGE_BYTES = 20 MiB`, `VARIANT_MAX_BYTES.master = 24 MiB`, `large = 12 MiB`, `thumb = 2 MiB`) |
+| **Shared Project Storage Budget** | `PROJECT_STORAGE_BUDGET_BYTES` (replaces legacy `500 MiB` per-museum cap) | Shared across ALL museums inside verified free-tier allowance (`950 MB` safe ceiling on active KV Free; `9.5 GB` once R2 is bound — see `docs/phase12/shared-storage/STORAGE_BUDGET_REPORT.md`) | **`9.5 GB` (`9,500,000,000 B`)** project target clamped to active safe free ceiling (`MAX_ORIGINAL_IMAGE_BYTES = 30 MiB`, `VARIANT_MAX_BYTES.master = 24 MiB`, `large = 12 MiB`, `thumb = 2 MiB`, `MAX_VIDEO_TOTAL_BYTES = 500 MiB`) |
 
 ---
 

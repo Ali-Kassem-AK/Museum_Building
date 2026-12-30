@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, Share2 } from "lucide-react";
-import type { Locale, MuseumLayout } from "@our-museum/shared";
+import { formatStorageSize, type Locale, type MuseumLayout, type ProjectStorageSummary } from "@our-museum/shared";
 import {
   Button,
   Card,
@@ -26,11 +26,18 @@ import type { RemotePublishRecord } from "../../lib/museumApiClient.js";
 import type { CreatorDraft } from "../creatorDraft.js";
 import { getThemePackById } from "../themeCatalog.js";
 import { PhotoAiPrivacySection } from "./PhotoAiPrivacySection.js";
+import { PrivateStoragePanel } from "./PrivateStoragePanel.js";
 
 export type PublishPhaseState =
   | { status: "idle" }
   | { status: "waking" }
-  | { status: "publishing"; done: number; total: number }
+  | {
+      status: "publishing";
+      done: number;
+      total: number;
+      bytesUploaded?: number;
+      totalBytes?: number;
+    }
   | {
       status: "error";
       messageKey:
@@ -40,8 +47,10 @@ export type PublishPhaseState =
         | "share.errStorageRequired"
         | "share.errFileTooLarge"
         | "share.errQuotaExceeded"
+        | "share.errCancelled"
         | "share.errNoApi"
         | "share.errPasscodeShort";
+      storageExhausted?: ProjectStorageSummary;
     }
   | { status: "stopped" }
   | { status: "deleted" };
@@ -59,7 +68,11 @@ export interface StepShareProps {
   publishState?: PublishPhaseState;
   /** Incremented strictly on fresh in-session publications so InvitationSeal animates once per publish, never on refresh. */
   publishCount?: number;
+  storageSummary?: ProjectStorageSummary | null;
+  storageLoading?: boolean;
+  onRefreshStorage?: () => void;
   onPublishShare?: (options: { passcode: string | null; expiresInHours: number | null }) => void;
+  onCancelPublish?: () => void;
   onStopSharing?: () => void;
   onDeleteEverything?: () => void;
   photoAiConsent?: boolean;
@@ -85,7 +98,11 @@ export function StepShare({
   remotePublish = null,
   publishState = { status: "idle" },
   publishCount = 0,
+  storageSummary = null,
+  storageLoading = false,
+  onRefreshStorage,
   onPublishShare,
+  onCancelPublish,
   onStopSharing,
   onDeleteEverything,
   photoAiConsent = false,
@@ -251,11 +268,23 @@ export function StepShare({
     publishState.status === "waking"
       ? t(locale, "share.waking")
       : publishState.status === "publishing"
-        ? t(locale, "share.publishing", {
-            done: formatNumber(locale, publishState.done),
-            total: formatNumber(locale, publishState.total),
-          })
+        ? typeof publishState.totalBytes === "number" && publishState.totalBytes > 0
+          ? t(locale, "share.publishingBytes", {
+              done: formatNumber(locale, publishState.done),
+              total: formatNumber(locale, publishState.total),
+              uploaded: formatStorageSize(publishState.bytesUploaded ?? 0),
+              planned: formatStorageSize(publishState.totalBytes),
+            })
+          : t(locale, "share.publishing", {
+              done: formatNumber(locale, publishState.done),
+              total: formatNumber(locale, publishState.total),
+            })
         : null;
+
+  const activeStorageSummary =
+    (publishState.status === "error" && publishState.storageExhausted) || storageSummary;
+  const isStorageExhaustedError =
+    publishState.status === "error" && publishState.messageKey === "share.errQuotaExceeded";
 
   return (
     <div className="om-share-step" data-testid="step-preview">
@@ -306,6 +335,17 @@ export function StepShare({
           </div>
         </div>
       </Card>
+
+      {/* 1.5 Live Shared Private Storage Balance (Authoritative Backend Metrics) */}
+      {apiAvailable && (
+        <PrivateStoragePanel
+          locale={locale}
+          summary={activeStorageSummary}
+          loading={storageLoading}
+          exhausted={isStorageExhaustedError}
+          onRefresh={onRefreshStorage}
+        />
+      )}
 
       {/* 2. Publish & Active Share Card */}
       {onPublishShare && (
@@ -376,16 +416,29 @@ export function StepShare({
 
               {/* Publish action + progress stage */}
               <div className="om-share-publish-row om-share-divider">
-                <Button
-                  variant={hasActiveShare ? "secondary" : "primary"}
-                  size="lg"
-                  loading={isBusy}
-                  disabled={isBusy}
-                  data-testid="share-publish-btn"
-                  onClick={handlePublishClick}
-                >
-                  {hasActiveShare ? t(locale, "share.updateBtn") : t(locale, "share.publishBtn")}
-                </Button>
+                <div className="om-share-publish-actions">
+                  <Button
+                    variant={hasActiveShare ? "secondary" : "primary"}
+                    size="lg"
+                    loading={isBusy}
+                    disabled={isBusy}
+                    data-testid="share-publish-btn"
+                    onClick={handlePublishClick}
+                  >
+                    {hasActiveShare ? t(locale, "share.updateBtn") : t(locale, "share.publishBtn")}
+                  </Button>
+
+                  {isBusy && onCancelPublish && (
+                    <Button
+                      variant="ghost"
+                      size="md"
+                      data-testid="share-cancel-btn"
+                      onClick={onCancelPublish}
+                    >
+                      {t(locale, "share.cancelUploadBtn")}
+                    </Button>
+                  )}
+                </div>
 
                 {isBusy && progressStageText && (
                   <div className="om-share-progress-block" role="status" aria-live="polite">
@@ -408,7 +461,13 @@ export function StepShare({
                   actionTestId="share-retry-btn"
                   onAction={handlePublishClick}
                 >
-                  {t(locale, publishState.messageKey)}
+                  {isStorageExhaustedError && activeStorageSummary
+                    ? t(locale, "share.storageFullBody", {
+                        used: formatStorageSize(activeStorageSummary.projectUsedBytes),
+                        budget: formatStorageSize(activeStorageSummary.effectiveBudgetBytes),
+                        available: formatStorageSize(activeStorageSummary.projectRemainingBytes),
+                      })
+                    : t(locale, publishState.messageKey)}
                 </InlineAlert>
               )}
 

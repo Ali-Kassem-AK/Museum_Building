@@ -17,6 +17,16 @@
       "id": "e2cfcc31530f4c6991aab3305c91c7c8"
     }
   ],
+  // Zero-code R2 activation: once Cloudflare R2 is enabled on the account and bucket
+  // `our-museum-media` is created, uncomment the binding below and redeploy.
+  // The Worker automatically switches from KV Free (950 MB safe ceiling) to
+  // R2 Free (9.5 GB shared project ceiling, native multipart + Range streaming).
+  // "r2_buckets": [
+  //   {
+  //     "binding": "MUSEUM_MEDIA_R2",
+  //     "bucket_name": "our-museum-media"
+  //   }
+  // ],
   "services": [
     {
       "binding": "REALTIME_SERVICE",
@@ -28,6 +38,8 @@
   },
   "vars": {
     "CORS_ORIGINS": "https://aliiis-museum-web.static.hf.space,https://aliiis-museum-web.hf.space,http://localhost:5173,http://localhost:7860,http://127.0.0.1:5173,http://127.0.0.1:7860",
-    "GROQ_MODEL": "qwen/qwen3.8-27b"
+    "GROQ_MODEL": "qwen/qwen3.8-27b",
+    "PROJECT_STORAGE_BUDGET_BYTES": "9500000000",
+    "STORAGE_ACCOUNT_OTHER_USAGE_BYTES": "0"
   }
 }

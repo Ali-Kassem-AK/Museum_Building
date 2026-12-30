@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MuseumSchema } from "@our-museum/shared";
+import { MAX_VIDEO_TOTAL_BYTES, MuseumSchema } from "@our-museum/shared";
 import { t } from "@our-museum/ui";
 import {
   createInitialCreatorDraft,
@@ -434,6 +434,12 @@ describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence",
       if (method === "GET" && url.endsWith("/api/museums/mus_resume_1")) {
         return jsonRes(200, { ok: true });
       }
+      if (method === "GET" && url.endsWith("/api/museums/mus_resume_1/media/status")) {
+        return jsonRes(200, { ok: true, items: [] });
+      }
+      if (method === "DELETE" && url.includes("/media/upload/")) {
+        return jsonRes(200, { ok: true, cancelled: true });
+      }
       if (method === "POST" && url.endsWith("/media/upload-url")) {
         const body = JSON.parse(String(init?.body)) as { variant: string };
         return jsonRes(201, {
@@ -474,13 +480,15 @@ describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence",
     });
 
     const savedCallbacks: RemotePublishRecord[] = [];
-    // Attempt 1: fails on 2nd upload -> recovery record MUST already be persisted!
+    // Attempt 1: fails on 2nd upload (with retries disabled to test cross-attempt recovery) -> recovery record MUST already be persisted!
     await expect(
       publishCreatorMuseum({
         apiBaseUrl: "https://api.example.test",
         draft: makeReadyDraft("image"),
         locale: "en",
         storage,
+        maxPartRetries: 1,
+        maxConcurrency: 1,
         onRecoverySaved: (r) => savedCallbacks.push(r),
       }),
     ).rejects.toBeInstanceOf(MuseumApiError);
@@ -654,12 +662,12 @@ describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence",
     expect(vidCalls[1]).toMatchObject({ chunkIndex: 1, totalChunks: 2, totalSizeBytes: videoSize });
     expect(finalizedUploadIds[0]).toEqual(["upl_poster_0", "upl_video_0", "upl_video_1"]);
 
-    // Pre-flight check rejects >150 MiB video BEFORE any network call!
+    // Pre-flight check rejects >MAX_VIDEO_TOTAL_BYTES (500 MiB) video BEFORE any network call!
     const oversizedStorage = createTestStorage("persistent");
     await oversizedStorage.putMediaBlob("cm_h1", "poster", new Blob([new Uint8Array([1, 2])], { type: "image/jpeg" }));
-    // Fake Blob with >150 MiB size property
+    // Fake Blob exceeding MAX_VIDEO_TOTAL_BYTES
     const hugeBlob = new Blob([new Uint8Array([1])], { type: "video/mp4" });
-    Object.defineProperty(hugeBlob, "size", { value: 151 * 1024 * 1024 });
+    Object.defineProperty(hugeBlob, "size", { value: MAX_VIDEO_TOTAL_BYTES + 1024 });
     await oversizedStorage.putMediaBlob("cm_h1", "video", hugeBlob);
 
     const fetchSpy = vi.spyOn(globalThis, "fetch");

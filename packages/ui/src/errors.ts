@@ -54,9 +54,18 @@ const ERROR_DICTIONARY: Readonly<Record<string, FriendlyErrorEntry>> = {
     titleKey: "share.errFileTooLarge",
     bodyKey: "share.errFileTooLarge",
   },
-  MUSEUM_QUOTA_EXCEEDED: {
-    titleKey: "share.errQuotaExceeded",
+  PROJECT_STORAGE_EXHAUSTED: {
+    titleKey: "share.storageFullTitle",
     bodyKey: "share.errQuotaExceeded",
+  },
+  MUSEUM_QUOTA_EXCEEDED: {
+    titleKey: "share.storageFullTitle",
+    bodyKey: "share.errQuotaExceeded",
+  },
+  CANCELLED: {
+    titleKey: "share.errCancelled",
+    bodyKey: "share.errCancelled",
+    actionKey: "action.retry",
   },
   VERIFY_FAILED: {
     titleKey: "share.errGeneric",
