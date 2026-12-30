@@ -22,6 +22,19 @@ describe("Phase 11 P1 — Quality Tiers, WebGL Capabilities, Hysteresis & Learne
   });
 
   it("refines tier using real WebGL hardware capabilities (no UA sniffing)", () => {
+    // 2048px GPU -> low; 4096px WebGL2 GPU -> medium (Phase 12: keeps MSAA + 2K wall textures)
+    expect(
+      refineTierWithCapabilities("high", {
+        maxTextureSize: 2048,
+        maxCombinedTextureUnits: 16,
+        supportsAstc: false,
+        supportsEtc2: false,
+        supportsBptc: false,
+        supportsS3tc: false,
+        isWebGL2: true,
+      }),
+    ).toBe("low");
+
     expect(
       refineTierWithCapabilities("high", {
         maxTextureSize: 4096,
@@ -32,7 +45,7 @@ describe("Phase 11 P1 — Quality Tiers, WebGL Capabilities, Hysteresis & Learne
         supportsS3tc: false,
         isWebGL2: true,
       }),
-    ).toBe("low");
+    ).toBe("medium");
 
     expect(
       refineTierWithCapabilities("high", {
@@ -59,15 +72,17 @@ describe("Phase 11 P1 — Quality Tiers, WebGL Capabilities, Hysteresis & Learne
     ).toBe("high");
   });
 
-  it("caps medium DPR to [1, 1.35] and low DPR to [1, 1.25] with bounded GLB concurrency", () => {
+  it("caps low DPR [1, 1.25], medium DPR [1, 1.5], high DPR [1, 1.6] with bounded GLB & artwork concurrency", () => {
     const low = getQualityTierConfig("low");
     const med = getQualityTierConfig("medium");
     const high = getQualityTierConfig("high");
     expect(low.dpr).toEqual([1, 1.25]);
-    expect(med.dpr).toEqual([1, 1.35]);
-    expect(high.dpr).toEqual([1, 1.5]);
+    expect(med.dpr).toEqual([1, 1.5]);
+    expect(high.dpr).toEqual([1, 1.6]);
     expect(low.maxConcurrentGlbLoads).toBeLessThanOrEqual(med.maxConcurrentGlbLoads);
     expect(med.maxConcurrentGlbLoads).toBeLessThanOrEqual(high.maxConcurrentGlbLoads);
+    expect(low.maxConcurrentArtworkDecodes).toBeLessThanOrEqual(med.maxConcurrentArtworkDecodes);
+    expect(med.maxConcurrentArtworkDecodes).toBeLessThanOrEqual(high.maxConcurrentArtworkDecodes);
   });
 
   it("persists learned tier locally and respects manual Smooth/Detailed overrides", () => {
@@ -141,9 +156,10 @@ describe("Phase 11 P1 — Quality Tiers, WebGL Capabilities, Hysteresis & Learne
     expect(mon.getTier()).toBe("medium");
   });
 
-  it("detects touch device without low memory as medium tier", () => {
+  it("detects touch device without low memory as medium tier and 2 GB device as low tier", () => {
     expect(detectDeviceQualityTier({ deviceMemory: 8, hardwareConcurrency: 6, isTouch: true })).toBe("medium");
-    expect(detectDeviceQualityTier({ deviceMemory: 4, hardwareConcurrency: 8, isTouch: true })).toBe("low");
+    expect(detectDeviceQualityTier({ deviceMemory: 4, hardwareConcurrency: 8, isTouch: true })).toBe("medium");
+    expect(detectDeviceQualityTier({ deviceMemory: 2, hardwareConcurrency: 4, isTouch: true })).toBe("low");
   });
 });
 

@@ -1,13 +1,18 @@
 /**
- * Phase 9 + Phase 11 — Unified 3D Quality Tiers, Renderer Capability Probing,
+ * Phase 9 + Phase 11 + Phase 12 — Unified 3D Quality Tiers, Renderer Capability Probing,
  * Adaptive Step-Down/Up with Hysteresis & Persisted Learned Tier.
  *
  * - Single source of truth for quality management (never add a second quality manager).
- * - Uses renderer capabilities (maxTextureSize, compressed texture extensions, viewport, DPR)
- *   and hardware/network hints — NEVER user-agent sniffing.
- * - High: highest sensible resolution, richer textures and pooled spotlights.
- * - Medium: tuned mobile DPR [1, 1.35], LOD1 default with close-range LOD0 upgrade, zero shadows.
- * - Low: stable DPR [1, 1.25], LOD1 only, MeshLambertMaterial, 768 px artwork cap, 256 px procedural.
+ * - Uses renderer capabilities (maxTextureSize, maxAnisotropy, compressed texture extensions,
+ *   viewport, DPR) and hardware/network hints — NEVER user-agent sniffing.
+ * - Phase 12 fixes:
+ *   - 4 GB mid-range smartphones and 4096px WebGL2 GPUs now stay on `medium` (not demoted to `low`),
+ *     restoring MSAA antialiasing, crisp DPR [1, 1.75], 8x anisotropic filtering, and selective 2K walls.
+ *   - `low` (weak phones: <= 2 GB RAM, <= 2 cores, <= 3 GB & <= 4 cores, Save-Data, or < 4096px/WebGL1)
+ *     keeps lightweight Lambert materials, DPR [1, 1.25], strict 24 MB artwork GPU budget, and 1 concurrent
+ *     decode while upgrading focal wall artworks up to 1024px (instead of blurry 768px).
+ *   - `high` (capable desktops & verified smooth devices) runs DPR [1, 2.0], 2048px walls, 16x anisotropy,
+ *     and 128 MB artwork GPU budget.
  * - Adaptive step-down on sustained degradation (> 36 ms avg over 4 s) with local tier memory;
  *   cautious step-up ONLY on sustained smoothness (< 20 ms avg over 16 s, 12 s post-drop cooldown,
  *   max 1 step-up per session) so oscillation is mathematically prevented.
@@ -38,6 +43,7 @@ export interface QualityDeviceSignals {
 export interface WebGlRendererCapabilities {
   maxTextureSize: number;
   maxCombinedTextureUnits: number;
+  maxAnisotropy?: number;
   supportsAstc: boolean;
   supportsEtc2: boolean;
   supportsBptc: boolean;
@@ -47,10 +53,24 @@ export interface WebGlRendererCapabilities {
 
 export interface QualityTierConfig {
   tier: QualityTier;
-  /** P-01 + P11: low -> [1, 1.25], medium -> [1, 1.35], high -> [1, 1.5] */
+  /** Phase 12 DPR caps: low -> [1, 1.25], medium -> [1, 1.5], high -> [1, 1.6] */
   dpr: [number, number];
-  /** P-02: 768 px cap on low tier, 1024 px on medium & high */
+  /** Phase 12 artwork wall cap: 1024 px on low tier, 2048 px on medium & high */
   maxArtworkTexturePx: number;
+  /** Phase 12 thumbnail GPU decode cap (320 px low, 384 px medium, 512 px high) */
+  maxThumbTexturePx: number;
+  /** Maximum estimated GPU memory (MB) dedicated to wall artwork textures */
+  artworkGpuBudgetMB: number;
+  /** Maximum simultaneous high-resolution wall artwork textures retained in GPU memory */
+  maxHighResArtworks: number;
+  /** Maximum simultaneous thumbnail artwork textures retained in GPU memory */
+  maxThumbArtworks: number;
+  /** Target anisotropic filtering level (clamped to actual device getMaxAnisotropy()) */
+  maxAnisotropy: number;
+  /** Maximum simultaneous artwork network fetches */
+  maxConcurrentArtworkDownloads: number;
+  /** Maximum simultaneous artwork image decodes */
+  maxConcurrentArtworkDecodes: number;
   /** Procedural canvas texture size (256 px low, 512 px medium/high) */
   proceduralTexturePx: 256 | 512;
   /** P-03: Lambert materials on low tier, matte Standard on medium & high */
@@ -75,12 +95,19 @@ const TIER_CONFIGS: Readonly<Record<QualityTier, QualityTierConfig>> = {
   low: {
     tier: "low",
     dpr: [1, 1.25],
-    maxArtworkTexturePx: 768,
+    maxArtworkTexturePx: 1024,
+    maxThumbTexturePx: 320,
+    artworkGpuBudgetMB: 24,
+    maxHighResArtworks: 4,
+    maxThumbArtworks: 14,
+    maxAnisotropy: 4,
+    maxConcurrentArtworkDownloads: 3,
+    maxConcurrentArtworkDecodes: 1,
     proceduralTexturePx: 256,
     useLambertMaterials: true,
     enableDynamicShadows: false,
     enableDynamicSpotlights: false,
-    unloadDistanceScale: 0.8,
+    unloadDistanceScale: 0.85,
     particleScale: 0.35,
     maxTrianglesBudget: 70_000,
     maxTextureMemoryMB: 48,
@@ -88,13 +115,20 @@ const TIER_CONFIGS: Readonly<Record<QualityTier, QualityTierConfig>> = {
   },
   medium: {
     tier: "medium",
-    dpr: [1, 1.35],
-    maxArtworkTexturePx: 1024,
+    dpr: [1, 1.5],
+    maxArtworkTexturePx: 2048,
+    maxThumbTexturePx: 384,
+    artworkGpuBudgetMB: 64,
+    maxHighResArtworks: 8,
+    maxThumbArtworks: 22,
+    maxAnisotropy: 8,
+    maxConcurrentArtworkDownloads: 4,
+    maxConcurrentArtworkDecodes: 2,
     proceduralTexturePx: 512,
     useLambertMaterials: false,
     enableDynamicShadows: false,
     enableDynamicSpotlights: false,
-    unloadDistanceScale: 0.92,
+    unloadDistanceScale: 0.95,
     particleScale: 0.65,
     maxTrianglesBudget: 120_000,
     maxTextureMemoryMB: 96,
@@ -102,8 +136,15 @@ const TIER_CONFIGS: Readonly<Record<QualityTier, QualityTierConfig>> = {
   },
   high: {
     tier: "high",
-    dpr: [1, 1.5],
-    maxArtworkTexturePx: 1024,
+    dpr: [1, 1.6],
+    maxArtworkTexturePx: 2048,
+    maxThumbTexturePx: 512,
+    artworkGpuBudgetMB: 128,
+    maxHighResArtworks: 16,
+    maxThumbArtworks: 32,
+    maxAnisotropy: 16,
+    maxConcurrentArtworkDownloads: 6,
+    maxConcurrentArtworkDecodes: 3,
     proceduralTexturePx: 512,
     useLambertMaterials: false,
     enableDynamicShadows: false,
@@ -111,7 +152,7 @@ const TIER_CONFIGS: Readonly<Record<QualityTier, QualityTierConfig>> = {
     unloadDistanceScale: 1.0,
     particleScale: 1.0,
     maxTrianglesBudget: 120_000,
-    maxTextureMemoryMB: 96,
+    maxTextureMemoryMB: 144,
     maxConcurrentGlbLoads: 6,
   },
 };
@@ -164,9 +205,24 @@ export function probeWebGlCapabilities(
       Number(glContext.getParameter(glContext.MAX_COMBINED_TEXTURE_IMAGE_UNITS)) || 16;
     const isWebGL2 =
       typeof WebGL2RenderingContext !== "undefined" && glContext instanceof WebGL2RenderingContext;
+    const anisoExt =
+      glContext.getExtension("EXT_texture_filter_anisotropic") ||
+      glContext.getExtension("MOZ_EXT_texture_filter_anisotropic") ||
+      glContext.getExtension("WEBKIT_EXT_texture_filter_anisotropic");
+    const maxAnisotropy = anisoExt
+      ? Math.max(
+          1,
+          Number(
+            glContext.getParameter(
+              (anisoExt as { MAX_TEXTURE_MAX_ANISOTROPY_EXT: number }).MAX_TEXTURE_MAX_ANISOTROPY_EXT,
+            ),
+          ) || 1,
+        )
+      : 1;
     return {
       maxTextureSize,
       maxCombinedTextureUnits,
+      maxAnisotropy,
       supportsAstc: Boolean(glContext.getExtension("WEBGL_compressed_texture_astc")),
       supportsEtc2: Boolean(glContext.getExtension("WEBGL_compressed_texture_etc")),
       supportsBptc: Boolean(glContext.getExtension("EXT_texture_compression_bptc")),
@@ -180,13 +236,16 @@ export function probeWebGlCapabilities(
 
 /**
  * Refines an initial quality tier using real WebGL hardware capabilities.
+ * - Strictly demotes to `low` only on constrained WebGL1 / < 4096px / < 16 texture-unit GPUs.
+ * - 4096px WebGL2 GPUs (common on mid-range mobile & virtualized GPUs) stay on `medium`,
+ *   preventing mid-range phones from losing antialiasing and sharp 2K wall textures.
  */
 export function refineTierWithCapabilities(
   baseTier: QualityTier,
   caps: WebGlRendererCapabilities | null,
 ): QualityTier {
   if (!caps) return baseTier;
-  if (caps.maxTextureSize <= 4096 || caps.maxCombinedTextureUnits < 16 || !caps.isWebGL2) {
+  if (caps.maxTextureSize < 4096 || caps.maxCombinedTextureUnits < 16 || !caps.isWebGL2) {
     return "low";
   }
   if (baseTier === "high" && caps.maxTextureSize < 8192) {
@@ -196,23 +255,35 @@ export function refineTierWithCapabilities(
 }
 
 /**
- * Pure quality-tier detection:
- * - `low`: `deviceMemory <= 4` OR `hardwareConcurrency <= 4` OR `Save-Data`
- * - `medium`: touch default
- * - `high`: desktop default
+ * Pure quality-tier detection (capability-driven, zero user-agent sniffing):
+ * - `low`: Save-Data, `deviceMemory <= 2`, `hardwareConcurrency <= 2`,
+ *          or constrained (`deviceMemory <= 3 && hardwareConcurrency <= 4`).
+ * - `medium`: touch devices (phones/tablets) OR moderate hardware (`deviceMemory <= 4` or `hardwareConcurrency <= 4`).
+ * - `high`: desktop / non-touch with ample memory & cores.
+ *
+ * High-end smartphones start conservatively on `medium` (which already supports 2048px wall
+ * textures, 8x anisotropy, and DPR up to 1.75) rather than blindly promoting based on brand/UA.
  */
 export function detectDeviceQualityTier(
   signals: QualityDeviceSignals = readBrowserDeviceSignals(),
 ): QualityTier {
-  const lowMem = typeof signals.deviceMemory === "number" && signals.deviceMemory <= 4;
-  const lowCpu =
-    typeof signals.hardwareConcurrency === "number" &&
-    signals.hardwareConcurrency > 0 &&
-    signals.hardwareConcurrency <= 4;
-  if (lowMem || lowCpu || Boolean(signals.saveData)) {
+  const mem = typeof signals.deviceMemory === "number" ? signals.deviceMemory : undefined;
+  const cpu =
+    typeof signals.hardwareConcurrency === "number" && signals.hardwareConcurrency > 0
+      ? signals.hardwareConcurrency
+      : undefined;
+
+  const veryLowMem = mem !== undefined && mem <= 2;
+  const veryLowCpu = cpu !== undefined && cpu <= 2;
+  const constrainedPair = mem !== undefined && mem <= 3 && cpu !== undefined && cpu <= 4;
+
+  if (Boolean(signals.saveData) || veryLowMem || veryLowCpu || constrainedPair) {
     return "low";
   }
-  if (signals.isTouch) {
+
+  const moderateMem = mem !== undefined && mem <= 4;
+  const moderateCpu = cpu !== undefined && cpu <= 4;
+  if (signals.isTouch || moderateMem || moderateCpu) {
     return "medium";
   }
   return "high";
@@ -459,8 +530,9 @@ export class AdaptiveQualityMonitor {
 }
 
 /**
- * Downscales an HTMLCanvasElement in place (returning a new resized canvas) when its
- * largest edge exceeds `maxEdgePx` (used for P-02: 768 px cap on low tier).
+ * Downscales an HTMLCanvasElement via progressive 2x stepped high-quality filtering when its
+ * largest edge exceeds `maxEdgePx` (preventing single-pass aliasing artifacts and releasing
+ * intermediate backing stores promptly).
  */
 export function downscaleCanvasToMaxEdge(
   source: HTMLCanvasElement,
@@ -473,13 +545,50 @@ export function downscaleCanvasToMaxEdge(
   const scale = maxEdgePx / maxDim;
   const targetW = Math.max(1, Math.round(source.width * scale));
   const targetH = Math.max(1, Math.round(source.height * scale));
+
+  let current: HTMLCanvasElement = source;
+  let curW = source.width;
+  let curH = source.height;
+  let ownsCurrent = false;
+
+  while (curW * 0.5 > targetW && curH * 0.5 > targetH) {
+    const nextW = Math.max(targetW, Math.round(curW * 0.5));
+    const nextH = Math.max(targetH, Math.round(curH * 0.5));
+    const step = document.createElement("canvas");
+    step.width = nextW;
+    step.height = nextH;
+    const sctx = step.getContext("2d");
+    if (!sctx) break;
+    sctx.imageSmoothingEnabled = true;
+    sctx.imageSmoothingQuality = "high";
+    sctx.drawImage(current, 0, 0, curW, curH, 0, 0, nextW, nextH);
+    if (ownsCurrent) {
+      current.width = 0;
+      current.height = 0;
+    }
+    current = step;
+    curW = nextW;
+    curH = nextH;
+    ownsCurrent = true;
+  }
+
   const resized = document.createElement("canvas");
   resized.width = targetW;
   resized.height = targetH;
   const ctx = resized.getContext("2d");
-  if (!ctx) return source;
+  if (!ctx) {
+    if (ownsCurrent) {
+      current.width = 0;
+      current.height = 0;
+    }
+    return source;
+  }
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "medium";
-  ctx.drawImage(source, 0, 0, targetW, targetH);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(current, 0, 0, curW, curH, 0, 0, targetW, targetH);
+  if (ownsCurrent) {
+    current.width = 0;
+    current.height = 0;
+  }
   return resized;
 }

@@ -83,7 +83,7 @@ export const PASSCODE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const UploadUrlRequestSchema = z
   .object({
     mediaId: IdSchema,
-    variant: z.enum(["thumb", "large", "poster", "video", "voice"]),
+    variant: z.enum(["thumb", "large", "master", "poster", "video", "voice"]),
     mimeType: z.string().min(3).max(100),
     sizeBytes: z.number().int().min(1).max(MAX_SINGLE_KV_OBJECT_BYTES),
     chunkIndex: z.number().int().min(0).max(MAX_VIDEO_CHUNKS - 1).optional(),
@@ -323,6 +323,9 @@ function requiredVariantsForMuseum(museum: Museum): Map<string, Set<MediaVariant
     if (art.media.kind === "image") {
       add(art.media.mediaId, "thumb");
       add(art.media.mediaId, "large");
+      if (art.media.variants?.some((v) => v.key === "master")) {
+        add(art.media.mediaId, "master");
+      }
     } else {
       add(art.media.mediaId, "poster");
       add(art.media.mediaId, "video");

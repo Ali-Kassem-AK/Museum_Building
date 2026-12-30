@@ -16,7 +16,7 @@
 
 export const MIB = 1024 * 1024;
 
-export type MediaVariantName = "thumb" | "large" | "poster" | "video" | "voice";
+export type MediaVariantName = "thumb" | "large" | "master" | "poster" | "video" | "voice";
 
 /** Strict safety margin below Cloudflare KV Free 25 MiB per-value cap. */
 export const MAX_SINGLE_KV_OBJECT_BYTES = 20 * MIB;
@@ -41,11 +41,19 @@ export const MIN_IMAGE_DIM_PX = 32;
 export const MAX_ORIGINAL_IMAGE_DIM_PX = 16_000;
 export const MAX_STORED_IMAGE_DIM_PX = 8_192;
 
+/** Phase 12 rendition target ceilings (never upscaled beyond source dimensions). */
+export const RENDITION_THUMB_MAX_DIM = 512;
+export const RENDITION_WALL_MAX_DIM = 2048;
+export const RENDITION_MASTER_MAX_DIM = 4096;
+/** Maximum total pixel count permitted for a stored private master (safely inside 25 MP server bomb cap). */
+export const RENDITION_MASTER_MAX_PIXELS = 16_777_216; // 4096 × 4096
+
 /**
  * Authoritative per-variant maximum size for a SINGLE uploaded object/chunk.
  * - `thumb` / `poster`: 2 MiB
  * - `voice`: 5 MiB
- * - `large` (1K/high-detail display image): 20 MiB (safe single-KV-object maximum)
+ * - `large` (2K high-detail wall display image): 20 MiB (safe single-KV-object maximum)
+ * - `master` (up to 4K sanitized private master for close inspection): 20 MiB
  * - `video` (single-object upload): 20 MiB; chunked uploads enforce `VIDEO_CHUNK_BYTES` (10 MiB) per chunk
  *   up to `MAX_VIDEO_TOTAL_BYTES` (150 MiB) total.
  */
@@ -54,6 +62,7 @@ export const VARIANT_MAX_BYTES: Readonly<Record<MediaVariantName, number>> = {
   poster: 2 * MIB,
   voice: 5 * MIB,
   large: MAX_SINGLE_KV_OBJECT_BYTES,
+  master: MAX_SINGLE_KV_OBJECT_BYTES,
   video: MAX_SINGLE_KV_OBJECT_BYTES,
 };
 
@@ -63,13 +72,23 @@ export const VARIANT_MAX_BYTES: Readonly<Record<MediaVariantName, number>> = {
  */
 export const MAX_MUSEUM_STORAGE_BYTES = 500 * MIB;
 
-/** Supported image MIME types for Creator selection (re-encoded to JPEG/WebP on client). */
+/** Supported image MIME types for Creator selection (re-encoded to sanitized WebP/JPEG/PNG on client). */
 export const SUPPORTED_IMAGE_INPUT_MIMES = [
   "image/jpeg",
   "image/jpg",
   "image/png",
   "image/webp",
+  "image/avif",
   "image/gif",
+] as const;
+
+/**
+ * Formats decoded opportunistically when the user's browser natively supports them (e.g., HEIC/HEIF on Safari/iOS).
+ * Browsers that cannot decode them receive a clear, honest unsupported-format message.
+ */
+export const OPTIONAL_DECODE_IMAGE_MIMES = [
+  "image/heic",
+  "image/heif",
 ] as const;
 
 /**

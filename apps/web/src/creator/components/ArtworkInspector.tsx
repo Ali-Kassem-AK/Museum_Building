@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Film, Image as ImageIcon, Mic, Square, Trash2 } from "lucide-react";
+import { Film, Image as ImageIcon, Mic, RefreshCw, Square, Trash2 } from "lucide-react";
 import type { Locale } from "@our-museum/shared";
 import {
   Button,
@@ -44,6 +44,10 @@ export interface ArtworkInspectorProps {
   onDeleteVoiceNote: (artworkId: string) => void;
   onMoveToTray: (artworkId: string) => void;
   onDeleteArtwork: (artworkId: string) => void;
+  onReplaceArtworkMedia?: (
+    artworkId: string,
+    file: File,
+  ) => Promise<{ ok: boolean; errorCode?: string }> | { ok: boolean; errorCode?: string };
 }
 
 export function ArtworkInspector({
@@ -60,15 +64,21 @@ export function ArtworkInspector({
   onDeleteVoiceNote,
   onMoveToTray,
   onDeleteArtwork,
+  onReplaceArtworkMedia,
 }: ArtworkInspectorProps) {
   const recorderRef = useRef<VoiceNoteRecorder | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const [isRecording, setIsRecording] = useState(false);
+  const [isReplacing, setIsReplacing] = useState(false);
+  const [replaceStatus, setReplaceStatus] = useState<"idle" | "success" | "error">("idle");
   const [voiceError, setVoiceError] = useState<VoiceRecorderErrorCode | "save_failed" | null>(null);
   const voiceSupported = isVoiceRecordingSupported();
 
   // Cancel & release microphone cleanly if selected artwork changes or inspector unmounts
   useEffect(() => {
     setVoiceError(null);
+    setReplaceStatus("idle");
+    setIsReplacing(false);
     return () => {
       recorderRef.current?.cancel();
       setIsRecording(false);
@@ -93,9 +103,42 @@ export function ArtworkInspector({
       : artwork.caption?.en ?? artwork.caption?.ar) ?? "";
 
   const paddedNum = String(Math.max(1, artworkIndex)).padStart(2, "0");
-  const dimsText = `${formatNumber(locale, artwork.width)}×${formatNumber(locale, artwork.height)}${
-    artwork.takenAt ? ` · ${artwork.takenAt}` : ""
-  }`;
+  const wallMaxEdge = Math.max(artwork.largeWidth, artwork.largeHeight);
+  const sourceMaxEdge = Math.max(artwork.width, artwork.height);
+  const isLegacyDownscaledPhoto =
+    artwork.kind === "image" &&
+    (artwork.pipelineVersion ?? 1) < 2 &&
+    wallMaxEdge <= 1024 &&
+    sourceMaxEdge > 1024;
+  const qualitySummary =
+    artwork.kind === "image"
+      ? artwork.masterWidth && artwork.masterHeight
+        ? t(locale, "creator.storedQualityWithMaster", {
+            w: formatNumber(locale, artwork.largeWidth),
+            h: formatNumber(locale, artwork.largeHeight),
+            mw: formatNumber(locale, artwork.masterWidth),
+            mh: formatNumber(locale, artwork.masterHeight),
+          })
+        : t(locale, "creator.storedQualityWallOnly", {
+            w: formatNumber(locale, artwork.largeWidth),
+            h: formatNumber(locale, artwork.largeHeight),
+          })
+      : `${formatNumber(locale, artwork.width)}×${formatNumber(locale, artwork.height)}`;
+  const dimsText = `${qualitySummary}${artwork.takenAt ? ` · ${artwork.takenAt}` : ""}`;
+
+  const handleReplaceFileSelect = async (file: File) => {
+    if (!onReplaceArtworkMedia) return;
+    setIsReplacing(true);
+    setReplaceStatus("idle");
+    try {
+      const res = await onReplaceArtworkMedia(artwork.id, file);
+      setReplaceStatus(res.ok ? "success" : "error");
+    } catch {
+      setReplaceStatus("error");
+    } finally {
+      setIsReplacing(false);
+    }
+  };
 
   const frameOptions: RadioCardOption<FrameStyleKey>[] = ALL_FRAME_STYLE_KEYS.map((key) => {
     const def = FRAME_STYLE_CATALOG[key];
@@ -299,7 +342,55 @@ export function ArtworkInspector({
         )}
       </div>
 
+      {isLegacyDownscaledPhoto && onReplaceArtworkMedia && (
+        <InlineAlert tone="info" testId="inspector-legacy-quality-note">
+          {t(locale, "creator.legacyPhotoQualityNote", {
+            w: formatNumber(locale, artwork.largeWidth),
+            h: formatNumber(locale, artwork.largeHeight),
+          })}
+        </InlineAlert>
+      )}
+
+      {replaceStatus === "success" && (
+        <InlineAlert tone="info" testId="inspector-replace-success">
+          {t(locale, "creator.replacePhotoSuccess")}
+        </InlineAlert>
+      )}
+
+      {replaceStatus === "error" && (
+        <InlineAlert tone="danger" testId="inspector-replace-error">
+          {t(locale, "creator.replacePhotoFailed")}
+        </InlineAlert>
+      )}
+
       <div className="om-inspector-actions om-inspector-divider">
+        {artwork.kind === "image" && onReplaceArtworkMedia && (
+          <>
+            <input
+              ref={replaceInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/heic,image/heif"
+              aria-label={t(locale, "creator.replacePhoto")}
+              data-testid="inspector-replace-input"
+              className="om-sr-only"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) void handleReplaceFileSelect(f);
+              }}
+            />
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={isReplacing}
+              leadingIcon={<RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" />}
+              data-testid="inspector-replace-btn"
+              onClick={() => replaceInputRef.current?.click()}
+            >
+              {isReplacing ? t(locale, "creator.replacingPhoto") : t(locale, "creator.replacePhoto")}
+            </Button>
+          </>
+        )}
         {artwork.slotId && (
           <Button
             variant="secondary"

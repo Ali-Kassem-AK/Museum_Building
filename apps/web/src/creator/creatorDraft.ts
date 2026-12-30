@@ -68,6 +68,18 @@ export interface CreatorArtworkRecord {
   thumbHeight: number;
   largeWidth: number;
   largeHeight: number;
+  /** Optional sanitized high-resolution master dimensions (present when source > 2048px). */
+  masterWidth?: number;
+  masterHeight?: number;
+  thumbMimeType?: string;
+  largeMimeType?: string;
+  masterMimeType?: string;
+  thumbBytes?: number;
+  largeBytes?: number;
+  masterBytes?: number;
+  hasAlpha?: boolean;
+  /** Image pipeline revision (undefined/1 = legacy 1K JPEG, 2 = Phase 12 512/2048/4096 WebP+alpha). */
+  pipelineVersion?: number;
   blurhash: string;
   dominantHex: string;
   dominantHue: number;
@@ -396,13 +408,41 @@ export function buildMuseumArtworksFromDraft(draft: CreatorDraft): MuseumArtwork
         variants:
           rec.kind === "image"
             ? [
-                { key: "thumb", width: Math.max(1, rec.thumbWidth), height: Math.max(1, rec.thumbHeight) },
-                { key: "large", width: Math.max(1, rec.largeWidth), height: Math.max(1, rec.largeHeight) },
+                {
+                  key: "thumb",
+                  width: Math.max(1, rec.thumbWidth),
+                  height: Math.max(1, rec.thumbHeight),
+                  ...(rec.thumbMimeType ? { mimeType: rec.thumbMimeType } : {}),
+                  ...(rec.thumbBytes && rec.thumbBytes > 0 ? { sizeBytes: Math.round(rec.thumbBytes) } : {}),
+                },
+                {
+                  key: "large",
+                  width: Math.max(1, rec.largeWidth),
+                  height: Math.max(1, rec.largeHeight),
+                  ...(rec.largeMimeType ? { mimeType: rec.largeMimeType } : {}),
+                  ...(rec.largeBytes && rec.largeBytes > 0 ? { sizeBytes: Math.round(rec.largeBytes) } : {}),
+                },
+                ...(rec.masterWidth && rec.masterHeight
+                  ? [
+                      {
+                        key: "master" as const,
+                        width: Math.max(1, rec.masterWidth),
+                        height: Math.max(1, rec.masterHeight),
+                        ...(rec.masterMimeType ? { mimeType: rec.masterMimeType } : {}),
+                        ...(rec.masterBytes && rec.masterBytes > 0 ? { sizeBytes: Math.round(rec.masterBytes) } : {}),
+                      },
+                    ]
+                  : []),
               ]
             : [
                 { key: "poster", width: Math.max(1, rec.thumbWidth), height: Math.max(1, rec.thumbHeight) },
                 { key: "video720", width: Math.max(1, rec.width), height: Math.max(1, rec.height) },
               ],
+        ...(rec.kind === "image" && rec.masterWidth && rec.masterHeight
+          ? { masterWidth: Math.max(1, rec.masterWidth), masterHeight: Math.max(1, rec.masterHeight) }
+          : {}),
+        ...(rec.hasAlpha ? { hasAlpha: true } : {}),
+        ...(rec.pipelineVersion ? { pipelineVersion: rec.pipelineVersion } : {}),
       },
       ...(rec.frameStyleId ? { frameStyleId: rec.frameStyleId } : {}),
       ...(rec.matColor ? { matColor: rec.matColor } : {}),

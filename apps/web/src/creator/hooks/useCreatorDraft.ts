@@ -30,11 +30,13 @@ import {
   type DraftControllerState,
 } from "../draftController.js";
 import { garbageCollectUnreachableMedia } from "../mediaGc.js";
+import { processMediaFile } from "../mediaProcessor.js";
 import {
   classifyStorageError,
   getCreatorStorage,
   type StorageErrorCode,
 } from "../storageAdapter.js";
+import { executeReplaceArtworkJob } from "../uploadPipeline.js";
 import type { RecordedVoiceResult } from "../voiceRecorder.js";
 import { useCreatorUploads } from "./useCreatorUploads.js";
 import { useDraftMediaUrls } from "./useDraftMediaUrls.js";
@@ -370,6 +372,43 @@ export function useCreatorDraft({
     [commitUndoableDraft],
   );
 
+  const handleReplaceArtworkMedia = useCallback(
+    async (artworkId: string, file: File): Promise<{ ok: boolean; errorCode?: string }> => {
+      const coordinator = uploads.uploadSessionRef.current;
+      const outcome = await executeReplaceArtworkJob({
+        artworkId,
+        file,
+        coordinator,
+        processFile: processMediaFile,
+        storage,
+        createMediaId: () =>
+          `cm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+        commitReplacement: (targetId, replacement, sessionGen) => {
+          const res = getController().replaceArtworkMedia(targetId, replacement, () =>
+            coordinator.isGenerationActive(sessionGen),
+          );
+          if (res.outcome === "committed") {
+            setEditorState(res.state);
+            scheduleMediaGc(res.state.draft);
+          }
+          return res.outcome;
+        },
+      });
+      if (outcome.status === "committed") {
+        syncPersistenceIndicator(true);
+        return { ok: true };
+      }
+      if (outcome.status === "error") {
+        if (outcome.isStorageError) {
+          reportStorageError(outcome.code as StorageErrorCode);
+        }
+        return { ok: false, errorCode: outcome.code };
+      }
+      return { ok: false };
+    },
+    [getController, reportStorageError, scheduleMediaGc, storage, syncPersistenceIndicator, uploads.uploadSessionRef],
+  );
+
   const handleApplyAutoArrange = useCallback(
     (preview: AutoArrangePreview) => {
       commitUndoableDraft(`auto-${preview.mode}`, (prev) => applyAutoArrangePreview(prev, preview));
@@ -687,6 +726,7 @@ export function useCreatorDraft({
     handleAssignToSlot,
     handleMoveToTray,
     handleDeleteArtwork,
+    handleReplaceArtworkMedia,
     handleApplyAutoArrange,
     handleChangeFrameStyle,
     handleChangeCaption,

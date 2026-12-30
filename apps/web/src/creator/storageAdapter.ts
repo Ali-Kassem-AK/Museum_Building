@@ -13,7 +13,7 @@
  *   `CreatorStorageAdapter` interface without rewriting any Creator Wizard UI or editor logic.
  */
 
-export type MediaBlobVariantKey = "thumb" | "large" | "poster" | "video" | "voice";
+export type MediaBlobVariantKey = "thumb" | "large" | "master" | "poster" | "video" | "voice";
 
 export type StoragePersistenceMode = "persistent" | "memory-fallback";
 export type StorageFallbackReason = "unavailable" | "open_failed" | null;
@@ -280,7 +280,14 @@ export class IndexedDbCreatorStorage implements CreatorStorageAdapter {
 
   async deleteMediaBlobs(mediaId: string): Promise<void> {
     const db = await this.openDb();
-    const variants: readonly MediaBlobVariantKey[] = ["thumb", "large", "poster", "video", "voice"];
+    const variants: readonly MediaBlobVariantKey[] = [
+      "thumb",
+      "large",
+      "master",
+      "poster",
+      "video",
+      "voice",
+    ];
     return new Promise((resolve, reject) => {
       try {
         const tx = db.transaction(STORE_BLOBS, "readwrite");

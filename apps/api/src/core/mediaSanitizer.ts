@@ -388,7 +388,7 @@ export function isVariantCompatibleWithMime(
   variant: MediaVariantName,
   mime: DetectedMimeType,
 ): boolean {
-  if (variant === "thumb" || variant === "large" || variant === "poster") {
+  if (variant === "thumb" || variant === "large" || variant === "master" || variant === "poster") {
     return mime === "image/jpeg" || mime === "image/png" || mime === "image/webp";
   }
   if (variant === "video") {
