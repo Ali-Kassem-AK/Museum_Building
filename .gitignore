@@ -24,6 +24,7 @@ tools/blender/masters/
 tools/blender/cc0_cache/
 .stage-static-web/
 .stage-rollback-web/
+.cache/
 playwright-report/
 test-results/
 .lhci/

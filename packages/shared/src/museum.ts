@@ -232,9 +232,11 @@ export const LayoutSchema = z
 
 export const MediaVariantSchema = z
   .object({
-    key: z.enum(["thumb", "medium", "large", "poster", "video480", "video720"]),
+    key: z.enum(["thumb", "medium", "large", "master", "poster", "video480", "video720"]),
     width: z.number().int().min(1),
     height: z.number().int().min(1),
+    mimeType: z.string().min(3).max(64).optional(),
+    sizeBytes: z.number().int().min(1).optional(),
   })
   .strict();
 
@@ -248,6 +250,10 @@ export const MediaRefSchema = z
     durationSec: z.number().min(0).optional(),
     posterMediaId: IdSchema.optional(),
     variants: z.array(MediaVariantSchema).optional(),
+    masterWidth: z.number().int().min(1).optional(),
+    masterHeight: z.number().int().min(1).optional(),
+    hasAlpha: z.boolean().optional(),
+    pipelineVersion: z.number().int().min(1).max(10).optional(),
   })
   .strict();
 

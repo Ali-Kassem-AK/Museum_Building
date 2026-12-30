@@ -1,0 +1,190 @@
+profile,cache_network,metric,baseline_median,baseline_min,baseline_max,after_median,after_min,after_max
+weak_android,cold_fast_wifi,Initial museum load time (ms),661,649,1211,1252,1235,1534
+weak_android,cold_fast_wifi,Time to first usable movement (ms),2457,2428,2996,1262,1246,1778
+weak_android,cold_fast_wifi,Time to first visible photograph (ms),2478,2435,2999,1268,1249,1781
+weak_android,cold_fast_wifi,Time to sharp nearby photograph (ms),1025,790,1072,5,3,45
+weak_android,cold_fast_wifi,Full-resolution viewer load time (ms),106,105,108,158,115,168
+weak_android,cold_fast_wifi,Average FPS,13.2,11.7,13.3,29.6,29.6,31.5
+weak_android,cold_fast_wifi,Median frame time (ms),66.6,50.1,66.7,33.3,33.3,33.3
+weak_android,cold_fast_wifi,P95 frame time (ms),233.4,200.1,250,66.7,66.6,66.7
+weak_android,cold_fast_wifi,P99 frame time (ms),266.6,266.6,300,100.1,83.4,116.7
+weak_android,cold_fast_wifi,1% low FPS,3.8,3.3,3.8,10,8.6,12
+weak_android,cold_fast_wifi,Long tasks over 50 ms,1,0,1,1,0,1
+weak_android,cold_fast_wifi,Input response latency (ms),209.2,137.7,232.6,73.8,71.4,351.7
+weak_android,cold_fast_wifi,Peak JavaScript heap (MB),23.39,23.13,23.74,24.05,23.87,24.15
+weak_android,cold_fast_wifi,Estimated GPU texture memory (MB),50.17,50.17,50.17,15.74,8.74,15.74
+weak_android,cold_fast_wifi,Total GPU texture count,69,69,75,65,57,66
+weak_android,cold_fast_wifi,Peak active artwork textures,71,71,71,55,54,56
+weak_android,cold_fast_wifi,Artwork draw calls,55,55,55,55,55,55
+weak_android,cold_fast_wifi,Total draw calls,39,39,39,39,39,39
+weak_android,cold_fast_wifi,Triangles,36766,36766,36766,36766,36766,36766
+weak_android,cold_fast_wifi,Initial transferred bytes,537772,166382,574822,233352,233352,233352
+weak_android,cold_fast_wifi,Total transferred bytes during test,6870992,6415306,7308182,3125280,3034480,3809676
+weak_android,cold_fast_wifi,Average image rendition size (B),29573,28839,29669,39813,38709,44701
+weak_android,cold_fast_wifi,Image decode time (ms),,,,10.9,10.4,11.8
+weak_android,cold_fast_wifi,Texture upload time (ms),,,,0.15,0.14,0.22
+weak_android,cold_fast_wifi,Network request count,301,291,316,138,134,146
+weak_android,cold_fast_wifi,Failed image requests,0,0,0,0,0,0
+weak_android,cold_fast_wifi,Visible low-res placeholders after settling,12,12,12,1,1,1
+weak_android,warm_fast_wifi,Initial museum load time (ms),580,580,580,1293,1293,1293
+weak_android,warm_fast_wifi,Time to first usable movement (ms),2239,2239,2239,1304,1304,1304
+weak_android,warm_fast_wifi,Time to first visible photograph (ms),2245,2245,2245,1306,1306,1306
+weak_android,warm_fast_wifi,Time to sharp nearby photograph (ms),425,425,425,31,31,31
+weak_android,warm_fast_wifi,Full-resolution viewer load time (ms),93,93,93,146,146,146
+weak_android,warm_fast_wifi,Average FPS,11.7,11.7,11.7,29.3,29.3,29.3
+weak_android,warm_fast_wifi,Median frame time (ms),66.7,66.7,66.7,33.3,33.3,33.3
+weak_android,warm_fast_wifi,P95 frame time (ms),233.3,233.3,233.3,66.8,66.8,66.8
+weak_android,warm_fast_wifi,P99 frame time (ms),283.3,283.3,283.3,83.4,83.4,83.4
+weak_android,warm_fast_wifi,1% low FPS,3.5,3.5,3.5,12,12,12
+weak_android,warm_fast_wifi,Long tasks over 50 ms,1,1,1,1,1,1
+weak_android,warm_fast_wifi,Input response latency (ms),147.4,147.4,147.4,50.9,50.9,50.9
+weak_android,warm_fast_wifi,Peak JavaScript heap (MB),29.46,29.46,29.46,40.74,40.74,40.74
+weak_android,warm_fast_wifi,Estimated GPU texture memory (MB),50.17,50.17,50.17,15.74,15.74,15.74
+weak_android,warm_fast_wifi,Total GPU texture count,69,69,69,64,64,64
+weak_android,warm_fast_wifi,Peak active artwork textures,71,71,71,55,55,55
+weak_android,warm_fast_wifi,Artwork draw calls,55,55,55,55,55,55
+weak_android,warm_fast_wifi,Total draw calls,39,39,39,39,39,39
+weak_android,warm_fast_wifi,Triangles,36766,36766,36766,36766,36766,36766
+weak_android,warm_fast_wifi,Initial transferred bytes,693560,693560,693560,389140,389140,389140
+weak_android,warm_fast_wifi,Total transferred bytes during test,6456180,6456180,6456180,3560874,3560874,3560874
+weak_android,warm_fast_wifi,Average image rendition size (B),31172,31172,31172,42536,42536,42536
+weak_android,warm_fast_wifi,Image decode time (ms),,,,10.7,10.7,10.7
+weak_android,warm_fast_wifi,Texture upload time (ms),,,,0.13,0.13,0.13
+weak_android,warm_fast_wifi,Network request count,275,275,275,143,143,143
+weak_android,warm_fast_wifi,Failed image requests,0,0,0,0,0,0
+weak_android,warm_fast_wifi,Visible low-res placeholders after settling,12,12,12,1,1,1
+midrange_android,cold_fast_wifi,Initial museum load time (ms),715,714,780,2194,2004,2397
+midrange_android,cold_fast_wifi,Time to first usable movement (ms),2525,2511,2545,2266,2037,2406
+midrange_android,cold_fast_wifi,Time to first visible photograph (ms),2544,2530,2550,2268,2041,2416
+midrange_android,cold_fast_wifi,Time to sharp nearby photograph (ms),1164,1160,1179,10,3,1540
+midrange_android,cold_fast_wifi,Full-resolution viewer load time (ms),43,37,105,103,93,159
+midrange_android,cold_fast_wifi,Average FPS,9.6,9.2,11.6,5.2,4,19.7
+midrange_android,cold_fast_wifi,Median frame time (ms),83.3,66.7,99.9,100,50,266.6
+midrange_android,cold_fast_wifi,P95 frame time (ms),233.3,216.7,250,633.3,83.3,633.4
+midrange_android,cold_fast_wifi,P99 frame time (ms),300.1,300,366.7,633.4,83.4,700.1
+midrange_android,cold_fast_wifi,1% low FPS,3.3,2.7,3.3,1.6,1.4,12
+midrange_android,cold_fast_wifi,Long tasks over 50 ms,1,0,1,2,0,5
+midrange_android,cold_fast_wifi,Input response latency (ms),189.4,155.4,209.2,658.8,27.4,713.5
+midrange_android,cold_fast_wifi,Peak JavaScript heap (MB),24.51,23.55,25.07,29.18,28.63,30.06
+midrange_android,cold_fast_wifi,Estimated GPU texture memory (MB),50.17,50.17,50.17,9.53,8.59,10.87
+midrange_android,cold_fast_wifi,Total GPU texture count,81,79,81,90,88,101
+midrange_android,cold_fast_wifi,Peak active artwork textures,71,71,71,52,52,53
+midrange_android,cold_fast_wifi,Artwork draw calls,55,55,55,55,55,55
+midrange_android,cold_fast_wifi,Total draw calls,58,58,58,58,58,58
+midrange_android,cold_fast_wifi,Triangles,46107,46107,46107,46107,46107,46107
+midrange_android,cold_fast_wifi,Initial transferred bytes,320520,218453,588866,252484,252484,252484
+midrange_android,cold_fast_wifi,Total transferred bytes during test,6735048,6325498,7166074,2275018,2216646,2405618
+midrange_android,cold_fast_wifi,Average image rendition size (B),30083,29570,32386,24567,24204,24602
+midrange_android,cold_fast_wifi,Image decode time (ms),,,,6.8,6.3,27.2
+midrange_android,cold_fast_wifi,Texture upload time (ms),,,,0.2,0,0.2
+midrange_android,cold_fast_wifi,Network request count,279,277,312,177,140,182
+midrange_android,cold_fast_wifi,Failed image requests,0,0,0,0,0,0
+midrange_android,cold_fast_wifi,Visible low-res placeholders after settling,12,12,12,16,16,17
+midrange_android,warm_fast_wifi,Initial museum load time (ms),647,647,647,1610,1610,1610
+midrange_android,warm_fast_wifi,Time to first usable movement (ms),2276,2276,2276,2308,2308,2308
+midrange_android,warm_fast_wifi,Time to first visible photograph (ms),2293,2293,2293,2315,2315,2315
+midrange_android,warm_fast_wifi,Time to sharp nearby photograph (ms),906,906,906,1964,1964,1964
+midrange_android,warm_fast_wifi,Full-resolution viewer load time (ms),89,89,89,117,117,117
+midrange_android,warm_fast_wifi,Average FPS,9.3,9.3,9.3,7.8,7.8,7.8
+midrange_android,warm_fast_wifi,Median frame time (ms),83.3,83.3,83.3,66.6,66.6,66.6
+midrange_android,warm_fast_wifi,P95 frame time (ms),266.7,266.7,266.7,583.3,583.3,583.3
+midrange_android,warm_fast_wifi,P99 frame time (ms),316.7,316.7,316.7,766.6,766.6,766.6
+midrange_android,warm_fast_wifi,1% low FPS,3.2,3.2,3.2,1.3,1.3,1.3
+midrange_android,warm_fast_wifi,Long tasks over 50 ms,1,1,1,5,5,5
+midrange_android,warm_fast_wifi,Input response latency (ms),181.9,181.9,181.9,590.8,590.8,590.8
+midrange_android,warm_fast_wifi,Peak JavaScript heap (MB),28.15,28.15,28.15,35.5,35.5,35.5
+midrange_android,warm_fast_wifi,Estimated GPU texture memory (MB),50.17,50.17,50.17,8.59,8.59,8.59
+midrange_android,warm_fast_wifi,Total GPU texture count,80,80,80,102,102,102
+midrange_android,warm_fast_wifi,Peak active artwork textures,71,71,71,53,53,53
+midrange_android,warm_fast_wifi,Artwork draw calls,55,55,55,55,55,55
+midrange_android,warm_fast_wifi,Total draw calls,58,58,58,58,58,58
+midrange_android,warm_fast_wifi,Triangles,46107,46107,46107,46107,46107,46107
+midrange_android,warm_fast_wifi,Initial transferred bytes,368918,368918,368918,345494,345494,345494
+midrange_android,warm_fast_wifi,Total transferred bytes during test,6456180,6456180,6456180,2742288,2742288,2742288
+midrange_android,warm_fast_wifi,Average image rendition size (B),31172,31172,31172,24734,24734,24734
+midrange_android,warm_fast_wifi,Image decode time (ms),,,,26,26,26
+midrange_android,warm_fast_wifi,Texture upload time (ms),,,,0.3,0.3,0.3
+midrange_android,warm_fast_wifi,Network request count,275,275,275,195,195,195
+midrange_android,warm_fast_wifi,Failed image requests,0,0,0,0,0,0
+midrange_android,warm_fast_wifi,Visible low-res placeholders after settling,12,12,12,16,16,16
+highend_desktop,cold_fast_wifi,Initial museum load time (ms),1245,782,4180,2506,473,2589
+highend_desktop,cold_fast_wifi,Time to first usable movement (ms),8832,4389,21902,9187,5220,9920
+highend_desktop,cold_fast_wifi,Time to first visible photograph (ms),8847,4439,21906,9201,5238,9933
+highend_desktop,cold_fast_wifi,Time to sharp nearby photograph (ms),22705,15943,43615,23,13,3353
+highend_desktop,cold_fast_wifi,Full-resolution viewer load time (ms),41,38,1709,154,101,161
+highend_desktop,cold_fast_wifi,Average FPS,2.2,1.6,3.9,2.5,0.9,3.6
+highend_desktop,cold_fast_wifi,Median frame time (ms),550,266.7,638.3,416.7,166.7,966.6
+highend_desktop,cold_fast_wifi,P95 frame time (ms),999.9,466.6,1133.3,950,916.3,1733.2
+highend_desktop,cold_fast_wifi,P99 frame time (ms),999.9,466.6,1133.3,1000,950,1733.2
+highend_desktop,cold_fast_wifi,1% low FPS,1,0.9,2.1,1,0.6,1.1
+highend_desktop,cold_fast_wifi,Long tasks over 50 ms,2,0,2,2,1,4
+highend_desktop,cold_fast_wifi,Input response latency (ms),2976.9,2939.6,6164.6,2334.8,2126.8,11235.5
+highend_desktop,cold_fast_wifi,Peak JavaScript heap (MB),23.06,22.92,23.48,25.88,22.71,26.67
+highend_desktop,cold_fast_wifi,Estimated GPU texture memory (MB),35.37,23.4,49.61,14.3,10.58,26.02
+highend_desktop,cold_fast_wifi,Total GPU texture count,104,104,117,74,73,110
+highend_desktop,cold_fast_wifi,Peak active artwork textures,60,57,71,53,53,54
+highend_desktop,cold_fast_wifi,Artwork draw calls,55,55,55,55,55,55
+highend_desktop,cold_fast_wifi,Total draw calls,57,55,57,57,55,61
+highend_desktop,cold_fast_wifi,Triangles,62421,46101,73824,54261,46101,85378
+highend_desktop,cold_fast_wifi,Initial transferred bytes,1242508,1233167,1253014,725504,647156,748396
+highend_desktop,cold_fast_wifi,Total transferred bytes during test,5880134,5573116,11403114,2464374,2431424,2874716
+highend_desktop,cold_fast_wifi,Average image rendition size (B),24182,23641,25003,24335,24204,29665
+highend_desktop,cold_fast_wifi,Image decode time (ms),,,,8.5,5.2,12.3
+highend_desktop,cold_fast_wifi,Texture upload time (ms),,,,0.2,0.13,0.2
+highend_desktop,cold_fast_wifi,Network request count,335,327,579,155,140,204
+highend_desktop,cold_fast_wifi,Failed image requests,0,0,0,0,0,0
+highend_desktop,cold_fast_wifi,Visible low-res placeholders after settling,34,15,34,8,7,19
+highend_desktop,warm_fast_wifi,Initial museum load time (ms),511,511,511,3605,3605,3605
+highend_desktop,warm_fast_wifi,Time to first usable movement (ms),4700,4700,4700,3631,3631,3631
+highend_desktop,warm_fast_wifi,Time to first visible photograph (ms),4730,4730,4730,3639,3639,3639
+highend_desktop,warm_fast_wifi,Time to sharp nearby photograph (ms),28450,28450,28450,106,106,106
+highend_desktop,warm_fast_wifi,Full-resolution viewer load time (ms),713,713,713,94,94,94
+highend_desktop,warm_fast_wifi,Average FPS,1.8,1.8,1.8,1.1,1.1,1.1
+highend_desktop,warm_fast_wifi,Median frame time (ms),500.6,500.6,500.6,966.6,966.6,966.6
+highend_desktop,warm_fast_wifi,P95 frame time (ms),1133.3,1133.3,1133.3,1050,1050,1050
+highend_desktop,warm_fast_wifi,P99 frame time (ms),1133.3,1133.3,1133.3,1050,1050,1050
+highend_desktop,warm_fast_wifi,1% low FPS,0.9,0.9,0.9,1,1,1
+highend_desktop,warm_fast_wifi,Long tasks over 50 ms,2,2,2,1,1,1
+highend_desktop,warm_fast_wifi,Input response latency (ms),2972.8,2972.8,2972.8,3207.1,3207.1,3207.1
+highend_desktop,warm_fast_wifi,Peak JavaScript heap (MB),23.6,23.6,23.6,27.97,27.97,27.97
+highend_desktop,warm_fast_wifi,Estimated GPU texture memory (MB),19.04,19.04,19.04,9.31,9.31,9.31
+highend_desktop,warm_fast_wifi,Total GPU texture count,90,90,90,69,69,69
+highend_desktop,warm_fast_wifi,Peak active artwork textures,56,56,56,53,53,53
+highend_desktop,warm_fast_wifi,Artwork draw calls,55,55,55,55,55,55
+highend_desktop,warm_fast_wifi,Total draw calls,21,21,21,62,62,62
+highend_desktop,warm_fast_wifi,Triangles,16324,16324,16324,104941,104941,104941
+highend_desktop,warm_fast_wifi,Initial transferred bytes,679580,679580,679580,800160,800160,800160
+highend_desktop,warm_fast_wifi,Total transferred bytes during test,5999392,5999392,5999392,2538686,2538686,2538686
+highend_desktop,warm_fast_wifi,Average image rendition size (B),24929,24929,24929,25622,25622,25622
+highend_desktop,warm_fast_wifi,Image decode time (ms),,,,7.1,7.1,7.1
+highend_desktop,warm_fast_wifi,Texture upload time (ms),,,,0.2,0.2,0.2
+highend_desktop,warm_fast_wifi,Network request count,331,331,331,135,135,135
+highend_desktop,warm_fast_wifi,Failed image requests,0,0,0,0,0,0
+highend_desktop,warm_fast_wifi,Visible low-res placeholders after settling,36,36,36,17,17,17
+midrange_android,cold_slow_4g,Initial museum load time (ms),783,783,783,1724,1724,1724
+midrange_android,cold_slow_4g,Time to first usable movement (ms),3048,3048,3048,1742,1742,1742
+midrange_android,cold_slow_4g,Time to first visible photograph (ms),3052,3052,3052,1745,1745,1745
+midrange_android,cold_slow_4g,Time to sharp nearby photograph (ms),8742,8742,8742,2949,2949,2949
+midrange_android,cold_slow_4g,Full-resolution viewer load time (ms),814,814,814,3299,3299,3299
+midrange_android,cold_slow_4g,Average FPS,14.7,14.7,14.7,19.5,19.5,19.5
+midrange_android,cold_slow_4g,Median frame time (ms),66.6,66.6,66.6,50,50,50
+midrange_android,cold_slow_4g,P95 frame time (ms),150.1,150.1,150.1,83.3,83.3,83.3
+midrange_android,cold_slow_4g,P99 frame time (ms),266.6,266.6,266.6,166.7,166.7,166.7
+midrange_android,cold_slow_4g,1% low FPS,3.8,3.8,3.8,6,6,6
+midrange_android,cold_slow_4g,Long tasks over 50 ms,1,1,1,2,2,2
+midrange_android,cold_slow_4g,Input response latency (ms),170,170,170,586.9,586.9,586.9
+midrange_android,cold_slow_4g,Peak JavaScript heap (MB),23.54,23.54,23.54,28.82,28.82,28.82
+midrange_android,cold_slow_4g,Estimated GPU texture memory (MB),8.68,8.68,8.68,8.24,8.24,8.24
+midrange_android,cold_slow_4g,Total GPU texture count,74,74,74,97,97,97
+midrange_android,cold_slow_4g,Peak active artwork textures,56,56,56,52,52,52
+midrange_android,cold_slow_4g,Artwork draw calls,55,55,55,55,55,55
+midrange_android,cold_slow_4g,Total draw calls,58,58,58,58,58,58
+midrange_android,cold_slow_4g,Triangles,46107,46107,46107,46107,46107,46107
+midrange_android,cold_slow_4g,Initial transferred bytes,194270,194270,194270,189706,189706,189706
+midrange_android,cold_slow_4g,Total transferred bytes during test,3299709,3299709,3299709,2158728,2158728,2158728
+midrange_android,cold_slow_4g,Average image rendition size (B),27476,27476,27476,23950,23950,23950
+midrange_android,cold_slow_4g,Image decode time (ms),,,,5.9,5.9,5.9
+midrange_android,cold_slow_4g,Texture upload time (ms),,,,0.3,0.3,0.3
+midrange_android,cold_slow_4g,Network request count,198,198,198,176,176,176
+midrange_android,cold_slow_4g,Failed image requests,0,0,0,0,0,0
+midrange_android,cold_slow_4g,Visible low-res placeholders after settling,30,30,30,16,16,16

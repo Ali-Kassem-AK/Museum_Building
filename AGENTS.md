@@ -104,7 +104,7 @@ Each `/apps/*` folder is deployed to its own Hugging Face Space (Spaces are git 
 - First load: under 8 MB transferred; interactive in under 6 s on 4G mid-range phone.
 - 30+ FPS on a mid-range Android (the "test phone" named in `DECISIONS.md`); 60 FPS on desktop.
 - Under 150 draw calls per frame; use instancing, merged geometry, texture atlases.
-- Texture memory budget on phones: keep GPU texture memory under ~256 MB. Stream: BlurHash -> thumbnail -> 1K when near -> unload when far.
+- Texture memory budget on phones: keep GPU texture memory under ~256 MB (tier-bounded artwork caps: 24 MB low / 64 MB medium / 128 MB high). Stream screen-space aware: BlurHash -> thumbnail (<=512 px) -> high-res wall (up to 2048 px on med/high, 1024 px on low) -> private master (<=4096 px) on Look Closer -> unload when far.
 - Max 2 videos playing at once. Videos start muted; unmute needs a user tap (iOS rule). Use `playsinline`.
 - Adaptive quality: auto-lower pixel ratio, shadows, and effects when FPS drops.
 - Realtime: send position ~10–15 Hz, interpolate on the receiver. Target round-trip under 250 ms on mobile data.

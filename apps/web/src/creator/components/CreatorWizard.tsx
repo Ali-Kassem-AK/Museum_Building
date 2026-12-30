@@ -788,6 +788,7 @@ export function CreatorWizard() {
                   onRetryQueueItem={creator.handleRetryQueueItem}
                   onRemoveQueueItem={creator.handleRemoveQueueItem}
                   onRemoveArtwork={creator.handleDeleteArtwork}
+                  onReplaceArtworkMedia={creator.handleReplaceArtworkMedia}
                 />
               )}
 
@@ -805,6 +806,7 @@ export function CreatorWizard() {
                   onAssignToSlot={handleAssignToSlotWithFeedback}
                   onMoveToTray={creator.handleMoveToTray}
                   onDeleteArtwork={creator.handleDeleteArtwork}
+                  onReplaceArtworkMedia={creator.handleReplaceArtworkMedia}
                   onApplyAutoArrange={creator.handleApplyAutoArrange}
                   onChangeFrameStyle={creator.handleChangeFrameStyle}
                   onChangeCaption={creator.handleChangeCaption}

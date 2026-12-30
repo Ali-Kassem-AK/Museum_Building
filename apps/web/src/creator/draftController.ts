@@ -221,4 +221,45 @@ export class CreatorDraftController {
     });
     return { outcome: res.changed ? "committed" : "duplicate", state: res.state };
   }
+
+  /**
+   * Phase 12 — Atomically replaces an existing artwork's image media with newly processed
+   * high-resolution renditions while preserving slotId, caption, frameStyleId, matColor,
+   * isFavorite, audioNoteId, and order, pushing one undoable history snapshot so rollback is instant.
+   */
+  public replaceArtworkMedia(
+    artworkId: string,
+    replacement: Omit<
+      CreatorArtworkRecord,
+      "id" | "slotId" | "frameStyleId" | "matColor" | "caption" | "isFavorite" | "audioNoteId" | "order"
+    >,
+    isSessionActive: () => boolean,
+  ): { outcome: "committed" | "not_found" | "obsolete"; state: DraftControllerState } {
+    if (!isSessionActive()) {
+      return { outcome: "obsolete", state: this.getState() };
+    }
+    const existing = this.currentDraft.artworks.find((a) => a.id === artworkId);
+    if (!existing) {
+      return { outcome: "not_found", state: this.getState() };
+    }
+    const res = this.commitUndoable("replace-media", (prev) => ({
+      ...prev,
+      artworks: prev.artworks.map((a) => {
+        if (a.id !== artworkId) return a;
+        return {
+          ...a,
+          ...replacement,
+          // Keep user's existing takenAt if replacement lacks one, else prefer replacement
+          takenAt: replacement.takenAt ?? a.takenAt,
+          // Explicitly clear stale master fields if replacement is <= 2048px
+          masterWidth: replacement.masterWidth,
+          masterHeight: replacement.masterHeight,
+          masterMimeType: replacement.masterMimeType,
+          masterBytes: replacement.masterBytes,
+        };
+      }),
+      updatedAt: new Date().toISOString(),
+    }));
+    return { outcome: res.changed ? "committed" : "not_found", state: res.state };
+  }
 }

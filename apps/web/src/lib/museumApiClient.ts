@@ -385,15 +385,28 @@ export async function publishCreatorMuseum(
     if (art.media.kind === "image") {
       const thumb = await storage.getMediaBlob(art.media.mediaId, "thumb");
       const large = await storage.getMediaBlob(art.media.mediaId, "large");
+      const wantsMaster = Boolean(art.media.variants?.some((v) => v.key === "master"));
+      const master = wantsMaster
+        ? await storage.getMediaBlob(art.media.mediaId, "master")
+        : null;
       if (!thumb || thumb.size === 0) missingMedia.push(`${art.media.mediaId}:thumb`);
       if (!large || large.size === 0) missingMedia.push(`${art.media.mediaId}:large`);
       if (thumb && thumb.size > 0 && large && large.size > 0) {
+        const variants: Array<{ variant: MediaBlobVariantKey; blob: Blob }> = [
+          { variant: "thumb", blob: thumb },
+          { variant: "large", blob: large },
+        ];
+        if (master && master.size > 0) {
+          variants.push({ variant: "master", blob: master });
+        } else if (wantsMaster && art.media.variants) {
+          // Honest metadata: never advertise a master variant in the document if blob is absent
+          art.media.variants = art.media.variants.filter((v) => v.key !== "master");
+          delete art.media.masterWidth;
+          delete art.media.masterHeight;
+        }
         uploadTasks.push({
           mediaId: art.media.mediaId,
-          variants: [
-            { variant: "thumb", blob: thumb },
-            { variant: "large", blob: large },
-          ],
+          variants,
         });
       }
     } else {
@@ -971,9 +984,55 @@ export function createRemoteMuseumMediaResolver(params: {
   initialMediaUrls: SignedMediaMap;
   voiceMediaByNoteId?: Readonly<Record<string, string>>;
   refreshMediaUrls?: () => Promise<SignedMediaMap | null>;
+  /** Max volatile in-memory Blob cache budget (bytes). Strictly cleared on unmount, zero persistence. */
+  maxVolatileCacheBytes?: number;
 }): ArtworkMediaResolver {
   let activeMap: SignedMediaMap = params.initialMediaUrls;
   let refreshInFlight: Promise<SignedMediaMap | null> | null = null;
+  const maxCacheBytes = params.maxVolatileCacheBytes ?? 32 * 1024 * 1024;
+  // Bounded volatile in-memory LRU cache (never persisted to disk/SW; respects private no-store)
+  const blobLru = new Map<string, { blob: Blob; bytes: number }>();
+  let cachedBytes = 0;
+  let cacheHits = 0;
+  let cacheMisses = 0;
+  // Reference-counted in-flight request deduplication with AbortSignal support
+  const inFlightRequests = new Map<
+    string,
+    {
+      promise: Promise<Blob | null>;
+      controller: AbortController;
+      waiters: number;
+    }
+  >();
+
+  function getCachedBlob(cacheKey: string): Blob | null {
+    const hit = blobLru.get(cacheKey);
+    if (!hit) return null;
+    // Refresh LRU order
+    blobLru.delete(cacheKey);
+    blobLru.set(cacheKey, hit);
+    cacheHits += 1;
+    return hit.blob;
+  }
+
+  function putCachedBlob(cacheKey: string, blob: Blob): void {
+    // Do not cache huge videos or giant masters that exceed half the volatile cache budget
+    if (blob.size <= 0 || blob.size > maxCacheBytes * 0.4) return;
+    const prev = blobLru.get(cacheKey);
+    if (prev) {
+      cachedBytes -= prev.bytes;
+      blobLru.delete(cacheKey);
+    }
+    blobLru.set(cacheKey, { blob, bytes: blob.size });
+    cachedBytes += blob.size;
+    while (cachedBytes > maxCacheBytes && blobLru.size > 1) {
+      const oldestKey = blobLru.keys().next().value;
+      if (oldestKey === undefined) break;
+      const oldest = blobLru.get(oldestKey);
+      blobLru.delete(oldestKey);
+      if (oldest) cachedBytes -= oldest.bytes;
+    }
+  }
 
   async function resolveDescriptor(
     mediaId: string,
@@ -1008,43 +1067,109 @@ export function createRemoteMuseumMediaResolver(params: {
     variant: MediaBlobVariantKey,
     signal?: AbortSignal,
   ): Promise<Blob | null> {
+    const cacheKey = `${mediaId}::${variant}`;
+    if (variant !== "video") {
+      const hit = getCachedBlob(cacheKey);
+      if (hit) return hit;
+    }
+
     const desc = await resolveDescriptor(mediaId, variant);
     if (!desc) {
       if (variant === "video") lastVideoErrorCode = "MISSING_DESCRIPTOR";
       return null;
     }
     if (signal?.aborted) return null;
-    try {
-      const res = await fetch(desc.url, {
-        method: "GET",
-        headers: { "X-Media-Token": desc.token },
-        signal,
-      });
-      if (!res.ok) {
-        if (variant === "video") lastVideoErrorCode = `HTTP_${res.status}`;
+
+    const runNetworkFetch = async (fetchSignal?: AbortSignal): Promise<Blob | null> => {
+      cacheMisses += 1;
+      try {
+        const res = await fetch(desc.url, {
+          method: "GET",
+          headers: { "X-Media-Token": desc.token },
+          signal: fetchSignal,
+        });
+        if (!res.ok) {
+          if (variant === "video") lastVideoErrorCode = `HTTP_${res.status}`;
+          return null;
+        }
+        const rawBlob = await res.blob();
+        if (rawBlob.size === 0) {
+          if (variant === "video") lastVideoErrorCode = "EMPTY_BLOB";
+          return null;
+        }
+        const headerMime = res.headers.get("content-type")?.split(";")[0]?.trim();
+        const expectedMime = headerMime || desc.mimeType;
+        const typedBlob =
+          rawBlob.type && rawBlob.type.toLowerCase() === expectedMime.toLowerCase()
+            ? rawBlob
+            : new Blob([rawBlob], { type: expectedMime });
+        if (variant === "video") {
+          lastVideoErrorCode = null;
+        } else {
+          putCachedBlob(cacheKey, typedBlob);
+        }
+        return typedBlob;
+      } catch {
+        if (variant === "video" && !fetchSignal?.aborted) {
+          lastVideoErrorCode = "NETWORK_ERROR";
+        }
         return null;
       }
-      const rawBlob = await res.blob();
-      if (rawBlob.size === 0) {
-        if (variant === "video") lastVideoErrorCode = "EMPTY_BLOB";
-        return null;
-      }
-      // Guarantee an explicit Content-Type on the resulting Blob so HTMLVideoElement & browsers
-      // always recognize the exact container MIME type (`video/mp4`, `video/webm`, etc.).
-      const headerMime = res.headers.get("content-type")?.split(";")[0]?.trim();
-      const expectedMime = headerMime || desc.mimeType;
-      const typedBlob =
-        rawBlob.type && rawBlob.type.toLowerCase() === expectedMime.toLowerCase()
-          ? rawBlob
-          : new Blob([rawBlob], { type: expectedMime });
-      if (variant === "video") lastVideoErrorCode = null;
-      return typedBlob;
-    } catch {
-      if (variant === "video" && !signal?.aborted) {
-        lastVideoErrorCode = "NETWORK_ERROR";
-      }
-      return null;
+    };
+
+    if (variant === "video") {
+      return runNetworkFetch(signal);
     }
+
+    // Deduplicate concurrent callers for the same image/voice variant while preserving AbortSignal cancellation
+    let shared = inFlightRequests.get(cacheKey);
+    if (!shared) {
+      const controller = new AbortController();
+      const entry = {
+        controller,
+        waiters: 0,
+        promise: Promise.resolve<Blob | null>(null),
+      };
+      entry.promise = runNetworkFetch(controller.signal).finally(() => {
+        if (inFlightRequests.get(cacheKey) === entry) {
+          inFlightRequests.delete(cacheKey);
+        }
+      });
+      inFlightRequests.set(cacheKey, entry);
+      shared = entry;
+    }
+
+    shared.waiters += 1;
+    let released = false;
+    const releaseWaiter = (abortIfLast: boolean) => {
+      if (released) return;
+      released = true;
+      shared!.waiters = Math.max(0, shared!.waiters - 1);
+      if (abortIfLast && shared!.waiters === 0) {
+        shared!.controller.abort();
+      }
+    };
+
+    if (!signal) {
+      return shared.promise.finally(() => releaseWaiter(false));
+    }
+
+    return new Promise<Blob | null>((resolve) => {
+      const onAbort = () => {
+        releaseWaiter(true);
+        resolve(null);
+      };
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+      void shared!.promise.then((blob) => {
+        signal.removeEventListener("abort", onAbort);
+        releaseWaiter(false);
+        resolve(signal.aborted ? null : blob);
+      });
+    });
   }
 
   return {
@@ -1052,13 +1177,32 @@ export function createRemoteMuseumMediaResolver(params: {
       return lastVideoErrorCode;
     },
 
+    getCacheStats() {
+      return { hits: cacheHits, misses: cacheMisses, bytes: cachedBytes };
+    },
+
+    clearVolatileCache() {
+      blobLru.clear();
+      cachedBytes = 0;
+      for (const entry of inFlightRequests.values()) {
+        entry.controller.abort();
+      }
+      inFlightRequests.clear();
+    },
+
+    hasVariant(artwork, variant) {
+      return Boolean(activeMap[artwork.media.mediaId]?.[variant]);
+    },
+
+    async fetchImageBlob(artwork, variant, signal) {
+      // Strictly NO silent fallback to thumb when large/master fails — caller preserves last valid texture & retries!
+      return fetchSignedBlob(artwork.media.mediaId, variant, signal);
+    },
+
     async loadImageCanvas(artwork, tier, signal) {
       const primary: MediaBlobVariantKey =
         tier === "full1k" ? "large" : tier === "poster" ? "poster" : "thumb";
-      let blob = await fetchSignedBlob(artwork.media.mediaId, primary, signal);
-      if (!blob && primary !== "thumb") {
-        blob = await fetchSignedBlob(artwork.media.mediaId, "thumb", signal);
-      }
+      const blob = await fetchSignedBlob(artwork.media.mediaId, primary, signal);
       if (!blob || signal?.aborted) return null;
       return blobToCanvas(blob, signal);
     },
@@ -1071,6 +1215,41 @@ export function createRemoteMuseumMediaResolver(params: {
       }
       if (!blob || signal?.aborted) return null;
       return URL.createObjectURL(blob);
+    },
+
+    async loadMasterUrl(artwork, signal) {
+      if (signal?.aborted) return null;
+      if (artwork.media.kind === "video") {
+        const desc = activeMap[artwork.media.mediaId]?.poster;
+        const blob = await fetchSignedBlob(artwork.media.mediaId, "poster", signal);
+        if (!blob || signal?.aborted) return null;
+        return {
+          url: URL.createObjectURL(blob),
+          variant: "poster",
+          width: desc?.width,
+          height: desc?.height,
+          mimeType: desc?.mimeType ?? blob.type,
+          sizeBytes: blob.size,
+        };
+      }
+      const order: Array<"master" | "large" | "thumb"> = ["master", "large", "thumb"];
+      for (const variant of order) {
+        const desc = activeMap[artwork.media.mediaId]?.[variant];
+        if (!desc) continue;
+        const blob = await fetchSignedBlob(artwork.media.mediaId, variant, signal);
+        if (signal?.aborted) return null;
+        if (blob && blob.size > 0) {
+          return {
+            url: URL.createObjectURL(blob),
+            variant,
+            width: desc.width,
+            height: desc.height,
+            mimeType: desc.mimeType ?? blob.type,
+            sizeBytes: blob.size,
+          };
+        }
+      }
+      return null;
     },
 
     async loadVideoUrl(artwork, signal) {
