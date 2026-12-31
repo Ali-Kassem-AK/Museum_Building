@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS media_objects (
   total_chunks INTEGER NOT NULL DEFAULT 1,
   total_size_bytes INTEGER,
   r2_upload_id TEXT,
-  part_etag TEXT
+  part_etag TEXT,
+  storage_provider TEXT NOT NULL DEFAULT 'kv'
 );
 
 CREATE INDEX IF NOT EXISTS idx_media_museum ON media_objects (museum_id);

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
-test.describe("Phase 12 — Shared 9.5 GB Storage Budget UI & Exhaustion Flow", () => {
-  test("displays live authoritative backend storage balance without 500 MB copy and handles shared budget exhaustion (EN & AR)", async ({
+test.describe("Phase 12 — Shared Storage Budget UI (HF 100 GB & Exhaustion Flow)", () => {
+  test("displays live authoritative backend storage balance without 500 MB / 950 MB copy and handles shared budget exhaustion (EN & AR)", async ({
     page,
   }, testInfo) => {
     test.skip(
@@ -19,20 +19,20 @@ test.describe("Phase 12 — Shared 9.5 GB Storage Budget UI & Exhaustion Flow", 
     const summaryPayload = {
       ok: true,
       storage: {
-        backend: "r2",
-        requestedTargetBytes: 9_500_000_000,
-        accountFreeAllowanceBytes: 10_000_000_000,
-        otherAccountUsageBytes: 0,
-        safetyHeadroomBytes: 500_000_000,
-        safeAvailableFreeBytes: 9_500_000_000,
-        effectiveBudgetBytes: 9_500_000_000,
-        clampedByFreeTier: false,
-        clampedReason: null,
+        backend: "hf-bucket",
+        requestedTargetBytes: 100_000_000_000,
+        accountFreeAllowanceBytes: 100_000_000_000,
+        otherAccountUsageBytes: 265_671_163,
+        safetyHeadroomBytes: 5_000_000_000,
+        safeAvailableFreeBytes: 94_734_328_837,
+        effectiveBudgetBytes: 94_734_328_837,
+        clampedByFreeTier: true,
+        clampedReason: "HF 100 GB free allowance minus other account usage and 5 GB headroom.",
         projectStoredBytes: 2_400_000_000,
         projectPendingBytes: 0,
         projectPendingDeletionBytes: 0,
         projectUsedBytes: 2_400_000_000,
-        projectRemainingBytes: 7_100_000_000,
+        projectRemainingBytes: 92_334_328_837,
         museumCount: 3,
       },
     };
@@ -43,8 +43,8 @@ test.describe("Phase 12 — Shared 9.5 GB Storage Budget UI & Exhaustion Flow", 
       message: "Shared project storage budget is full.",
       storage: {
         ...summaryPayload.storage,
-        projectStoredBytes: 9_499_500_000,
-        projectUsedBytes: 9_499_500_000,
+        projectStoredBytes: 94_733_828_837,
+        projectUsedBytes: 94_733_828_837,
         projectRemainingBytes: 500_000,
       },
     };
@@ -124,11 +124,12 @@ test.describe("Phase 12 — Shared 9.5 GB Storage Budget UI & Exhaustion Flow", 
     const panel = page.getByTestId("private-storage-panel");
     await expect(panel).toBeVisible({ timeout: 15_000 });
 
-    // Assert exact live backend numbers (2.4 GB used, 7.1 GB available, 9.5 GB budget) and ZERO 500 MB copy
+    // Assert exact live backend numbers (2.4 GB used, 92.33 GB available, 94.73 GB safe budget of 100 GB) and ZERO 500 MB / 950 MB copy
     await expect(page.getByTestId("storage-used-value")).toContainText("2.4 GB used");
-    await expect(page.getByTestId("storage-available-value")).toContainText("7.1 GB available");
-    await expect(page.getByTestId("storage-budget-value")).toContainText("9.5 GB");
+    await expect(page.getByTestId("storage-available-value")).toContainText("92.33 GB available");
+    await expect(page.getByTestId("storage-budget-value")).toContainText("94.73 GB");
     expect((await panel.textContent()) ?? "").not.toContain("500 MB");
+    expect((await panel.textContent()) ?? "").not.toContain("950 MB");
 
     // Simulate backend budget exhaustion on refresh -> panel renders clear full alert with zero 500 MB copy
     await page.unroute("**/api/storage/summary");
@@ -140,8 +141,8 @@ test.describe("Phase 12 — Shared 9.5 GB Storage Budget UI & Exhaustion Flow", 
           ok: true,
           storage: {
             ...summaryPayload.storage,
-            projectStoredBytes: 9_500_000_000,
-            projectUsedBytes: 9_500_000_000,
+            projectStoredBytes: 94_734_328_837,
+            projectUsedBytes: 94_734_328_837,
             projectRemainingBytes: 0,
           },
         }),
@@ -149,7 +150,7 @@ test.describe("Phase 12 — Shared 9.5 GB Storage Budget UI & Exhaustion Flow", 
     });
     await page.getByTestId("storage-refresh-btn").click();
     await expect(page.getByTestId("storage-exhausted-alert")).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId("storage-exhausted-alert")).toContainText("9.5 GB");
+    await expect(page.getByTestId("storage-exhausted-alert")).toContainText("94.73 GB");
     await expect(page.getByTestId("storage-exhausted-alert")).toContainText("Nothing is deleted automatically.");
     expect((await panel.textContent()) ?? "").not.toContain("500 MB");
 
@@ -158,7 +159,7 @@ test.describe("Phase 12 — Shared 9.5 GB Storage Budget UI & Exhaustion Flow", 
     if (await arToggle.isVisible()) {
       await arToggle.click();
       await expect(panel).toContainText("تخزين المتحف الخاص");
-      await expect(page.getByTestId("storage-used-value")).toContainText("9.5 GB");
+      await expect(page.getByTestId("storage-used-value")).toContainText("94.73 GB");
       await expect(page.getByTestId("storage-exhausted-alert")).toContainText("لا يُحذف أي شيء تلقائيًا");
       expect((await panel.textContent()) ?? "").not.toContain("500 MB");
     }

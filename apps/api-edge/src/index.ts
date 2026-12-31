@@ -5,6 +5,7 @@ import {
   signInternalRealtimeAuthHeader,
   type GuestbookEntry,
   type InternalRealtimeAction,
+  type StorageBackendKind,
   type StorageBudgetPolicyInput,
 } from "@our-museum/shared";
 import {
@@ -15,8 +16,11 @@ import {
   type AiRecommendationProviderPort,
 } from "../../api/src/core/aiRecommendations.js";
 import { LiveKitCloudService } from "../../api/src/core/livekit.js";
+import type { PrivateObjectStore } from "../../api/src/core/ports.js";
 import { MuseumApiService, type RealtimeRoomAdminPort } from "../../api/src/core/service.js";
+import { CompositeMigrationObjectStore } from "./compositeStore.js";
 import { D1MuseumRepository, KvPrivateObjectStore } from "./d1Repo.js";
+import { HfBucketPrivateObjectStore } from "./hfBucketStore.js";
 import { R2PrivateObjectStore } from "./r2Store.js";
 import {
   MAX_AI_JSON_BYTES,
@@ -40,8 +44,20 @@ import {
 export interface Env {
   MUSEUM_DB: D1Database;
   MUSEUM_MEDIA_KV: KVNamespace;
-  /** Optional Cloudflare R2 private bucket binding (enables full 9.5 GB shared budget + native multipart without code changes). */
+  /** Optional Cloudflare R2 private bucket binding (zero-code R2 activation if enabled). */
   MUSEUM_MEDIA_R2?: R2Bucket;
+  /** Pluggable server-side storage provider selector: `"hf-bucket"` | `"r2"` | `"kv"` (defaults to auto-detect). */
+  STORAGE_PROVIDER?: string;
+  /** When `"true"` (default on `hf-bucket`/`r2`), reads fall back to `MUSEUM_MEDIA_KV` for seamless migration & rollback. */
+  STORAGE_READ_FALLBACK_KV?: string;
+  /** Hugging Face Storage Buckets S3-compatible private bucket configuration (secrets stay strictly server-side!). */
+  HF_BUCKET_NAMESPACE?: string;
+  HF_BUCKET_NAME?: string;
+  HF_S3_ENDPOINT?: string;
+  HF_S3_ACCESS_KEY_ID?: string;
+  HF_S3_SECRET_ACCESS_KEY?: string;
+  /** Test-only injectable fetch for deterministic Hugging Face S3 gateway tests. */
+  __TEST_HF_S3_FETCH__?: typeof fetch;
   API_SIGNING_SECRET: string;
   /** Dedicated HMAC secret shared with `our-museum-realtime` for short-lived tickets & eviction. */
   REALTIME_TICKET_SECRET?: string;
@@ -57,12 +73,14 @@ export interface Env {
   GROQ_MODEL?: string;
   /** Optional kill switch (`"true"` / `"1"`) to force rule-based fallback mode. */
   AI_DISABLED?: string;
-  /** Configurable project-wide shared storage target (defaults to 9,500,000,000 B; never exceeds 9.5 GB). */
+  /** Configurable project-wide shared storage target (defaults to 100,000,000,000 B on HF Buckets, 9.5 GB on R2, 950 MB on KV). */
   PROJECT_STORAGE_BUDGET_BYTES?: string;
-  /** Configurable backend free allowance ceiling (defaults to 10 GB on R2, 1 GB on KV Free). */
+  /** Configurable backend free allowance ceiling (defaults to 100 GB on HF Buckets, 10 GB on R2, 1 GB on KV Free). */
   STORAGE_BACKEND_FREE_ALLOWANCE_BYTES?: string;
-  /** Account-wide storage used outside Our Museum (subtracted before computing effective free ceiling). */
+  /** Account-wide storage used outside Our Museum on the active backend (subtracted before computing effective free ceiling). */
   STORAGE_ACCOUNT_OTHER_USAGE_BYTES?: string;
+  /** Account-wide private storage used outside Our Museum on Hugging Face (e.g. unrelated private buckets). */
+  HF_ACCOUNT_OTHER_USAGE_BYTES?: string;
   /** Safety headroom reserved below the free allowance to prevent any paid overage. */
   STORAGE_SAFETY_HEADROOM_BYTES?: string;
   /** Test-only hook for deterministic mocked AI provider injection in unit tests. */
@@ -179,13 +197,86 @@ function buildRealtimeAdmin(env: Env, ticketSecret: string): RealtimeRoomAdminPo
   };
 }
 
+function hasHfBucketCredentials(env: Env): boolean {
+  return Boolean(
+    env.HF_BUCKET_NAMESPACE?.trim() &&
+      env.HF_BUCKET_NAME?.trim() &&
+      env.HF_S3_ACCESS_KEY_ID?.trim() &&
+      env.HF_S3_SECRET_ACCESS_KEY?.trim(),
+  );
+}
+
+function resolveActiveBackend(env: Env): StorageBackendKind {
+  const configured = env.STORAGE_PROVIDER?.trim().toLowerCase();
+  if (configured === "hf-bucket" && hasHfBucketCredentials(env)) return "hf-bucket";
+  if (configured === "r2" && env.MUSEUM_MEDIA_R2) return "r2";
+  if (configured === "kv") return "kv";
+  // Auto-detect when STORAGE_PROVIDER is omitted or requested provider lacks credentials
+  if (hasHfBucketCredentials(env)) return "hf-bucket";
+  if (env.MUSEUM_MEDIA_R2) return "r2";
+  return "kv";
+}
+
+function buildObjectStoreFromEnv(env: Env): {
+  objects: PrivateObjectStore;
+  backend: StorageBackendKind;
+  readFallbackKv: boolean;
+} {
+  const backend = resolveActiveBackend(env);
+  const kvStore = new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV);
+  const enableKvFallback = (env.STORAGE_READ_FALLBACK_KV ?? "true").trim().toLowerCase() !== "false";
+
+  if (backend === "hf-bucket") {
+    const hfStore = new HfBucketPrivateObjectStore({
+      namespace: env.HF_BUCKET_NAMESPACE!,
+      bucketName: env.HF_BUCKET_NAME!,
+      accessKeyId: env.HF_S3_ACCESS_KEY_ID!,
+      secretAccessKey: env.HF_S3_SECRET_ACCESS_KEY!,
+      ...(env.HF_S3_ENDPOINT ? { endpointOrigin: env.HF_S3_ENDPOINT } : {}),
+      ...(env.__TEST_HF_S3_FETCH__ ? { fetchImpl: env.__TEST_HF_S3_FETCH__ } : {}),
+    });
+    return {
+      objects: enableKvFallback
+        ? new CompositeMigrationObjectStore({
+            primary: hfStore,
+            readFallback: kvStore,
+            deleteFallbackOnPurge: true,
+          })
+        : hfStore,
+      backend,
+      readFallbackKv: enableKvFallback,
+    };
+  }
+
+  if (backend === "r2" && env.MUSEUM_MEDIA_R2) {
+    const r2Store = new R2PrivateObjectStore(env.MUSEUM_MEDIA_R2);
+    return {
+      objects: enableKvFallback
+        ? new CompositeMigrationObjectStore({
+            primary: r2Store,
+            readFallback: kvStore,
+            deleteFallbackOnPurge: true,
+          })
+        : r2Store,
+      backend,
+      readFallbackKv: enableKvFallback,
+    };
+  }
+
+  return { objects: kvStore, backend: "kv", readFallbackKv: false };
+}
+
 function buildStoragePolicyFromEnv(env: Env): StorageBudgetPolicyInput {
-  const backend = env.MUSEUM_MEDIA_R2 ? "r2" : "kv";
+  const backend = resolveActiveBackend(env);
+  const rawOtherUsage =
+    backend === "hf-bucket"
+      ? (env.HF_ACCOUNT_OTHER_USAGE_BYTES ?? env.STORAGE_ACCOUNT_OTHER_USAGE_BYTES)
+      : env.STORAGE_ACCOUNT_OTHER_USAGE_BYTES;
   return {
     backend,
     requestedTargetBytes: parseOptionalByteEnv(env.PROJECT_STORAGE_BUDGET_BYTES),
     accountFreeAllowanceBytes: parseOptionalByteEnv(env.STORAGE_BACKEND_FREE_ALLOWANCE_BYTES),
-    otherAccountUsageBytes: parseOptionalByteEnv(env.STORAGE_ACCOUNT_OTHER_USAGE_BYTES),
+    otherAccountUsageBytes: parseOptionalByteEnv(rawOtherUsage),
     safetyHeadroomBytes: parseOptionalByteEnv(env.STORAGE_SAFETY_HEADROOM_BYTES),
   };
 }
@@ -207,9 +298,7 @@ function buildService(env: Env): MuseumApiService {
       model: env.GROQ_MODEL,
       disabled: isAiDisabledFlag(env.AI_DISABLED),
     });
-  const objects = env.MUSEUM_MEDIA_R2
-    ? new R2PrivateObjectStore(env.MUSEUM_MEDIA_R2)
-    : new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV);
+  const { objects } = buildObjectStoreFromEnv(env);
   return new MuseumApiService({
     repo: new D1MuseumRepository(env.MUSEUM_DB),
     objects,
@@ -275,20 +364,30 @@ export default {
       const aiDisabled = isAiDisabledFlag(env.AI_DISABLED);
       const aiConfigured = Boolean(env.GROQ_API_KEY && env.GROQ_API_KEY.trim().length >= 12) && !aiDisabled;
       const storagePolicy = resolveEffectiveStoragePolicy(buildStoragePolicyFromEnv(env));
+      const { readFallbackKv } = buildObjectStoreFromEnv(env);
+      const storageLabel =
+        storagePolicy.backend === "hf-bucket"
+          ? "cloudflare-d1-hf-bucket-private"
+          : storagePolicy.backend === "r2"
+            ? "cloudflare-d1-r2-private"
+            : "cloudflare-d1-kv-private";
       return jsonResponse(
         200,
         {
           ok: true,
           service: "museum-api-edge",
-          version: "0.6.0",
+          version: "0.7.0",
           contractVersion: SchemaVersionSchema.parse("1.0.0"),
           phase: 12,
-          storage: env.MUSEUM_MEDIA_R2 ? "cloudflare-d1-r2-private" : "cloudflare-d1-kv-private",
+          storage: storageLabel,
           storageBackend: storagePolicy.backend,
+          storageReadFallbackKv: readFallbackKv,
+          hfBucketConfigured: hasHfBucketCredentials(env),
           storageBudget: {
             requestedTargetBytes: storagePolicy.requestedTargetBytes,
             effectiveBudgetBytes: storagePolicy.effectiveBudgetBytes,
             accountFreeAllowanceBytes: storagePolicy.accountFreeAllowanceBytes,
+            otherAccountUsageBytes: storagePolicy.otherAccountUsageBytes,
             safetyHeadroomBytes: storagePolicy.safetyHeadroomBytes,
             clampedByFreeTier: storagePolicy.clampedByFreeTier,
           },

@@ -1,4 +1,4 @@
-import type { MediaVariantName, Museum } from "@our-museum/shared";
+import type { MediaVariantName, Museum, StorageBackendKind } from "@our-museum/shared";
 import type {
   ListedPrivateObject,
   MediaObjectRecord,
@@ -59,6 +59,7 @@ interface MediaRow {
   total_size_bytes: number | null;
   r2_upload_id?: string | null;
   part_etag?: string | null;
+  storage_provider?: string | null;
 }
 
 interface ShareRow {
@@ -127,6 +128,7 @@ function rowToMedia(row: MediaRow): MediaObjectRecord {
     totalSizeBytes: row.total_size_bytes ?? null,
     r2UploadId: row.r2_upload_id ?? null,
     partEtag: row.part_etag ?? null,
+    storageProvider: (row.storage_provider as StorageBackendKind | null) ?? "kv",
   };
 }
 
@@ -395,16 +397,16 @@ export class D1MuseumRepository implements MuseumRepository {
           (upload_id, museum_id, media_id, variant, object_key, status, mime_type, size_bytes,
            width, height, sha256, exif_stripped, metadata_sanitized, created_at, expires_at_ms,
            claim_expires_at_ms, claim_id, staging_object_key, chunk_index, total_chunks, total_size_bytes,
-           r2_upload_id, part_etag)
-         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23
+           r2_upload_id, part_etag, storage_provider)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24
          WHERE EXISTS (
            SELECT 1 FROM museums WHERE id = ?2 AND deleting_at IS NULL
          )
          AND (
-           COALESCE((SELECT SUM(size_bytes) FROM media_objects WHERE status = 'ready' OR expires_at_ms > ?24), 0)
+           COALESCE((SELECT SUM(size_bytes) FROM media_objects WHERE status = 'ready' OR expires_at_ms > ?25), 0)
            + COALESCE((SELECT SUM(size_bytes) FROM pending_object_deletions), 0)
            + ?8
-         ) <= ?25`,
+         ) <= ?26`,
       )
       .bind(
         record.uploadId,
@@ -430,6 +432,7 @@ export class D1MuseumRepository implements MuseumRepository {
         record.totalSizeBytes ?? null,
         record.r2UploadId ?? null,
         record.partEtag ?? null,
+        record.storageProvider ?? "kv",
         nowMs,
         effectiveBudgetBytes,
       )
@@ -451,8 +454,8 @@ export class D1MuseumRepository implements MuseumRepository {
           (upload_id, museum_id, media_id, variant, object_key, status, mime_type, size_bytes,
            width, height, sha256, exif_stripped, metadata_sanitized, created_at, expires_at_ms,
            claim_expires_at_ms, claim_id, staging_object_key, chunk_index, total_chunks, total_size_bytes,
-           r2_upload_id, part_etag)
-         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23
+           r2_upload_id, part_etag, storage_provider)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24
          WHERE EXISTS (
            SELECT 1 FROM museums WHERE id = ?2 AND deleting_at IS NULL
          )`,
@@ -481,6 +484,7 @@ export class D1MuseumRepository implements MuseumRepository {
         record.totalSizeBytes ?? null,
         record.r2UploadId ?? null,
         record.partEtag ?? null,
+        record.storageProvider ?? "kv",
       )
       .run();
     return (res.meta?.changes ?? 0) > 0;
@@ -493,8 +497,8 @@ export class D1MuseumRepository implements MuseumRepository {
           (upload_id, museum_id, media_id, variant, object_key, status, mime_type, size_bytes,
            width, height, sha256, exif_stripped, metadata_sanitized, created_at, expires_at_ms,
            claim_expires_at_ms, claim_id, staging_object_key, chunk_index, total_chunks, total_size_bytes,
-           r2_upload_id, part_etag)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)`,
+           r2_upload_id, part_etag, storage_provider)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)`,
       )
       .bind(
         record.uploadId,
@@ -520,6 +524,7 @@ export class D1MuseumRepository implements MuseumRepository {
         record.totalSizeBytes ?? null,
         record.r2UploadId ?? null,
         record.partEtag ?? null,
+        record.storageProvider ?? "kv",
       )
       .run();
   }

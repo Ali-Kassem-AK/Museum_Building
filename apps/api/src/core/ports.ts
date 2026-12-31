@@ -44,10 +44,12 @@ export interface MediaObjectRecord {
   totalChunks?: number;
   /** Total logical file size across all chunks (optional for single-object uploads). */
   totalSizeBytes?: number | null;
-  /** Native R2 multipart upload ID when backed by R2 multipart transfers. */
+  /** Native R2/S3 multipart upload ID when backed by multipart transfers. */
   r2UploadId?: string | null;
-  /** Part ETag returned by R2 `uploadPart()` for multipart completion. */
+  /** Part ETag returned by R2/S3 `uploadPart()` for multipart completion. */
   partEtag?: string | null;
+  /** Authoritative storage provider holding this object (`kv`, `hf-bucket`, `r2`, `memory`). */
+  storageProvider?: StorageBackendKind;
 }
 
 export interface ShareLinkRecord {
@@ -152,6 +154,8 @@ export interface PrivateObjectStore {
     parts: MultipartUploadedPart[],
   ): Promise<void>;
   abortMultipartUpload?(key: string, r2UploadId: string): Promise<void>;
+  /** Optional provider connectivity & credential health check. */
+  checkHealth?(): Promise<{ ok: boolean; latencyMs: number; detail?: string }>;
 }
 
 export interface MuseumRepository {

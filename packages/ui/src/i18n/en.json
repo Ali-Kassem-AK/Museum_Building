@@ -398,7 +398,7 @@
   "share.storageLoading": "Checking private storage…",
   "share.storageUnavailable": "Live storage balance is unavailable while offline.",
   "share.storageRefreshBtn": "Refresh",
-  "share.storageClampedNote": "Safe free limit is {{effective}} on this server configuration (project target is {{target}} when R2 storage is connected).",
+  "share.storageClampedNote": "Safe free limit is {{effective}} on the current storage backend (shared target is up to {{target}} when private bucket storage is connected).",
   "share.storageFullTitle": "Shared project storage is full",
   "share.storageFullBody": "{{used}} of {{budget}} is in use, with {{available}} available. Delete photos or videos from this museum, or delete an unused published museum, to free space. Nothing is deleted automatically.",
   "share.storagePendingDeleteNote": "{{pending}} is being cleared and will free once deleted.",

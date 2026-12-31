@@ -398,7 +398,7 @@
   "share.storageLoading": "جارٍ التحقق من مساحة التخزين…",
   "share.storageUnavailable": "رصيد التخزين المباشر غير متاح أثناء عدم الاتصال.",
   "share.storageRefreshBtn": "تحديث",
-  "share.storageClampedNote": "الحد المجاني الآمن هو {{effective}} في إعداد الخادم الحالي (الهدف المشترك {{target}} عند ربط تخزين R2).",
+  "share.storageClampedNote": "الحد المجاني الآمن هو {{effective}} في مزوّد التخزين الحالي (الهدف المشترك يصل إلى {{target}} عند ربط مساحة التخزين الخاصة).",
   "share.storageFullTitle": "مساحة التخزين المشتركة ممتلئة",
   "share.storageFullBody": "تم استخدام {{used}} من أصل {{budget}}، ويتبقى {{available}} متاحًا. احذف صورًا أو مقاطع فيديو من هذا المتحف، أو احذف متحفًا منشورًا غير مستخدم لتوفير مساحة. لا يُحذف أي شيء تلقائيًا.",
   "share.storagePendingDeleteNote": "جارٍ مسح {{pending}} وستعود متاحة فور اكتمال الحذف.",
