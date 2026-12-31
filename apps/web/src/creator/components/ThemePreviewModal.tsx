@@ -320,6 +320,7 @@ export function ThemePreviewModal({
               <ArtworkLayer
                 layout={layout}
                 artworks={effectiveArtworks}
+                themePack={themeState.pack}
                 themeFrames={themeState.pack.frames}
                 spotlightColor={themeState.pack.lighting.artworkSpot.color}
                 qualityTier={qualityTier}

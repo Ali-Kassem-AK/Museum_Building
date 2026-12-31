@@ -7,6 +7,7 @@ import type {
   OpeningType,
   ThemePack,
 } from "@our-museum/shared";
+import { resolveClearArtworkSlots } from "../../artwork/wallClearance.js";
 import type { BoxInstanceSpec } from "../../walk/generatedLayoutMeshData.js";
 
 /**
@@ -808,7 +809,9 @@ export function buildThemeArchitectureData(
 
   // 4. Warm Gradient Artwork Light-Pool Decals above every artwork slot (Section 2)
   const poolRadius = pack.lighting.artworkPool?.radius ?? 1.25;
-  for (const slot of layout.slots) {
+  const clearSlotMap = resolveClearArtworkSlots(layout, pack);
+  for (const rawSlot of layout.slots) {
+    const slot = clearSlotMap.get(rawSlot.id) ?? rawSlot;
     if (slot.kind === "text" || slot.special === "cinemaScreen") continue;
     // Show pools on occupied slots (or all image/video slots when previewing empty museum)
     if (occupiedSlotIds && occupiedSlotIds.size > 0 && !occupiedSlotIds.has(slot.id)) {

@@ -3016,6 +3016,7 @@ export function WalkDemo() {
               <ArtworkLayer
                 layout={walkSession.layout}
                 artworks={walkSession.artworks ?? EMPTY_ARTWORKS}
+                themePack={activeThemePack}
                 themeFrames={activeThemePack?.frames ?? walkSession.themeFrames}
                 spotlightColor={activeThemePack?.lighting.artworkSpot.color ?? walkSession.spotlightColor}
                 qualityTier={effectiveQualityTier}

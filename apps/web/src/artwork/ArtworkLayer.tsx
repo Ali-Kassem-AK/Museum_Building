@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import type { MuseumArtwork, MuseumLayout } from "@our-museum/shared";
+import type { MuseumArtwork, MuseumLayout, ThemePack } from "@our-museum/shared";
 import type { BoxInstanceSpec } from "../walk/generatedLayoutMeshData.js";
 import {
   downscaleCanvasToMaxEdge,
@@ -567,6 +567,7 @@ function isNetworkConstrained(): boolean {
 export interface ArtworkLayerProps {
   layout: MuseumLayout;
   artworks: readonly MuseumArtwork[];
+  themePack?: ThemePack | null;
   themeFrames?: readonly ThemeFrameEntry[];
   themeDefaultFrameId?: string;
   spotlightColor?: string;
@@ -585,6 +586,7 @@ export interface ArtworkLayerProps {
 export const ArtworkLayer = memo(function ArtworkLayer({
   layout,
   artworks,
+  themePack,
   themeFrames,
   themeDefaultFrameId,
   spotlightColor = "#FFF6E8",
@@ -633,11 +635,12 @@ export const ArtworkLayer = memo(function ArtworkLayer({
       buildArtworkSceneData({
         layout,
         artworks,
+        themePack,
         themeFrames,
         themeDefaultFrameId,
         spotlightColor,
       }),
-    [layout, artworks, themeFrames, themeDefaultFrameId, spotlightColor],
+    [layout, artworks, themePack, themeFrames, themeDefaultFrameId, spotlightColor],
   );
 
   // Shared unit PlaneGeometry reused across EVERY artwork & cinema screen (zero geometry duplication)
