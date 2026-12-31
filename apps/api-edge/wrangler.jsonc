@@ -44,7 +44,7 @@
     // Worker Secrets HF_S3_ACCESS_KEY_ID and HF_S3_SECRET_ACCESS_KEY are set;
     // safely falls back to "kv" (950 MB KV Free) until credentials are provisioned.
     "STORAGE_PROVIDER": "hf-bucket",
-    "STORAGE_READ_FALLBACK_KV": "true",
+    "STORAGE_READ_FALLBACK_KV": "false",
     "HF_BUCKET_NAMESPACE": "AliiiS",
     "HF_BUCKET_NAME": "our-museum-media",
     "PROJECT_STORAGE_BUDGET_BYTES": "100000000000",
