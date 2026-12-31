@@ -316,7 +316,7 @@ export function MusicSongList({
                   <div className="mu-upload-bar-fill" style={{ width: `${uploadBatch.percent}%` }} />
                 </div>
                 <div className="mu-upload-bottom">
-                  <span dir="ltr">
+                  <span>
                     {t(locale, "music.uploadSize", {
                       uploaded: formatUploadMb(uploadBatch.bytesSent, uploadBatch.totalBytes),
                       total: formatUploadMb(uploadBatch.totalBytes, uploadBatch.totalBytes),

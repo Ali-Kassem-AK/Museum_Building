@@ -17,7 +17,8 @@
 - **16 Original 3D Gallery Themes:** Classic (`grand-gallery`, `greek-roman-marble`, `renaissance-palazzo`, `gothic-cathedral`), Modern (`white-cube`, `industrial-loft`, `art-deco`, `scandinavian-cozy`), Cultural (`egyptian-temple`, `islamic-geometric-courtyard`, `japanese-zen`, `moroccan-riad`, `ottoman-turkish-palace`), and Dreamy (`cherry-blossom-garden`, `starry-night`, `cozy-cottage`) — data-driven JSON packs with Blender 5.3 Cycles-baked Meshopt WebP GLBs, procedural textures, and WebAudio soundscapes.
 - **Photo-First Museum Layout:** Deterministic single-level generator (`@our-museum/layout`) + architectural anchor placement keeping continuous `~2.0 m` walkways, `2.0 m` clear viewing space in front of every framed photo, wall-flush ornaments, curated entry vistas facing ahead of spawn, and 1:1 visual-to-collider accuracy.
 - **Walk Together Online (`/museums/:id` & `/visit#<token>`):** Gift-box reveal, customizable male & female stylized avatars (including `f-hijab`), smooth first-person & third-person camera toggle, realtime multiplayer sync over Cloudflare Durable Objects, LiveKit WebRTC voice chat (with graceful text-chat fallback), synchronized emotes (`wave`, `heart`, `happy`, `dance`, `sit`), server-authoritative **Hold hands**, persistent guestbook wall, and **Selfie Together** local keepsakes.
-- **Mobile-First Performance:** Unified `low`/`medium`/`high` quality tiers, GPU instancing for repeated architecture/GLBs, room-proximity lazy loading, progressive artwork texture streaming (`BlurHash -> thumb -> 1K`), max 2 concurrent `playsinline` videos, and `57.8 kB` gzip Landing JS (`0 B` Three.js upfront).
+- **Shared Music in the Museum:** Owner-managed song library (MP3/M4A/AAC up to 30 MB/song, 50 songs/museum, SHA-256 duplicate check, 6 s delete + Undo, unsaved IndexedDB drafts uploading under the single publish bar), private HF bucket `Range 206` streaming (`om_share_media` 1 h `HttpOnly; SameSite=Lax` cookie re-checking share links on every request), server-authoritative Durable Object playback sync (shared queue, server-side shuffle, repeat, drift correction `> 1.5 s`, visitor `"Pause for me"` / `"Rejoin"`), theme ambient pause keeping footsteps, voice ducking (`30%`), Media Session API, and always-dark `--mu-*` Music panel in EN & AR RTL (`D45`).
+- **Mobile-First Performance:** Unified `low`/`medium`/`high` quality tiers, GPU instancing for repeated architecture/GLBs, room-proximity lazy loading, progressive artwork texture streaming (`BlurHash -> thumb -> 2K wall -> 4K master`), max 2 concurrent `playsinline` videos, single compact upload progress panel (zero exposed storage capacity), and `64.4 kB` gzip Landing JS (`0 B` Three.js upfront).
 
 ---
 
@@ -72,7 +73,8 @@ pnpm run test:stability    # 360° & walk-through vanishing stability check
 
 - [AGENTS.md](./AGENTS.md) — Engineering workflow, budgets, privacy rules, and tech stack
 - [TASKS.md](./TASKS.md) — Phase roadmap, checklist, and session reports
-- [DECISIONS.md](./DECISIONS.md) — Architecture and product decision log (`D1`–`D44`)
+- [DECISIONS.md](./DECISIONS.md) — Architecture and product decision log (`D1`–`D45`)
+- [docs/SHARED_MUSIC.md](./docs/SHARED_MUSIC.md) — Shared Music in the Museum architecture, permissions, `0002` migration, `om_share_media` cookie, sync, rollback & phone checklist
 - [docs/AUTH_ACCOUNTS_SHARING.md](./docs/AUTH_ACCOUNTS_SHARING.md) — Accounts, Better Auth + D1, OAuth setup, access rules, sharing, privacy, CPU measurements & deployment/rollback
 - [docs/phase11/FINAL_REPORT.md](./docs/phase11/FINAL_REPORT.md) — Phase 11 Hardening report (performance, loading, security, backup/restore, Delete Everything, soak & manual phone guide)
 - [docs/SPEC.md](./docs/SPEC.md) — Product specification

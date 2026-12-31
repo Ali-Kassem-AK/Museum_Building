@@ -19,17 +19,31 @@ import { AppHeader } from "./gallery-ui/AppHeader.js";
 import { GalToastProvider } from "./gallery-ui/primitives.js";
 import { LandingView } from "./landing/LandingView.js";
 import { lazyWithRetry } from "./lib/lazyWithRetry.js";
-import { AccountSettingsPage } from "./pages/AccountSettingsPage.js";
-import { AcceptInvitePage } from "./pages/AcceptInvitePage.js";
-import { NotFoundPage } from "./pages/ErrorPages.js";
-import { MuseumsDashboardPage } from "./pages/MuseumsDashboardPage.js";
-import { PrivacyPage } from "./pages/PrivacyPage.js";
-import { SharedWithMePage } from "./pages/SharedWithMePage.js";
-import { SignInPage } from "./pages/SignInPage.js";
 import { useAppStore, type ViewMode } from "./store.js";
 import "./shell.css";
 
 // Strict route-level code splitting with automatic stale-chunk reload recovery
+const SignInPage = lazyWithRetry(() =>
+  import("./pages/SignInPage.js").then((m) => ({ default: m.SignInPage })),
+);
+const MuseumsDashboardPage = lazyWithRetry(() =>
+  import("./pages/MuseumsDashboardPage.js").then((m) => ({ default: m.MuseumsDashboardPage })),
+);
+const SharedWithMePage = lazyWithRetry(() =>
+  import("./pages/SharedWithMePage.js").then((m) => ({ default: m.SharedWithMePage })),
+);
+const AccountSettingsPage = lazyWithRetry(() =>
+  import("./pages/AccountSettingsPage.js").then((m) => ({ default: m.AccountSettingsPage })),
+);
+const PrivacyPage = lazyWithRetry(() =>
+  import("./pages/PrivacyPage.js").then((m) => ({ default: m.PrivacyPage })),
+);
+const AcceptInvitePage = lazyWithRetry(() =>
+  import("./pages/AcceptInvitePage.js").then((m) => ({ default: m.AcceptInvitePage })),
+);
+const NotFoundPage = lazyWithRetry(() =>
+  import("./pages/ErrorPages.js").then((m) => ({ default: m.NotFoundPage })),
+);
 const CreatorWizard = lazyWithRetry(() =>
   import("./creator/components/CreatorWizard.js").then((m) => ({ default: m.CreatorWizard })),
 );
@@ -269,25 +283,55 @@ function AppShell() {
             {route.kind === "home" && !user && <LandingView />}
 
             {route.kind === "sign-in" && (
-              <SignInPage
-                nextPath={route.next}
-                expired={route.expired}
-                hasAuthError={route.error}
-              />
+              <Suspense
+                fallback={<RouteLoadingFallback label={t(locale, "status.waking")} galleryTheme />}
+              >
+                <SignInPage
+                  nextPath={route.next}
+                  expired={route.expired}
+                  hasAuthError={route.error}
+                />
+              </Suspense>
             )}
 
-            {route.kind === "museums" && user && <MuseumsDashboardPage />}
+            {route.kind === "museums" && user && (
+              <Suspense
+                fallback={<RouteLoadingFallback label={t(locale, "status.waking")} galleryTheme />}
+              >
+                <MuseumsDashboardPage />
+              </Suspense>
+            )}
 
-            {route.kind === "shared" && user && <SharedWithMePage />}
+            {route.kind === "shared" && user && (
+              <Suspense
+                fallback={<RouteLoadingFallback label={t(locale, "status.waking")} galleryTheme />}
+              >
+                <SharedWithMePage />
+              </Suspense>
+            )}
 
             {route.kind === "settings" && user && (
-              <AccountSettingsPage hasLinkError={route.linkError} />
+              <Suspense
+                fallback={<RouteLoadingFallback label={t(locale, "status.waking")} galleryTheme />}
+              >
+                <AccountSettingsPage hasLinkError={route.linkError} />
+              </Suspense>
             )}
 
-            {route.kind === "privacy" && <PrivacyPage />}
+            {route.kind === "privacy" && (
+              <Suspense
+                fallback={<RouteLoadingFallback label={t(locale, "status.waking")} galleryTheme />}
+              >
+                <PrivacyPage />
+              </Suspense>
+            )}
 
             {route.kind === "invite" && (
-              <AcceptInvitePage tokenFromUrl={route.token} />
+              <Suspense
+                fallback={<RouteLoadingFallback label={t(locale, "status.waking")} galleryTheme />}
+              >
+                <AcceptInvitePage tokenFromUrl={route.token} />
+              </Suspense>
             )}
 
             {route.kind === "create" && user && (
@@ -322,7 +366,13 @@ function AppShell() {
               </Suspense>
             )}
 
-            {route.kind === "not-found" && <NotFoundPage />}
+            {route.kind === "not-found" && (
+              <Suspense
+                fallback={<RouteLoadingFallback label={t(locale, "status.waking")} galleryTheme />}
+              >
+                <NotFoundPage />
+              </Suspense>
+            )}
 
             {import.meta.env.DEV && route.kind === "spike-a" && SpikeA && (
               <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>

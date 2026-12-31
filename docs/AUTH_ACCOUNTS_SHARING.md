@@ -95,6 +95,9 @@ Versioned D1 migrations live in `apps/api-edge/migrations/`:
   - Better Auth tables: `user`, `session`, `account`, `verification` (with `ON DELETE CASCADE` FKs to `user(id)`).
   - Domain tables: `museums` (`owner_id NOT NULL REFERENCES user(id) ON DELETE CASCADE`, `title`, `cover_media_key`, `document_json`, `revision`, `deleting_at`), `media_objects`, `share_links` (multi-link, `share_token_hash UNIQUE`, `expires_at`, `revoked_at`), `museum_invitations` (single-use, 7-day expiry, `label`, `token_hash UNIQUE`), `museum_memberships` (`role = 'viewer'`, `UNIQUE (museum_id, user_id)`).
   - Operational tables preserved: `rate_limits`, `pending_object_deletions`.
+- `0002_museum_music.sql` (strictly additive):
+  - `museum_songs` (`museum_id REFERENCES museums(id) ON DELETE CASCADE`, metadata, `sha256`, `audio_object_key`, `cover_object_key`, `position`, `deleted_at` for 6-second Undo window).
+  - `museum_music_settings` (`museum_id PRIMARY KEY REFERENCES museums(id) ON DELETE CASCADE`, `start_on_enter`, `allow_visitor_control`, `first_song_id`, `default_visitor_volume`, `revision`).
 - Legacy `owner_token_hash` and `passcode_hash` columns and routes have been permanently removed.
 - **Automatic cleanup (6-hour cron `0 */6 * * *`):** `reconcileStorage()` prunes expired `session`, `verification`, and `rate_limits` rows in bounded batches (500 rows/run, up to 5 batches/table) alongside orphan/pending media deletion reconciliation.
 
@@ -130,8 +133,9 @@ Every read, write, media, AI, voice, guestbook, and realtime route checks access
 
 - Public `/privacy` page requires no sign-in (EN & AR, light & dark, linked from `/sign-in`) and states accurately:
   - What data is stored, why, and which services process it (Cloudflare, Hugging Face, Groq, LiveKit, Google, GitHub).
-  - Image EXIF/GPS metadata is stripped on upload; videos and audio are not stripped and carry a visible disclosure under upload controls.
-  - Cookies used: the login session cookie and temporary OAuth state cookies only.
+  - Image EXIF/GPS metadata is stripped on upload; uploaded videos and audio files (including songs) are stored as uploaded without metadata stripping unless stripped before upload, and carry a visible disclosure under upload controls.
+  - Museum music (uploaded song files, titles, artists, and cover art) is stored privately; anyone with access to the museum can hear it and may copy it.
+  - Cookies used: essential cookies only — the login session cookie, temporary OAuth state cookies, and a short-lived private media access cookie (`om_share_media`: `HttpOnly; Secure; SameSite=Lax; Path=/api/media/object`, 1 h TTL renewed every 45 min, scoped to a single museum and re-checking the share link on every Range request) when opening a share link.
   - Retention: expired sessions, sign-in verification records, and rate-limit records are deleted automatically by the 6-hour cron; deleted D1 records can remain in Cloudflare Time Travel recovery for up to 7 days.
   - Account deletion (`DELETE /api/account` with `{ confirm: "DELETE" }`) requires a sign-in from the last 10 minutes (`REAUTH_REQUIRED` otherwise), removes sessions, provider links, museums, invitations, share links, memberships, and only that user's museum media from Hugging Face (recording failed object deletes in `pending_object_deletions` for safe retry while keeping data inaccessible). Guestbook notes authored on other users' museums remain part of those museums unless removed by the museum owner.
 
@@ -140,8 +144,9 @@ Every read, write, media, AI, voice, guestbook, and realtime route checks access
 ## 7. Deployment & Rollback
 
 ```bash
-# 1. Build packages + web SPA (bundled into apps/api-edge Cloudflare Static Assets)
-pnpm run build
+# 1. Build packages + web SPA with production realtime URL (bundled into apps/api-edge Static Assets)
+pnpm run build:packages
+VITE_REALTIME_URL=https://our-museum-realtime.our-museum-realtime-edge.workers.dev pnpm --filter @our-museum/web build
 
 # 2. Deploy realtime Worker (if changed)
 pnpm --filter @our-museum/realtime-edge exec wrangler deploy

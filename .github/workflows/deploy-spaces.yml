@@ -1,4 +1,4 @@
-name: Deploy (HF Static Web + Cloudflare Workers Realtime & API)
+name: Deploy (Cloudflare Workers Realtime + Single-Origin API & Web)
 
 on:
   workflow_dispatch:
@@ -8,13 +8,13 @@ on:
         required: false
         type: string
       api_url:
-        description: "Cloudflare Workers Phase 5 API URL (overrides VITE_API_URL repo variable)"
+        description: "Cloudflare Workers API/Web URL (overrides VITE_API_URL repo variable)"
         required: false
         type: string
 
 jobs:
   deploy-cloudflare-workers:
-    name: Deploy Cloudflare Workers Free (realtime-edge & api-edge)
+    name: Deploy Cloudflare Workers Free (realtime-edge & api-edge + static web)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,7 +29,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build:packages
 
-      - name: Deploy Realtime & Phase 5 API Workers via Wrangler
+      - name: Build static web bundle (bundled into our-museum-api Workers Static Assets)
+        env:
+          VITE_REALTIME_URL: ${{ inputs.realtime_url || vars.VITE_REALTIME_URL || 'https://our-museum-realtime.our-museum-realtime-edge.workers.dev' }}
+          VITE_API_URL: ${{ inputs.api_url || vars.VITE_API_URL }}
+        run: pnpm --filter @our-museum/web build
+
+      - name: Deploy Realtime & Single-Origin API/Web Workers via Wrangler
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -41,51 +47,5 @@ jobs:
           fi
           pnpm --filter @our-museum/realtime-edge exec wrangler deploy
           pnpm --filter @our-museum/api-edge exec wrangler deploy
-
-  deploy-web-static:
-    name: Deploy museum-web (HF Static Space)
-    needs: [deploy-cloudflare-workers]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "pnpm"
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Build workspace packages and static frontend
-        env:
-          VITE_REALTIME_URL: ${{ inputs.realtime_url || vars.VITE_REALTIME_URL }}
-          VITE_API_URL: ${{ inputs.api_url || vars.VITE_API_URL }}
-        run: |
-          pnpm run build:packages
-          pnpm --filter @our-museum/web build
-
-      - name: Stage HF Static Space directory
-        run: node scripts/stage-static-web.mjs /tmp/space-web-static
-
-      - name: Install Hugging Face CLI
-        run: pip install --quiet "huggingface_hub>=0.28.0"
-
-      - name: Upload to Hugging Face Static Space
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_OWNER: AliiiS
-        run: |
-          if [ -z "$HF_TOKEN" ]; then
-            echo "HF_TOKEN secret is not set in GitHub Actions repository secrets."
-            exit 1
-          fi
-          hf upload "${HF_OWNER}/museum-web" /tmp/space-web-static . \
-            --repo-type space \
-            --delete="*" \
-            --commit-message "Deploy museum-web static build from ${GITHUB_SHA::7}"
+          # Note: AliiiS/museum-web on Hugging Face hosts the permanent redirect page
+          # (deploy/hf-space-redirect/) and must NEVER be overwritten by CI.

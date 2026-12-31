@@ -158,7 +158,21 @@ export function readEncryptedKvArchive(archivePath, passphrase) {
  */
 export function exportSqliteToSql(db) {
   const schemaSql = fs.readFileSync(SCHEMA_PATH, "utf8");
-  const tables = ["museums", "media_objects", "share_links", "rate_limits", "pending_object_deletions"];
+  const tables = [
+    "user",
+    "session",
+    "account",
+    "verification",
+    "museums",
+    "media_objects",
+    "share_links",
+    "museum_invitations",
+    "museum_memberships",
+    "museum_music_settings",
+    "museum_songs",
+    "rate_limits",
+    "pending_object_deletions",
+  ];
   const lines = ["-- Synthetic/Local D1 SQL Export", schemaSql.trim(), ""];
 
   const sqlLit = (v) => {
@@ -168,11 +182,15 @@ export function exportSqliteToSql(db) {
   };
 
   for (const t of tables) {
-    const rows = db.prepare(`SELECT * FROM ${t}`).all();
+    const exists = db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+      .get(t);
+    if (!exists) continue;
+    const rows = db.prepare(`SELECT * FROM "${t}"`).all();
     for (const row of rows) {
       const cols = Object.keys(row);
       const vals = cols.map((c) => sqlLit(row[c]));
-      lines.push(`INSERT INTO ${t} (${cols.join(", ")}) VALUES (${vals.join(", ")});`);
+      lines.push(`INSERT INTO "${t}" (${cols.join(", ")}) VALUES (${vals.join(", ")});`);
     }
   }
   return lines.join("\n") + "\n";
@@ -214,12 +232,20 @@ export function applyDeletionLedger(db, kvMap, ledger) {
 
     db.exec("BEGIN");
     try {
+      const hasTable = (name) =>
+        Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name));
       const mChanges = db.prepare("DELETE FROM museums WHERE id = ?").run(mid).changes;
       const moChanges = db.prepare("DELETE FROM media_objects WHERE museum_id = ?").run(mid).changes;
       const sChanges = db.prepare("DELETE FROM share_links WHERE museum_id = ?").run(mid).changes;
       const pChanges = db.prepare("DELETE FROM pending_object_deletions WHERE museum_id = ?").run(mid).changes;
+      const songChanges = hasTable("museum_songs")
+        ? db.prepare("DELETE FROM museum_songs WHERE museum_id = ?").run(mid).changes
+        : 0;
+      const msetChanges = hasTable("museum_music_settings")
+        ? db.prepare("DELETE FROM museum_music_settings WHERE museum_id = ?").run(mid).changes
+        : 0;
       db.exec("COMMIT");
-      if (mChanges + moChanges + sChanges + pChanges > 0 || keysToDelete.size > 0) {
+      if (mChanges + moChanges + sChanges + pChanges + songChanges + msetChanges > 0 || keysToDelete.size > 0) {
         purgedMuseums.push(mid);
       }
     } catch (err) {
@@ -276,10 +302,23 @@ async function runSelfTest(reportOutPath) {
     const srcKv = new Map();
 
     const nowIso = new Date().toISOString();
-    const ownerTokenActive = `om_own_${crypto.randomBytes(32).toString("hex")}`;
-    const ownerHashActive = sha256Hex(Buffer.from(ownerTokenActive, "utf8"));
+    const ownerUserId = "usr_synth_active_001";
+    const deletedOwnerId = "usr_synth_deleted_002";
     const shareTokenActive = `om_sh_${crypto.randomBytes(20).toString("hex")}`;
     const shareHashActive = sha256Hex(Buffer.from(shareTokenActive, "utf8"));
+
+    srcDb
+      .prepare(
+        `INSERT INTO user (id, name, email, emailVerified, image, createdAt, updatedAt)
+         VALUES (?, ?, ?, 1, NULL, ?, ?)`,
+      )
+      .run(ownerUserId, "Synth Owner", "synth-owner@example.test", nowIso, nowIso);
+    srcDb
+      .prepare(
+        `INSERT INTO user (id, name, email, emailVerified, image, createdAt, updatedAt)
+         VALUES (?, ?, ?, 1, NULL, ?, ?)`,
+      )
+      .run(deletedOwnerId, "Deleted Owner", "synth-del@example.test", nowIso, nowIso);
 
     const activeId = "mus_synth_active_001";
     const deletedId = "mus_synth_deleted_002";
@@ -304,18 +343,18 @@ async function runSelfTest(reportOutPath) {
     };
 
     const insertMuseum = srcDb.prepare(
-      `INSERT INTO museums (id, owner_token_hash, document_json, revision, created_at, updated_at, deleting_at)
-       VALUES (?, ?, ?, ?, ?, ?, NULL)`,
+      `INSERT INTO museums (id, owner_id, title, document_json, revision, created_at, updated_at, deleting_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`,
     );
-    insertMuseum.run(activeId, ownerHashActive, JSON.stringify(activeDoc), 2, nowIso, nowIso);
-    insertMuseum.run(deletedId, sha256Hex(Buffer.from("deleted-owner")), JSON.stringify({ ...baseDoc, id: deletedId }), 1, nowIso, nowIso);
+    insertMuseum.run(activeId, ownerUserId, "Synthetic Restored Gallery", JSON.stringify(activeDoc), 2, nowIso, nowIso);
+    insertMuseum.run(deletedId, deletedOwnerId, "Deleted Gallery", JSON.stringify({ ...baseDoc, id: deletedId }), 1, nowIso, nowIso);
 
     const insertShare = srcDb.prepare(
-      `INSERT INTO share_links (id, museum_id, share_token_hash, passcode_hash, expires_at, revoked_at, created_at, updated_at)
-       VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?)`,
+      `INSERT INTO share_links (id, museum_id, share_token_hash, created_by_user_id, expires_at, revoked_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, NULL, NULL, ?, ?)`,
     );
-    insertShare.run("shr_active_1", activeId, shareHashActive, nowIso, nowIso);
-    insertShare.run("shr_deleted_2", deletedId, sha256Hex(Buffer.from("deleted-share")), nowIso, nowIso);
+    insertShare.run("shr_active_1", activeId, shareHashActive, ownerUserId, nowIso, nowIso);
+    insertShare.run("shr_deleted_2", deletedId, sha256Hex(Buffer.from("deleted-share")), deletedOwnerId, nowIso, nowIso);
 
     const insertMedia = srcDb.prepare(
       `INSERT INTO media_objects
@@ -371,76 +410,78 @@ async function runSelfTest(reportOutPath) {
     for (let pass = 1; pass <= 2; pass += 1) {
       const dispDbPath = path.join(tmpDir, `disposable-restore-pass${pass}.sqlite`);
       const dispDb = new DatabaseSync(dispDbPath);
-      dispDb.exec(fs.readFileSync(sqlDumpPath, "utf8"));
+      try {
+        dispDb.exec(fs.readFileSync(sqlDumpPath, "utf8"));
 
-      const decrypted = readEncryptedKvArchive(kvArchivePath, passphrase);
-      const dispKv = new Map();
-      for (const e of decrypted.entries) {
-        dispKv.set(e.key, e);
-      }
-
-      // Reapply external deletion ledger so deletedId NEVER resurrects!
-      const ledgerOutcome = applyDeletionLedger(dispDb, dispKv, JSON.parse(fs.readFileSync(ledgerPath, "utf8")));
-
-      // Verify SQLite integrity
-      const integrity = dispDb.prepare("PRAGMA integrity_check").get();
-
-      // Verify deletedId has ZERO rows in D1 and ZERO keys in KV
-      const deletedRows =
-        dispDb.prepare("SELECT COUNT(*) AS c FROM museums WHERE id = ?").get(deletedId).c +
-        dispDb.prepare("SELECT COUNT(*) AS c FROM media_objects WHERE museum_id = ?").get(deletedId).c +
-        dispDb.prepare("SELECT COUNT(*) AS c FROM share_links WHERE museum_id = ?").get(deletedId).c;
-      const deletedKvRemaining = Array.from(dispKv.keys()).filter((k) => k.includes(deletedId)).length;
-
-      // Verify activeId intact: owner lookup, share lookup, guestbook, wall texts, binary checksums, zero orphans
-      const activeRow = dispDb.prepare("SELECT * FROM museums WHERE id = ? AND owner_token_hash = ?").get(activeId, ownerHashActive);
-      const activeShare = dispDb.prepare("SELECT * FROM share_links WHERE share_token_hash = ?").get(shareHashActive);
-      const activeMedia = dispDb.prepare("SELECT * FROM media_objects WHERE museum_id = ?").all(activeId);
-
-      const parsedDoc = activeRow ? JSON.parse(activeRow.document_json) : null;
-      let checksumMatches = 0;
-      let missingObjects = 0;
-      for (const m of activeMedia) {
-        const obj = dispKv.get(m.object_key);
-        if (!obj) {
-          missingObjects += 1;
-          continue;
+        const decrypted = readEncryptedKvArchive(kvArchivePath, passphrase);
+        const dispKv = new Map();
+        for (const e of decrypted.entries) {
+          dispKv.set(e.key, e);
         }
-        if (sha256Hex(obj.bytes) === m.sha256) checksumMatches += 1;
+
+        // Reapply external deletion ledger so deletedId NEVER resurrects!
+        const ledgerOutcome = applyDeletionLedger(dispDb, dispKv, JSON.parse(fs.readFileSync(ledgerPath, "utf8")));
+
+        // Verify SQLite integrity
+        const integrity = dispDb.prepare("PRAGMA integrity_check").get();
+
+        // Verify deletedId has ZERO rows in D1 and ZERO keys in KV
+        const deletedRows =
+          dispDb.prepare("SELECT COUNT(*) AS c FROM museums WHERE id = ?").get(deletedId).c +
+          dispDb.prepare("SELECT COUNT(*) AS c FROM media_objects WHERE museum_id = ?").get(deletedId).c +
+          dispDb.prepare("SELECT COUNT(*) AS c FROM share_links WHERE museum_id = ?").get(deletedId).c;
+        const deletedKvRemaining = Array.from(dispKv.keys()).filter((k) => k.includes(deletedId)).length;
+
+        // Verify activeId intact: owner lookup, share lookup, guestbook, wall texts, binary checksums, zero orphans
+        const activeRow = dispDb.prepare("SELECT * FROM museums WHERE id = ? AND owner_id = ?").get(activeId, ownerUserId);
+        const activeShare = dispDb.prepare("SELECT * FROM share_links WHERE share_token_hash = ?").get(shareHashActive);
+        const activeMedia = dispDb.prepare("SELECT * FROM media_objects WHERE museum_id = ?").all(activeId);
+
+        const parsedDoc = activeRow ? JSON.parse(activeRow.document_json) : null;
+        let checksumMatches = 0;
+        let missingObjects = 0;
+        for (const m of activeMedia) {
+          const obj = dispKv.get(m.object_key);
+          if (!obj) {
+            missingObjects += 1;
+            continue;
+          }
+          if (sha256Hex(obj.bytes) === m.sha256) checksumMatches += 1;
+        }
+
+        // Orphan check: every KV key must belong to a live D1 media_object
+        const knownKeys = new Set(dispDb.prepare("SELECT object_key FROM media_objects").all().map((r) => r.object_key));
+        const orphanKvKeys = Array.from(dispKv.keys()).filter((k) => !knownKeys.has(k));
+
+        const ok =
+          integrity.integrity_check === "ok" &&
+          deletedRows === 0 &&
+          deletedKvRemaining === 0 &&
+          Boolean(activeRow) &&
+          Boolean(activeShare) &&
+          parsedDoc?.guestbookEntries?.length === 1 &&
+          checksumMatches === 3 &&
+          missingObjects === 0 &&
+          orphanKvKeys.length === 0;
+
+        passResults.push({
+          pass,
+          ok,
+          sqliteIntegrity: integrity.integrity_check,
+          ledgerPurgedMuseums: ledgerOutcome.purgedMuseums,
+          ledgerPurgedKvKeys: ledgerOutcome.purgedKvKeys.length,
+          deletedMuseumRowsAfterLedger: deletedRows,
+          deletedMuseumKvAfterLedger: deletedKvRemaining,
+          activeOwnerLookupOk: Boolean(activeRow),
+          activeShareLookupOk: Boolean(activeShare),
+          activeGuestbookCount: parsedDoc?.guestbookEntries?.length ?? 0,
+          activeMediaChecksumMatches: `${checksumMatches}/${activeMedia.length}`,
+          missingObjects,
+          orphanKvCount: orphanKvKeys.length,
+        });
+      } finally {
+        dispDb.close();
       }
-
-      // Orphan check: every KV key must belong to a live D1 media_object
-      const knownKeys = new Set(dispDb.prepare("SELECT object_key FROM media_objects").all().map((r) => r.object_key));
-      const orphanKvKeys = Array.from(dispKv.keys()).filter((k) => !knownKeys.has(k));
-
-      dispDb.close();
-
-      const ok =
-        integrity.integrity_check === "ok" &&
-        deletedRows === 0 &&
-        deletedKvRemaining === 0 &&
-        Boolean(activeRow) &&
-        Boolean(activeShare) &&
-        parsedDoc?.guestbookEntries?.length === 1 &&
-        checksumMatches === 3 &&
-        missingObjects === 0 &&
-        orphanKvKeys.length === 0;
-
-      passResults.push({
-        pass,
-        ok,
-        sqliteIntegrity: integrity.integrity_check,
-        ledgerPurgedMuseums: ledgerOutcome.purgedMuseums,
-        ledgerPurgedKvKeys: ledgerOutcome.purgedKvKeys.length,
-        deletedMuseumRowsAfterLedger: deletedRows,
-        deletedMuseumKvAfterLedger: deletedKvRemaining,
-        activeOwnerLookupOk: Boolean(activeRow),
-        activeShareLookupOk: Boolean(activeShare),
-        activeGuestbookCount: parsedDoc?.guestbookEntries?.length ?? 0,
-        activeMediaChecksumMatches: `${checksumMatches}/${activeMedia.length}`,
-        missingObjects,
-        orphanKvCount: orphanKvKeys.length,
-      });
     }
 
     const proof = {

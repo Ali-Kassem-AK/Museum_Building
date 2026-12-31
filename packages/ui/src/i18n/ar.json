@@ -1028,7 +1028,7 @@
   "music.dropHere": "أفلت الأغاني هنا",
   "music.alreadyAdded": "أُضيفت مسبقًا: {{count}}",
   "music.uploadProgress": "تم رفع {{done}} من {{total}}",
-  "music.uploadSize": "{{uploaded}} من {{total}}",
+  "music.uploadSize": "\u2066{{uploaded}}\u2069 من \u2066{{total}}\u2069",
   "music.uploadPartialSummary": "تمت إضافة: {{added}}، تعذّرت: {{failed}}",
   "music.showFailedSongs": "عرض الأغاني التي تعذّر رفعها",
   "music.hideFailedSongs": "إخفاء الأغاني التي تعذّر رفعها",
