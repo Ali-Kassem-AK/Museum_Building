@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, CircleAlert, Share2 } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, CircleAlert, Share2 } from "lucide-react";
 import { formatUploadMb, type Locale, type MuseumLayout } from "@our-museum/shared";
 import {
   Button,
@@ -15,7 +15,7 @@ import {
   type MessageKey,
 } from "@our-museum/ui";
 import type {
-  PublishUploadItemState,
+  PublishUploadProgress,
   RemotePublishRecord,
 } from "../../lib/museumApiClient.js";
 import type { CreatorDraft } from "../creatorDraft.js";
@@ -25,12 +25,9 @@ import { PhotoAiPrivacySection } from "./PhotoAiPrivacySection.js";
 export type PublishPhaseState =
   | { status: "idle" }
   | { status: "waking" }
-  | {
-      status: "publishing";
-      done: number;
-      total: number;
-      items?: readonly PublishUploadItemState[];
-    }
+  | { status: "publishing"; progress: PublishUploadProgress | null }
+  | { status: "done"; progress: PublishUploadProgress }
+  | { status: "partial_failure"; progress: PublishUploadProgress }
   | {
       status: "error";
       messageKey:
@@ -42,7 +39,6 @@ export type PublishPhaseState =
         | "share.errQuotaExceeded"
         | "share.errCancelled"
         | "share.errNoApi";
-      items?: readonly PublishUploadItemState[];
     }
   | { status: "deleted" };
 
@@ -59,6 +55,7 @@ export interface StepShareProps {
   publishState?: PublishPhaseState;
   publishCount?: number;
   onPublishSave?: () => void;
+  onRetryFailed?: () => void;
   onCancelPublish?: () => void;
   onOpenShareDialog?: () => void;
   onOpenViewer?: (museumId: string) => void;
@@ -69,112 +66,320 @@ export interface StepShareProps {
 
 export type StepPreviewProps = StepShareProps;
 
-function uploadItemErrorKey(errorCode?: string): MessageKey {
+function failedFileErrorKey(errorCode?: string): MessageKey {
   if (errorCode === "PROJECT_STORAGE_EXHAUSTED" || errorCode === "MUSEUM_QUOTA_EXCEEDED") {
     return "share.errQuotaExceeded";
   }
   if (errorCode === "FILE_TOO_LARGE") {
     return "share.errFileTooLarge";
   }
-  if (errorCode === "CANCELLED") {
-    return "share.errCancelled";
-  }
-  return "share.errGeneric";
+  return "share.errFileFailed";
 }
 
-export function PublishUploadProgressList({
+export function formatAllUploadedText(locale: Locale, count: number): string {
+  return formatPlural(locale, count, {
+    one: t(locale, "share.uploadAllDoneOne"),
+    two: locale === "ar" ? t(locale, "share.uploadAllDoneTwo") : undefined,
+    few: locale === "ar" ? t(locale, "share.uploadAllDoneFew") : undefined,
+    many: locale === "ar" ? t(locale, "share.uploadAllDoneMany") : undefined,
+    other: t(locale, "share.uploadAllDoneOther"),
+  });
+}
+
+export function formatNotSavedText(locale: Locale, failedCount: number): string {
+  return formatPlural(locale, failedCount, {
+    one: t(locale, "share.uploadNotSavedOne"),
+    two: locale === "ar" ? t(locale, "share.uploadNotSavedTwo") : undefined,
+    few: locale === "ar" ? t(locale, "share.uploadNotSavedFew") : undefined,
+    many: locale === "ar" ? t(locale, "share.uploadNotSavedMany") : undefined,
+    other: t(locale, "share.uploadNotSavedOther"),
+  });
+}
+
+export function formatToggleFailedFilesText(
+  locale: Locale,
+  failedCount: number,
+  expanded: boolean,
+): string {
+  if (expanded) {
+    return formatPlural(locale, failedCount, {
+      one: t(locale, "share.hideFailedFilesOne"),
+      two: locale === "ar" ? t(locale, "share.hideFailedFilesTwo") : undefined,
+      other: t(locale, "share.hideFailedFilesOther"),
+    });
+  }
+  return formatPlural(locale, failedCount, {
+    one: t(locale, "share.showFailedFilesOne"),
+    two: locale === "ar" ? t(locale, "share.showFailedFilesTwo") : undefined,
+    other: t(locale, "share.showFailedFilesOther"),
+  });
+}
+
+/**
+ * Single compact upload panel for 1 file or 900 files.
+ * - Never renders file names or per-file bars while uploading.
+ * - Keeps screen-reader announcements throttled to meaningful milestones (start, 25/50/75%, processing, done, failure).
+ * - Shows collapsed "Show failed files" disclosure and "Retry failed" when failures occur.
+ */
+export function CompactUploadPanel({
   locale,
-  items,
-  onRetry,
+  progress,
+  slow = false,
+  onCancel,
+  onRetryFailed,
 }: {
   locale: Locale;
-  items: readonly PublishUploadItemState[];
-  onRetry?: () => void;
+  progress: PublishUploadProgress;
+  slow?: boolean;
+  onCancel?: () => void;
+  onRetryFailed?: () => void;
 }) {
-  if (items.length === 0) return null;
+  const [showFailedFiles, setShowFailedFiles] = useState(false);
+
+  // Reset disclosure to collapsed whenever a new upload starts or failure count drops to 0
+  useEffect(() => {
+    if (progress.phase !== "partial_failure" || progress.failedCount === 0) {
+      setShowFailedFiles(false);
+    }
+  }, [progress.phase, progress.failedCount]);
+
+  // Coarse screen-reader announcements: ONLY on phase transitions or 25/50/75% milestones (never on every 1%)
+  const [srAnnouncement, setSrAnnouncement] = useState("");
+  const lastAnnouncedPhaseRef = useRef<string | null>(null);
+  const lastAnnouncedBucketRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (progress.phase === "uploading") {
+      if (lastAnnouncedPhaseRef.current !== "uploading") {
+        lastAnnouncedPhaseRef.current = "uploading";
+        lastAnnouncedBucketRef.current = Math.floor(progress.percent / 25) * 25;
+        setSrAnnouncement(t(locale, "share.uploadPanelTitle"));
+        return;
+      }
+      const bucket = Math.floor(progress.percent / 25) * 25;
+      if (bucket >= 25 && bucket <= 75 && bucket > lastAnnouncedBucketRef.current) {
+        lastAnnouncedBucketRef.current = bucket;
+        setSrAnnouncement(
+          t(locale, "share.uploadSrMilestone", {
+            percent: formatNumber(locale, bucket),
+            done: formatNumber(locale, progress.uploadedFiles),
+            total: formatNumber(locale, progress.totalFiles),
+          }),
+        );
+      }
+      return;
+    }
+
+    if (progress.phase === "processing" && lastAnnouncedPhaseRef.current !== "processing") {
+      lastAnnouncedPhaseRef.current = "processing";
+      setSrAnnouncement(t(locale, "share.uploadProcessingTitle"));
+      return;
+    }
+
+    if (progress.phase === "done" && lastAnnouncedPhaseRef.current !== "done") {
+      lastAnnouncedPhaseRef.current = "done";
+      setSrAnnouncement(formatAllUploadedText(locale, progress.totalFiles));
+      return;
+    }
+
+    if (
+      progress.phase === "partial_failure" &&
+      lastAnnouncedPhaseRef.current !== "partial_failure"
+    ) {
+      lastAnnouncedPhaseRef.current = "partial_failure";
+      setSrAnnouncement(
+        t(locale, "share.uploadPartialSummary", {
+          uploaded: formatNumber(locale, progress.uploadedFiles),
+          failed: formatNumber(locale, progress.failedCount),
+        }),
+      );
+    }
+  }, [
+    locale,
+    progress.failedCount,
+    progress.percent,
+    progress.phase,
+    progress.totalFiles,
+    progress.uploadedFiles,
+  ]);
+
+  const sentLabel = formatUploadMb(progress.bytesSent, progress.totalBytes);
+  const totalLabel = formatUploadMb(progress.totalBytes, progress.totalBytes);
+  const ofLabel = t(locale, "share.uploadOf");
+
+  const countText = t(locale, "share.uploadCountProgress", {
+    done: formatNumber(locale, progress.uploadedFiles),
+    total: formatNumber(locale, progress.totalFiles),
+  });
+  const pctText = `${progress.percent}%`;
+
+  const isUploading = progress.phase === "uploading";
+  const isProcessing = progress.phase === "processing";
+  const isDone = progress.phase === "done";
+  const isPartialFailure = progress.phase === "partial_failure";
+
+  const panelTitle = isProcessing
+    ? t(locale, "share.uploadProcessingTitle")
+    : isDone
+      ? formatAllUploadedText(locale, progress.totalFiles)
+      : isPartialFailure
+        ? t(locale, "share.uploadPartialSummary", {
+            uploaded: formatNumber(locale, progress.uploadedFiles),
+            failed: formatNumber(locale, progress.failedCount),
+          })
+        : t(locale, "share.uploadPanelTitle");
+
+  const toggleLabel = formatToggleFailedFilesText(
+    locale,
+    progress.failedCount,
+    showFailedFiles,
+  );
 
   return (
     <div
-      className="om-upload-list"
-      data-testid="publish-upload-list"
-      role="status"
-      aria-live="polite"
+      className="om-upload-panel"
+      data-phase={progress.phase}
+      data-testid="compact-upload-panel"
     >
-      {items.map((item) => {
-        const sentLabel = formatUploadMb(item.bytesSent, item.totalBytes);
-        const totalLabel = formatUploadMb(item.totalBytes, item.totalBytes);
-        const ofLabel = t(locale, "share.uploadOf");
-        const pctText = `${item.percent}%`;
+      {/* Dedicated screen-reader status region throttled to meaningful milestones */}
+      <div
+        className="om-sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="upload-sr-status"
+      >
+        {srAnnouncement}
+      </div>
 
-        const statusLabel =
-          item.status === "done"
-            ? t(locale, "share.uploadStatusDone")
-            : item.status === "processing"
-              ? t(locale, "share.uploadStatusProcessing")
-              : item.status === "failed"
-                ? t(locale, "share.uploadStatusFailed")
-                : t(locale, "share.uploadStatusUploading");
+      <div className="om-upload-panel-head">
+        {isDone && (
+          <Check
+            size={18}
+            strokeWidth={1.75}
+            className="om-upload-panel-icon om-upload-panel-icon--done"
+            aria-hidden="true"
+          />
+        )}
+        {isPartialFailure && (
+          <CircleAlert
+            size={18}
+            strokeWidth={1.75}
+            className="om-upload-panel-icon om-upload-panel-icon--danger"
+            aria-hidden="true"
+          />
+        )}
+        <p className="om-upload-panel-title" data-testid="upload-panel-title">
+          {panelTitle}
+        </p>
+      </div>
 
-        return (
-          <div
-            key={item.mediaId}
-            className="om-upload-item"
-            data-status={item.status}
-            data-testid={`upload-item-${item.mediaId}`}
-          >
-            <div className="om-upload-item-head">
-              <span className="om-upload-item-name" dir="auto" title={item.fileName}>
-                {item.fileName}
-              </span>
-              <span
-                className={`om-upload-item-status om-upload-item-status--${item.status}`}
-                data-testid={`upload-item-status-${item.mediaId}`}
+      {(isUploading || isProcessing || isDone) && (
+        <ProgressBar
+          value={isProcessing ? undefined : progress.percent}
+          label={panelTitle}
+        />
+      )}
+
+      {(isUploading || isProcessing) && (
+        <>
+          <div className="om-upload-panel-row om-small om-tabular">
+            <span data-testid="upload-panel-count">{countText}</span>
+            <span dir="ltr" data-testid="upload-panel-percent">
+              {pctText}
+            </span>
+          </div>
+
+          <p className="om-upload-panel-bytes om-small om-tabular" data-testid="upload-panel-bytes">
+            <bdi dir="ltr">{sentLabel}</bdi> {ofLabel} <bdi dir="ltr">{totalLabel}</bdi>
+          </p>
+
+          {slow && (
+            <p className="om-small om-share-muted" data-testid="share-slow-notice">
+              {t(locale, "status.takingLonger")}
+            </p>
+          )}
+
+          {onCancel && (
+            <div className="om-upload-panel-actions">
+              <Button
+                variant="secondary"
+                size="md"
+                data-testid="share-cancel-btn"
+                onClick={onCancel}
               >
-                {item.status === "done" && (
-                  <Check size={16} strokeWidth={1.5} aria-hidden="true" />
-                )}
-                {item.status === "failed" && (
-                  <CircleAlert size={16} strokeWidth={1.5} aria-hidden="true" />
-                )}
-                <span>{statusLabel}</span>
-              </span>
+                {t(locale, "share.cancelUploadBtn")}
+              </Button>
             </div>
+          )}
+        </>
+      )}
 
-            <ProgressBar
-              value={item.status === "processing" ? undefined : item.percent}
-              label={`${item.fileName}: ${statusLabel} ${pctText}`}
-            />
+      {isDone && progress.totalBytes > 0 && (
+        <p className="om-upload-panel-bytes om-small om-tabular" data-testid="upload-panel-bytes">
+          <bdi dir="ltr">{totalLabel}</bdi> {ofLabel} <bdi dir="ltr">{totalLabel}</bdi>
+        </p>
+      )}
 
-            <div className="om-upload-item-meta om-small om-tabular">
-              <span className="om-upload-item-bytes" data-testid={`upload-item-bytes-${item.mediaId}`}>
-                <bdi dir="ltr">{sentLabel}</bdi> {ofLabel} <bdi dir="ltr">{totalLabel}</bdi>
-              </span>
-              <span dir="ltr" data-testid={`upload-item-pct-${item.mediaId}`}>{pctText}</span>
-            </div>
+      {isPartialFailure && (
+        <>
+          <p className="om-small om-upload-panel-warning" data-testid="upload-not-saved-notice">
+            {formatNotSavedText(locale, progress.failedCount)}
+          </p>
 
-            {item.status === "failed" && (
-              <div className="om-upload-item-error-row" role="alert">
-                <p
-                  className="om-small om-upload-item-error-text"
-                  data-testid={`upload-item-error-${item.mediaId}`}
-                >
-                  {t(locale, uploadItemErrorKey(item.errorCode))}
-                </p>
-                {onRetry && (
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    data-testid={`retry-upload-item-${item.mediaId}`}
-                    onClick={onRetry}
-                  >
-                    {t(locale, "share.uploadRetryItem")}
-                  </Button>
-                )}
-              </div>
+          <div className="om-upload-panel-actions">
+            {onRetryFailed && (
+              <Button
+                variant="primary"
+                size="md"
+                data-testid="share-retry-failed-btn"
+                onClick={onRetryFailed}
+              >
+                {t(locale, "share.retryFailedBtn")}
+              </Button>
+            )}
+
+            {progress.failedFiles.length > 0 && (
+              <Button
+                variant="secondary"
+                size="md"
+                aria-expanded={showFailedFiles}
+                aria-controls="om-failed-files-list"
+                data-testid="toggle-failed-files-btn"
+                trailingIcon={
+                  showFailedFiles ? (
+                    <ChevronUp size={16} strokeWidth={1.5} aria-hidden="true" />
+                  ) : (
+                    <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+                  )
+                }
+                onClick={() => setShowFailedFiles((v) => !v)}
+              >
+                {toggleLabel}
+              </Button>
             )}
           </div>
-        );
-      })}
+
+          {showFailedFiles && progress.failedFiles.length > 0 && (
+            <ul
+              id="om-failed-files-list"
+              className="om-failed-files-list"
+              data-testid="failed-files-list"
+            >
+              {progress.failedFiles.map((file) => (
+                <li key={file.mediaId} className="om-failed-file-row">
+                  <span className="om-failed-file-name" dir="auto" title={file.fileName}>
+                    {file.fileName}
+                  </span>
+                  <span className="om-failed-file-reason om-small">
+                    {t(locale, failedFileErrorKey(file.errorCode))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -196,6 +401,7 @@ export function StepShare({
   publishState = { status: "idle" },
   publishCount = 0,
   onPublishSave,
+  onRetryFailed,
   onCancelPublish,
   onOpenShareDialog,
   onOpenViewer,
@@ -255,13 +461,25 @@ export function StepShare({
     }),
   ].join(" · ");
 
-  const uploadItems: readonly PublishUploadItemState[] =
-    publishState.status === "publishing" || publishState.status === "error"
-      ? (publishState.items ?? [])
-      : [];
-  const hasFailedUploadItem = uploadItems.some((item) => item.status === "failed");
+  const activeProgress: PublishUploadProgress | null =
+    publishState.status === "publishing"
+      ? publishState.progress
+      : publishState.status === "done" || publishState.status === "partial_failure"
+        ? publishState.progress
+        : null;
 
-  const wakingText = publishState.status === "waking" ? t(locale, "share.waking") : null;
+  const wakingText =
+    publishState.status === "waking" ||
+    (publishState.status === "publishing" && !activeProgress)
+      ? t(locale, "share.waking")
+      : null;
+
+  const showActiveSharePanel =
+    isSavedRemotely &&
+    remotePublish &&
+    !isBusy &&
+    publishState.status !== "error" &&
+    publishState.status !== "partial_failure";
 
   return (
     <div className="om-share-step" data-testid="step-preview">
@@ -293,6 +511,7 @@ export function StepShare({
               <Button
                 variant="secondary"
                 size="md"
+                disabled={isBusy}
                 data-testid="creator-walk-3d-btn"
                 onClick={onWalkIn3D}
               >
@@ -302,6 +521,7 @@ export function StepShare({
                 <Button
                   variant="ghost"
                   size="md"
+                  disabled={isBusy}
                   data-testid="creator-character-btn"
                   onClick={onOpenCharacterCustomizer}
                 >
@@ -332,19 +552,25 @@ export function StepShare({
               <div className="om-share-publish-row">
                 <div className="om-share-publish-actions">
                   <Button
-                    variant={isSavedRemotely ? "secondary" : "primary"}
+                    variant={
+                      isSavedRemotely || publishState.status === "partial_failure"
+                        ? "secondary"
+                        : "primary"
+                    }
                     size="lg"
                     loading={isBusy}
                     disabled={isBusy}
                     data-testid="share-publish-btn"
                     onClick={onPublishSave}
                   >
-                    {isSavedRemotely
-                      ? t(locale, "creator.updateMuseumBtn")
-                      : t(locale, "creator.saveMuseumBtn")}
+                    {isBusy
+                      ? t(locale, "share.savingBtn")
+                      : isSavedRemotely
+                        ? t(locale, "creator.updateMuseumBtn")
+                        : t(locale, "creator.saveMuseumBtn")}
                   </Button>
 
-                  {isBusy && onCancelPublish && (
+                  {wakingText && onCancelPublish && (
                     <Button
                       variant="ghost"
                       size="md"
@@ -363,22 +589,18 @@ export function StepShare({
                   </div>
                 )}
 
-                {uploadItems.length > 0 && (
-                  <PublishUploadProgressList
+                {activeProgress && activeProgress.totalFiles > 0 && (
+                  <CompactUploadPanel
                     locale={locale}
-                    items={uploadItems}
-                    onRetry={onPublishSave}
+                    progress={activeProgress}
+                    slow={isBusy && publishSlow}
+                    onCancel={isBusy ? onCancelPublish : undefined}
+                    onRetryFailed={onRetryFailed ?? onPublishSave}
                   />
-                )}
-
-                {isBusy && publishSlow && (
-                  <p className="om-small om-share-muted" data-testid="share-slow-notice">
-                    {t(locale, "status.takingLonger")}
-                  </p>
                 )}
               </div>
 
-              {publishState.status === "error" && !hasFailedUploadItem && (
+              {publishState.status === "error" && (
                 <InlineAlert
                   tone="danger"
                   testId="share-error-banner"
@@ -396,7 +618,7 @@ export function StepShare({
                 </InlineAlert>
               )}
 
-              {isSavedRemotely && remotePublish && !isBusy && publishState.status !== "error" && (
+              {showActiveSharePanel && (
                 <div
                   className="om-share-active om-share-divider om-share-reveal"
                   data-testid="share-active-panel"

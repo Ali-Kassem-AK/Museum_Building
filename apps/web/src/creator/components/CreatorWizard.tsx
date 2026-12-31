@@ -912,6 +912,7 @@ export function CreatorWizard({ editMuseumId = null }: CreatorWizardProps) {
                   publishState={publish.publishState}
                   publishCount={publish.publishCount}
                   onPublishSave={() => void publish.handlePublishSave()}
+                  onRetryFailed={() => void publish.handleRetryFailed()}
                   onCancelPublish={publish.handleCancelPublish}
                   onOpenShareDialog={activeMuseumId ? () => setShareDialogOpen(true) : undefined}
                   onOpenViewer={(id) => navigate(`/museums/${encodeURIComponent(id)}`)}

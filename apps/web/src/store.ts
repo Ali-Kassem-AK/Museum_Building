@@ -126,9 +126,11 @@ interface AppState {
   walkSession: GeneratedWalkSession | null;
   walkReturnPath: string;
   creatorDraftFallback: CreatorDraft | null;
+  navigationGuard: (() => boolean) | null;
+  setNavigationGuard: (guard: (() => boolean) | null) => void;
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
-  navigate: (path: string, options?: { replace?: boolean; preserveWalkSession?: boolean }) => void;
+  navigate: (path: string, options?: { replace?: boolean; preserveWalkSession?: boolean; force?: boolean }) => void;
   syncFromLocation: () => void;
   setView: (view: ViewMode) => void;
   syncViewFromHash: (hash: string) => void;
@@ -216,6 +218,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   walkSession: null,
   walkReturnPath: "/",
   creatorDraftFallback: null,
+  navigationGuard: null,
+
+  setNavigationGuard: (guard) => set({ navigationGuard: guard }),
 
   consumeCreatorDraftFallback: () => {
     const fallback = get().creatorDraftFallback;
@@ -243,6 +248,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   navigate: (path, options) => {
+    const guard = get().navigationGuard;
+    if (!options?.force && guard && !guard()) {
+      return;
+    }
     if (typeof window !== "undefined") {
       const target = path.startsWith("/") || path.startsWith("#") ? path : `/${path}`;
       if (options?.replace) {

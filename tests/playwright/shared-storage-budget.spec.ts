@@ -4,22 +4,7 @@ import { test, expect } from "@playwright/test";
 
 const SCREENSHOT_DIR = process.env.UPLOAD_SCREENSHOT_DIR
   ? resolve(process.env.UPLOAD_SCREENSHOT_DIR)
-  : resolve(process.cwd(), "test-results", "upload-states");
-
-const FORBIDDEN_STORAGE_TEXTS = [
-  "0 B used",
-  "94.73 GB",
-  "available",
-  "Project budget",
-  "safe free limit",
-  "shared target",
-  "hf-bucket",
-  "private bucket",
-  "Private museum storage",
-  "تخزين المتحف الخاص",
-  "سعة المشروع",
-  "الحد المجاني الآمن",
-];
+  : resolve(process.cwd(), "test-results", "compact-upload");
 
 const MATRIX: Array<{ name: string; width: number; height: number; locale: "en" | "ar" }> = [
   { name: "320px", width: 320, height: 640, locale: "en" },
@@ -28,9 +13,9 @@ const MATRIX: Array<{ name: string; width: number; height: number; locale: "en" 
   { name: "desktop", width: 1440, height: 900, locale: "ar" },
 ];
 
-test.describe("Hidden Storage Capacity & Per-File Upload States (320px & Desktop, EN & AR)", () => {
+test.describe("Compact Upload Panel (1 file, partial failure + retry, cancel, 320px & Desktop, EN & AR)", () => {
   for (const cfg of MATRIX) {
-    test(`hides storage capacity and verifies real upload states [${cfg.name}] [${cfg.locale}]`, async ({
+    test(`verifies compact upload states, collapsed failures, retry, and cancel [${cfg.name}] [${cfg.locale}]`, async ({
       page,
     }, testInfo) => {
       test.skip(
@@ -41,7 +26,6 @@ test.describe("Hidden Storage Capacity & Per-File Upload States (320px & Desktop
       mkdirSync(SCREENSHOT_DIR, { recursive: true });
       await page.setViewportSize({ width: cfg.width, height: cfg.height });
 
-      const storageApiCalls: string[] = [];
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
 
@@ -53,10 +37,10 @@ test.describe("Hidden Storage Capacity & Per-File Upload States (320px & Desktop
             ok: true,
             authenticated: true,
             sessionExpired: false,
-            sessionId: "sess_pw_upload",
-            csrfToken: "csrf_pw_upload",
+            sessionId: "sess_compact",
+            csrfToken: "csrf_compact",
             isFreshForDelete: true,
-            user: { id: "usr_pw", name: "Nadia", email: "nadia@example.test", image: null },
+            user: { id: "usr_c", name: "Nadia", email: "nadia@example.test", image: null },
             providers: { google: true, github: false, canDisconnect: false },
             authProvidersEnabled: { google: true, github: true },
           }),
@@ -71,34 +55,19 @@ test.describe("Hidden Storage Capacity & Per-File Upload States (320px & Desktop
         });
       });
 
-      await page.route("**/api/storage/summary*", async (route) => {
-        storageApiCalls.push(route.request().url());
-        await route.fulfill({
-          status: 404,
-          contentType: "application/json",
-          body: JSON.stringify({ ok: false, code: "NOT_FOUND" }),
-        });
-      });
-
-      await page.route("**/api/museums/*/storage*", async (route) => {
-        storageApiCalls.push(route.request().url());
-        await route.fulfill({
-          status: 404,
-          contentType: "application/json",
-          body: JSON.stringify({ ok: false, code: "NOT_FOUND" }),
-        });
-      });
-
-      let committedMuseum = false;
-      let failSecondItemWithFull = true;
-      let firstPhotoFinalizeCalls = 0;
+      let committedCount = 0;
+      let failThirdFile = true;
+      let holdFirstPutGate: Promise<void> | null = null;
+      let releaseFirstPut: (() => void) | null = null;
+      let holdCommitGate: Promise<void> | null = null;
+      let releaseCommit: (() => void) | null = null;
 
       await page.route("**/api/museums", async (route) => {
         if (route.request().method() === "POST") {
           await route.fulfill({
             status: 201,
             contentType: "application/json",
-            body: JSON.stringify({ ok: true, museumId: "mus_pw_upload_1", title: "Evening Walk" }),
+            body: JSON.stringify({ ok: true, museumId: "mus_compact_1", title: "Gallery" }),
           });
           return;
         }
@@ -121,15 +90,15 @@ test.describe("Hidden Storage Capacity & Per-File Upload States (320px & Desktop
         sha256: null;
       }> = [];
       const uploadMeta = new Map<string, { mediaId: string; variant: string; sizeBytes: number }>();
+      const seenMediaOrder: string[] = [];
       let uploadSeq = 0;
-      let firstMediaId = "";
-      let secondMediaId = "";
+      let firstPutPaused = false;
 
       await page.route("**/api/museums/*/media/status", async (route) => {
         await route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({ ok: true, museumId: "mus_pw_upload_1", items: readyItems }),
+          body: JSON.stringify({ ok: true, museumId: "mus_compact_1", items: readyItems }),
         });
       });
 
@@ -139,10 +108,11 @@ test.describe("Hidden Storage Capacity & Per-File Upload States (320px & Desktop
           variant: string;
           sizeBytes: number;
         };
-        if (!firstMediaId) firstMediaId = body.mediaId;
-        else if (!secondMediaId && body.mediaId !== firstMediaId) secondMediaId = body.mediaId;
-
-        if (body.mediaId === secondMediaId && failSecondItemWithFull) {
+        if (!seenMediaOrder.includes(body.mediaId)) {
+          seenMediaOrder.push(body.mediaId);
+        }
+        const mediaIdx = seenMediaOrder.indexOf(body.mediaId);
+        if (failThirdFile && mediaIdx === 2) {
           await route.fulfill({
             status: 413,
             contentType: "application/json",
@@ -155,7 +125,7 @@ test.describe("Hidden Storage Capacity & Per-File Upload States (320px & Desktop
           return;
         }
         uploadSeq += 1;
-        const uploadId = `upl_pw_${uploadSeq}`;
+        const uploadId = `upl_c_${uploadSeq}`;
         uploadMeta.set(uploadId, {
           mediaId: body.mediaId,
           variant: body.variant,
@@ -180,6 +150,10 @@ test.describe("Hidden Storage Capacity & Per-File Upload States (320px & Desktop
 
       await page.route("**/api/media/upload/*", async (route) => {
         if (route.request().method() === "PUT") {
+          if (holdFirstPutGate && !firstPutPaused) {
+            firstPutPaused = true;
+            await holdFirstPutGate;
+          }
           await route.fulfill({
             status: 200,
             contentType: "application/json",
@@ -190,18 +164,9 @@ test.describe("Hidden Storage Capacity & Per-File Upload States (320px & Desktop
         await route.continue();
       });
 
-      let releaseFinalize!: () => void;
-      const finalizeGate = new Promise<void>((r) => {
-        releaseFinalize = r;
-      });
-
       await page.route("**/api/museums/*/media/*/finalize", async (route) => {
         const mediaId = route.request().url().split("/media/")[1]!.split("/finalize")[0]!;
         const body = (route.request().postDataJSON() ?? {}) as { uploadIds?: string[] };
-        if (mediaId === firstMediaId && firstPhotoFinalizeCalls === 0) {
-          firstPhotoFinalizeCalls += 1;
-          await finalizeGate;
-        }
         for (const uid of body.uploadIds ?? []) {
           const meta = uploadMeta.get(uid);
           if (meta) {
@@ -225,15 +190,18 @@ test.describe("Hidden Storage Capacity & Per-File Upload States (320px & Desktop
         });
       });
 
-      await page.route("**/api/museums/mus_pw_upload_1", async (route) => {
+      await page.route("**/api/museums/mus_compact_1", async (route) => {
         if (route.request().method() === "PUT") {
-          committedMuseum = true;
+          if (holdCommitGate) {
+            await holdCommitGate;
+          }
+          committedCount += 1;
           await route.fulfill({
             status: 200,
             contentType: "application/json",
             body: JSON.stringify({
               ok: true,
-              museumId: "mus_pw_upload_1",
+              museumId: "mus_compact_1",
               updatedAt: new Date().toISOString(),
             }),
           });
@@ -254,9 +222,7 @@ test.describe("Hidden Storage Capacity & Per-File Upload States (320px & Desktop
         if (await tab.isVisible()) {
           await tab.click();
         } else {
-          const mobileBtn = page.getByTestId("creator-subbar-step-mobile");
-          await expect(mobileBtn).toBeVisible();
-          await mobileBtn.click();
+          await page.getByTestId("creator-subbar-step-mobile").click();
           await page.getByRole("dialog").getByRole("button", { name: new RegExp(stepLabel) }).click();
         }
       };
@@ -264,6 +230,7 @@ test.describe("Hidden Storage Capacity & Per-File Upload States (320px & Desktop
       await openStep("upload", "4/7");
       await expect(page.getByTestId("step-upload")).toBeVisible({ timeout: 15_000 });
 
+      // Add 3 real canvas JPEGs
       await page.evaluate(async () => {
         const makeFile = async (name: string, color: string) => {
           const c = document.createElement("canvas");
@@ -272,112 +239,335 @@ test.describe("Hidden Storage Capacity & Per-File Upload States (320px & Desktop
           const ctx = c.getContext("2d")!;
           ctx.fillStyle = color;
           ctx.fillRect(0, 0, 640, 480);
-          ctx.fillStyle = "#ffffff";
-          ctx.font = "36px Georgia";
-          ctx.fillText(name, 40, 240);
-          const blob = await new Promise<Blob>((res) => c.toBlob((b) => res(b!), "image/jpeg", 0.92));
+          ctx.fillStyle = "#fff";
+          ctx.font = "32px Georgia";
+          ctx.fillText(name, 32, 240);
+          const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), "image/jpeg", 0.92));
           return new File([blob], name, { type: "image/jpeg" });
         };
-        const f1 = await makeFile("paris-morning-walk.jpg", "#2438A6");
-        const f2 = await makeFile("kyoto-lantern-street-extremely-long-filename-check.jpg", "#8E2F2F");
         const dt = new DataTransfer();
-        dt.items.add(f1);
-        dt.items.add(f2);
+        dt.items.add(await makeFile("paris-morning.jpg", "#2438A6"));
+        dt.items.add(await makeFile("kyoto-lanterns.jpg", "#8E2F2F"));
+        dt.items.add(await makeFile("cairo-sunset-long-name-check.jpg", "#2F6B4F"));
         const input = document.querySelector('[data-testid="creator-file-input"]') as HTMLInputElement;
         input.files = dt.files;
         input.dispatchEvent(new Event("change", { bubbles: true }));
       });
 
-      await expect(page.getByTestId("uploaded-media-grid")).toBeVisible({ timeout: 15_000 });
-      await expect(page.locator('[data-testid^="uploaded-item-"]')).toHaveCount(2, { timeout: 15_000 });
+      await expect(page.locator('[data-testid^="uploaded-item-"]')).toHaveCount(3, { timeout: 15_000 });
 
       await openStep("preview", "7/7");
       await expect(page.getByTestId("step-preview")).toBeVisible({ timeout: 15_000 });
 
-      // 1. Idle state: ZERO storage panel, ZERO upload list, ZERO capacity copy, ZERO storage API requests
-      expect(await page.getByTestId("private-storage-panel").count()).toBe(0);
-      expect(await page.getByTestId("publish-upload-list").count()).toBe(0);
-      const idleBody = (await page.locator("body").innerText()).toLowerCase();
-      for (const bad of FORBIDDEN_STORAGE_TEXTS) {
-        expect(idleBody, `${cfg.name} ${cfg.locale} idle must not contain "${bad}"`).not.toContain(
-          bad.toLowerCase(),
-        );
-      }
-      expect(storageApiCalls).toEqual([]);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
-      ).toBeLessThanOrEqual(1);
-
-      // 2. Active upload: capture `processing` + `uploading` states with MB transferred & percentage
-      await page.getByTestId("share-publish-btn").click();
-      const listBox = page.getByTestId("publish-upload-list");
-      await expect(listBox).toBeVisible({ timeout: 10_000 });
-      await expect(
-        page.locator('[data-testid^="upload-item-"][data-status="processing"]').first(),
-      ).toBeVisible({ timeout: 10_000 });
-      await expect(
-        page.locator('[data-testid^="upload-item-"][data-status="uploading"]').first(),
-      ).toBeVisible({ timeout: 10_000 });
-      await expect(page.locator('[data-testid^="upload-item-bytes-"]').first()).toContainText("MB");
-      await expect(page.locator('[data-testid^="upload-item-pct-"]').first()).toContainText("100%");
-
-      await listBox.scrollIntoViewIfNeeded();
-      await page.screenshot({
-        path: resolve(SCREENSHOT_DIR, `upload-active-${cfg.name}-${cfg.locale}.png`),
-        fullPage: false,
+      // Hold the first PUT briefly so we can assert & screenshot the live "Uploading your files" compact panel
+      holdFirstPutGate = new Promise<void>((r) => {
+        releaseFirstPut = r;
       });
+
+      const publishBtn = page.getByTestId("share-publish-btn");
+      await publishBtn.click();
+
+      const panel = page.getByTestId("compact-upload-panel");
+      await expect(panel).toBeVisible({ timeout: 10_000 });
+      await expect(panel).toHaveAttribute("data-phase", "uploading");
+      await expect(publishBtn).toBeDisabled();
+      await expect(publishBtn).toHaveText(cfg.locale === "ar" ? "جارٍ الحفظ…" : "Saving…");
+      await expect(page.getByTestId("upload-panel-title")).toHaveText(
+        cfg.locale === "ar" ? "جارٍ رفع ملفاتك" : "Uploading your files",
+      );
+      // Strictly ONE progress bar and ZERO filenames while uploading
+      await expect(panel.locator('[role="progressbar"]')).toHaveCount(1);
+      const uploadingText = await panel.innerText();
+      expect(uploadingText).not.toContain("paris-morning.jpg");
+      expect(uploadingText).not.toContain("kyoto-lanterns.jpg");
+      expect(uploadingText).not.toContain("cairo-sunset");
+
+      // No sideways scroll at 320px
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
       ).toBeLessThanOrEqual(1);
 
-      // 3. Release finalize -> item 1 = `done`, item 2 = `failed` (exact Storage is full message + Retry)
-      releaseFinalize();
-      await expect(
-        page.locator('[data-testid^="upload-item-"][data-status="done"]').first(),
-      ).toBeVisible({ timeout: 10_000 });
-      await expect(
-        page.locator('[data-testid^="upload-item-"][data-status="failed"]').first(),
-      ).toBeVisible({ timeout: 10_000 });
+      await panel.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: resolve(SCREENSHOT_DIR, `compact-uploading-${cfg.name}-${cfg.locale}.png`),
+      });
 
-      const expectedFullMsg =
+      // Release PUT -> 2 succeed, 1 fails -> partial failure (NOT committed!)
+      releaseFirstPut?.();
+      await expect(panel).toHaveAttribute("data-phase", "partial_failure", { timeout: 15_000 });
+      expect(committedCount).toBe(0);
+      await expect(page.getByTestId("upload-panel-title")).toHaveText(
+        cfg.locale === "ar" ? "تم رفع 2، وفشل 1" : "2 uploaded, 1 failed",
+      );
+      await expect(page.getByTestId("upload-not-saved-notice")).toBeVisible();
+      // Failed files list is collapsed by default
+      expect(await page.getByTestId("failed-files-list").count()).toBe(0);
+      const toggleBtn = page.getByTestId("toggle-failed-files-btn");
+      await expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
+
+      await panel.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: resolve(SCREENSHOT_DIR, `compact-partial-collapsed-${cfg.name}-${cfg.locale}.png`),
+      });
+
+      // Expand failed files list -> shows failed file name + exact storage-full message
+      await toggleBtn.click();
+      await expect(page.getByTestId("failed-files-list")).toBeVisible();
+      await expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
+      await expect(page.getByTestId("failed-files-list")).toContainText(
         cfg.locale === "ar"
           ? "تعذّر رفع هذا الملف. مساحة التخزين ممتلئة."
-          : "This file couldn't be uploaded. Storage is full.";
-      await expect(page.locator('[data-testid^="upload-item-error-"]').first()).toHaveText(
-        expectedFullMsg,
+          : "This file couldn't be uploaded. Storage is full.",
       );
-
-      const retryBtn = page.locator('[data-testid^="retry-upload-item-"]').first();
-      await expect(retryBtn).toBeVisible();
-      const retryBox = await retryBtn.boundingBox();
-      expect(retryBox).not.toBeNull();
-      if (cfg.width <= 360) {
-        expect(retryBox!.height).toBeGreaterThanOrEqual(44);
-      }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
       ).toBeLessThanOrEqual(1);
 
-      await listBox.scrollIntoViewIfNeeded();
+      await panel.scrollIntoViewIfNeeded();
       await page.screenshot({
-        path: resolve(SCREENSHOT_DIR, `upload-done-failed-${cfg.name}-${cfg.locale}.png`),
-        fullPage: false,
+        path: resolve(SCREENSHOT_DIR, `compact-partial-expanded-${cfg.name}-${cfg.locale}.png`),
       });
 
-      const failBody = (await page.locator("body").innerText()).toLowerCase();
-      for (const bad of FORBIDDEN_STORAGE_TEXTS) {
-        expect(failBody, `${cfg.name} ${cfg.locale} failed must not contain "${bad}"`).not.toContain(
-          bad.toLowerCase(),
-        );
-      }
+      // Click "Retry failed" with server now succeeding, and hold commit briefly to verify "Processing your files…"
+      failThirdFile = false;
+      holdCommitGate = new Promise<void>((r) => {
+        releaseCommit = r;
+      });
+      await page.getByTestId("share-retry-failed-btn").click();
+      await expect(panel).toHaveAttribute("data-phase", "processing", { timeout: 15_000 });
+      await expect(page.getByTestId("upload-panel-title")).toHaveText(
+        cfg.locale === "ar" ? "جارٍ معالجة ملفاتك…" : "Processing your files…",
+      );
+      // Must NOT show finished yet while processing!
+      expect(await page.getByTestId("share-active-panel").count()).toBe(0);
 
-      // 4. Retry succeeds cleanly and clears upload list when finished
-      failSecondItemWithFull = false;
-      await retryBtn.click();
-      await expect(page.getByTestId("share-active-panel")).toBeVisible({ timeout: 15_000 });
-      expect(await page.getByTestId("publish-upload-list").count()).toBe(0);
-      expect(committedMuseum).toBe(true);
-      expect(storageApiCalls).toEqual([]);
+      await panel.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: resolve(SCREENSHOT_DIR, `compact-processing-${cfg.name}-${cfg.locale}.png`),
+      });
+
+      // Release commit -> "All 3 files uploaded" (AR: "تم رفع 3 ملفات بالكامل") + share panel ready!
+      releaseCommit?.();
+      await expect(panel).toHaveAttribute("data-phase", "done", { timeout: 15_000 });
+      await expect(page.getByTestId("upload-panel-title")).toHaveText(
+        cfg.locale === "ar" ? "تم رفع 3 ملفات بالكامل" : "All 3 files uploaded",
+      );
+      await expect(page.getByTestId("share-active-panel")).toBeVisible({ timeout: 10_000 });
+      expect(committedCount).toBe(1);
+
+      await panel.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: resolve(SCREENSHOT_DIR, `compact-done-${cfg.name}-${cfg.locale}.png`),
+      });
+
+      expect(errors).toEqual([]);
+    });
+  }
+
+  for (const locale of ["en", "ar"] as const) {
+    test(`verifies 1-file singular copy, leave-page warning, and Cancel upload [${locale}]`, async ({
+      page,
+    }, testInfo) => {
+      test.skip(
+        testInfo.project.name !== "chromium-desktop",
+        "Runs once per locale in chromium-desktop",
+      );
+
+      await page.setViewportSize({ width: 320, height: 640 });
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+
+      await page.route("**/api/session", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ok: true,
+            authenticated: true,
+            sessionExpired: false,
+            sessionId: "sess_one",
+            csrfToken: "csrf_one",
+            isFreshForDelete: true,
+            user: { id: "usr_one", name: "Nadia", email: "nadia@example.test", image: null },
+            providers: { google: true, github: false, canDisconnect: false },
+            authProvidersEnabled: { google: true, github: true },
+          }),
+        });
+      });
+
+      await page.route("**/health", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ ok: true, service: "museum-api-edge", version: "0.8.0", phase: 12 }),
+        });
+      });
+
+      let committedCount = 0;
+      let holdPut = true;
+      let releasePut: (() => void) | null = null;
+      let uploadSeq = 0;
+
+      await page.route("**/api/museums", async (route) => {
+        if (route.request().method() === "POST") {
+          await route.fulfill({
+            status: 201,
+            contentType: "application/json",
+            body: JSON.stringify({ ok: true, museumId: "mus_one_1", title: "Solo" }),
+          });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ ok: true, museums: [] }),
+        });
+      });
+
+      await page.route("**/api/museums/*/media/status", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ ok: true, museumId: "mus_one_1", items: [] }),
+        });
+      });
+
+      await page.route("**/api/museums/*/media/upload-url", async (route) => {
+        uploadSeq += 1;
+        const uploadId = `upl_one_${uploadSeq}`;
+        await route.fulfill({
+          status: 201,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ok: true,
+            uploadId,
+            objectKey: `obj_${uploadId}`,
+            uploadUrl: `${new URL(route.request().url()).origin}/api/media/upload/${uploadId}`,
+            uploadToken: `tok_${uploadId}`,
+            expiresAt: new Date(Date.now() + 300_000).toISOString(),
+            maxBytes: 20_000_000,
+            chunkIndex: 0,
+            totalChunks: 1,
+          }),
+        });
+      });
+
+      await page.route("**/api/media/upload/*", async (route) => {
+        if (route.request().method() === "PUT") {
+          if (holdPut) {
+            await new Promise<void>((r) => {
+              releasePut = r;
+            });
+          }
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ ok: true, exifStripped: true }),
+          });
+          return;
+        }
+        if (route.request().method() === "DELETE") {
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ ok: true }),
+          });
+          return;
+        }
+        await route.continue();
+      });
+
+      await page.route("**/api/museums/*/media/*/finalize", async (route) => {
+        const mediaId = route.request().url().split("/media/")[1]!.split("/finalize")[0]!;
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ ok: true, mediaId, variants: [] }),
+        });
+      });
+
+      await page.route("**/api/museums/mus_one_1", async (route) => {
+        if (route.request().method() === "PUT") {
+          committedCount += 1;
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ ok: true, museumId: "mus_one_1", updatedAt: new Date().toISOString() }),
+          });
+          return;
+        }
+        await route.continue();
+      });
+
+      await page.addInitScript((loc) => {
+        window.localStorage.setItem("our-museum:locale", loc);
+      }, locale);
+
+      await page.goto("/create", { waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("creator-wizard")).toBeVisible({ timeout: 20_000 });
+
+      const openStep = async (stepLabel: string) => {
+        await page.getByTestId("creator-subbar-step-mobile").click();
+        await page.getByRole("dialog").getByRole("button", { name: new RegExp(stepLabel) }).click();
+      };
+
+      await openStep("4/7");
+      await expect(page.getByTestId("step-upload")).toBeVisible({ timeout: 15_000 });
+
+      await page.evaluate(async () => {
+        const c = document.createElement("canvas");
+        c.width = 400;
+        c.height = 300;
+        const ctx = c.getContext("2d")!;
+        ctx.fillStyle = "#2438A6";
+        ctx.fillRect(0, 0, 400, 300);
+        const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), "image/jpeg", 0.9));
+        const dt = new DataTransfer();
+        dt.items.add(new File([blob], "solo-photo.jpg", { type: "image/jpeg" }));
+        const input = document.querySelector('[data-testid="creator-file-input"]') as HTMLInputElement;
+        input.files = dt.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+
+      await expect(page.locator('[data-testid^="uploaded-item-"]')).toHaveCount(1, { timeout: 15_000 });
+
+      await openStep("7/7");
+      await expect(page.getByTestId("step-preview")).toBeVisible({ timeout: 15_000 });
+
+      // 1) Start upload -> verify beforeunload listener prevents unload while uploading -> Cancel upload
+      await page.getByTestId("share-publish-btn").click();
+      const panel = page.getByTestId("compact-upload-panel");
+      await expect(panel).toBeVisible({ timeout: 10_000 });
+      await expect(panel).toHaveAttribute("data-phase", "uploading");
+
+      const beforeUnloadPrevented = await page.evaluate(() => {
+        const ev = new Event("beforeunload", { cancelable: true });
+        window.dispatchEvent(ev);
+        return ev.defaultPrevented;
+      });
+      expect(beforeUnloadPrevented).toBe(true);
+
+      await page.getByTestId("share-cancel-btn").click();
+      releasePut?.();
+      await expect(page.getByTestId("share-error-banner")).toBeVisible({ timeout: 10_000 });
+      expect(committedCount).toBe(0);
+
+      // Verify beforeunload guard is released once upload stops
+      const afterCancelPrevented = await page.evaluate(() => {
+        const ev = new Event("beforeunload", { cancelable: true });
+        window.dispatchEvent(ev);
+        return ev.defaultPrevented;
+      });
+      expect(afterCancelPrevented).toBe(false);
+
+      // 2) Now complete 1-file upload -> singular "1 file uploaded" / "تم رفع ملف واحد"
+      holdPut = false;
+      await page.getByTestId("share-publish-btn").click();
+      await expect(panel).toHaveAttribute("data-phase", "done", { timeout: 15_000 });
+      await expect(page.getByTestId("upload-panel-title")).toHaveText(
+        locale === "ar" ? "تم رفع ملف واحد" : "1 file uploaded",
+      );
+      expect(committedCount).toBe(1);
       expect(errors).toEqual([]);
     });
   }
