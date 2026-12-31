@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { resolvePublicAssetUrl } from "../../lib/publicAssetUrl.js";
 import type { QualityTier } from "../../walk/qualityTier.js";
 
 /**
@@ -140,8 +141,7 @@ export function makeGlbCacheKey(
 }
 
 export function normalizeGlbUrl(relativePath: string): string {
-  const clean = relativePath.trim().replace(/^\/+/, "");
-  return `./${clean}`;
+  return resolvePublicAssetUrl(relativePath);
 }
 
 /**
@@ -401,8 +401,12 @@ export async function acquireThemeGlbAsset(
           bucket.loaded.add(modelId);
           bucket.failed.delete(modelId);
           return prepared;
-        } catch {
+        } catch (retryErr) {
           bucket.failed.add(modelId);
+          console.warn(
+            `[glbAssetLoader] Failed to load 3D model "${modelId}" from ${url}`,
+            retryErr instanceof Error ? retryErr.message : retryErr,
+          );
           throw firstErr;
         }
       }

@@ -7,6 +7,7 @@ import {
   type AvatarBase,
   type ResolvedAvatarAppearance,
 } from "@our-museum/shared";
+import { resolvePublicAssetUrl } from "../lib/publicAssetUrl.js";
 
 /**
  * Phase 9 Stage 4 (B10) — Blender-Sculpted Modular Avatar Part Loader & Color-Mask Remapper.
@@ -49,10 +50,7 @@ const tintedCache = new Map<string, THREE.BufferGeometry>();
 const MAX_TINTED_CACHE = 48;
 
 function resolvePublicUrl(relPath: string): string {
-  const base =
-    (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/";
-  const normalizedBase = base.endsWith("/") ? base : `${base}/`;
-  return `${normalizedBase}${relPath.replace(/^\/+/, "")}`;
+  return resolvePublicAssetUrl(relPath);
 }
 
 function classifyMaskChannel(r: number, g: number, b: number):
