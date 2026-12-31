@@ -347,6 +347,56 @@
   background: var(--wall);
 }
 
+/* Shared Music Creator sub-bar button (Section 2): always 44x44px, 16px #2438A6 badge on top-end */
+.mu-subbar-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  color: var(--ink);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+
+.mu-subbar-btn:hover:not(:disabled) {
+  background: var(--wall);
+}
+
+.mu-subbar-btn:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.mu-subbar-badge {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding-inline: 3px;
+  border-radius: 9999px;
+  background: #2438A6;
+  color: #FFFFFF;
+  font-family: var(--gal-font-sans);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
 .gal-creator-subbar-icon-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;

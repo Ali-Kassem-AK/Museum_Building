@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   GuestbookEntrySchema,
   IdSchema,
+  MuseumMusicSettingsSchema,
   MuseumRealtimeGrantTypeSchema,
 } from "@our-museum/shared";
 import { handleRealtimeFetch, type RealtimeWorkerEnv } from "./handler.js";
@@ -118,6 +119,58 @@ export class MuseumRoom extends DurableObject<Env> {
           parsedEntryId.data,
           revision,
         );
+        return new Response(JSON.stringify({ ok: true, ...res }), {
+          status: 200,
+          headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
+        });
+      } catch {
+        return new Response(JSON.stringify({ ok: false, error: "invalid_json" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
+        });
+      }
+    }
+
+    if (request.method === "POST" && url.pathname === "/internal/music-updated") {
+      const museumId = url.searchParams.get("m") ?? "";
+      try {
+        const body = (await request.json()) as {
+          revision?: unknown;
+          settings?: unknown;
+          songIds?: unknown;
+          songDurations?: unknown;
+          deletedSongId?: unknown;
+        };
+        const parsedSettings = MuseumMusicSettingsSchema.safeParse(body.settings);
+        const revision = Number(body.revision ?? 0);
+        const songIds = Array.isArray(body.songIds)
+          ? body.songIds.filter((s): s is string => typeof s === "string" && s.length > 0 && s.length <= 64)
+          : null;
+        if (!parsedSettings.success || !Number.isFinite(revision) || !songIds) {
+          return new Response(JSON.stringify({ ok: false, error: "invalid_music_event" }), {
+            status: 400,
+            headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
+          });
+        }
+        const songDurations: Record<string, number> = {};
+        if (body.songDurations && typeof body.songDurations === "object") {
+          for (const [k, v] of Object.entries(body.songDurations as Record<string, unknown>)) {
+            if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
+              songDurations[k] = v;
+            }
+          }
+        }
+        const deletedSongId =
+          typeof body.deletedSongId === "string" && body.deletedSongId.length > 0
+            ? body.deletedSongId
+            : null;
+        const res = this.museumController.applyMusicLibraryUpdate(museumId, {
+          revision,
+          settings: parsedSettings.data,
+          songIds,
+          songDurations,
+          deletedSongId,
+        });
         return new Response(JSON.stringify({ ok: true, ...res }), {
           status: 200,
           headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },

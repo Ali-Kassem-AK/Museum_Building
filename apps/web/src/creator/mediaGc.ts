@@ -19,6 +19,9 @@ export function collectDraftMediaIds(draft: CreatorDraft): Set<string> {
   for (const vn of Object.values(draft.voiceNotes)) {
     if (vn.mediaId) ids.add(vn.mediaId);
   }
+  for (const song of draft.draftSongs ?? []) {
+    if (song.mediaId) ids.add(song.mediaId);
+  }
   return ids;
 }
 

@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CircleHelp, Redo2, Undo2 } from "lucide-react";
+import { CircleHelp, Music, Redo2, Undo2 } from "lucide-react";
 import {
   resolveAvatarAppearance,
   type ResolvedAvatarAppearance,
@@ -67,6 +67,7 @@ import { useAiSuggestions } from "../hooks/useAiSuggestions.js";
 import { useCreatorDraft } from "../hooks/useCreatorDraft.js";
 import { useOwnerGuestbook } from "../hooks/useOwnerGuestbook.js";
 import { usePublish } from "../hooks/usePublish.js";
+import { useCreatorMusic } from "../../music/useCreatorMusic.js";
 import "../creator.css";
 
 const STEP_LOADERS: Record<CreatorStepId, () => Promise<unknown>> = {
@@ -94,6 +95,9 @@ const CharacterCustomizer = lazyWithRetry(() =>
 );
 const CreatorGuideModal = lazyWithRetry(() =>
   import("../../components/CreatorGuideModal.js").then((m) => ({ default: m.CreatorGuideModal })),
+);
+const MusicPanel = lazyWithRetry(() =>
+  import("../../music/MusicPanel.js").then((m) => ({ default: m.MusicPanel })),
 );
 
 const STEP_HEADING_KEYS: Record<CreatorStepId, MessageKey> = {
@@ -136,6 +140,7 @@ export function CreatorWizard({ editMuseumId = null }: CreatorWizardProps) {
   const [themePreviewOpen, setThemePreviewOpen] = useState(false);
   const [characterModalOpen, setCharacterModalOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [musicOpen, setMusicOpen] = useState(false);
   const [stepsSheetOpen, setStepsSheetOpen] = useState(false);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -184,6 +189,8 @@ export function CreatorWizard({ editMuseumId = null }: CreatorWizardProps) {
   const { draft, editorState, activeLayout, sizeValidation } = creator;
   const getLatestDraft = useCallback(() => creator.getController().draft, [creator]);
 
+  const clearDraftSongsRef = useRef<((museumId: string) => Promise<void>) | null>(null);
+
   const publish = usePublish({
     apiBaseUrl,
     locale,
@@ -192,7 +199,25 @@ export function CreatorWizard({ editMuseumId = null }: CreatorWizardProps) {
     activeLayout,
     hydratedRemotePublish: creator.hydratedRemotePublish,
     editMuseumId,
+    onPublished: (record) => {
+      if ((getLatestDraft().draftSongs?.length ?? 0) > 0) {
+        void clearDraftSongsRef.current?.(record.museumId);
+      }
+    },
   });
+
+  const savedMuseumId = editMuseumId || publish.remotePublish?.museumId || null;
+
+  const creatorMusic = useCreatorMusic({
+    apiBaseUrl,
+    savedMuseumId,
+    initialRemoteMusic: creator.initialRemoteMusic,
+    draft,
+    storage: creator.storage,
+    applyNonUndoableDraft: creator.applyNonUndoableDraft,
+    panelOpen: musicOpen,
+  });
+  clearDraftSongsRef.current = creatorMusic.clearUploadedDraftSongs;
 
   const ai = useAiSuggestions({
     apiBaseUrl,
@@ -415,6 +440,14 @@ export function CreatorWizard({ editMuseumId = null }: CreatorWizardProps) {
             }));
           },
           museumTitle: latestDraft.title.trim() || t(locale, "app.name"),
+          ...(!savedMuseumId && (latestDraft.draftSongs?.length ?? 0) > 0
+            ? {
+                draftMusic: {
+                  songs: [...(latestDraft.draftSongs ?? [])].sort((a, b) => a.position - b.position),
+                  settings: creatorMusic.settings,
+                },
+              }
+            : {}),
           ...(multiplayer ? { multiplayer } : {}),
           ...(saveFailed ? { draftFallback: reconciledDraft } : {}),
         },
@@ -425,6 +458,7 @@ export function CreatorWizard({ editMuseumId = null }: CreatorWizardProps) {
       apiBaseUrl,
       buildHybridResolverForDraft,
       creator,
+      creatorMusic.settings,
       editMuseumId,
       enterCreatorPreview,
       getLatestDraft,
@@ -621,6 +655,40 @@ export function CreatorWizard({ editMuseumId = null }: CreatorWizardProps) {
               onClick={() => setGuideOpen(true)}
             >
               <CircleHelp size={20} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="mu-subbar-btn"
+              aria-label={(() => {
+                const count = creatorMusic.songCount;
+                if (count === 0) return t(locale, "music.btnAriaZero");
+                const formatted = formatNumber(locale, count);
+                if (locale === "ar") {
+                  if (count === 1) return t(locale, "music.btnAriaOne", { count: formatted });
+                  if (count === 2) return t(locale, "music.btnAriaTwo", { count: formatted });
+                  const mod100 = count % 100;
+                  if (mod100 >= 3 && mod100 <= 10) {
+                    return t(locale, "music.btnAriaFew", { count: formatted });
+                  }
+                  if (mod100 >= 11 && mod100 <= 99) {
+                    return t(locale, "music.btnAriaMany", { count: formatted });
+                  }
+                  return t(locale, "music.btnAriaOther", { count: formatted });
+                }
+                return count === 1
+                  ? t(locale, "music.btnAriaOne", { count: formatted })
+                  : t(locale, "music.btnAriaOther", { count: formatted });
+              })()}
+              title={t(locale, "music.title")}
+              data-testid="creator-music-btn"
+              onClick={() => setMusicOpen(true)}
+            >
+              <Music size={20} strokeWidth={1.5} aria-hidden="true" />
+              {creatorMusic.songCount > 0 && (
+                <span className="mu-subbar-badge" data-testid="creator-music-badge" aria-hidden="true">
+                  {formatNumber(locale, creatorMusic.songCount)}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -1138,6 +1206,37 @@ export function CreatorWizard({ editMuseumId = null }: CreatorWizardProps) {
             open={guideOpen}
             onClose={() => setGuideOpen(false)}
             locale={locale}
+          />
+        </Suspense>
+      )}
+
+      {/* Shared Music Panel (Library Mode) */}
+      {musicOpen && (
+        <Suspense fallback={null}>
+          <MusicPanel
+            open={musicOpen}
+            mode="library"
+            locale={locale}
+            isOwner
+            canControl
+            songs={creatorMusic.songs}
+            settings={creatorMusic.settings}
+            libraryPreviewSongId={creatorMusic.libraryPreviewSongId}
+            uploadBatch={creatorMusic.uploadBatch}
+            duplicateCount={creatorMusic.duplicateCount}
+            deletedUndoVisible={creatorMusic.deletedUndoVisible}
+            onClose={() => setMusicOpen(false)}
+            onAddFiles={(files) => void creatorMusic.addFiles(files)}
+            onCancelUpload={creatorMusic.cancelUpload}
+            onRetryFailedUploads={creatorMusic.retryFailedUploads}
+            onTapSong={(songId) => void creatorMusic.tapSong(songId)}
+            onRenameSong={(songId, title, artist) =>
+              void creatorMusic.renameSong(songId, title, artist)
+            }
+            onReorderSongs={(orderedIds) => void creatorMusic.reorderSongs(orderedIds)}
+            onDeleteSong={(songId) => void creatorMusic.deleteSong(songId)}
+            onUndoDelete={() => void creatorMusic.undoDelete()}
+            onUpdateSettings={(patch) => void creatorMusic.updateSettings(patch)}
           />
         </Suspense>
       )}

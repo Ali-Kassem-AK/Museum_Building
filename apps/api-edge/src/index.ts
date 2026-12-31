@@ -1,4 +1,5 @@
 import {
+  SHARE_MEDIA_COOKIE_NAME,
   SchemaVersionSchema,
   parseOptionalByteEnv,
   signInternalRealtimeAuthHeader,
@@ -21,6 +22,7 @@ import type { AuthSessionContext, PrivateObjectStore } from "../../api/src/core/
 import {
   ACCOUNT_DELETE_FRESH_MS,
   MuseumApiService,
+  type RealtimeMusicUpdatePayload,
   type RealtimeRoomAdminPort,
 } from "../../api/src/core/service.js";
 import {
@@ -182,7 +184,13 @@ function buildRealtimeAdmin(env: Env, ticketSecret: string): RealtimeRoomAdminPo
   const rt = env.REALTIME_SERVICE;
   const callInternal = async (
     action: InternalRealtimeAction,
-    pathSuffix: "revoke-guest" | "revoke-grant" | "close" | "guestbook-added" | "guestbook-deleted",
+    pathSuffix:
+      | "revoke-guest"
+      | "revoke-grant"
+      | "close"
+      | "guestbook-added"
+      | "guestbook-deleted"
+      | "music-updated",
     museumId: string,
     payload: unknown = {},
   ): Promise<boolean> => {
@@ -213,6 +221,8 @@ function buildRealtimeAdmin(env: Env, ticketSecret: string): RealtimeRoomAdminPo
       callInternal("guestbook_added", "guestbook-added", museumId, { entry, revision }),
     broadcastGuestbookDeleted: (museumId: string, entryId: string, revision: number) =>
       callInternal("guestbook_deleted", "guestbook-deleted", museumId, { entryId, revision }),
+    broadcastMusicUpdated: (museumId: string, payload: RealtimeMusicUpdatePayload) =>
+      callInternal("music_updated", "music-updated", museumId, payload),
   };
 }
 
@@ -334,6 +344,35 @@ function buildService(env: Env): { service: MuseumApiService; repo: D1MuseumRepo
 
 function isMutatingMethod(method: string): boolean {
   return method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE";
+}
+
+function readCookieValue(cookieHeader: string | null, cookieName: string): string | null {
+  if (!cookieHeader) return null;
+  let idx = 0;
+  while (idx < cookieHeader.length) {
+    const eqIdx = cookieHeader.indexOf("=", idx);
+    if (eqIdx === -1) break;
+    let endIdx = cookieHeader.indexOf(";", idx);
+    if (endIdx === -1) endIdx = cookieHeader.length;
+    else if (endIdx < eqIdx) {
+      idx = cookieHeader.lastIndexOf(";", eqIdx - 1) + 1;
+      continue;
+    }
+    const name = cookieHeader.slice(idx, eqIdx).trim();
+    if (name === cookieName) {
+      let val = cookieHeader.slice(eqIdx + 1, endIdx).trim();
+      if (val.length >= 2 && val.startsWith('"') && val.endsWith('"')) {
+        val = val.slice(1, -1);
+      }
+      try {
+        return decodeURIComponent(val);
+      } catch {
+        return null;
+      }
+    }
+    idx = endIdx + 1;
+  }
+  return null;
 }
 
 /**
@@ -663,6 +702,8 @@ export default {
       const isPublicPost =
         method === "POST" &&
         (path === "/api/share/open" ||
+          path === "/api/share/music" ||
+          path === "/api/share/media-cookie/renew" ||
           path === "/api/share/realtime-ticket" ||
           path === "/api/share/voice-ticket" ||
           path === "/api/share/guestbook" ||
@@ -722,9 +763,14 @@ export default {
     };
 
     const respond = (
-      res: { status: number; body: unknown; headers?: Record<string, string> },
+      res: { status: number; body: unknown; headers?: Record<string, string>; setCookies?: string[] },
       extraCookies: readonly string[] = [],
-    ) => jsonResponse(res.status, res.body, baseHeaders, res.headers, [...setCookieHeaders, ...extraCookies]);
+    ) =>
+      jsonResponse(res.status, res.body, baseHeaders, res.headers, [
+        ...setCookieHeaders,
+        ...(res.setCookies ?? []),
+        ...extraCookies,
+      ]);
 
     // ── Account settings routes ──────────────────────────────────────────────
     if (method === "PATCH" && path === "/api/account/profile") {
@@ -836,6 +882,18 @@ export default {
       return respond(await service.openShareLink(bodyRes.value, clientIp, baseUrl));
     }
 
+    if (method === "POST" && path === "/api/share/music") {
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) return respond({ status: bodyRes.status, body: { ok: false, code: bodyRes.code, message: bodyRes.message } });
+      return respond(await service.getMuseumMusicForShare(bodyRes.value, clientIp, baseUrl));
+    }
+
+    if (method === "POST" && path === "/api/share/media-cookie/renew") {
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) return respond({ status: bodyRes.status, body: { ok: false, code: bodyRes.code, message: bodyRes.message } });
+      return respond(await service.renewShareMediaCookie(bodyRes.value, clientIp, baseUrl));
+    }
+
     if (method === "POST" && path === "/api/share/realtime-ticket") {
       const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
       if (!bodyRes.ok) return respond({ status: bodyRes.status, body: { ok: false, code: bodyRes.code, message: bodyRes.message } });
@@ -901,13 +959,18 @@ export default {
 
     // ── Server-Checked Private Media Download (HF Bucket proxied server-side) ─
     const objMatch = /^\/api\/media\/object\/([^/]+)$/.exec(path);
-    if (method === "GET" && objMatch) {
+    if ((method === "GET" || method === "HEAD") && objMatch) {
       const objectKey = decodeURIComponent(objMatch[1]!);
       const mediaToken = request.headers.get("X-Media-Token");
+      const shareMediaCookie = readCookieValue(
+        request.headers.get("Cookie"),
+        SHARE_MEDIA_COOKIE_NAME,
+      );
       const rangeHeader = request.headers.get("Range");
       const res = await service.downloadMediaObject(objectKey, {
         session,
         mediaToken,
+        shareMediaCookie,
         clientIp,
         rangeHeader,
       });
@@ -920,6 +983,12 @@ export default {
         ...(res.headers ?? {}),
       });
       for (const cookie of setCookieHeaders) headers.append("Set-Cookie", cookie);
+      if (method === "HEAD") {
+        if (res.stream) {
+          await res.stream.cancel().catch(() => {});
+        }
+        return new Response(null, { status: res.status, headers });
+      }
       return new Response(res.stream ?? res.bytes!, { status: res.status, headers });
     }
 
@@ -1182,6 +1251,117 @@ export default {
           bodyRes.value,
         ),
       );
+    }
+
+    // ── Shared Music (Owner CRUD & Viewer Reads) ─────────────────────────────
+    const musicReadMatch = /^\/api\/museums\/([^/]+)\/music$/.exec(path);
+    if (method === "GET" && musicReadMatch) {
+      const auth = await requireAuth(false);
+      if (!auth.ok) return auth.response;
+      return respond(
+        await service.getMuseumMusicForUser(
+          decodeURIComponent(musicReadMatch[1]!),
+          auth.session,
+          baseUrl,
+        ),
+      );
+    }
+
+    const musicSongsMatch = /^\/api\/museums\/([^/]+)\/music\/songs$/.exec(path);
+    if (method === "POST" && musicSongsMatch) {
+      const auth = await requireAuth(true);
+      if (!auth.ok) return auth.response;
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) return respond({ status: bodyRes.status, body: { ok: false, code: bodyRes.code, message: bodyRes.message } });
+      return respond(
+        await service.createMuseumSong(
+          decodeURIComponent(musicSongsMatch[1]!),
+          auth.session,
+          bodyRes.value,
+          baseUrl,
+        ),
+      );
+    }
+
+    const musicReorderMatch = /^\/api\/museums\/([^/]+)\/music\/reorder$/.exec(path);
+    if (method === "PUT" && musicReorderMatch) {
+      const auth = await requireAuth(true);
+      if (!auth.ok) return auth.response;
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) return respond({ status: bodyRes.status, body: { ok: false, code: bodyRes.code, message: bodyRes.message } });
+      return respond(
+        await service.reorderMuseumSongs(
+          decodeURIComponent(musicReorderMatch[1]!),
+          auth.session,
+          bodyRes.value,
+          baseUrl,
+        ),
+      );
+    }
+
+    const musicSettingsMatch = /^\/api\/museums\/([^/]+)\/music\/settings$/.exec(path);
+    if (method === "PUT" && musicSettingsMatch) {
+      const auth = await requireAuth(true);
+      if (!auth.ok) return auth.response;
+      const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+      if (!bodyRes.ok) return respond({ status: bodyRes.status, body: { ok: false, code: bodyRes.code, message: bodyRes.message } });
+      return respond(
+        await service.updateMuseumMusicSettings(
+          decodeURIComponent(musicSettingsMatch[1]!),
+          auth.session,
+          bodyRes.value,
+          baseUrl,
+        ),
+      );
+    }
+
+    const musicSongRestoreMatch = /^\/api\/museums\/([^/]+)\/music\/songs\/([^/]+)\/restore$/.exec(path);
+    if (method === "POST" && musicSongRestoreMatch) {
+      const auth = await requireAuth(true);
+      if (!auth.ok) return auth.response;
+      return respond(
+        await service.restoreMuseumSong(
+          decodeURIComponent(musicSongRestoreMatch[1]!),
+          decodeURIComponent(musicSongRestoreMatch[2]!),
+          auth.session,
+          baseUrl,
+        ),
+      );
+    }
+
+    const musicSongPurgeMatch = /^\/api\/museums\/([^/]+)\/music\/songs\/([^/]+)\/purge$/.exec(path);
+    if (method === "DELETE" && musicSongPurgeMatch) {
+      const auth = await requireAuth(true);
+      if (!auth.ok) return auth.response;
+      return respond(
+        await service.purgeSoftDeletedMuseumSong(
+          decodeURIComponent(musicSongPurgeMatch[1]!),
+          decodeURIComponent(musicSongPurgeMatch[2]!),
+          auth.session,
+        ),
+      );
+    }
+
+    const musicSongItemMatch = /^\/api\/museums\/([^/]+)\/music\/songs\/([^/]+)$/.exec(path);
+    if (musicSongItemMatch) {
+      const museumId = decodeURIComponent(musicSongItemMatch[1]!);
+      const songId = decodeURIComponent(musicSongItemMatch[2]!);
+      if (method === "PATCH") {
+        const auth = await requireAuth(true);
+        if (!auth.ok) return auth.response;
+        const bodyRes = await readJsonBodyWithLimit(request, MAX_CONTROL_JSON_BYTES);
+        if (!bodyRes.ok) return respond({ status: bodyRes.status, body: { ok: false, code: bodyRes.code, message: bodyRes.message } });
+        return respond(
+          await service.renameMuseumSong(museumId, songId, auth.session, bodyRes.value, baseUrl),
+        );
+      }
+      if (method === "DELETE") {
+        const auth = await requireAuth(true);
+        if (!auth.ok) return auth.response;
+        return respond(
+          await service.softDeleteMuseumSong(museumId, songId, auth.session, baseUrl),
+        );
+      }
     }
 
     // Unknown /api/* route -> ALWAYS JSON 404 (never HTML SPA fallback)

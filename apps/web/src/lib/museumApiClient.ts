@@ -2,12 +2,15 @@ import {
   AVAILABLE_THEME_IDS,
   AiRecommendResponseSchema,
   AvatarAppearanceSchema,
+  MAX_SONG_BYTES,
   MAX_VIDEO_TOTAL_BYTES,
+  MuseumMusicLibrarySchema,
   MuseumSchema,
   VARIANT_MAX_BYTES,
   VIDEO_CHUNK_BYTES,
   WALL_TEXT_FONT_IDS,
   WALL_TEXT_STYLE_IDS,
+  createDefaultMusicSettings,
   formatMiB,
   generateRuleBasedRecommendations,
   getOccasionTemplate,
@@ -15,6 +18,7 @@ import {
   type GuestbookEntry,
   type Locale,
   type Museum,
+  type MuseumMusicLibrary,
   type Occasion,
 } from "@our-museum/shared";
 import { useAuthStore } from "../auth/authStore.js";
@@ -22,6 +26,7 @@ import {
   buildMuseumArtworksFromDraft,
   buildMuseumWallTextsFromDraft,
   type CreatorDraft,
+  type CreatorDraftSongRecord,
 } from "../creator/creatorDraft.js";
 import type { ArtworkMediaResolver } from "../creator/localMediaResolver.js";
 import type {
@@ -124,6 +129,7 @@ export type ShareOpenResult =
       museum: Museum;
       mediaUrls: SignedMediaMap;
       expiresAt: string | null;
+      music?: MuseumMusicLibrary;
     }
   | {
       ok: false;
@@ -140,6 +146,7 @@ export type UserMuseumReadResult =
       revision: number;
       updatedAt: string;
       mediaUrls: SignedMediaMap;
+      music?: MuseumMusicLibrary;
     }
   | {
       ok: false;
@@ -540,6 +547,7 @@ export async function getMuseumForUser(
       revision?: number;
       updatedAt?: string;
       mediaUrls?: SignedMediaMap;
+      music?: unknown;
     }>(`${cleanBase}/api/museums/${encodeURIComponent(museumId)}`, {
       method: "GET",
       signal,
@@ -549,6 +557,9 @@ export async function getMuseumForUser(
     if (res.status === 200 && res.data.ok && res.data.museum && res.data.role) {
       const parsed = MuseumSchema.safeParse(res.data.museum);
       if (!parsed.success) return { ok: false, code: "ERROR", status: 500 };
+      const parsedMusic = res.data.music
+        ? MuseumMusicLibrarySchema.safeParse(res.data.music)
+        : null;
       return {
         ok: true,
         role: res.data.role,
@@ -557,6 +568,7 @@ export async function getMuseumForUser(
         revision: res.data.revision ?? 1,
         updatedAt: res.data.updatedAt ?? parsed.data.meta.updatedAt,
         mediaUrls: res.data.mediaUrls ?? {},
+        ...(parsedMusic?.success ? { music: parsedMusic.data } : {}),
       };
     }
     return { ok: false, code: "ERROR", status: res.status };
@@ -1245,12 +1257,15 @@ export async function publishCreatorMuseum(
   interface UploadTask {
     mediaId: string;
     fileName: string;
-    kind: "image" | "video" | "audio";
+    kind: "image" | "video" | "audio" | "music_song";
     variants: Array<{ variant: MediaBlobVariantKey; blob: Blob }>;
     totalBytes: number;
+    draftSong?: CreatorDraftSongRecord;
+    hasCoverBlob?: boolean;
   }
   const uploadTasks: UploadTask[] = [];
   const missingMedia: string[] = [];
+  const createdSongIdByDraftId = new Map<string, string>();
 
   const completedMediaIds = new Set<string>(carryover?.completedMediaIds ?? []);
   const retryOnly = carryover?.retryOnlyMediaIds ?? null;
@@ -1332,6 +1347,46 @@ export async function publishCreatorMuseum(
     }
   }
 
+  // Shared Music: include unsaved draft songs under the exact same single publish batch & progress bar
+  const orderedDraftSongs = [...(draft.draftSongs ?? [])].sort((a, b) => a.position - b.position);
+  for (const song of orderedDraftSongs) {
+    if (completedMediaIds.has(song.mediaId)) continue;
+    if (retryOnly && !retryOnly.has(song.mediaId)) continue;
+    const variants: Array<{ variant: MediaBlobVariantKey; blob: Blob }> = [];
+    const audioReady = readyRemoteVariants.has(`${song.mediaId}:audio`);
+    if (!audioReady) {
+      const audioBlob = await storage.getMediaBlob(song.mediaId, "audio");
+      if (!audioBlob || audioBlob.size === 0) {
+        missingMedia.push(`${song.mediaId}:audio`);
+      } else {
+        variants.push({ variant: "audio", blob: audioBlob });
+      }
+    }
+    let hasCoverBlob = false;
+    if (song.hasCover) {
+      const coverReady = readyRemoteVariants.has(`${song.mediaId}:audio_cover`);
+      if (coverReady) {
+        hasCoverBlob = true;
+      } else {
+        const coverBlob = await storage.getMediaBlob(song.mediaId, "audio_cover");
+        if (coverBlob && coverBlob.size > 0) {
+          variants.push({ variant: "audio_cover", blob: coverBlob });
+          hasCoverBlob = true;
+        }
+      }
+    }
+    const totalBytes = variants.reduce((sum, v) => sum + v.blob.size, 0);
+    uploadTasks.push({
+      mediaId: song.mediaId,
+      fileName: song.title || `${song.id}.mp3`,
+      kind: "music_song",
+      variants,
+      totalBytes,
+      draftSong: song,
+      hasCoverBlob,
+    });
+  }
+
   if (missingMedia.length > 0) {
     throw new MuseumApiError(
       "MISSING_LOCAL_MEDIA",
@@ -1351,6 +1406,18 @@ export async function publishCreatorMuseum(
           throw new MuseumApiError(
             "FILE_TOO_LARGE",
             `Video exceeds maximum allowed size (${formatMiB(MAX_VIDEO_TOTAL_BYTES)}).`,
+            413,
+          );
+        }
+        totalUploadUnits +=
+          item.blob.size > VIDEO_CHUNK_BYTES
+            ? Math.ceil(item.blob.size / VIDEO_CHUNK_BYTES)
+            : 1;
+      } else if (item.variant === "audio") {
+        if (item.blob.size > MAX_SONG_BYTES) {
+          throw new MuseumApiError(
+            "FILE_TOO_LARGE",
+            `Audio exceeds maximum allowed size (${formatMiB(MAX_SONG_BYTES)}).`,
             413,
           );
         }
@@ -1679,8 +1746,16 @@ export async function publishCreatorMuseum(
     for (const item of task.variants) {
       const mimeType =
         (item.blob.type || "").split(";")[0]?.trim() ||
-        (item.variant === "video" ? "video/mp4" : "application/octet-stream");
-      const useChunked = item.variant === "video" && item.blob.size > VIDEO_CHUNK_BYTES;
+        (item.variant === "video"
+          ? "video/mp4"
+          : item.variant === "audio"
+            ? (task.draftSong?.mimeType ?? "audio/mpeg")
+            : item.variant === "audio_cover"
+              ? "image/jpeg"
+              : "application/octet-stream");
+      const useChunked =
+        (item.variant === "video" || item.variant === "audio") &&
+        item.blob.size > VIDEO_CHUNK_BYTES;
       const totalChunks = useChunked ? Math.ceil(item.blob.size / VIDEO_CHUNK_BYTES) : 1;
       for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex += 1) {
         const partSize = useChunked
@@ -1758,25 +1833,57 @@ export async function publishCreatorMuseum(
         emitBatchProgress(false);
       }
 
-      const finRes = await apiJson<{
-        ok: boolean;
-        code?: string;
-        message?: string;
-      }>(
-        `${cleanBase}/api/museums/${encodeURIComponent(museumId)}/media/${encodeURIComponent(task.mediaId)}/finalize`,
-        {
+      if (uploadedIds.length > 0) {
+        const finRes = await apiJson<{
+          ok: boolean;
+          code?: string;
+          message?: string;
+        }>(
+          `${cleanBase}/api/museums/${encodeURIComponent(museumId)}/media/${encodeURIComponent(task.mediaId)}/finalize`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ uploadIds: uploadedIds }),
+            signal,
+          },
+        );
+        if (finRes.status >= 400 || !finRes.data.ok) {
+          throw new MuseumApiError(
+            finRes.data.code ?? "MEDIA_FINALIZE_FAILED",
+            finRes.data.message ?? "Could not verify uploaded media.",
+            finRes.status,
+          );
+        }
+      }
+
+      if (task.kind === "music_song" && task.draftSong) {
+        const songRes = await apiJson<{
+          ok?: boolean;
+          song?: { id: string };
+          code?: string;
+          message?: string;
+        }>(`${cleanBase}/api/museums/${encodeURIComponent(museumId)}/music/songs`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ uploadIds: uploadedIds }),
+          body: JSON.stringify({
+            mediaId: task.draftSong.mediaId,
+            title: task.draftSong.title,
+            artist: task.draftSong.artist,
+            durationSec: task.draftSong.durationSec,
+            sha256: task.draftSong.sha256,
+            hasCover: Boolean(task.hasCoverBlob),
+          }),
           signal,
-        },
-      );
-      if (finRes.status >= 400 || !finRes.data.ok) {
-        throw new MuseumApiError(
-          finRes.data.code ?? "MEDIA_FINALIZE_FAILED",
-          finRes.data.message ?? "Could not verify uploaded media.",
-          finRes.status,
-        );
+        });
+        if (songRes.status === 201 && songRes.data.ok && songRes.data.song) {
+          createdSongIdByDraftId.set(task.draftSong.id, songRes.data.song.id);
+        } else if (songRes.data.code !== "DUPLICATE_SONG") {
+          throw new MuseumApiError(
+            songRes.data.code ?? "SONG_CREATE_FAILED",
+            songRes.data.message ?? "Could not save song.",
+            songRes.status,
+          );
+        }
       }
 
       taskBytesSent.delete(task.mediaId);
@@ -1889,6 +1996,79 @@ export async function publishCreatorMuseum(
       commitRes.status,
     );
   }
+
+  // Step 5b: Preserve exact draft song playlist order and music settings on first save
+  if (orderedDraftSongs.length > 0 || draft.musicSettings) {
+    const serverIdByDraftId = new Map(createdSongIdByDraftId);
+    if (orderedDraftSongs.length > 0 && serverIdByDraftId.size < orderedDraftSongs.length) {
+      try {
+        const musicRes = await apiJson<{
+          ok?: boolean;
+          songs?: Array<{ id: string; sha256: string }>;
+        }>(`${cleanBase}/api/museums/${encodeURIComponent(museumId)}/music`, {
+          method: "GET",
+          signal,
+        });
+        if (musicRes.status === 200 && musicRes.data.ok && Array.isArray(musicRes.data.songs)) {
+          for (const ds of orderedDraftSongs) {
+            if (!serverIdByDraftId.has(ds.id)) {
+              const matched = musicRes.data.songs.find(
+                (ss) => ss.sha256.toLowerCase() === ds.sha256.toLowerCase(),
+              );
+              if (matched) serverIdByDraftId.set(ds.id, matched.id);
+            }
+          }
+        }
+      } catch {
+        // Non-fatal: order still preserved for newly created songs
+      }
+    }
+
+    if (orderedDraftSongs.length > 1) {
+      const orderedServerIds = orderedDraftSongs
+        .map((ds) => serverIdByDraftId.get(ds.id))
+        .filter((id): id is string => Boolean(id));
+      if (orderedServerIds.length === orderedDraftSongs.length) {
+        await apiJson(
+          `${cleanBase}/api/museums/${encodeURIComponent(museumId)}/music/reorder`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ songIds: orderedServerIds }),
+            signal,
+          },
+        ).catch(() => {});
+      }
+    }
+
+    if (draft.musicSettings) {
+      const defaults = createDefaultMusicSettings();
+      const mappedFirstSongId = draft.musicSettings.firstSongId
+        ? (serverIdByDraftId.get(draft.musicSettings.firstSongId) ?? null)
+        : null;
+      const differsFromDefault =
+        draft.musicSettings.startOnEnter !== defaults.startOnEnter ||
+        draft.musicSettings.allowVisitorControl !== defaults.allowVisitorControl ||
+        draft.musicSettings.defaultVisitorVolume !== defaults.defaultVisitorVolume ||
+        mappedFirstSongId !== null;
+      if (differsFromDefault) {
+        await apiJson(
+          `${cleanBase}/api/museums/${encodeURIComponent(museumId)}/music/settings`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              startOnEnter: draft.musicSettings.startOnEnter,
+              allowVisitorControl: draft.musicSettings.allowVisitorControl,
+              defaultVisitorVolume: draft.musicSettings.defaultVisitorVolume,
+              firstSongId: mappedFirstSongId,
+            }),
+            signal,
+          },
+        ).catch(() => {});
+      }
+    }
+  }
   if (sessionTotalFiles > 0) {
     currentPhase = "done";
     highWaterBytesSent = sessionTotalBytes;
@@ -1926,6 +2106,7 @@ export async function openShareLink(
       museum?: unknown;
       mediaUrls?: SignedMediaMap;
       expiresAt?: string | null;
+      music?: unknown;
       code?: string;
       retryAfterSec?: number;
     }>(
@@ -1942,11 +2123,15 @@ export async function openShareLink(
     if (res.status === 200 && res.data.ok && res.data.museum) {
       const parsed = MuseumSchema.safeParse(res.data.museum);
       if (!parsed.success) return { ok: false, code: "SHARE_INVALID" };
+      const parsedMusic = res.data.music
+        ? MuseumMusicLibrarySchema.safeParse(res.data.music)
+        : null;
       return {
         ok: true,
         museum: parsed.data,
         mediaUrls: res.data.mediaUrls ?? {},
         expiresAt: res.data.expiresAt ?? null,
+        ...(parsedMusic?.success ? { music: parsedMusic.data } : {}),
       };
     }
 

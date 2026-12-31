@@ -24,7 +24,15 @@ export const MIB = 1024 * 1024;
 export const MB_DECIMAL = 1_000_000;
 export const GB_DECIMAL = 1_000_000_000;
 
-export type MediaVariantName = "thumb" | "large" | "master" | "poster" | "video" | "voice";
+export type MediaVariantName =
+  | "thumb"
+  | "large"
+  | "master"
+  | "poster"
+  | "video"
+  | "voice"
+  | "audio"
+  | "audio_cover";
 export type StorageBackendKind = "hf-bucket" | "r2" | "kv" | "memory";
 
 /**
@@ -81,6 +89,24 @@ export const MAX_VIDEO_CHUNKS = Math.ceil(MAX_VIDEO_TOTAL_BYTES / VIDEO_CHUNK_BY
 /** Maximum video duration in seconds (10 minutes). */
 export const MAX_VIDEO_DURATION_SEC = 600;
 
+/** Maximum size of a single uploaded museum music song (30 MiB). */
+export const MAX_SONG_BYTES = 30 * MIB;
+
+/** Maximum number of songs per museum. */
+export const MAX_SONGS_PER_MUSEUM = 50;
+
+/** Maximum number of 10 MiB multipart parts for a single music song (3 × 10 MiB = 30 MiB). */
+export const MAX_AUDIO_CHUNKS = Math.ceil(MAX_SONG_BYTES / VIDEO_CHUNK_BYTES);
+
+/** Maximum size of a resized 256×256 JPEG cover art thumbnail for a song. */
+export const MAX_AUDIO_COVER_BYTES = 512 * 1024;
+
+/** Exact cover art square output size in pixels. */
+export const AUDIO_COVER_SIZE_PX = 256;
+
+/** Supported museum music MIME types. */
+export const SUPPORTED_MUSIC_MIMES = ["audio/mpeg", "audio/mp4", "audio/aac"] as const;
+
 /** Maximum original image file size accepted from the user's device before client rendition processing. */
 export const MAX_ORIGINAL_IMAGE_BYTES = 30 * MIB;
 
@@ -112,6 +138,8 @@ export const VARIANT_MAX_BYTES: Readonly<Record<MediaVariantName, number>> = {
   large: MAX_SINGLE_KV_OBJECT_BYTES,
   master: MAX_SINGLE_KV_OBJECT_BYTES,
   video: MAX_SINGLE_KV_OBJECT_BYTES,
+  audio: MAX_SINGLE_KV_OBJECT_BYTES,
+  audio_cover: MAX_AUDIO_COVER_BYTES,
 };
 
 export interface StorageBudgetPolicyInput {

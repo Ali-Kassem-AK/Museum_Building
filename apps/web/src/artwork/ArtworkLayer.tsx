@@ -581,6 +581,7 @@ export interface ArtworkLayerProps {
   bridgeRef: MutableRefObject<ArtworkSystemBridge | null>;
   onSelectArtwork: (artwork: MuseumArtwork, isCinemaScreen: boolean) => void;
   onNearbyVideoChange: (nearest: VideoItemSnapshot | null, artwork: MuseumArtwork | null) => void;
+  onUnmutedVideoPlayingChange?: (playing: boolean) => void;
 }
 
 export const ArtworkLayer = memo(function ArtworkLayer({
@@ -597,6 +598,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   bridgeRef,
   onSelectArtwork,
   onNearbyVideoChange,
+  onUnmutedVideoPlayingChange,
 }: ArtworkLayerProps) {
   const { camera, gl, size } = useThree();
   const qualityConfig = getQualityTierConfig(qualityTier);
@@ -718,8 +720,11 @@ export const ArtworkLayer = memo(function ArtworkLayer({
 
   const onSelectRef = useRef(onSelectArtwork);
   const onNearbyVideoRef = useRef(onNearbyVideoChange);
+  const onUnmutedVideoPlayingRef = useRef(onUnmutedVideoPlayingChange);
+  const lastUnmutedPlayingRef = useRef(false);
   onSelectRef.current = onSelectArtwork;
   onNearbyVideoRef.current = onNearbyVideoChange;
+  onUnmutedVideoPlayingRef.current = onUnmutedVideoPlayingChange;
 
   // Allocate one faithful unlit, fog-immune material per artwork surface (Section 7):
   // - toneMapped: false -> preserves original sRGB photographic contrast & colors without ACES desaturation
@@ -1053,6 +1058,13 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         const art = nearest ? artworkBySurfaceId.get(nearest.id) ?? null : null;
         onNearbyVideoRef.current(nearest, art);
       }
+      const hasUnmutedPlaying = vm
+        .getAllVideoItems()
+        .some((item) => item.state === "playing" && !item.muted);
+      if (hasUnmutedPlaying !== lastUnmutedPlayingRef.current) {
+        lastUnmutedPlayingRef.current = hasUnmutedPlaying;
+        onUnmutedVideoPlayingRef.current?.(hasUnmutedPlaying);
+      }
     };
 
     const configureVideoElement = (video: HTMLVideoElement) => {
@@ -1317,6 +1329,10 @@ export const ArtworkLayer = memo(function ArtworkLayer({
       blobUrlMap.clear();
       lastNearbyVideoKeyRef.current = "";
       onNearbyVideoRef.current(null, null);
+      if (lastUnmutedPlayingRef.current) {
+        lastUnmutedPlayingRef.current = false;
+        onUnmutedVideoPlayingRef.current?.(false);
+      }
     };
   }, [sceneData, artworkBySurfaceId, walkStateRef, mediaResolver, gl, camera, size.height, contextRestoreNonce]);
 

@@ -4,12 +4,14 @@ import type {
   Locale,
   MuseumArtwork,
   MuseumLayout,
+  MuseumMusicLibrary,
+  MuseumMusicSettings,
   MuseumWallText,
   ResolvedAvatarAppearance,
 } from "@our-museum/shared";
 import { applyLocaleToDocument, ensureLocaleLoaded } from "@our-museum/ui";
 import type { ThemeFrameEntry } from "./artwork/frameStyles.js";
-import type { CreatorDraft } from "./creator/creatorDraft.js";
+import type { CreatorDraft, CreatorDraftSongRecord } from "./creator/creatorDraft.js";
 import type { ArtworkMediaResolver } from "./creator/localMediaResolver.js";
 import type {
   GuestbookDeleteResult,
@@ -75,6 +77,15 @@ export interface GeneratedWalkSession {
   guestbookEntries?: GuestbookEntry[];
   allowGuestbook?: boolean;
   guestbookActions?: WalkGuestbookActions;
+  /** Shared Music library loaded with the museum (authenticated or share link). */
+  music?: MuseumMusicLibrary;
+  /** Share-link token used to refresh music metadata and renew the 1-hour media cookie. */
+  shareToken?: string;
+  /** Unsaved draft songs + settings for Creator 3D Preview. */
+  draftMusic?: {
+    songs: readonly CreatorDraftSongRecord[];
+    settings: MuseumMusicSettings;
+  };
 }
 
 export function resolveViewFromHash(
@@ -161,12 +172,20 @@ interface AppState {
       guestbookEntries?: GuestbookEntry[];
       allowGuestbook?: boolean;
       guestbookActions?: WalkGuestbookActions;
+      music?: MuseumMusicLibrary;
+      draftMusic?: {
+        songs: readonly CreatorDraftSongRecord[];
+        settings: MuseumMusicSettings;
+      };
     },
   ) => void;
   enterGuestMuseum: (
     layout: MuseumLayout,
     spawn: { x: number; z: number; yawRad: number },
     options?: {
+      museumId?: string;
+      shareToken?: string;
+      music?: MuseumMusicLibrary;
       artworks?: MuseumArtwork[];
       themeId?: string;
       themeFrames?: readonly ThemeFrameEntry[];
@@ -189,6 +208,7 @@ interface AppState {
     options: {
       museumId: string;
       role: "owner" | "viewer";
+      music?: MuseumMusicLibrary;
       artworks?: MuseumArtwork[];
       themeId?: string;
       themeFrames?: readonly ThemeFrameEntry[];
@@ -293,7 +313,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       window.location.hash,
     );
     const currentWalk = get().walkSession;
-    const keepWalk = parsed.kind === "walk" && currentWalk !== null;
+    const keepWalk =
+      currentWalk !== null &&
+      (parsed.kind === "walk" ||
+        (parsed.kind === "museum-view" && currentWalk.museumId === parsed.museumId));
     set({
       route: parsed,
       view: parsed.kind,
@@ -331,7 +354,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   syncViewFromHash: (hash) => {
     const parsed = parseAppRoute("/", "", hash);
     const currentWalk = get().walkSession;
-    const keepWalk = parsed.kind === "walk" && currentWalk !== null;
+    const keepWalk =
+      currentWalk !== null &&
+      (parsed.kind === "walk" ||
+        (parsed.kind === "museum-view" && currentWalk.museumId === parsed.museumId));
     set({
       route: parsed,
       view: parsed.kind,
@@ -377,6 +403,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...(options?.guestbookEntries ? { guestbookEntries: options.guestbookEntries } : {}),
         ...(options?.allowGuestbook !== undefined ? { allowGuestbook: options.allowGuestbook } : {}),
         ...(options?.guestbookActions ? { guestbookActions: options.guestbookActions } : {}),
+        ...(options?.music ? { music: options.music } : {}),
+        ...(options?.draftMusic ? { draftMusic: options.draftMusic } : {}),
       },
       walkReturnPath: returnPath,
       creatorDraftFallback: options?.draftFallback ?? null,
@@ -390,6 +418,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         layout,
         spawn,
         viewerAccessRole: "share_link",
+        ...(options?.museumId ? { museumId: options.museumId } : {}),
+        ...(options?.shareToken ? { shareToken: options.shareToken } : {}),
+        ...(options?.music ? { music: options.music } : {}),
         ...(options?.artworks ? { artworks: options.artworks } : {}),
         ...(options?.themeId ? { themeId: options.themeId } : {}),
         ...(options?.themeFrames ? { themeFrames: options.themeFrames } : {}),
@@ -420,6 +451,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         spawn,
         museumId: options.museumId,
         viewerAccessRole: options.role,
+        ...(options.music ? { music: options.music } : {}),
         ...(options.artworks ? { artworks: options.artworks } : {}),
         ...(options.themeId ? { themeId: options.themeId } : {}),
         ...(options.themeFrames ? { themeFrames: options.themeFrames } : {}),

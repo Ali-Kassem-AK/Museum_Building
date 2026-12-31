@@ -1,4 +1,4 @@
-import type { MediaVariantName, Museum, StorageBackendKind } from "@our-museum/shared";
+import type { MediaVariantName, Museum, MusicMimeType, StorageBackendKind } from "@our-museum/shared";
 import type {
   AuthenticatedUser,
   ListedPrivateObject,
@@ -6,8 +6,10 @@ import type {
   MediaObjectStatus,
   MuseumInvitationRecord,
   MuseumMembershipRecord,
+  MuseumMusicSettingsRecord,
   MuseumRecord,
   MuseumRepository,
+  MuseumSongRecord,
   ObjectDeletionBatchResult,
   ObjectDeletionReason,
   OwnedMuseumSummary,
@@ -154,6 +156,68 @@ interface RateLimitRow {
   bucket_key: string;
   count: number;
   reset_at_ms: number;
+}
+
+interface MuseumSongRow {
+  id: string;
+  museum_id: string;
+  media_id: string;
+  title: string;
+  artist: string;
+  duration_sec: number;
+  size_bytes: number;
+  mime_type: string;
+  sha256: string;
+  has_cover: number;
+  audio_object_key: string;
+  cover_object_key: string | null;
+  position: number;
+  deleted_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface MuseumMusicSettingsRow {
+  museum_id: string;
+  start_on_enter: number;
+  allow_visitor_control: number;
+  first_song_id: string | null;
+  default_visitor_volume: number;
+  revision: number;
+  updated_at: string;
+}
+
+function rowToMuseumSong(row: MuseumSongRow): MuseumSongRecord {
+  return {
+    id: row.id,
+    museumId: row.museum_id,
+    mediaId: row.media_id,
+    title: row.title,
+    artist: row.artist,
+    durationSec: Number(row.duration_sec ?? 0),
+    sizeBytes: Number(row.size_bytes ?? 0),
+    mimeType: row.mime_type as MusicMimeType,
+    sha256: row.sha256,
+    hasCover: row.has_cover === 1,
+    audioObjectKey: row.audio_object_key,
+    coverObjectKey: row.cover_object_key ?? null,
+    position: Number(row.position ?? 0),
+    deletedAt: row.deleted_at ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function rowToMusicSettings(row: MuseumMusicSettingsRow): MuseumMusicSettingsRecord {
+  return {
+    museumId: row.museum_id,
+    startOnEnter: row.start_on_enter === 1,
+    allowVisitorControl: row.allow_visitor_control === 1,
+    firstSongId: row.first_song_id ?? null,
+    defaultVisitorVolume: Number(row.default_visitor_volume ?? 60),
+    revision: Number(row.revision ?? 1),
+    updatedAt: row.updated_at,
+  };
 }
 
 function rowToMuseum(row: MuseumRow): MuseumRecord {
@@ -560,6 +624,8 @@ export class D1MuseumRepository implements MuseumRepository {
       this.db.prepare(`DELETE FROM museum_memberships WHERE museum_id = ?1`).bind(museumId),
       this.db.prepare(`DELETE FROM museum_invitations WHERE museum_id = ?1`).bind(museumId),
       this.db.prepare(`DELETE FROM share_links WHERE museum_id = ?1`).bind(museumId),
+      this.db.prepare(`DELETE FROM museum_songs WHERE museum_id = ?1`).bind(museumId),
+      this.db.prepare(`DELETE FROM museum_music_settings WHERE museum_id = ?1`).bind(museumId),
       this.db.prepare(`DELETE FROM media_objects WHERE museum_id = ?1`).bind(museumId),
       this.db
         .prepare(
@@ -1666,6 +1732,238 @@ export class D1MuseumRepository implements MuseumRepository {
     return row.user_id;
   }
 
+  public async listMuseumSongs(
+    museumId: string,
+    options?: { includeDeleted?: boolean },
+  ): Promise<MuseumSongRecord[]> {
+    const sql = options?.includeDeleted
+      ? `SELECT * FROM museum_songs WHERE museum_id = ?1 ORDER BY position ASC, created_at ASC`
+      : `SELECT * FROM museum_songs WHERE museum_id = ?1 AND deleted_at IS NULL ORDER BY position ASC, created_at ASC`;
+    const res = await this.db.prepare(sql).bind(museumId).all<MuseumSongRow>();
+    return (res.results ?? []).map(rowToMuseumSong);
+  }
+
+  public async getMuseumSongById(
+    museumId: string,
+    songId: string,
+  ): Promise<MuseumSongRecord | null> {
+    const row = await this.db
+      .prepare(`SELECT * FROM museum_songs WHERE id = ?1 AND museum_id = ?2`)
+      .bind(songId, museumId)
+      .first<MuseumSongRow>();
+    return row ? rowToMuseumSong(row) : null;
+  }
+
+  public async getMuseumSongBySha256(
+    museumId: string,
+    sha256: string,
+  ): Promise<MuseumSongRecord | null> {
+    const row = await this.db
+      .prepare(
+        `SELECT * FROM museum_songs
+         WHERE museum_id = ?1 AND lower(sha256) = lower(?2) AND deleted_at IS NULL
+         LIMIT 1`,
+      )
+      .bind(museumId, sha256)
+      .first<MuseumSongRow>();
+    return row ? rowToMuseumSong(row) : null;
+  }
+
+  public async createMuseumSong(record: MuseumSongRecord): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO museum_songs
+          (id, museum_id, media_id, title, artist, duration_sec, size_bytes, mime_type,
+           sha256, has_cover, audio_object_key, cover_object_key, position, deleted_at, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)`,
+      )
+      .bind(
+        record.id,
+        record.museumId,
+        record.mediaId,
+        record.title,
+        record.artist,
+        record.durationSec,
+        record.sizeBytes,
+        record.mimeType,
+        record.sha256.toLowerCase(),
+        record.hasCover ? 1 : 0,
+        record.audioObjectKey,
+        record.coverObjectKey ?? null,
+        record.position,
+        record.deletedAt ?? null,
+        record.createdAt,
+        record.updatedAt,
+      )
+      .run();
+  }
+
+  public async updateMuseumSongMeta(
+    museumId: string,
+    songId: string,
+    title: string,
+    artist: string,
+    updatedAt: string,
+  ): Promise<boolean> {
+    const res = await this.db
+      .prepare(
+        `UPDATE museum_songs
+         SET title = ?3, artist = ?4, updated_at = ?5
+         WHERE id = ?1 AND museum_id = ?2 AND deleted_at IS NULL`,
+      )
+      .bind(songId, museumId, title, artist, updatedAt)
+      .run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  public async reorderMuseumSongs(
+    museumId: string,
+    orderedSongIds: readonly string[],
+    updatedAt: string,
+  ): Promise<void> {
+    if (orderedSongIds.length === 0) return;
+    const stmts = orderedSongIds.map((songId, idx) =>
+      this.db
+        .prepare(
+          `UPDATE museum_songs
+           SET position = ?3, updated_at = ?4
+           WHERE id = ?1 AND museum_id = ?2 AND deleted_at IS NULL`,
+        )
+        .bind(songId, museumId, idx, updatedAt),
+    );
+    await this.db.batch(stmts);
+  }
+
+  public async softDeleteMuseumSong(
+    museumId: string,
+    songId: string,
+    deletedAt: string,
+  ): Promise<boolean> {
+    const res = await this.db
+      .prepare(
+        `UPDATE museum_songs
+         SET deleted_at = ?3, updated_at = ?3
+         WHERE id = ?1 AND museum_id = ?2 AND deleted_at IS NULL`,
+      )
+      .bind(songId, museumId, deletedAt)
+      .run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  public async restoreMuseumSong(
+    museumId: string,
+    songId: string,
+    updatedAt: string,
+  ): Promise<boolean> {
+    const res = await this.db
+      .prepare(
+        `UPDATE museum_songs
+         SET deleted_at = NULL, updated_at = ?3
+         WHERE id = ?1 AND museum_id = ?2 AND deleted_at IS NOT NULL`,
+      )
+      .bind(songId, museumId, updatedAt)
+      .run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  public async purgeSoftDeletedMuseumSong(
+    museumId: string,
+    songId: string,
+  ): Promise<MuseumSongRecord | null> {
+    const existing = await this.db
+      .prepare(
+        `SELECT * FROM museum_songs
+         WHERE id = ?1 AND museum_id = ?2 AND deleted_at IS NOT NULL`,
+      )
+      .bind(songId, museumId)
+      .first<MuseumSongRow>();
+    if (!existing) return null;
+    const res = await this.db
+      .prepare(
+        `DELETE FROM museum_songs
+         WHERE id = ?1 AND museum_id = ?2 AND deleted_at IS NOT NULL`,
+      )
+      .bind(songId, museumId)
+      .run();
+    if ((res.meta?.changes ?? 0) === 0) return null;
+    return rowToMuseumSong(existing);
+  }
+
+  public async listExpiredSoftDeletedSongs(
+    olderThanIso: string,
+    limit = 100,
+  ): Promise<MuseumSongRecord[]> {
+    const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
+    const res = await this.db
+      .prepare(
+        `SELECT * FROM museum_songs
+         WHERE deleted_at IS NOT NULL AND deleted_at <= ?1
+         ORDER BY deleted_at ASC
+         LIMIT ?2`,
+      )
+      .bind(olderThanIso, safeLimit)
+      .all<MuseumSongRow>();
+    return (res.results ?? []).map(rowToMuseumSong);
+  }
+
+  public async getMuseumMusicSettings(
+    museumId: string,
+  ): Promise<MuseumMusicSettingsRecord | null> {
+    const row = await this.db
+      .prepare(`SELECT * FROM museum_music_settings WHERE museum_id = ?1`)
+      .bind(museumId)
+      .first<MuseumMusicSettingsRow>();
+    return row ? rowToMusicSettings(row) : null;
+  }
+
+  public async upsertMuseumMusicSettings(
+    record: MuseumMusicSettingsRecord,
+  ): Promise<MuseumMusicSettingsRecord> {
+    const row = await this.db
+      .prepare(
+        `INSERT INTO museum_music_settings
+          (museum_id, start_on_enter, allow_visitor_control, first_song_id, default_visitor_volume, revision, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6)
+         ON CONFLICT(museum_id) DO UPDATE SET
+           start_on_enter = excluded.start_on_enter,
+           allow_visitor_control = excluded.allow_visitor_control,
+           first_song_id = excluded.first_song_id,
+           default_visitor_volume = excluded.default_visitor_volume,
+           revision = museum_music_settings.revision + 1,
+           updated_at = excluded.updated_at
+         RETURNING *`,
+      )
+      .bind(
+        record.museumId,
+        record.startOnEnter ? 1 : 0,
+        record.allowVisitorControl ? 1 : 0,
+        record.firstSongId ?? null,
+        record.defaultVisitorVolume,
+        record.updatedAt,
+      )
+      .first<MuseumMusicSettingsRow>();
+    if (!row) {
+      return { ...record, revision: Math.max(1, record.revision) };
+    }
+    return rowToMusicSettings(row);
+  }
+
+  public async bumpMuseumMusicRevision(museumId: string, nowIso: string): Promise<number> {
+    const row = await this.db
+      .prepare(
+        `INSERT INTO museum_music_settings
+          (museum_id, start_on_enter, allow_visitor_control, first_song_id, default_visitor_volume, revision, updated_at)
+         VALUES (?1, 1, 0, NULL, 60, 1, ?2)
+         ON CONFLICT(museum_id) DO UPDATE SET
+           revision = museum_music_settings.revision + 1,
+           updated_at = excluded.updated_at
+         RETURNING revision`,
+      )
+      .bind(museumId, nowIso)
+      .first<{ revision: number }>();
+    return Number(row?.revision ?? 1);
+  }
+
   public async getUserById(userId: string): Promise<AuthenticatedUser | null> {
     const row = await this.db
       .prepare(`SELECT id, name, email, emailVerified, image, createdAt, updatedAt FROM user WHERE id = ?1`)
@@ -1792,6 +2090,16 @@ export class D1MuseumRepository implements MuseumRepository {
         .prepare(
           `DELETE FROM share_links
            WHERE created_by_user_id = ?1 OR museum_id IN (SELECT id FROM museums WHERE owner_id = ?1)`,
+        )
+        .bind(userId),
+      this.db
+        .prepare(
+          `DELETE FROM museum_songs WHERE museum_id IN (SELECT id FROM museums WHERE owner_id = ?1)`,
+        )
+        .bind(userId),
+      this.db
+        .prepare(
+          `DELETE FROM museum_music_settings WHERE museum_id IN (SELECT id FROM museums WHERE owner_id = ?1)`,
         )
         .bind(userId),
       this.db

@@ -72,9 +72,9 @@ export async function handleRealtimeFetch(
     );
   }
 
-  // Authenticated internal Worker-to-Worker room revocation, closure, & guestbook broadcast endpoints
+  // Authenticated internal Worker-to-Worker room revocation, closure, guestbook & music broadcast endpoints
   const internalMatch =
-    /^\/internal\/rooms\/([^/]+)\/(revoke-guest|revoke-grant|close|guestbook-added|guestbook-deleted)$/.exec(
+    /^\/internal\/rooms\/([^/]+)\/(revoke-guest|revoke-grant|close|guestbook-added|guestbook-deleted|music-updated)$/.exec(
       url.pathname,
     );
   if (request.method === "POST" && internalMatch) {
@@ -84,7 +84,8 @@ export async function handleRealtimeFetch(
       | "revoke-grant"
       | "close"
       | "guestbook-added"
-      | "guestbook-deleted";
+      | "guestbook-deleted"
+      | "music-updated";
     const parsedId = MuseumRoomIdSchema.safeParse(museumId);
     if (!parsedId.success) {
       return new Response(JSON.stringify({ ok: false, error: "invalid_museum_id" }), {
@@ -98,6 +99,7 @@ export async function handleRealtimeFetch(
       close: "close_room",
       "guestbook-added": "guestbook_added",
       "guestbook-deleted": "guestbook_deleted",
+      "music-updated": "music_updated",
     };
     const action = actionMap[actionPath];
     const ok = await verifyInternalRealtimeAuthHeader(
@@ -117,7 +119,8 @@ export async function handleRealtimeFetch(
     const forwardBody =
       actionPath === "guestbook-added" ||
       actionPath === "guestbook-deleted" ||
-      actionPath === "revoke-grant"
+      actionPath === "revoke-grant" ||
+      actionPath === "music-updated"
         ? await request.text()
         : "{}";
     return stub.fetch(

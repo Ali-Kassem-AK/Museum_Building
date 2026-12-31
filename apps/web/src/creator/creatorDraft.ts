@@ -1,14 +1,17 @@
 import {
   ArtworkSchema,
   AvatarAppearanceSchema,
+  MuseumMusicSettingsSchema,
   OCCASION_TEMPLATE_IDS,
   WallTextSchema,
+  createDefaultMusicSettings,
   type AvatarAppearance,
   type Locale,
   type LocalizedText,
   type Museum,
   type MuseumArtwork,
   type MuseumLayout,
+  type MuseumMusicSettings,
   type MuseumSlot,
   type MuseumWallText,
   type OccasionTemplateId,
@@ -49,6 +52,20 @@ export interface CreatorVoiceNoteRecord {
   mediaId: string;
   durationSec: number;
   mimeType: string;
+  createdAt: string;
+}
+
+export interface CreatorDraftSongRecord {
+  id: string;
+  mediaId: string;
+  title: string;
+  artist: string;
+  durationSec: number;
+  sizeBytes: number;
+  mimeType: "audio/mpeg" | "audio/mp4" | "audio/aac";
+  sha256: string;
+  hasCover: boolean;
+  position: number;
   createdAt: string;
 }
 
@@ -144,6 +161,10 @@ export interface CreatorDraft {
   aiSuggestedArrangeMode?: "date" | "color" | "story" | "shuffle";
   /** Phase 9 — Creator's customized host avatar persisted via autosave & publish. */
   hostCharacter?: AvatarAppearance;
+  /** Shared Music — Songs added before the first save, stored locally in IndexedDB. */
+  draftSongs?: CreatorDraftSongRecord[];
+  /** Shared Music — Music settings kept with the unsaved draft until first save. */
+  musicSettings?: MuseumMusicSettings;
 }
 
 export interface SizeValidationResult {
@@ -190,6 +211,8 @@ export function createInitialCreatorDraft(seed = 202640): CreatorDraft {
     wallTexts: [],
     allowGuestbook: true,
     photoAiConsent: false,
+    draftSongs: [],
+    musicSettings: createDefaultMusicSettings(),
   };
 }
 
@@ -278,6 +301,38 @@ export function sanitizeLoadedDraft(raw: unknown): CreatorDraft | null {
       if (!obj.hostCharacter || typeof obj.hostCharacter !== "object") return {};
       const parsed = AvatarAppearanceSchema.safeParse(obj.hostCharacter);
       return parsed.success ? { hostCharacter: parsed.data } : {};
+    })(),
+    draftSongs: Array.isArray(obj.draftSongs)
+      ? obj.draftSongs
+          .filter(
+            (s): s is CreatorDraftSongRecord =>
+              Boolean(
+                s &&
+                  typeof s.id === "string" &&
+                  typeof s.mediaId === "string" &&
+                  typeof s.title === "string" &&
+                  typeof s.artist === "string" &&
+                  typeof s.durationSec === "number" &&
+                  typeof s.sizeBytes === "number" &&
+                  (s.mimeType === "audio/mpeg" ||
+                    s.mimeType === "audio/mp4" ||
+                    s.mimeType === "audio/aac") &&
+                  typeof s.sha256 === "string",
+              ),
+          )
+          .map((s, idx) => ({
+            ...s,
+            hasCover: Boolean(s.hasCover),
+            position: typeof s.position === "number" ? s.position : idx,
+            createdAt: typeof s.createdAt === "string" ? s.createdAt : base.updatedAt,
+          }))
+      : [],
+    musicSettings: (() => {
+      if (!obj.musicSettings || typeof obj.musicSettings !== "object") {
+        return createDefaultMusicSettings();
+      }
+      const parsed = MuseumMusicSettingsSchema.safeParse(obj.musicSettings);
+      return parsed.success ? parsed.data : createDefaultMusicSettings();
     })(),
   };
 }

@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { AvatarAppearanceSchema, type AvatarAppearance } from "./avatar.js";
+import {
+  MusicRepeatModeSchema,
+  MusicTicketConfigSchema,
+  type MusicRoomState,
+} from "./music.js";
 
 /**
  * Phase 6 — Authenticated Private Museum Multiplayer Protocol (`@our-museum/shared`).
@@ -179,6 +184,8 @@ export const MuseumRealtimeTicketPayloadSchema = z
     bounds: MuseumBoundsSchema,
     /** Valid artwork ids for server-side `point_artwork` validation (capped at 600). */
     artworkIds: z.array(z.string().min(1).max(64)).max(600),
+    /** Authoritative initial music settings & track ids for the museum room. */
+    musicConfig: MusicTicketConfigSchema.optional(),
     iat: z.number().int().positive(),
     exp: z.number().int().positive(),
   })
@@ -328,6 +335,31 @@ export const MuseumRtRttPingSchema = z
   })
   .strict();
 
+export const MuseumRtMusicActionSchema = z
+  .object({
+    type: z.literal("music_action"),
+    action: z.enum([
+      "play",
+      "pause",
+      "select",
+      "play_next",
+      "next",
+      "prev",
+      "seek",
+      "set_shuffle",
+      "set_repeat",
+      "join_start",
+      "song_ended",
+      "song_error",
+    ]),
+    songId: z.string().min(1).max(64).optional(),
+    position: z.number().finite().min(0).max(36_000).optional(),
+    shuffle: z.boolean().optional(),
+    repeat: MusicRepeatModeSchema.optional(),
+    baseRevision: z.number().int().nonnegative().optional(),
+  })
+  .strict();
+
 export const MuseumRtClientMessageSchema = z.discriminatedUnion("type", [
   MuseumRtAuthMessageSchema,
   MuseumRtMoveMessageSchema,
@@ -346,6 +378,7 @@ export const MuseumRtClientMessageSchema = z.discriminatedUnion("type", [
   MuseumRtPointArtworkSchema,
   MuseumRtVoiceStateSchema,
   MuseumRtRttPingSchema,
+  MuseumRtMusicActionSchema,
 ]);
 export type MuseumRtClientMessage = z.infer<typeof MuseumRtClientMessageSchema>;
 
@@ -465,7 +498,8 @@ export type MuseumRtErrorCode =
   | "invalid_message"
   | "rate_limited"
   | "invalid_artwork"
-  | "message_too_large";
+  | "message_too_large"
+  | "music_forbidden";
 
 export type MuseumRtServerMessage =
   | {
@@ -480,6 +514,7 @@ export type MuseumRtServerMessage =
       followState: MuseumRtFollowState;
       holdState?: MuseumRtHoldState;
       pointedArtwork: MuseumRtPointedArtwork | null;
+      musicState?: MusicRoomState;
     }
   | {
       type: "state";
@@ -567,6 +602,18 @@ export type MuseumRtServerMessage =
       type: "guestbook_deleted";
       museumId: string;
       entryId: string;
+      revision: number;
+      serverTime: number;
+    }
+  | {
+      type: "music_state";
+      museumId: string;
+      musicState: MusicRoomState;
+      serverTime: number;
+    }
+  | {
+      type: "music_library_changed";
+      museumId: string;
       revision: number;
       serverTime: number;
     }

@@ -39,6 +39,7 @@ export type DetectedMimeType =
   | "audio/ogg"
   | "audio/mp4"
   | "audio/mpeg"
+  | "audio/aac"
   | "audio/wav";
 
 export type MediaValidationErrorCode =
@@ -149,7 +150,7 @@ export function detectMagicMime(
     if (brand === "qt  ") {
       return null;
     }
-    if (declaredMime?.startsWith("audio/") || brand === "m4a ") {
+    if (declaredMime?.startsWith("audio/") || brand === "m4a " || brand === "m4b ") {
       return "audio/mp4";
     }
     return "video/mp4";
@@ -168,12 +169,53 @@ export function detectMagicMime(
     return "audio/ogg";
   }
 
-  // MP3: "ID3" or frame sync FF FB / FF F3 / FF F2
+  // ADIF raw AAC header
+  if (asciiAt(bytes, 0, 4) === "ADIF") {
+    return "audio/aac";
+  }
+
+  // ID3v2 tag (standard for MP3, occasionally wraps raw ADTS AAC)
   if (
-    asciiAt(bytes, 0, 3) === "ID3" ||
-    (bytes[0] === 0xff && (bytes[1] === 0xfb || bytes[1] === 0xf3 || bytes[1] === 0xf2))
+    asciiAt(bytes, 0, 3) === "ID3" &&
+    bytes[3]! <= 4 &&
+    bytes[4]! < 0xff &&
+    (bytes[6]! & 0x80) === 0 &&
+    (bytes[7]! & 0x80) === 0 &&
+    (bytes[8]! & 0x80) === 0 &&
+    (bytes[9]! & 0x80) === 0
   ) {
+    if (declaredMime === "audio/aac") {
+      const id3Size =
+        10 +
+        ((bytes[6]! << 21) | (bytes[7]! << 14) | (bytes[8]! << 7) | bytes[9]!);
+      if (
+        id3Size + 4 <= bytes.length &&
+        bytes[id3Size] === 0xff &&
+        (bytes[id3Size + 1]! & 0xf6) === 0xf0
+      ) {
+        return "audio/aac";
+      }
+    }
     return "audio/mpeg";
+  }
+
+  // Raw ADTS AAC sync word: 12-bit sync 0xFFF, layer bits (bits 1-2 of byte 1) === 00
+  if (bytes[0] === 0xff && (bytes[1]! & 0xf6) === 0xf0) {
+    const sampleRateIdx = (bytes[2]! >> 2) & 0x0f;
+    if (sampleRateIdx <= 12) {
+      return "audio/aac";
+    }
+  }
+
+  // Raw MP3 MPEG-1 / MPEG-2 / MPEG-2.5 Layer III frame sync
+  if (bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0) {
+    const versionBits = (bytes[1]! >> 3) & 0x03;
+    const layerBits = (bytes[1]! >> 1) & 0x03;
+    const bitrateIdx = (bytes[2]! >> 4) & 0x0f;
+    const sampleRateIdx = (bytes[2]! >> 2) & 0x03;
+    if (versionBits !== 1 && layerBits === 1 && bitrateIdx !== 0x0f && sampleRateIdx !== 0x03) {
+      return "audio/mpeg";
+    }
   }
 
   return null;
@@ -388,11 +430,20 @@ export function isVariantCompatibleWithMime(
   variant: MediaVariantName,
   mime: DetectedMimeType,
 ): boolean {
-  if (variant === "thumb" || variant === "large" || variant === "master" || variant === "poster") {
+  if (
+    variant === "thumb" ||
+    variant === "large" ||
+    variant === "master" ||
+    variant === "poster" ||
+    variant === "audio_cover"
+  ) {
     return mime === "image/jpeg" || mime === "image/png" || mime === "image/webp";
   }
   if (variant === "video") {
     return mime === "video/mp4" || mime === "video/webm";
+  }
+  if (variant === "audio") {
+    return mime === "audio/mpeg" || mime === "audio/mp4" || mime === "audio/aac";
   }
   if (variant === "voice") {
     return (
@@ -400,6 +451,7 @@ export function isVariantCompatibleWithMime(
       mime === "audio/ogg" ||
       mime === "audio/mp4" ||
       mime === "audio/mpeg" ||
+      mime === "audio/aac" ||
       mime === "audio/wav" ||
       mime === "video/webm" ||
       mime === "video/mp4"
@@ -434,21 +486,21 @@ export function detectUnsupportedMp4VideoCodec(bytes: Uint8Array): string | null
 }
 
 /**
- * Validates a continuation chunk (`chunkIndex > 0`) of a chunked private video upload.
+ * Validates a continuation chunk (`chunkIndex > 0`) of a chunked private video or music audio upload.
  */
 export async function validateVideoContinuationChunk(
   rawBytes: Uint8Array,
-  declaredMime: "video/mp4" | "video/webm",
+  declaredMime: "video/mp4" | "video/webm" | "audio/mpeg" | "audio/mp4" | "audio/aac",
   maxChunkBytes = VIDEO_CHUNK_BYTES,
 ): Promise<SanitizeMediaResult> {
   if (rawBytes.length === 0) {
-    return { ok: false, code: "EMPTY_PAYLOAD", message: "Uploaded video chunk is empty." };
+    return { ok: false, code: "EMPTY_PAYLOAD", message: "Uploaded media chunk is empty." };
   }
   if (rawBytes.length > maxChunkBytes) {
     return {
       ok: false,
       code: "FILE_TOO_LARGE",
-      message: `Video chunk exceeds limit (${Math.round(maxChunkBytes / (1024 * 1024))} MiB).`,
+      message: `Media chunk exceeds limit (${Math.round(maxChunkBytes / (1024 * 1024))} MiB).`,
     };
   }
   const sha256 = await sha256Hex(rawBytes);
@@ -552,11 +604,13 @@ export async function validateAndSanitizeMediaBytes(
           : parseWebpDimensions(stripped);
 
     const maxVariantDim =
-      variant === "thumb"
-        ? MAX_THUMB_DIMENSION
-        : variant === "poster"
-          ? MAX_POSTER_DIMENSION
-          : MAX_IMAGE_DIMENSION;
+      variant === "audio_cover"
+        ? 512
+        : variant === "thumb"
+          ? MAX_THUMB_DIMENSION
+          : variant === "poster"
+            ? MAX_POSTER_DIMENSION
+            : MAX_IMAGE_DIMENSION;
 
     if (
       !dims ||

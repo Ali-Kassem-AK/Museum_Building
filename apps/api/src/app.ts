@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
-import { SchemaVersionSchema } from "@our-museum/shared";
+import { SHARE_MEDIA_COOKIE_NAME, SchemaVersionSchema } from "@our-museum/shared";
 import { generateId } from "./core/crypto.js";
 import {
   MemoryMuseumRepository,
@@ -41,6 +41,7 @@ const BINARY_CONTENT_TYPES = [
   "audio/ogg",
   "audio/mp4",
   "audio/mpeg",
+  "audio/aac",
   "audio/wav",
   "text/plain",
 ];
@@ -422,6 +423,33 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       req.ip || "local",
       getRequestBaseUrl(req, options.publicBaseUrl),
     );
+    if (res.setCookies && res.setCookies.length > 0) {
+      reply.header("Set-Cookie", res.setCookies);
+    }
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.post("/api/share/music", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
+    const res = await service.getMuseumMusicForShare(
+      req.body,
+      req.ip || "local",
+      getRequestBaseUrl(req, options.publicBaseUrl),
+    );
+    if (res.setCookies && res.setCookies.length > 0) {
+      reply.header("Set-Cookie", res.setCookies);
+    }
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.post("/api/share/media-cookie/renew", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
+    const res = await service.renewShareMediaCookie(
+      req.body,
+      req.ip || "local",
+      getRequestBaseUrl(req, options.publicBaseUrl),
+    );
+    if (res.setCookies && res.setCookies.length > 0) {
+      reply.header("Set-Cookie", res.setCookies);
+    }
     return reply.code(res.status).send(res.body);
   });
 
@@ -528,15 +556,139 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     },
   );
 
+  app.get<{ Params: { museumId: string } }>("/api/museums/:museumId/music", async (req, reply) => {
+    const session = await requireSession(req);
+    if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+    const res = await service.getMuseumMusicForUser(
+      req.params.museumId,
+      session,
+      getRequestBaseUrl(req, options.publicBaseUrl),
+    );
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.post<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId/music/songs",
+    { bodyLimit: MAX_CONTROL_JSON_BYTES },
+    async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.createMuseumSong(
+        req.params.museumId,
+        session,
+        req.body,
+        getRequestBaseUrl(req, options.publicBaseUrl),
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.patch<{ Params: { museumId: string; songId: string } }>(
+    "/api/museums/:museumId/music/songs/:songId",
+    { bodyLimit: MAX_CONTROL_JSON_BYTES },
+    async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.renameMuseumSong(
+        req.params.museumId,
+        req.params.songId,
+        session,
+        req.body,
+        getRequestBaseUrl(req, options.publicBaseUrl),
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.delete<{ Params: { museumId: string; songId: string } }>(
+    "/api/museums/:museumId/music/songs/:songId",
+    async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.softDeleteMuseumSong(
+        req.params.museumId,
+        req.params.songId,
+        session,
+        getRequestBaseUrl(req, options.publicBaseUrl),
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.post<{ Params: { museumId: string; songId: string } }>(
+    "/api/museums/:museumId/music/songs/:songId/restore",
+    async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.restoreMuseumSong(
+        req.params.museumId,
+        req.params.songId,
+        session,
+        getRequestBaseUrl(req, options.publicBaseUrl),
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.delete<{ Params: { museumId: string; songId: string } }>(
+    "/api/museums/:museumId/music/songs/:songId/purge",
+    async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.purgeSoftDeletedMuseumSong(
+        req.params.museumId,
+        req.params.songId,
+        session,
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.put<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId/music/reorder",
+    { bodyLimit: MAX_CONTROL_JSON_BYTES },
+    async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.reorderMuseumSongs(
+        req.params.museumId,
+        session,
+        req.body,
+        getRequestBaseUrl(req, options.publicBaseUrl),
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.put<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId/music/settings",
+    { bodyLimit: MAX_CONTROL_JSON_BYTES },
+    async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.updateMuseumMusicSettings(
+        req.params.museumId,
+        session,
+        req.body,
+        getRequestBaseUrl(req, options.publicBaseUrl),
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
   app.get<{ Params: { objectKey: string } }>(
     "/api/media/object/:objectKey",
     async (req, reply) => {
       const session = await requireSession(req);
       const token = (req.headers["x-media-token"] as string | undefined) ?? undefined;
+      const rawCookie = (req.headers.cookie as string | undefined) ?? "";
+      const shareCookieMatch = new RegExp(`(?:^|;\\s*)${SHARE_MEDIA_COOKIE_NAME}=([^;]+)`).exec(rawCookie);
+      const shareMediaCookie = shareCookieMatch ? decodeURIComponent(shareCookieMatch[1]!) : undefined;
       const rangeHeader = (req.headers.range as string | undefined) ?? undefined;
       const res = await service.downloadMediaObject(req.params.objectKey, {
         session,
         mediaToken: token,
+        shareMediaCookie,
         clientIp: req.ip || "local",
         rangeHeader,
       });

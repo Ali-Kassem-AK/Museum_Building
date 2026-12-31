@@ -13,7 +13,15 @@
  *   `CreatorStorageAdapter` interface without rewriting any Creator Wizard UI or editor logic.
  */
 
-export type MediaBlobVariantKey = "thumb" | "large" | "master" | "poster" | "video" | "voice";
+export type MediaBlobVariantKey =
+  | "thumb"
+  | "large"
+  | "master"
+  | "poster"
+  | "video"
+  | "voice"
+  | "audio"
+  | "audio_cover";
 
 export type StoragePersistenceMode = "persistent" | "memory-fallback";
 export type StorageFallbackReason = "unavailable" | "open_failed" | null;
@@ -287,6 +295,8 @@ export class IndexedDbCreatorStorage implements CreatorStorageAdapter {
       "poster",
       "video",
       "voice",
+      "audio",
+      "audio_cover",
     ];
     return new Promise((resolve, reject) => {
       try {

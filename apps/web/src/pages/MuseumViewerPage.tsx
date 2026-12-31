@@ -160,6 +160,7 @@ export function MuseumViewerPage({ museumId }: { museumId: string }) {
       enterAccountMuseum(museum.layout, spawn, {
         museumId: museum.id,
         role,
+        ...(res.music ? { music: res.music } : {}),
         artworks: museum.artworks,
         themeId: museum.theme.themeId,
         themeFrames: theme.frames,

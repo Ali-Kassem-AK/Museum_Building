@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getOccasionTemplate,
   getWallTextStyle,
+  type MuseumMusicLibrary,
   type MuseumWallText,
   type OccasionTemplateId,
 } from "@our-museum/shared";
@@ -53,6 +54,7 @@ function hasMeaningfulSavedProgress(draft: CreatorDraft): boolean {
     draft.purposeText.trim().length > 0 ||
     draft.title.trim().length > 0 ||
     draft.artworks.length > 0 ||
+    (draft.draftSongs?.length ?? 0) > 0 ||
     draft.currentStep !== "purpose"
   );
 }
@@ -95,6 +97,7 @@ export function useCreatorDraft({
   const [resumableDraft, setResumableDraft] = useState<CreatorDraft | null>(null);
   const [hydratedRemotePublish, setHydratedRemotePublish] = useState<RemotePublishRecord | null>(null);
   const [remoteMediaUrls, setRemoteMediaUrls] = useState<SignedMediaMap | null>(null);
+  const [initialRemoteMusic, setInitialRemoteMusic] = useState<MuseumMusicLibrary | null>(null);
   const [editLoadStatus, setEditLoadStatus] = useState<"idle" | "loading" | "ready" | "not-found" | "error">(
     editMuseumId ? "loading" : "ready",
   );
@@ -186,6 +189,7 @@ export function useCreatorDraft({
         });
         setEditorState(nextState);
         setRemoteMediaUrls(res.mediaUrls);
+        setInitialRemoteMusic(res.music ?? null);
         setHydratedRemotePublish({
           museumId: res.museum.id,
           title: res.title || loadedDraft.title,
@@ -753,6 +757,7 @@ export function useCreatorDraft({
     draftStorageKey,
     editLoadStatus,
     remoteMediaUrls,
+    initialRemoteMusic,
     getController,
     editorState,
     draft,

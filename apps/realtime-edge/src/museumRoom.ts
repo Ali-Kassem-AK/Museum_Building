@@ -24,17 +24,26 @@ import {
   MUSEUM_RT_PROFILE_MAX_BYTES,
   MUSEUM_RT_RECONNECT_GRACE_MS,
   MUSEUM_RT_STALE_SOCKET_TIMEOUT_MS,
+  MUSIC_PREV_RESTART_THRESHOLD_SEC,
   MuseumRtClientMessageSchema,
+  computeLivePlaybackPosition,
+  createDefaultMusicSettings,
+  createInitialMusicRoomState,
   normalizeAngleDeg,
   resolveAvatarAppearance,
+  resolveConfiguredFirstSongId,
   switchAvatarBase,
   verifyMuseumRealtimeTicket,
   type AvatarAppearance,
   type HoldHandsReason,
+  type MusicRepeatMode,
+  type MusicRoomState,
+  type MusicTicketConfig,
   type MuseumAnimState,
   type MuseumCameraMode,
   type MuseumCharacterBase,
   type MuseumEmoteId,
+  type MuseumMusicSettings,
   type MuseumRealtimeBounds,
   type MuseumRealtimeGrantType,
   type MuseumRealtimeRole,
@@ -148,6 +157,14 @@ interface RoomConfigRow {
   max_players: number;
 }
 
+interface RoomMusicRow {
+  museum_id: string;
+  state_json: string;
+  canonical_song_ids_json: string;
+  song_durations_json: string;
+  library_revision: number;
+}
+
 interface DisconnectedParticipantRow {
   participant_id: string;
   role: string;
@@ -183,6 +200,11 @@ interface HydratedRoomMeta {
   artworkIds: Set<string>;
   followState: MuseumRtFollowState;
   pointedArtwork: MuseumRtPointedArtwork | null;
+  musicState: MusicRoomState;
+  canonicalSongIds: string[];
+  songDurations: Record<string, number>;
+  musicLibraryRevision: number;
+  musicInitialized: boolean;
 }
 
 export interface MuseumControllerOptions {
@@ -363,6 +385,28 @@ function parsePointedArtworkJson(raw: string | null): MuseumRtPointedArtwork | n
   }
 }
 
+function shuffleIdsKeepingFirst(ids: readonly string[], keepFirstId: string | null): string[] {
+  const rest = keepFirstId && ids.includes(keepFirstId)
+    ? ids.filter((id) => id !== keepFirstId)
+    : [...ids];
+  const randBytes = new Uint32Array(rest.length);
+  if (rest.length > 0 && typeof crypto !== "undefined" && crypto.getRandomValues) {
+    crypto.getRandomValues(randBytes);
+  }
+  for (let i = rest.length - 1; i > 0; i -= 1) {
+    const r = randBytes[i] !== undefined && randBytes[i] !== 0
+      ? randBytes[i]! % (i + 1)
+      : Math.floor(Math.random() * (i + 1));
+    const tmp = rest[i]!;
+    rest[i] = rest[r]!;
+    rest[r] = tmp;
+  }
+  if (keepFirstId && ids.includes(keepFirstId)) {
+    return [keepFirstId, ...rest];
+  }
+  return rest;
+}
+
 export class MuseumMultiplayerController {
   private tablesReady = false;
   /** Warm per-museum metadata cache: eliminates per-move SQLite reads and JSON parses. */
@@ -463,6 +507,15 @@ export class MuseumMultiplayerController {
         revoked_at_ms INTEGER NOT NULL
       )
     `);
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS rt_music_state (
+        museum_id TEXT PRIMARY KEY,
+        state_json TEXT NOT NULL,
+        canonical_song_ids_json TEXT NOT NULL,
+        song_durations_json TEXT NOT NULL,
+        library_revision INTEGER NOT NULL DEFAULT 0
+      )
+    `);
     this.tablesReady = true;
   }
 
@@ -506,6 +559,31 @@ export class MuseumMultiplayerController {
       Math.min(MUSEUM_RT_MAX_PLAYERS_LIMIT, cfgRows[0]?.max_players ?? MUSEUM_RT_MAX_PLAYERS),
     );
 
+    const musicRows = this.sql
+      .exec<RoomMusicRow>(
+        `SELECT museum_id, state_json, canonical_song_ids_json, song_durations_json, library_revision
+         FROM rt_music_state WHERE museum_id = ?`,
+        museumId,
+      )
+      .toArray();
+    const musicRow = musicRows[0];
+    let musicState = createInitialMusicRoomState([], createDefaultMusicSettings(), this.nowFn());
+    let canonicalSongIds: string[] = [];
+    let songDurations: Record<string, number> = {};
+    let musicLibraryRevision = 0;
+    let musicInitialized = false;
+    if (musicRow) {
+      try {
+        musicState = JSON.parse(musicRow.state_json) as MusicRoomState;
+        canonicalSongIds = JSON.parse(musicRow.canonical_song_ids_json) as string[];
+        songDurations = JSON.parse(musicRow.song_durations_json) as Record<string, number>;
+        musicLibraryRevision = Number(musicRow.library_revision ?? 0);
+        musicInitialized = true;
+      } catch {
+        // Fallback to clean initial state
+      }
+    }
+
     const hydrated: HydratedRoomMeta = {
       museumId,
       closed: row.closed === 1,
@@ -515,9 +593,436 @@ export class MuseumMultiplayerController {
       artworkIds: parseArtworkIdsJson(row.artwork_ids_json),
       followState: parseFollowStateJson(row.follow_json),
       pointedArtwork: parsePointedArtworkJson(row.pointer_json),
+      musicState,
+      canonicalSongIds,
+      songDurations,
+      musicLibraryRevision,
+      musicInitialized,
     };
     this.metaCache.set(museumId, hydrated);
     return hydrated;
+  }
+
+  private saveMusicState(museumId: string, meta: HydratedRoomMeta): void {
+    this.ensureTables();
+    this.sql.exec(
+      `INSERT OR REPLACE INTO rt_music_state
+       (museum_id, state_json, canonical_song_ids_json, song_durations_json, library_revision)
+       VALUES (?, ?, ?, ?, ?)`,
+      museumId,
+      JSON.stringify(meta.musicState),
+      JSON.stringify(meta.canonicalSongIds),
+      JSON.stringify(meta.songDurations),
+      meta.musicLibraryRevision,
+    );
+  }
+
+  private reconcileMusicFromConfig(
+    museumId: string,
+    config: MusicTicketConfig,
+    now: number,
+    deletedSongId?: string | null,
+    libraryRevision?: number,
+  ): boolean {
+    const meta = this.getHydratedMeta(museumId);
+    const nextCanonical = [...config.songIds];
+    const nextDurations = { ...(config.songDurations ?? {}) };
+    const nextIdSet = new Set(nextCanonical);
+    const prevState = meta.musicState;
+    const prevQueue = prevState.queueOrder;
+
+    // Reconcile queue order cleanly
+    let nextQueue: string[];
+    if (!meta.musicInitialized) {
+      nextQueue = [...nextCanonical];
+    } else if (prevState.shuffle) {
+      const kept = prevQueue.filter((id) => nextIdSet.has(id));
+      const keptSet = new Set(kept);
+      const added = nextCanonical.filter((id) => !keptSet.has(id));
+      nextQueue = [...kept, ...added];
+    } else {
+      // Preserve any live order if identical set, or adopt new canonical order
+      nextQueue = [...nextCanonical];
+    }
+
+    let nextSongId = prevState.songId;
+    let nextPlaying = prevState.playing;
+    let nextPosition = prevState.position;
+    let nextStartTime = prevState.serverStartTime;
+
+    // If the currently playing/selected song was deleted, advance immediately to the next one (Section 6)
+    if (nextSongId && !nextIdSet.has(nextSongId)) {
+      const oldIdx = prevQueue.indexOf(nextSongId);
+      let replacement: string | null = null;
+      if (nextQueue.length > 0) {
+        if (oldIdx >= 0) {
+          for (let i = oldIdx + 1; i < prevQueue.length; i += 1) {
+            const candidate = prevQueue[i]!;
+            if (nextIdSet.has(candidate)) {
+              replacement = candidate;
+              break;
+            }
+          }
+        }
+        if (!replacement) {
+          replacement = nextQueue[0] ?? null;
+        }
+      }
+      nextSongId = replacement;
+      nextPosition = 0;
+      nextStartTime = now;
+      nextPlaying = Boolean(replacement && prevState.playing);
+    } else if (deletedSongId && nextSongId === deletedSongId) {
+      nextSongId = nextQueue[0] ?? null;
+      nextPosition = 0;
+      nextStartTime = now;
+      nextPlaying = Boolean(nextSongId && prevState.playing);
+    }
+
+    const nextFirstSongId =
+      config.firstSongId && nextIdSet.has(config.firstSongId) ? config.firstSongId : null;
+
+    const changed =
+      !meta.musicInitialized ||
+      prevState.allowVisitorControl !== config.allowVisitorControl ||
+      prevState.startOnEnter !== config.startOnEnter ||
+      prevState.firstSongId !== nextFirstSongId ||
+      prevState.defaultVisitorVolume !== config.defaultVisitorVolume ||
+      prevState.songId !== nextSongId ||
+      prevState.playing !== nextPlaying ||
+      prevState.queueOrder.length !== nextQueue.length ||
+      prevState.queueOrder.some((id, idx) => nextQueue[idx] !== id) ||
+      Boolean(deletedSongId);
+
+    meta.canonicalSongIds = nextCanonical;
+    meta.songDurations = nextDurations;
+    if (typeof libraryRevision === "number" && libraryRevision > meta.musicLibraryRevision) {
+      meta.musicLibraryRevision = libraryRevision;
+    }
+
+    if (changed) {
+      meta.musicInitialized = true;
+      meta.musicState = {
+        ...prevState,
+        queueOrder: nextQueue,
+        songId: nextSongId,
+        playing: nextPlaying,
+        position: nextPosition,
+        serverStartTime: nextStartTime,
+        allowVisitorControl: config.allowVisitorControl,
+        startOnEnter: config.startOnEnter,
+        firstSongId: nextFirstSongId,
+        defaultVisitorVolume: config.defaultVisitorVolume,
+        revision: prevState.revision + 1,
+      };
+      this.saveMusicState(museumId, meta);
+    }
+    return changed;
+  }
+
+  private handleMusicAction(
+    ws: WebSocket,
+    att: AuthenticatedPlayerAttachment,
+    msg: {
+      action:
+        | "play"
+        | "pause"
+        | "select"
+        | "play_next"
+        | "next"
+        | "prev"
+        | "seek"
+        | "set_shuffle"
+        | "set_repeat"
+        | "join_start"
+        | "song_ended"
+        | "song_error";
+      songId?: string;
+      position?: number;
+      shuffle?: boolean;
+      repeat?: MusicRepeatMode;
+      baseRevision?: number;
+    },
+    now: number,
+  ): void {
+    const meta = this.getHydratedMeta(att.museumId);
+    const cur = meta.musicState;
+    const canControl = att.role === "host" || cur.allowVisitorControl;
+
+    // 1. Visitor/owner tapping "Join the music" when nothing is playing starts the configured first song
+    if (msg.action === "join_start") {
+      if (cur.playing || cur.songId !== null || !cur.startOnEnter || cur.queueOrder.length === 0) {
+        // Already playing or has active song or startOnEnter is off -> just sync caller
+        sendMsg(ws, {
+          type: "music_state",
+          museumId: att.museumId,
+          musicState: cur,
+          serverTime: now,
+        });
+        return;
+      }
+      const firstId = resolveConfiguredFirstSongId(meta.canonicalSongIds, cur.firstSongId) ?? cur.queueOrder[0]!;
+      meta.musicState = {
+        ...cur,
+        songId: firstId,
+        playing: true,
+        position: 0,
+        serverStartTime: now,
+        revision: cur.revision + 1,
+      };
+      this.saveMusicState(att.museumId, meta);
+      this.broadcastToAuthenticated({
+        type: "music_state",
+        museumId: att.museumId,
+        musicState: meta.musicState,
+        serverTime: now,
+      });
+      return;
+    }
+
+    // 2. Natural song completion reported by any listener (server validates track + elapsed time + revision)
+    if (msg.action === "song_ended") {
+      if (!cur.playing || !cur.songId || (msg.songId && msg.songId !== cur.songId)) {
+        return;
+      }
+      if (msg.baseRevision !== undefined && msg.baseRevision !== cur.revision) {
+        return;
+      }
+      const knownDur = meta.songDurations[cur.songId] ?? 0;
+      const elapsed = computeLivePlaybackPosition(cur, now);
+      if (knownDur > 3 && elapsed < knownDur - 3) {
+        return; // Ignore premature song_ended
+      }
+      if (cur.repeat === "one") {
+        meta.musicState = {
+          ...cur,
+          playing: true,
+          position: 0,
+          serverStartTime: now,
+          revision: cur.revision + 1,
+        };
+      } else {
+        const idx = cur.queueOrder.indexOf(cur.songId);
+        const hasNext = idx >= 0 && idx + 1 < cur.queueOrder.length;
+        if (hasNext) {
+          meta.musicState = {
+            ...cur,
+            songId: cur.queueOrder[idx + 1]!,
+            playing: true,
+            position: 0,
+            serverStartTime: now,
+            revision: cur.revision + 1,
+          };
+        } else if (cur.repeat === "all" && cur.queueOrder.length > 0) {
+          meta.musicState = {
+            ...cur,
+            songId: cur.queueOrder[0]!,
+            playing: true,
+            position: 0,
+            serverStartTime: now,
+            revision: cur.revision + 1,
+          };
+        } else {
+          meta.musicState = {
+            ...cur,
+            playing: false,
+            position: 0,
+            serverStartTime: now,
+            revision: cur.revision + 1,
+          };
+        }
+      }
+      this.saveMusicState(att.museumId, meta);
+      this.broadcastToAuthenticated({
+        type: "music_state",
+        museumId: att.museumId,
+        musicState: meta.musicState,
+        serverTime: now,
+      });
+      return;
+    }
+
+    // 3. All other room-wide transport/queue/shuffle/repeat controls are STRICTLY server-enforced!
+    if (!canControl) {
+      sendError(ws, "music_forbidden", "The owner is choosing the music.");
+      return;
+    }
+
+    if (cur.queueOrder.length === 0 && msg.action !== "set_shuffle" && msg.action !== "set_repeat") {
+      return;
+    }
+
+    const currentDur = cur.songId ? meta.songDurations[cur.songId] : undefined;
+    const livePos = computeLivePlaybackPosition(cur, now, currentDur);
+    let next: MusicRoomState | null = null;
+
+    switch (msg.action) {
+      case "play": {
+        const targetId =
+          cur.songId && cur.queueOrder.includes(cur.songId)
+            ? cur.songId
+            : resolveConfiguredFirstSongId(meta.canonicalSongIds, cur.firstSongId) ??
+              cur.queueOrder[0] ??
+              null;
+        if (!targetId) return;
+        const pos = targetId === cur.songId ? livePos : 0;
+        next = {
+          ...cur,
+          songId: targetId,
+          playing: true,
+          position: Number(pos.toFixed(3)),
+          serverStartTime: now,
+          revision: cur.revision + 1,
+        };
+        break;
+      }
+      case "pause": {
+        next = {
+          ...cur,
+          playing: false,
+          position: Number(livePos.toFixed(3)),
+          serverStartTime: now,
+          revision: cur.revision + 1,
+        };
+        break;
+      }
+      case "select": {
+        if (!msg.songId || !cur.queueOrder.includes(msg.songId)) {
+          sendError(ws, "invalid_message", "Unknown song.");
+          return;
+        }
+        next = {
+          ...cur,
+          songId: msg.songId,
+          playing: true,
+          position: 0,
+          serverStartTime: now,
+          revision: cur.revision + 1,
+        };
+        break;
+      }
+      case "play_next": {
+        if (!msg.songId || !cur.queueOrder.includes(msg.songId)) {
+          sendError(ws, "invalid_message", "Unknown song.");
+          return;
+        }
+        if (msg.songId === cur.songId) return;
+        const filtered = cur.queueOrder.filter((id) => id !== msg.songId);
+        const curIdx = cur.songId ? filtered.indexOf(cur.songId) : -1;
+        const insertAt = curIdx >= 0 ? curIdx + 1 : 0;
+        filtered.splice(insertAt, 0, msg.songId);
+        next = {
+          ...cur,
+          queueOrder: filtered,
+          revision: cur.revision + 1,
+        };
+        break;
+      }
+      case "next":
+      case "song_error": {
+        if (msg.action === "song_error") {
+          if (msg.songId && msg.songId !== cur.songId) return;
+          if (msg.baseRevision !== undefined && msg.baseRevision !== cur.revision) return;
+        }
+        const idx = cur.songId ? cur.queueOrder.indexOf(cur.songId) : -1;
+        let nextId: string | null = null;
+        if (idx >= 0 && idx + 1 < cur.queueOrder.length) {
+          nextId = cur.queueOrder[idx + 1]!;
+        } else if (cur.queueOrder.length > 0) {
+          nextId = cur.repeat === "all" || msg.action === "next" ? cur.queueOrder[0]! : null;
+        }
+        next = {
+          ...cur,
+          songId: nextId,
+          playing: Boolean(nextId),
+          position: 0,
+          serverStartTime: now,
+          revision: cur.revision + 1,
+        };
+        break;
+      }
+      case "prev": {
+        // Section 5: Previous restarts the song if more than 3 seconds have played.
+        if (cur.songId && livePos > MUSIC_PREV_RESTART_THRESHOLD_SEC) {
+          next = {
+            ...cur,
+            position: 0,
+            serverStartTime: now,
+            revision: cur.revision + 1,
+          };
+        } else {
+          const idx = cur.songId ? cur.queueOrder.indexOf(cur.songId) : 0;
+          let prevId: string | null = cur.songId;
+          if (idx > 0) {
+            prevId = cur.queueOrder[idx - 1]!;
+          } else if (cur.repeat === "all" && cur.queueOrder.length > 0) {
+            prevId = cur.queueOrder[cur.queueOrder.length - 1]!;
+          } else if (cur.queueOrder.length > 0) {
+            prevId = cur.queueOrder[0]!;
+          }
+          next = {
+            ...cur,
+            songId: prevId,
+            position: 0,
+            serverStartTime: now,
+            revision: cur.revision + 1,
+          };
+        }
+        break;
+      }
+      case "seek": {
+        if (typeof msg.position !== "number" || !Number.isFinite(msg.position) || !cur.songId) {
+          return;
+        }
+        const dur = meta.songDurations[cur.songId];
+        const clamped = dur && dur > 0 ? Math.min(dur, Math.max(0, msg.position)) : Math.max(0, msg.position);
+        next = {
+          ...cur,
+          position: Number(clamped.toFixed(3)),
+          serverStartTime: now,
+          revision: cur.revision + 1,
+        };
+        break;
+      }
+      case "set_shuffle": {
+        const wantShuffle = msg.shuffle !== undefined ? msg.shuffle : !cur.shuffle;
+        const nextOrder = wantShuffle
+          ? shuffleIdsKeepingFirst(meta.canonicalSongIds, cur.songId)
+          : [...meta.canonicalSongIds];
+        next = {
+          ...cur,
+          shuffle: wantShuffle,
+          queueOrder: nextOrder,
+          revision: cur.revision + 1,
+        };
+        break;
+      }
+      case "set_repeat": {
+        const cycle: Record<MusicRepeatMode, MusicRepeatMode> = {
+          off: "all",
+          all: "one",
+          one: "off",
+        };
+        const wantRepeat: MusicRepeatMode = msg.repeat ?? cycle[cur.repeat];
+        next = {
+          ...cur,
+          repeat: wantRepeat,
+          revision: cur.revision + 1,
+        };
+        break;
+      }
+    }
+
+    if (next) {
+      meta.musicState = next;
+      this.saveMusicState(att.museumId, meta);
+      this.broadcastToAuthenticated({
+        type: "music_state",
+        museumId: att.museumId,
+        musicState: next,
+        serverTime: now,
+      });
+    }
   }
 
   private saveFollowState(museumId: string, state: MuseumRtFollowState): void {
@@ -1623,6 +2128,11 @@ export class MuseumMultiplayerController {
       return true;
     }
 
+    if (msg.type === "music_action") {
+      this.handleMusicAction(ws, att, msg, now);
+      return true;
+    }
+
     return true;
   }
 
@@ -1735,13 +2245,16 @@ export class MuseumMultiplayerController {
       payload.exp,
     );
 
-    // Update room bounds, valid artwork IDs, and scalable capacity from trusted backend ticket
+    // Update room bounds, valid artwork IDs, scalable capacity, and music config from trusted backend ticket
     const freshMeta = this.updateRoomConfigFromTicket(
       pending.museumId,
       payload.bounds,
       payload.artworkIds,
       payload.maxPlayers,
     );
+    if (payload.musicConfig) {
+      this.reconcileMusicFromConfig(pending.museumId, payload.musicConfig, now);
+    }
     const participantId = payload.participantId ?? payload.role;
     const effectiveMaxPlayers = freshMeta.maxPlayers;
 
@@ -1947,6 +2460,7 @@ export class MuseumMultiplayerController {
       followState: freshMeta.followState,
       holdState: this.buildHoldStateFor(authenticated.participantId),
       pointedArtwork: freshMeta.pointedArtwork,
+      musicState: freshMeta.musicState,
     });
 
     if (otherActive.length > 0) {
@@ -2332,5 +2846,62 @@ export class MuseumMultiplayerController {
       }
     }
     return { deliveredCount: delivered };
+  }
+
+  /**
+   * Shared Music — Internal authenticated update from `our-museum-api` after owner adds,
+   * renames, reorders, deletes, restores a song, or changes music settings.
+   */
+  public applyMusicLibraryUpdate(
+    museumId: string,
+    payload: {
+      revision: number;
+      settings: MuseumMusicSettings;
+      songIds: string[];
+      songDurations: Record<string, number>;
+      deletedSongId?: string | null;
+    },
+  ): { deliveredCount: number; musicState: MusicRoomState } {
+    const now = this.nowFn();
+    this.reconcileMusicFromConfig(
+      museumId,
+      {
+        allowVisitorControl: payload.settings.allowVisitorControl,
+        startOnEnter: payload.settings.startOnEnter,
+        firstSongId: payload.settings.firstSongId,
+        defaultVisitorVolume: payload.settings.defaultVisitorVolume,
+        songIds: payload.songIds,
+        songDurations: payload.songDurations,
+      },
+      now,
+      payload.deletedSongId,
+      payload.revision,
+    );
+    const meta = this.getHydratedMeta(museumId);
+    const activeMap = this.getActiveMap(true);
+    let delivered = 0;
+    const wireState = JSON.stringify({
+      type: "music_state",
+      museumId,
+      musicState: meta.musicState,
+      serverTime: now,
+    } satisfies MuseumRtServerMessage);
+    const wireLib = JSON.stringify({
+      type: "music_library_changed",
+      museumId,
+      revision: payload.revision,
+      serverTime: now,
+    } satisfies MuseumRtServerMessage);
+    for (const [ws, att] of activeMap.entries()) {
+      if (att.museumId !== museumId) continue;
+      const ok1 = sendRaw(ws, wireState);
+      const ok2 = ok1 ? sendRaw(ws, wireLib) : false;
+      if (ok1 && ok2) {
+        delivered += 1;
+      } else {
+        activeMap.delete(ws);
+      }
+    }
+    return { deliveredCount: delivered, musicState: meta.musicState };
   }
 }

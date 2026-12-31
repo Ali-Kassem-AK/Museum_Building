@@ -1,4 +1,4 @@
-import type { MediaVariantName, Museum, StorageBackendKind } from "@our-museum/shared";
+import type { MediaVariantName, Museum, MusicMimeType, StorageBackendKind } from "@our-museum/shared";
 
 /**
  * Storage, metadata repository, atomic shared-budget reservations, deletion-outbox,
@@ -144,6 +144,35 @@ export interface ShareLinkRecord {
   expiresAt: string | null;
   revokedAt: string | null;
   createdAt: string;
+  updatedAt: string;
+}
+
+export interface MuseumSongRecord {
+  id: string;
+  museumId: string;
+  mediaId: string;
+  title: string;
+  artist: string;
+  durationSec: number;
+  sizeBytes: number;
+  mimeType: MusicMimeType;
+  sha256: string;
+  hasCover: boolean;
+  audioObjectKey: string;
+  coverObjectKey: string | null;
+  position: number;
+  deletedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MuseumMusicSettingsRecord {
+  museumId: string;
+  startOnEnter: boolean;
+  allowVisitorControl: boolean;
+  firstSongId: string | null;
+  defaultVisitorVolume: number;
+  revision: number;
   updatedAt: string;
 }
 
@@ -449,6 +478,36 @@ export interface MuseumRepository {
   deleteMembership(museumId: string, userId: string): Promise<boolean>;
   deleteMembershipByInvitationId(museumId: string, invitationId: string): Promise<string | null>;
 
+  // ── Shared Music Persistence ──────────────────────────────────────────────
+  listMuseumSongs(
+    museumId: string,
+    options?: { includeDeleted?: boolean },
+  ): Promise<MuseumSongRecord[]>;
+  getMuseumSongById(museumId: string, songId: string): Promise<MuseumSongRecord | null>;
+  getMuseumSongBySha256(museumId: string, sha256: string): Promise<MuseumSongRecord | null>;
+  createMuseumSong(record: MuseumSongRecord): Promise<void>;
+  updateMuseumSongMeta(
+    museumId: string,
+    songId: string,
+    title: string,
+    artist: string,
+    updatedAt: string,
+  ): Promise<boolean>;
+  reorderMuseumSongs(
+    museumId: string,
+    orderedSongIds: readonly string[],
+    updatedAt: string,
+  ): Promise<void>;
+  softDeleteMuseumSong(museumId: string, songId: string, deletedAt: string): Promise<boolean>;
+  restoreMuseumSong(museumId: string, songId: string, updatedAt: string): Promise<boolean>;
+  purgeSoftDeletedMuseumSong(museumId: string, songId: string): Promise<MuseumSongRecord | null>;
+  listExpiredSoftDeletedSongs(olderThanIso: string, limit?: number): Promise<MuseumSongRecord[]>;
+  getMuseumMusicSettings(museumId: string): Promise<MuseumMusicSettingsRecord | null>;
+  upsertMuseumMusicSettings(
+    record: MuseumMusicSettingsRecord,
+  ): Promise<MuseumMusicSettingsRecord>;
+  bumpMuseumMusicRevision(museumId: string, nowIso: string): Promise<number>;
+
   getUserById(userId: string): Promise<AuthenticatedUser | null>;
   updateUserName(userId: string, name: string, updatedAt: string): Promise<boolean>;
   listUserSessions(userId: string, nowIso: string): Promise<UserSessionRecord[]>;
@@ -651,6 +710,8 @@ export class MemoryMuseumRepository implements MuseumRepository {
   private readonly sharesById = new Map<string, ShareLinkRecord>();
   private readonly invitationsById = new Map<string, MuseumInvitationRecord>();
   private readonly membershipsById = new Map<string, MuseumMembershipRecord>();
+  private readonly songsById = new Map<string, MuseumSongRecord>();
+  private readonly musicSettingsByMuseumId = new Map<string, MuseumMusicSettingsRecord>();
   private readonly rateLimits = new Map<string, { count: number; resetAtMs: number }>();
   private readonly pendingDeletions = new Map<string, PendingObjectDeletionRecord>();
 
@@ -1497,6 +1558,148 @@ export class MemoryMuseumRepository implements MuseumRepository {
     return null;
   }
 
+  public async listMuseumSongs(
+    museumId: string,
+    options?: { includeDeleted?: boolean },
+  ): Promise<MuseumSongRecord[]> {
+    const includeDeleted = Boolean(options?.includeDeleted);
+    return Array.from(this.songsById.values())
+      .filter((s) => s.museumId === museumId && (includeDeleted || s.deletedAt === null))
+      .sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt))
+      .map((s) => ({ ...s }));
+  }
+
+  public async getMuseumSongById(museumId: string, songId: string): Promise<MuseumSongRecord | null> {
+    const s = this.songsById.get(songId);
+    if (!s || s.museumId !== museumId) return null;
+    return { ...s };
+  }
+
+  public async getMuseumSongBySha256(
+    museumId: string,
+    sha256: string,
+  ): Promise<MuseumSongRecord | null> {
+    const target = sha256.toLowerCase();
+    for (const s of this.songsById.values()) {
+      if (s.museumId === museumId && s.deletedAt === null && s.sha256.toLowerCase() === target) {
+        return { ...s };
+      }
+    }
+    return null;
+  }
+
+  public async createMuseumSong(record: MuseumSongRecord): Promise<void> {
+    this.songsById.set(record.id, { ...record });
+  }
+
+  public async updateMuseumSongMeta(
+    museumId: string,
+    songId: string,
+    title: string,
+    artist: string,
+    updatedAt: string,
+  ): Promise<boolean> {
+    const s = this.songsById.get(songId);
+    if (!s || s.museumId !== museumId || s.deletedAt !== null) return false;
+    this.songsById.set(songId, { ...s, title, artist, updatedAt });
+    return true;
+  }
+
+  public async reorderMuseumSongs(
+    museumId: string,
+    orderedSongIds: readonly string[],
+    updatedAt: string,
+  ): Promise<void> {
+    orderedSongIds.forEach((songId, idx) => {
+      const s = this.songsById.get(songId);
+      if (s && s.museumId === museumId && s.deletedAt === null) {
+        this.songsById.set(songId, { ...s, position: idx, updatedAt });
+      }
+    });
+  }
+
+  public async softDeleteMuseumSong(
+    museumId: string,
+    songId: string,
+    deletedAt: string,
+  ): Promise<boolean> {
+    const s = this.songsById.get(songId);
+    if (!s || s.museumId !== museumId || s.deletedAt !== null) return false;
+    this.songsById.set(songId, { ...s, deletedAt, updatedAt: deletedAt });
+    return true;
+  }
+
+  public async restoreMuseumSong(
+    museumId: string,
+    songId: string,
+    updatedAt: string,
+  ): Promise<boolean> {
+    const s = this.songsById.get(songId);
+    if (!s || s.museumId !== museumId || s.deletedAt === null) return false;
+    this.songsById.set(songId, { ...s, deletedAt: null, updatedAt });
+    return true;
+  }
+
+  public async purgeSoftDeletedMuseumSong(
+    museumId: string,
+    songId: string,
+  ): Promise<MuseumSongRecord | null> {
+    const s = this.songsById.get(songId);
+    if (!s || s.museumId !== museumId || s.deletedAt === null) return null;
+    this.songsById.delete(songId);
+    return { ...s };
+  }
+
+  public async listExpiredSoftDeletedSongs(
+    olderThanIso: string,
+    limit = 100,
+  ): Promise<MuseumSongRecord[]> {
+    return Array.from(this.songsById.values())
+      .filter((s) => s.deletedAt !== null && s.deletedAt <= olderThanIso)
+      .sort((a, b) => (a.deletedAt ?? "").localeCompare(b.deletedAt ?? ""))
+      .slice(0, limit)
+      .map((s) => ({ ...s }));
+  }
+
+  public async getMuseumMusicSettings(
+    museumId: string,
+  ): Promise<MuseumMusicSettingsRecord | null> {
+    const found = this.musicSettingsByMuseumId.get(museumId);
+    return found ? { ...found } : null;
+  }
+
+  public async upsertMuseumMusicSettings(
+    record: MuseumMusicSettingsRecord,
+  ): Promise<MuseumMusicSettingsRecord> {
+    const existing = this.musicSettingsByMuseumId.get(record.museumId);
+    const next: MuseumMusicSettingsRecord = {
+      ...record,
+      revision: (existing?.revision ?? 0) + 1,
+    };
+    this.musicSettingsByMuseumId.set(record.museumId, next);
+    return { ...next };
+  }
+
+  public async bumpMuseumMusicRevision(museumId: string, nowIso: string): Promise<number> {
+    const existing = this.musicSettingsByMuseumId.get(museumId);
+    if (existing) {
+      const next = { ...existing, revision: existing.revision + 1, updatedAt: nowIso };
+      this.musicSettingsByMuseumId.set(museumId, next);
+      return next.revision;
+    }
+    const created: MuseumMusicSettingsRecord = {
+      museumId,
+      startOnEnter: true,
+      allowVisitorControl: false,
+      firstSongId: null,
+      defaultVisitorVolume: 60,
+      revision: 1,
+      updatedAt: nowIso,
+    };
+    this.musicSettingsByMuseumId.set(museumId, created);
+    return created.revision;
+  }
+
   public async getUserById(userId: string): Promise<AuthenticatedUser | null> {
     const u = this.users.get(userId);
     return u ? { ...u } : null;
@@ -1580,6 +1783,10 @@ export class MemoryMuseumRepository implements MuseumRepository {
       if (s.createdByUserId === userId || ownedSet.has(s.museumId)) this.sharesById.delete(id);
     }
     for (const museumId of ownedMuseumIds) {
+      this.musicSettingsByMuseumId.delete(museumId);
+      for (const [songId, s] of Array.from(this.songsById.entries())) {
+        if (s.museumId === museumId) this.songsById.delete(songId);
+      }
       this.museums.delete(museumId);
     }
     for (const [id, sess] of Array.from(this.sessions.entries())) {

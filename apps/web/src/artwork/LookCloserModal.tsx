@@ -97,6 +97,9 @@ export interface LookCloserModalProps {
   isPointed?: boolean;
   /** Optional prev/next artwork navigation (Section 8.3, R-214). */
   onNavigateArtwork?: (direction: "prev" | "next") => void;
+  /** Shared Music interruption signals: playing voice notes or unmuted modal videos pause music for this visitor only. */
+  onVoiceNotePlayingChange?: (playing: boolean) => void;
+  onModalVideoUnmutedPlayingChange?: (playing: boolean) => void;
 }
 
 /**
@@ -180,6 +183,8 @@ export function LookCloserModal({
   onPointAtArtwork,
   isPointed = false,
   onNavigateArtwork,
+  onVoiceNotePlayingChange,
+  onModalVideoUnmutedPlayingChange,
 }: LookCloserModalProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const stageViewportRef = useRef<HTMLDivElement | null>(null);
@@ -221,6 +226,24 @@ export function LookCloserModal({
   >(null);
   const [modalVideoPlaying, setModalVideoPlaying] = useState(false);
   const [modalVideoReloadNonce, setModalVideoReloadNonce] = useState(0);
+
+  // Report unmuted playing modal video to Shared Music controller (resumes cleanly on mute/pause/close)
+  const modalIsVideo = context?.artwork.media.kind === "video";
+  const modalIsMuted = context?.videoState?.muted ?? true;
+  useEffect(() => {
+    const active = Boolean(context && modalIsVideo && modalVideoPlaying && !modalIsMuted);
+    onModalVideoUnmutedPlayingChange?.(active);
+    return () => {
+      onModalVideoUnmutedPlayingChange?.(false);
+    };
+  }, [context, modalIsMuted, modalIsVideo, modalVideoPlaying, onModalVideoUnmutedPlayingChange]);
+
+  // Clear voice-note playback flag whenever context changes or modal closes
+  useEffect(() => {
+    return () => {
+      onVoiceNotePlayingChange?.(false);
+    };
+  }, [context?.artwork.id, onVoiceNotePlayingChange]);
 
   const getStageSize = useCallback(() => {
     const rect = stageViewportRef.current?.getBoundingClientRect();
@@ -1030,7 +1053,14 @@ export function LookCloserModal({
               <Mic size={14} strokeWidth={1.5} aria-hidden="true" />
               {t(locale, "creator.voiceNoteTitle")}
             </span>
-            <audio controls src={voiceNoteUrl} className="om-closer-audio-el" />
+            <audio
+              controls
+              src={voiceNoteUrl}
+              className="om-closer-audio-el"
+              onPlay={() => onVoiceNotePlayingChange?.(true)}
+              onPause={() => onVoiceNotePlayingChange?.(false)}
+              onEnded={() => onVoiceNotePlayingChange?.(false)}
+            />
           </div>
         )}
 

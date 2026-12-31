@@ -78,21 +78,35 @@ export function Sheet({
       historyPushedRef.current = false;
     }
 
-    const onPopState = () => {
+    const onPopState = (e: PopStateEvent) => {
       if (historyPushedRef.current) {
         historyPushedRef.current = false;
         closedByPopStateRef.current = true;
+        e.stopImmediatePropagation();
         onCloseRef.current();
       }
     };
-    window.addEventListener("popstate", onPopState);
+    window.addEventListener("popstate", onPopState, true);
 
     return () => {
-      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("popstate", onPopState, true);
       if (historyPushedRef.current && !closedByPopStateRef.current) {
         historyPushedRef.current = false;
         try {
-          window.history.back();
+          if (
+            window.history.state &&
+            typeof window.history.state === "object" &&
+            (window.history.state as Record<string, unknown>).omSheetOpen === titleId
+          ) {
+            const swallowOnce = (ev: PopStateEvent) => {
+              ev.stopImmediatePropagation();
+            };
+            window.addEventListener("popstate", swallowOnce, { capture: true, once: true });
+            window.history.back();
+            window.setTimeout(() => {
+              window.removeEventListener("popstate", swallowOnce, true);
+            }, 300);
+          }
         } catch {
           // Ignore restricted history environments
         }

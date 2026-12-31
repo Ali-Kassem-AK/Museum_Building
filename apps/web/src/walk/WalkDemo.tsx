@@ -148,8 +148,27 @@ const ShareMuseumDialog = lazyWithRetry(() =>
     default: m.ShareMuseumDialog,
   })),
 );
+
+const MusicPanel = lazyWithRetry(() =>
+  import("../music/MusicPanel.js").then((m) => ({
+    default: m.MusicPanel,
+  })),
+);
+
+const MusicJoinCard = lazyWithRetry(() =>
+  import("../music/MusicOverlays.js").then((m) => ({
+    default: m.MusicJoinCard,
+  })),
+);
+
+const MusicTopNotices = lazyWithRetry(() =>
+  import("../music/MusicOverlays.js").then((m) => ({
+    default: m.MusicTopNotices,
+  })),
+);
 import { copyText } from "../lib/clipboard.js";
-import { average } from "../lib/endpoints.js";
+import { average, getApiBaseUrl } from "../lib/endpoints.js";
+import { useViewerMusic } from "../music/useViewerMusic.js";
 import {
   getResponsiveCameraFraming,
   isDebugModeEnabled,
@@ -1081,6 +1100,10 @@ export function WalkDemo() {
   const [pointerLocked, setPointerLocked] = useState(false);
   const [copied, setCopied] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [musicOpen, setMusicOpen] = useState(false);
+  const [wallVideoUnmutedPlaying, setWallVideoUnmutedPlaying] = useState(false);
+  const [modalVideoUnmutedPlaying, setModalVideoUnmutedPlaying] = useState(false);
+  const [voiceNotePlaying, setVoiceNotePlaying] = useState(false);
   const [walkGuideOpen, setWalkGuideOpen] = useState(false);
   const [guideState, setGuideState] = useState<GuideState>(() => loadGuideState());
   const [activeWalkHint, setActiveWalkHint] = useState<GuestHintId | null>(null);
@@ -1186,9 +1209,11 @@ export function WalkDemo() {
   const guestbookEntriesRef = useRef<GuestbookEntry[]>(guestbookEntries);
   const allowGuestbookRef = useRef<boolean>(allowGuestbook);
   const guestbookOpenRef = useRef<boolean>(guestbookOpen);
+  const musicOpenRef = useRef<boolean>(musicOpen);
   guestbookEntriesRef.current = guestbookEntries;
   allowGuestbookRef.current = allowGuestbook;
   guestbookOpenRef.current = guestbookOpen;
+  musicOpenRef.current = musicOpen;
 
   const mpClientRef = useRef<MuseumMultiplayerClient | null>(null);
   const voiceClientRef = useRef<MuseumVoiceClient | null>(null);
@@ -1634,9 +1659,61 @@ export function WalkDemo() {
     audioRef.current.setVoiceDucking(voiceActive);
   }, [voiceState.status, voiceState.muted, voiceState.remoteSpeaking]);
 
+  // Shared Music in the Museum (Player Mode)
+  const viewerApiBaseUrl = useMemo(() => getApiBaseUrl(), []);
+  const isMusicOwner =
+    walkSession?.viewerAccessRole === "owner" || walkSession?.viewerAccessRole === "preview";
+  const handleMusicAudiblePlayingChange = useCallback((playing: boolean) => {
+    // Pause theme ambient sound while shared music plays, keeping footsteps working
+    audioRef.current.setAmbientPaused(playing);
+  }, []);
+
+  const viewerMusic = useViewerMusic({
+    locale,
+    apiBaseUrl: viewerApiBaseUrl,
+    museumId: walkSession?.museumId,
+    shareToken: walkSession?.shareToken,
+    isOwner: isMusicOwner,
+    initialLibrary: walkSession?.music ?? null,
+    draftMusic: walkSession?.draftMusic ?? null,
+    mpClientRef,
+    mpConnected: mpState?.status === "connected",
+    onAudiblePlayingChange: handleMusicAudiblePlayingChange,
+  });
+
+  const viewerMusicRef = useRef(viewerMusic);
+  viewerMusicRef.current = viewerMusic;
+
+  // Voice chat ducking (30% while anyone speaks, restore 1s after) + one-time headphones notice
+  useEffect(() => {
+    const connected = voiceState.status === "connected";
+    const anyoneSpeaking = connected && Boolean(voiceState.localSpeaking || voiceState.remoteSpeaking);
+    viewerMusic.setVoiceChatState(connected, anyoneSpeaking);
+  }, [voiceState.status, voiceState.localSpeaking, voiceState.remoteSpeaking, viewerMusic]);
+
+  // Only unmuted playing museum videos and playing voice notes pause shared music (never muted wall videos)
+  useEffect(() => {
+    viewerMusic.setMediaInterruption("video", wallVideoUnmutedPlaying || modalVideoUnmutedPlaying);
+  }, [wallVideoUnmutedPlaying, modalVideoUnmutedPlaying, viewerMusic]);
+
+  useEffect(() => {
+    viewerMusic.setMediaInterruption("voiceNote", voiceNotePlaying);
+  }, [voiceNotePlaying, viewerMusic]);
+
+  // Clear movement/look inputs cleanly whenever the music panel opens
+  useEffect(() => {
+    if (musicOpen) {
+      inputRef.current.clearAll();
+      if (typeof document !== "undefined" && document.pointerLockElement) {
+        document.exitPointerLock?.();
+      }
+    }
+  }, [musicOpen]);
+
   // HUD Auto-Hide after 4s idle while walking; paused when any overlay/sheet/modal is open (R-164, R-242)
   const overlayBlocksAutoHide =
     menuOpen ||
+    musicOpen ||
     shareDialogOpen ||
     walkGuideOpen ||
     reactionsOpen ||
@@ -1868,6 +1945,7 @@ export function WalkDemo() {
       },
       onRoomSynced: (reconnected) => {
         if (!reconnected) return;
+        void viewerMusicRef.current.refreshLibrary();
         const refresh = walkSessionRef.current?.guestbookActions?.refreshEntries;
         if (!refresh) return;
         void refresh().then((res) => {
@@ -1876,6 +1954,12 @@ export function WalkDemo() {
             setAllowGuestbook(res.allowGuestbook);
           }
         });
+      },
+      onMusicState: (musicState) => {
+        viewerMusicRef.current.handleRemoteMusicState(musicState);
+      },
+      onMusicLibraryChanged: () => {
+        viewerMusicRef.current.handleRemoteMusicLibraryChanged();
       },
     });
     mpClientRef.current = client;
@@ -2373,7 +2457,15 @@ export function WalkDemo() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (gateActiveRef.current || lookCloserRef.current || guestbookOpenRef.current || isTyping(e.target)) return;
+      if (
+        gateActiveRef.current ||
+        lookCloserRef.current ||
+        guestbookOpenRef.current ||
+        musicOpenRef.current ||
+        isTyping(e.target)
+      ) {
+        return;
+      }
       ensureAudioUnlocked();
       const k = e.key.toLowerCase();
       if (k === "v" && !e.repeat) {
@@ -2440,6 +2532,7 @@ export function WalkDemo() {
         !gateActiveRef.current &&
         !lookCloserRef.current &&
         !guestbookOpenRef.current &&
+        !musicOpenRef.current &&
         surface &&
         document.pointerLockElement === surface
       ) {
@@ -2864,7 +2957,7 @@ export function WalkDemo() {
   // (isolated by pointerId from virtual joystick; ignores drags >= 8px so looking never opens modal)
   const onSurfacePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     lastPointerTypeRef.current = e.pointerType || null;
-    if (lookCloserRef.current || guestbookOpenRef.current) return;
+    if (lookCloserRef.current || guestbookOpenRef.current || musicOpenRef.current) return;
     ensureAudioUnlocked();
     const surface = canvasSurfaceRef.current;
     if (e.pointerType === "touch" || e.pointerType === "pen") {
@@ -2896,7 +2989,7 @@ export function WalkDemo() {
   };
 
   const onSurfacePointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (lookCloserRef.current) return;
+    if (lookCloserRef.current || musicOpenRef.current) return;
     const tap = tapCandidateRef.current;
     if (tap && tap.pointerId === e.pointerId) {
       const dist = Math.hypot(e.clientX - tap.startX, e.clientY - tap.startY);
@@ -3025,6 +3118,7 @@ export function WalkDemo() {
                 bridgeRef={artworkBridgeRef}
                 onSelectArtwork={handleSelectArtwork}
                 onNearbyVideoChange={handleNearbyVideoChange}
+                onUnmutedVideoPlayingChange={setWallVideoUnmutedPlaying}
               />
               <WallTextLayer
                 layout={walkSession.layout}
@@ -3377,8 +3471,8 @@ export function WalkDemo() {
           </div>
         </div>
 
-        {/* Touch Virtual Joystick (96px outer / 40px thumb; touch devices only; R-163) */}
-        {viewport.isCoarsePointer && (
+        {/* Touch Virtual Joystick (96px outer / 40px thumb; disabled while Music panel is open) */}
+        {viewport.isCoarsePointer && !musicOpen && (
           <TouchJoystick
             inputRef={inputRef}
             onUserGesture={() => {
@@ -3447,7 +3541,13 @@ export function WalkDemo() {
           !debugMode &&
           !nearbyVideo &&
           !overlayBlocksAutoHide &&
-          !holdBlocksHint && (() => {
+          !holdBlocksHint &&
+          !(
+            viewerMusic.songs.length > 0 &&
+            viewerMusic.settings.startOnEnter &&
+            !viewerMusic.snapshot.joined &&
+            !viewerMusic.snapshot.declinedJoin
+          ) && (() => {
             const spec = getGuestHintSpec(activeWalkHint);
             const icon =
               activeWalkHint === "first_frame" ? (
@@ -3641,6 +3741,11 @@ export function WalkDemo() {
           ensureAudioUnlocked();
           void voiceClientRef.current?.toggleMute();
         }}
+        onOpenMusic={() => {
+          inputRef.current.clearAll();
+          if (document.pointerLockElement) document.exitPointerLock?.();
+          setMusicOpen(true);
+        }}
         onOpenShare={
           walkSession?.viewerAccessRole === "owner" && walkSession.museumId
             ? () => {
@@ -3652,6 +3757,86 @@ export function WalkDemo() {
         }
         shareCompactFallbackOnly={Boolean(walkSession?.multiplayer && mpState)}
       />
+
+      {/* Shared Music — Entering Join Card (Section 10: bottom center once 3D scene is ready) */}
+      {!hideHudForCapture &&
+        hudRevealed &&
+        !musicOpen &&
+        !overlayBlocksAutoHide &&
+        viewerMusic.songs.length > 0 &&
+        viewerMusic.settings.startOnEnter &&
+        !viewerMusic.snapshot.joined &&
+        !viewerMusic.snapshot.declinedJoin && (
+          <Suspense fallback={null}>
+            <MusicJoinCard
+              locale={locale}
+              coverUrl={viewerMusic.firstTrackCoverUrl}
+              onJoin={() => {
+                ensureAudioUnlocked();
+                viewerMusic.joinMusic();
+              }}
+              onNotNow={() => viewerMusic.declineJoin()}
+            />
+          </Suspense>
+        )}
+
+      {/* Shared Music — Top-Center Non-Blocking Notices ("Now playing: {title}" & headphones hint) */}
+      {!hideHudForCapture &&
+        (viewerMusic.nowPlayingNoticeTitle || viewerMusic.snapshot.showHeadphonesNotice) && (
+          <Suspense fallback={null}>
+            <MusicTopNotices
+              locale={locale}
+              nowPlayingTitle={viewerMusic.nowPlayingNoticeTitle}
+              nowPlayingNonce={viewerMusic.snapshot.nowPlayingNoticeNonce}
+              showHeadphonesNotice={viewerMusic.snapshot.showHeadphonesNotice}
+              onClearNowPlaying={viewerMusic.clearNowPlayingNotice}
+              onClearHeadphones={viewerMusic.clearHeadphonesNotice}
+            />
+          </Suspense>
+        )}
+
+      {/* Shared Music Panel (Player Mode — Sections 4, 5, 6, 8, 9, 12) */}
+      {musicOpen && (
+        <Suspense fallback={null}>
+          <MusicPanel
+            open={musicOpen}
+            mode="player"
+            locale={locale}
+            isOwner={isMusicOwner}
+            canControl={viewerMusic.canControl}
+            reconnecting={mpState?.status === "reconnecting"}
+            songs={viewerMusic.songs}
+            settings={viewerMusic.settings}
+            playerSnapshot={viewerMusic.snapshot}
+            uploadBatch={viewerMusic.uploadBatch}
+            duplicateCount={viewerMusic.duplicateCount}
+            deletedUndoVisible={viewerMusic.deletedUndoVisible}
+            onClose={() => setMusicOpen(false)}
+            onAddFiles={(files) => void viewerMusic.addFiles(files)}
+            onCancelUpload={viewerMusic.cancelUpload}
+            onRetryFailedUploads={viewerMusic.retryFailedUploads}
+            onTapSong={viewerMusic.tapSong}
+            onPlayNext={viewerMusic.playNext}
+            onRenameSong={(songId, title, artist) =>
+              void viewerMusic.renameSong(songId, title, artist)
+            }
+            onReorderSongs={(orderedIds) => void viewerMusic.reorderSongs(orderedIds)}
+            onDeleteSong={(songId) => void viewerMusic.deleteSong(songId)}
+            onUndoDelete={() => void viewerMusic.undoDelete()}
+            onUpdateSettings={(patch) => void viewerMusic.updateSettings(patch)}
+            onTogglePlayPause={viewerMusic.togglePlayPause}
+            onPrevious={viewerMusic.previous}
+            onNext={viewerMusic.next}
+            onSeek={viewerMusic.seek}
+            onToggleShuffle={viewerMusic.toggleShuffle}
+            onCycleRepeat={viewerMusic.cycleRepeat}
+            onSetVolume={viewerMusic.setVolume}
+            onToggleMute={viewerMusic.toggleMute}
+            onPauseForMe={viewerMusic.pauseForMe}
+            onRejoin={viewerMusic.rejoinMusic}
+          />
+        </Suspense>
+      )}
 
       {/* Owner Share Dialog inside Museum Viewer (Section 9) */}
       {walkSession?.viewerAccessRole === "owner" && walkSession.museumId && shareDialogOpen && (
@@ -3822,6 +4007,8 @@ export function WalkDemo() {
             onToggleVideoMute={handleToggleVideoMute}
             getVideoSrc={(id) => artworkBridgeRef.current?.getVideoSrc(id) ?? null}
             onNavigateArtwork={placedArtworksCount > 1 ? handleNavigateLookCloser : undefined}
+            onVoiceNotePlayingChange={setVoiceNotePlaying}
+            onModalVideoUnmutedPlayingChange={setModalVideoUnmutedPlaying}
             onPointAtArtwork={
               walkSession.multiplayer && mpState?.status === "connected"
                 ? (artworkId) => {

@@ -26,6 +26,7 @@ export interface UsePublishArgs {
   activeLayout: MuseumLayout | null;
   hydratedRemotePublish: RemotePublishRecord | null;
   editMuseumId?: string | null;
+  onPublished?: (record: RemotePublishRecord) => void;
 }
 
 export function usePublish({
@@ -36,6 +37,7 @@ export function usePublish({
   activeLayout,
   hydratedRemotePublish,
   editMuseumId = null,
+  onPublished,
 }: UsePublishArgs) {
   const [remotePublish, setRemotePublish] = useState<RemotePublishRecord | null>(null);
   const [publishState, setPublishState] = useState<PublishPhaseState>({ status: "idle" });
@@ -168,6 +170,7 @@ export function usePublish({
         stagingMuseumIdRef.current = record.museumId;
         setRemotePublish(record);
         setPublishCount((c) => c + 1);
+        onPublished?.(record);
         const doneProgress = lastProgressRef.current;
         if (doneProgress && doneProgress.totalFiles > 0) {
           setPublishState({
@@ -228,7 +231,7 @@ export function usePublish({
         setPublishState({ status: "error", messageKey: "share.errGeneric" });
       }
     },
-    [activeLayout, activeMuseumId, apiBaseUrl, getLatestDraft, locale, storage],
+    [activeLayout, activeMuseumId, apiBaseUrl, getLatestDraft, locale, onPublished, storage],
   );
 
   const handlePublishSave = useCallback(() => {

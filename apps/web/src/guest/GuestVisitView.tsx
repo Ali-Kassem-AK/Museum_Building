@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   resolveAvatarAppearance,
   type Museum,
+  type MuseumMusicLibrary,
   type ResolvedAvatarAppearance,
 } from "@our-museum/shared";
 import {
@@ -49,6 +50,7 @@ type GuestStage =
       kind: "gift";
       museum: Museum;
       mediaUrls: SignedMediaMap;
+      music?: MuseumMusicLibrary;
       unwrapped: boolean;
     }
   | {
@@ -123,6 +125,7 @@ export function GuestVisitView() {
       kind: "gift",
       museum: opened.museum,
       mediaUrls: opened.mediaUrls,
+      ...(opened.music ? { music: opened.music } : {}),
       unwrapped: false,
     });
   }, [visitToken]);
@@ -157,7 +160,7 @@ export function GuestVisitView() {
   const handleEnterMuseum = (chosenAvatar: ResolvedAvatarAppearance) => {
     if (stage.kind !== "gift" || !visitToken) return;
     const apiBase = getApiBaseUrl();
-    const { museum, mediaUrls } = stage;
+    const { museum, mediaUrls, music } = stage;
     saveGuestVisitAvatar(museum.id, chosenAvatar);
     const theme = getThemePackById(museum.theme.themeId);
     const spawn = resolveGuestSpawn(museum);
@@ -217,6 +220,9 @@ export function GuestVisitView() {
       : { viewerRole: "guest" as const };
 
     enterGuestMuseum(museum.layout, spawn, {
+      museumId: museum.id,
+      shareToken: visitToken,
+      ...(music ? { music } : {}),
       artworks: museum.artworks,
       themeId: museum.theme.themeId,
       themeFrames: theme.frames,

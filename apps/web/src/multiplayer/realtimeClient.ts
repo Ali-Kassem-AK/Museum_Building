@@ -6,6 +6,8 @@ import {
   normalizeAngleDeg,
   shortestAngleDeltaDeg,
   type AvatarAppearance,
+  type MusicRepeatMode,
+  type MusicRoomState,
   type MuseumAnimState,
   type MuseumCameraMode,
   type MuseumCharacterBase,
@@ -114,6 +116,8 @@ export interface MultiplayerClientState {
     nonce: number;
   } | null;
   lastError: { code: MuseumRtErrorCode; message: string } | null;
+  musicState: MusicRoomState | null;
+  serverTimeOffsetMs: number;
   rttMs: number | null;
   avgRttMs: number | null;
   movesSentCount: number;
@@ -130,6 +134,10 @@ export interface MultiplayerClientListeners {
   onGuestbookAdded?: (entry: MuseumRtGuestbookEntry, revision: number) => void;
   /** Phase 7 — Confirmed owner guestbook entry deletion broadcast from D1 -> realtime room. */
   onGuestbookDeleted?: (entryId: string, revision: number) => void;
+  /** Shared Music — Authoritative room playback state update. */
+  onMusicState?: (musicState: MusicRoomState, serverTime: number) => void;
+  /** Shared Music — Server notified that museum songs or music settings changed. */
+  onMusicLibraryChanged?: (revision: number) => void;
   /** Fired on every successful room join/rejoin so clients can refresh persistent guestbook state. */
   onRoomSynced?: (reconnected: boolean) => void;
   /** Legacy 2-player callback kept for backward compatibility. */
@@ -219,6 +227,8 @@ export class MuseumMultiplayerClient {
     cameraMode: MuseumCameraMode;
   } | null = null;
   private rttSamples: number[] = [];
+  private offsetSamples: number[] = [];
+  private serverTimeOffsetMs = 0;
   private currentCharacterBase: MuseumCharacterBase;
   private currentDisplayName: string;
   private currentAvatar: AvatarAppearance | null;
@@ -268,6 +278,8 @@ export class MuseumMultiplayerClient {
       lastHeart: null,
       lastEmote: null,
       lastError: null,
+      musicState: null,
+      serverTimeOffsetMs: 0,
       rttMs: null,
       avgRttMs: null,
       movesSentCount: 0,
@@ -295,6 +307,19 @@ export class MuseumMultiplayerClient {
 
   public getTelemetry(): MultiplayerTelemetry {
     return { ...this.telemetry };
+  }
+
+  public getServerTimeOffsetMs(): number {
+    return this.serverTimeOffsetMs;
+  }
+
+  private recordServerClockSample(serverTime: number, rttMs = 0): void {
+    const estimatedNow = Date.now() - rttMs / 2;
+    const sample = Math.round(serverTime - estimatedNow);
+    this.offsetSamples.push(sample);
+    if (this.offsetSamples.length > 9) this.offsetSamples.shift();
+    const sorted = [...this.offsetSamples].sort((a, b) => a - b);
+    this.serverTimeOffsetMs = sorted[Math.floor(sorted.length / 2)] ?? sample;
   }
 
   private emitState(patch: Partial<MultiplayerClientState>): void {
@@ -543,6 +568,8 @@ export class MuseumMultiplayerClient {
       }
 
       const roster = this.buildRosterPatch();
+      this.recordServerClockSample(msg.serverTime, 0);
+      const nextMusicState = msg.musicState ?? this.state.musicState;
       this.emitState({
         status: "connected",
         selfRole: msg.selfRole,
@@ -553,9 +580,15 @@ export class MuseumMultiplayerClient {
         followState: msg.followState,
         holdState: msg.holdState ?? { ...DEFAULT_HOLD },
         pointedArtwork: msg.pointedArtwork,
+        musicState: nextMusicState,
+        serverTimeOffsetMs: this.serverTimeOffsetMs,
         lastError: null,
         reconnectCount: wasReconnecting ? this.state.reconnectCount + 1 : this.state.reconnectCount,
       });
+
+      if (msg.musicState) {
+        this.listeners.onMusicState?.(msg.musicState, msg.serverTime);
+      }
 
       if (msg.restored && selfPlayer) {
         this.listeners.onRestoredPose?.(selfPlayer);
@@ -709,6 +742,21 @@ export class MuseumMultiplayerClient {
       return;
     }
 
+    if (msg.type === "music_state") {
+      // Server is the only writer; ignore stale revisions
+      if (this.state.musicState && msg.musicState.revision < this.state.musicState.revision) {
+        return;
+      }
+      this.emitState({ musicState: msg.musicState });
+      this.listeners.onMusicState?.(msg.musicState, msg.serverTime);
+      return;
+    }
+
+    if (msg.type === "music_library_changed") {
+      this.listeners.onMusicLibraryChanged?.(msg.revision);
+      return;
+    }
+
     if (msg.type === "rtt_pong") {
       const rtt = Math.max(0, Math.round(performance.now() - msg.t));
       this.rttSamples.push(rtt);
@@ -716,7 +764,8 @@ export class MuseumMultiplayerClient {
       const avg = Math.round(
         this.rttSamples.reduce((acc, v) => acc + v, 0) / this.rttSamples.length,
       );
-      this.emitState({ rttMs: rtt, avgRttMs: avg });
+      this.recordServerClockSample(msg.serverTime, rtt);
+      this.emitState({ rttMs: rtt, avgRttMs: avg, serverTimeOffsetMs: this.serverTimeOffsetMs });
       return;
     }
 
@@ -995,6 +1044,30 @@ export class MuseumMultiplayerClient {
   public sendVoiceState(connected: boolean, muted: boolean, speaking = false): boolean {
     if (this.state.status !== "connected") return false;
     return this.rawSend({ type: "voice_state", connected, muted, speaking });
+  }
+
+  public sendMusicAction(payload: {
+    action:
+      | "play"
+      | "pause"
+      | "select"
+      | "play_next"
+      | "next"
+      | "prev"
+      | "seek"
+      | "set_shuffle"
+      | "set_repeat"
+      | "join_start"
+      | "song_ended"
+      | "song_error";
+    songId?: string;
+    position?: number;
+    shuffle?: boolean;
+    repeat?: MusicRepeatMode;
+    baseRevision?: number;
+  }): boolean {
+    if (this.state.status !== "connected") return false;
+    return this.rawSend({ type: "music_action", ...payload });
   }
 
   public disconnect(reason: "client_leave" | "network_drop" = "client_leave"): void {

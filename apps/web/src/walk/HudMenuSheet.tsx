@@ -73,6 +73,7 @@ export interface HudMenuSheetProps {
   onSetPtt?: (active: boolean) => void;
   onDisconnectVoice?: () => void;
   onToggleVoiceMute?: () => void;
+  onOpenMusic?: () => void;
   onOpenShare?: () => void;
   shareCompactFallbackOnly?: boolean;
 }
@@ -128,6 +129,7 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
     onSetPtt,
     onDisconnectVoice,
     onToggleVoiceMute,
+    onOpenMusic,
     onOpenShare,
     shareCompactFallbackOnly = false,
   } = props;
@@ -145,7 +147,27 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
       testId="hud-menu-sheet"
     >
       <div className="om-hud-menu-sections">
-        {/* Owner Share item (first item when compact 320px viewport moves Share into Menu per Ruling #3) */}
+        {/* Shared Music — strictly the VERY FIRST item of the viewer Menu (Spec Section 2) */}
+        {onOpenMusic && (
+          <section className="om-hud-menu-section">
+            <div className="om-hud-menu-row">
+              <Button
+                variant="secondary"
+                size="md"
+                data-testid="hud-menu-music-btn"
+                leadingIcon={<Music size={20} strokeWidth={1.5} aria-hidden="true" />}
+                onClick={() => {
+                  onClose();
+                  onOpenMusic();
+                }}
+              >
+                {t(locale, "music.title")}
+              </Button>
+            </div>
+          </section>
+        )}
+
+        {/* Owner Share item (moved into Menu on compact 320px viewports per Ruling #3) */}
         {onOpenShare && (
           <section
             className={
