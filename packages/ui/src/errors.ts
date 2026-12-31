@@ -87,6 +87,11 @@ const ERROR_DICTIONARY: Readonly<Record<string, FriendlyErrorEntry>> = {
     bodyKey: "share.errGeneric",
     actionKey: "action.retry",
   },
+  STORAGE_PROVIDER_UNAVAILABLE: {
+    titleKey: "guest.errOfflineTitle",
+    bodyKey: "guest.errOfflineBody",
+    actionKey: "action.retry",
+  },
   MEDIA_FINALIZE_FAILED: {
     titleKey: "share.errGeneric",
     bodyKey: "share.errGeneric",

@@ -144,6 +144,40 @@ describe("PrivateStoragePanel & Resumable Client Publish", () => {
     expect(arHtml).toContain("تخزين المتحف الخاص");
     expect(arHtml).toContain("9.5 GB");
     expect(arHtml).not.toContain("500 MB");
+
+    // 100 GB Hugging Face Storage Buckets backend (94.7 GB safe ceiling after AliiiS other usage + 5 GB headroom)
+    const hfSummary: ProjectStorageSummary = {
+      backend: "hf-bucket",
+      requestedTargetBytes: 100_000_000_000,
+      accountFreeAllowanceBytes: 100_000_000_000,
+      otherAccountUsageBytes: 265_671_163,
+      safetyHeadroomBytes: 5_000_000_000,
+      safeAvailableFreeBytes: 94_734_328_837,
+      effectiveBudgetBytes: 94_734_328_837,
+      clampedByFreeTier: true,
+      clampedReason: "Configured within verified Hugging Face 100 GB free private storage minus existing account usage and safety headroom.",
+      projectStoredBytes: 2_400_000_000,
+      projectPendingBytes: 0,
+      projectPendingDeletionBytes: 0,
+      projectUsedBytes: 2_400_000_000,
+      projectRemainingBytes: 92_334_328_837,
+      museumUsedBytes: 1_200_000_000,
+      otherMuseumsUsedBytes: 1_200_000_000,
+      museumCount: 2,
+    };
+    const hfEnHtml = renderToStaticMarkup(<PrivateStoragePanel locale="en" summary={hfSummary} />);
+    expect(hfEnHtml).toContain("2.4 GB used");
+    expect(hfEnHtml).toContain("92.33 GB available");
+    expect(hfEnHtml).toContain("94.73 GB");
+    expect(hfEnHtml).toContain("100 GB");
+    expect(hfEnHtml).not.toContain("500 MB");
+    expect(hfEnHtml).not.toContain("950 MB");
+
+    const hfArHtml = renderToStaticMarkup(<PrivateStoragePanel locale="ar" summary={hfSummary} />);
+    expect(hfArHtml).toContain("94.73 GB");
+    expect(hfArHtml).toContain("100 GB");
+    expect(hfArHtml).not.toContain("500 MB");
+    expect(hfArHtml).not.toContain("950 MB");
   });
 
   it("resumes already-uploaded parts after browser refresh without duplicate PUT uploads", async () => {

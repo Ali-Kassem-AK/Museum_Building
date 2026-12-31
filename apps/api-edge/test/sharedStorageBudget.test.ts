@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import {
   KV_DEFAULT_SAFETY_HEADROOM_BYTES,
   KV_FREE_ALLOWANCE_BYTES,
-  PROJECT_STORAGE_TARGET_BYTES,
   R2_FREE_ALLOWANCE_BYTES,
+  R2_MAX_SAFE_TARGET_BYTES,
   VIDEO_CHUNK_BYTES,
   resolveEffectiveStoragePolicy,
   type ProjectStorageSummary,
@@ -353,12 +353,12 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
   it("resolves effective storage ceiling safely and never exceeds 9.5 GB or free tier allowance", () => {
     // Full 9.5 GB on R2 Free when other account usage is 0
     const r2Default = resolveEffectiveStoragePolicy({ backend: "r2" });
-    expect(r2Default.requestedTargetBytes).toBe(PROJECT_STORAGE_TARGET_BYTES);
+    expect(r2Default.requestedTargetBytes).toBe(R2_MAX_SAFE_TARGET_BYTES);
     expect(r2Default.accountFreeAllowanceBytes).toBe(R2_FREE_ALLOWANCE_BYTES);
     expect(r2Default.effectiveBudgetBytes).toBe(9_500_000_000);
     expect(r2Default.clampedByFreeTier).toBe(false);
 
-    // Never allows configuring above 9.5 GB even if env tries to set 20 GB
+    // Never allows configuring above 9.5 GB on R2 even if env tries to set 20 GB
     const clampedTarget = resolveEffectiveStoragePolicy({
       backend: "r2",
       requestedTargetBytes: 20 * GB,
@@ -393,7 +393,7 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
       objects,
       signingSecret: "shared_budget_secret_95gb_test",
       nowFn: () => nowMs,
-      storagePolicy: { backend: "r2", requestedTargetBytes: PROJECT_STORAGE_TARGET_BYTES },
+      storagePolicy: { backend: "r2", requestedTargetBytes: R2_MAX_SAFE_TARGET_BYTES },
     });
 
     const created = await svc.createMuseum(EMPTY_MUSEUM, "127.0.0.1");
@@ -448,7 +448,7 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
         storage: ProjectStorageSummary;
       }
     ).storage;
-    const filler = PROJECT_STORAGE_TARGET_BYTES - summaryBefore.projectUsedBytes - 10 * MB;
+    const filler = R2_MAX_SAFE_TARGET_BYTES - summaryBefore.projectUsedBytes - 10 * MB;
     await seedReady("s_fill_95", filler);
 
     const exactFit = await requestImageSlot("m_near_95", 8 * MB);
@@ -535,7 +535,7 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
       objects,
       signingSecret: "shared_r2_multipart_secret_1234",
       nowFn: () => nowMs,
-      storagePolicy: { backend: "r2", requestedTargetBytes: PROJECT_STORAGE_TARGET_BYTES },
+      storagePolicy: { backend: "r2", requestedTargetBytes: R2_MAX_SAFE_TARGET_BYTES },
     });
 
     const { museumId, ownerToken } = (await svc.createMuseum(EMPTY_MUSEUM, "127.0.0.1")).body as {

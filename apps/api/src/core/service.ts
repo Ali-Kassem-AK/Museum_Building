@@ -1464,9 +1464,20 @@ export class MuseumApiService {
         objectKey = chunkIndex === 0 ? baseKey : `${baseKey}#part_${chunkIndex}`;
       } else {
         const baseKey = generateObjectKey(museumId, variant);
-        const createdMp = await this.objects.createMultipartUpload!(baseKey, mimeType);
-        r2UploadId = createdMp.uploadId;
-        objectKey = chunkIndex === 0 ? baseKey : `${baseKey}#part_${chunkIndex}`;
+        try {
+          const createdMp = await this.objects.createMultipartUpload!(baseKey, mimeType);
+          r2UploadId = createdMp.uploadId;
+          objectKey = chunkIndex === 0 ? baseKey : `${baseKey}#part_${chunkIndex}`;
+        } catch {
+          return {
+            status: 503,
+            body: {
+              ok: false,
+              code: "STORAGE_PROVIDER_UNAVAILABLE",
+              message: "Private media storage is temporarily unreachable. Please try again shortly.",
+            },
+          };
+        }
       }
     }
 
@@ -1494,6 +1505,7 @@ export class MuseumApiService {
         totalChunks,
         totalSizeBytes: totalSizeBytes ?? sizeBytes,
         r2UploadId,
+        storageProvider: this.objects.backendKind ?? "kv",
       },
       nowMs,
       policy.effectiveBudgetBytes,
@@ -1754,7 +1766,7 @@ export class MuseumApiService {
       };
     }
 
-    // Native R2 Multipart Part Upload path (when `r2UploadId` is attached)
+    // Native R2/S3 Multipart Part Upload path (when `r2UploadId` is attached)
     let committedObjectKey = attemptKey;
     let uploadedPartEtag: string | null = rec.partEtag ?? null;
     if (rec.r2UploadId && this.objects.uploadMultipartPart) {
@@ -1769,22 +1781,36 @@ export class MuseumApiService {
         );
         uploadedPartEtag = partRes.etag;
         committedObjectKey = rec.objectKey;
-      } catch (err) {
+      } catch {
         if (activeClaimId) {
           await this.repo.releaseUploadClaim(rec.uploadId, activeClaimId);
         }
-        throw err;
+        return {
+          status: 503,
+          body: {
+            ok: false,
+            code: "STORAGE_PROVIDER_UNAVAILABLE",
+            message: "Private media storage is temporarily unreachable. Please retry the upload.",
+          },
+        };
       }
     } else {
       // Write strictly to THIS attempt's unique `stagingObjectKey` so a stale attempt can NEVER
       // overwrite or corrupt a newer winning attempt's stored object!
       try {
         await this.objects.putObject(attemptKey, sanitized.bytes, sanitized.mimeType);
-      } catch (err) {
+      } catch {
         if (activeClaimId) {
           await this.repo.releaseUploadClaim(rec.uploadId, activeClaimId);
         }
-        throw err;
+        return {
+          status: 503,
+          body: {
+            ok: false,
+            code: "STORAGE_PROVIDER_UNAVAILABLE",
+            message: "Private media storage is temporarily unreachable. Please retry the upload.",
+          },
+        };
       }
     }
 
@@ -1990,26 +2016,38 @@ export class MuseumApiService {
         (a, b) => (a.chunkIndex ?? 0) - (b.chunkIndex ?? 0),
       );
       const baseKey = orderedParts[0]!.objectKey.split("#part_")[0]!;
-      await this.objects.completeMultipartUpload(
-        baseKey,
-        r2UploadId,
-        orderedParts.map((p) => ({
-          partNumber: (p.chunkIndex ?? 0) + 1,
-          etag: p.partEtag!,
-        })),
-      );
+      let assembledMeta: unknown = null;
+      try {
+        await this.objects.completeMultipartUpload(
+          baseKey,
+          r2UploadId,
+          orderedParts.map((p) => ({
+            partNumber: (p.chunkIndex ?? 0) + 1,
+            etag: p.partEtag!,
+          })),
+        );
 
-      // Verify assembled R2 object exists cleanly before promoting to `ready`
-      const assembledMeta = this.objects.headObject
-        ? await this.objects.headObject(baseKey)
-        : await this.objects.getObject(baseKey);
+        // Verify assembled object exists cleanly before promoting to `ready`
+        assembledMeta = this.objects.headObject
+          ? await this.objects.headObject(baseKey)
+          : await this.objects.getObject(baseKey);
+      } catch {
+        return {
+          status: 503,
+          body: {
+            ok: false,
+            code: "STORAGE_PROVIDER_UNAVAILABLE",
+            message: "Private storage provider is temporarily unavailable. Please retry.",
+          },
+        };
+      }
       if (!assembledMeta) {
         return {
           status: 400,
           body: {
             ok: false,
             code: "MEDIA_OBJECT_MISSING",
-            message: "Assembled multipart video missing in private R2 storage.",
+            message: "Assembled multipart video missing in private storage.",
           },
         };
       }
@@ -2111,9 +2149,21 @@ export class MuseumApiService {
 
     // Verify EVERY object genuinely exists in private storage BEFORE promoting ANY item to `ready`
     for (const item of toFinalize) {
-      const stored = this.objects.headObject
-        ? await this.objects.headObject(item.objectKey)
-        : await this.objects.getObject(item.objectKey);
+      let stored: unknown = null;
+      try {
+        stored = this.objects.headObject
+          ? await this.objects.headObject(item.objectKey)
+          : await this.objects.getObject(item.objectKey);
+      } catch {
+        return {
+          status: 503,
+          body: {
+            ok: false,
+            code: "STORAGE_PROVIDER_UNAVAILABLE",
+            message: "Private storage provider is temporarily unavailable. Please retry.",
+          },
+        };
+      }
       if (!stored) {
         return {
           status: 400,
@@ -3013,11 +3063,23 @@ export class MuseumApiService {
       };
     }
 
-    // Single-object path (images, voice notes, R2-assembled videos, and single-chunk videos)
+    // Single-object path (images, voice notes, multipart-assembled videos, and single-chunk videos)
     if ((meta.totalChunks ?? 1) <= 1) {
-      // Zero-buffer streaming path (R2 native Range streaming — avoids loading large videos into Worker RAM)
+      // Zero-buffer streaming path (HF S3 / R2 native Range streaming — avoids loading large videos into Worker RAM)
       if (this.objects.getObjectStream && this.objects.headObject) {
-        const head = await this.objects.headObject(objectKey);
+        let head: { sizeBytes: number; mimeType?: string } | null = null;
+        try {
+          head = await this.objects.headObject(objectKey);
+        } catch {
+          return {
+            status: 503,
+            errorBody: {
+              ok: false,
+              code: "STORAGE_PROVIDER_UNAVAILABLE",
+              message: "Private storage provider is temporarily unavailable.",
+            },
+          };
+        }
         if (!head) {
           return {
             status: 404,
@@ -3035,10 +3097,22 @@ export class MuseumApiService {
             };
           }
           const length = parsedRange.end - parsedRange.start + 1;
-          const streamed = await this.objects.getObjectStream(objectKey, {
-            offset: parsedRange.start,
-            length,
-          });
+          let streamed: { stream: ReadableStream<Uint8Array>; mimeType: string; sizeBytes: number } | null = null;
+          try {
+            streamed = await this.objects.getObjectStream(objectKey, {
+              offset: parsedRange.start,
+              length,
+            });
+          } catch {
+            return {
+              status: 503,
+              errorBody: {
+                ok: false,
+                code: "STORAGE_PROVIDER_UNAVAILABLE",
+                message: "Private storage provider is temporarily unavailable.",
+              },
+            };
+          }
           if (!streamed) {
             return {
               status: 404,
@@ -3057,7 +3131,19 @@ export class MuseumApiService {
             },
           };
         }
-        const streamed = await this.objects.getObjectStream(objectKey);
+        let streamed: { stream: ReadableStream<Uint8Array>; mimeType: string; sizeBytes: number } | null = null;
+        try {
+          streamed = await this.objects.getObjectStream(objectKey);
+        } catch {
+          return {
+            status: 503,
+            errorBody: {
+              ok: false,
+              code: "STORAGE_PROVIDER_UNAVAILABLE",
+              message: "Private storage provider is temporarily unavailable.",
+            },
+          };
+        }
         if (!streamed) {
           return {
             status: 404,
@@ -3076,7 +3162,19 @@ export class MuseumApiService {
         };
       }
 
-      const stored = await this.objects.getObject(objectKey);
+      let stored: { bytes: Uint8Array; mimeType: string } | null = null;
+      try {
+        stored = await this.objects.getObject(objectKey);
+      } catch {
+        return {
+          status: 503,
+          errorBody: {
+            ok: false,
+            code: "STORAGE_PROVIDER_UNAVAILABLE",
+            message: "Private storage provider is temporarily unavailable.",
+          },
+        };
+      }
       if (!stored) {
         return {
           status: 404,

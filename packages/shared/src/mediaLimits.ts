@@ -25,18 +25,26 @@ export const MB_DECIMAL = 1_000_000;
 export const GB_DECIMAL = 1_000_000_000;
 
 export type MediaVariantName = "thumb" | "large" | "master" | "poster" | "video" | "voice";
-export type StorageBackendKind = "r2" | "kv" | "memory";
+export type StorageBackendKind = "hf-bucket" | "r2" | "kv" | "memory";
 
 /**
- * Exact requested project-wide shared storage target across ALL museums: 9.5 GB (9,500,000,000 bytes).
- * Hard ceiling: configuration may lower this target, never silently raise it above 9.5 GB.
+ * Requested project-wide shared storage target across ALL museums: 100 GB (100,000,000,000 bytes)
+ * when backed by Hugging Face Storage Buckets Free (100 GB free private allowance).
+ * Hard ceiling: configuration may lower this target, never silently raise it above 100 GB.
  */
-export const PROJECT_STORAGE_TARGET_BYTES = 9_500_000_000;
+export const PROJECT_STORAGE_TARGET_BYTES = 100_000_000_000;
+
+/** Official Hugging Face Free account private storage allowance: 100 GB across private repos & buckets. */
+export const HF_BUCKET_FREE_ALLOWANCE_BYTES = 100_000_000_000;
+/** Conservative HF Bucket safety headroom (5 GB) protecting shared account resources & free-tier ceiling. */
+export const HF_BUCKET_DEFAULT_SAFETY_HEADROOM_BYTES = 5_000_000_000;
 
 /** Official Cloudflare R2 always-free Standard storage allowance: 10 GB-month. */
 export const R2_FREE_ALLOWANCE_BYTES = 10_000_000_000;
 /** Default R2 safety headroom (~0.5 GB) keeping account usage below the 10 GB free ceiling. */
 export const R2_DEFAULT_SAFETY_HEADROOM_BYTES = 500_000_000;
+/** Maximum safe target on Cloudflare R2 Free (9.5 GB). */
+export const R2_MAX_SAFE_TARGET_BYTES = 9_500_000_000;
 
 /** Official Cloudflare Workers KV Free account-wide storage allowance: 1 GB. */
 export const KV_FREE_ALLOWANCE_BYTES = 1_000_000_000;
@@ -180,15 +188,25 @@ export function resolveEffectiveStoragePolicy(
   input: StorageBudgetPolicyInput,
 ): EffectiveStorageBudgetPolicy {
   const defaultFreeAllowance =
-    input.backend === "kv" ? KV_FREE_ALLOWANCE_BYTES : R2_FREE_ALLOWANCE_BYTES;
+    input.backend === "hf-bucket"
+      ? HF_BUCKET_FREE_ALLOWANCE_BYTES
+      : input.backend === "kv"
+        ? KV_FREE_ALLOWANCE_BYTES
+        : R2_FREE_ALLOWANCE_BYTES;
   const defaultHeadroom =
-    input.backend === "kv"
-      ? KV_DEFAULT_SAFETY_HEADROOM_BYTES
-      : R2_DEFAULT_SAFETY_HEADROOM_BYTES;
+    input.backend === "hf-bucket"
+      ? HF_BUCKET_DEFAULT_SAFETY_HEADROOM_BYTES
+      : input.backend === "kv"
+        ? KV_DEFAULT_SAFETY_HEADROOM_BYTES
+        : R2_DEFAULT_SAFETY_HEADROOM_BYTES;
+  const backendTargetCap =
+    input.backend === "r2" ? R2_MAX_SAFE_TARGET_BYTES : PROJECT_STORAGE_TARGET_BYTES;
+  const defaultTarget =
+    input.backend === "r2" ? R2_MAX_SAFE_TARGET_BYTES : PROJECT_STORAGE_TARGET_BYTES;
 
   const requestedTargetBytes = Math.min(
-    PROJECT_STORAGE_TARGET_BYTES,
-    clampNonNegativeInt(input.requestedTargetBytes, PROJECT_STORAGE_TARGET_BYTES),
+    backendTargetCap,
+    clampNonNegativeInt(input.requestedTargetBytes, defaultTarget),
   );
   const accountFreeAllowanceBytes = clampNonNegativeInt(
     input.accountFreeAllowanceBytes,
@@ -208,7 +226,10 @@ export function resolveEffectiveStoragePolicy(
   if (clampedByFreeTier && !clampedReason) {
     if (input.backend === "kv") {
       clampedReason =
-        "Cloudflare R2 is not enabled on this account; active free storage backend is Workers KV Free (1.0 GB free allowance minus safety headroom).";
+        "Active free storage backend is Cloudflare Workers KV Free (1.0 GB allowance minus 50 MB safety headroom). Connect Hugging Face Storage Bucket S3 credentials to unlock up to 100 GB free private storage.";
+    } else if (input.backend === "hf-bucket") {
+      clampedReason =
+        "Effective Hugging Face Storage Bucket budget reserves headroom for existing private account storage and free-tier safety within the 100 GB free allowance.";
     } else if (otherAccountUsageBytes > 0) {
       clampedReason =
         "Effective storage budget is reduced to preserve free-tier headroom alongside other account storage usage.";
