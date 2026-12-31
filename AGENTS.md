@@ -45,19 +45,19 @@ The human is the **supervisor**. You propose, they approve. Read this file at th
 
 | Area | Choice |
 |---|---|
-| Language | TypeScript everywhere (Python only inside the AI/media service) |
-| Client | Vite + React + React Three Fiber + drei, Zustand, Tailwind, Framer Motion |
-| Text on walls | troika-three-text (SDF) and/or canvas textures; must support Arabic shaping + RTL |
-| Realtime | Colyseus (Node) over WebSocket, room of max 2 players |
-| Voice / video call | LiveKit (HF Spaces cannot host WebRTC UDP media) |
-| API | Node + Fastify |
-| AI service | FastAPI (Python); open model via HF Inference Providers; JSON-schema output + rule-based fallback |
-| Media service | FastAPI + ffmpeg/Pillow (thumbnails, compression, BlurHash) |
-| Storage | Cloudflare R2 or Supabase Storage (HF free disks are ephemeral; NEVER store user media on a Space disk) |
-| Database | Supabase Postgres (or Turso/SQLite if simpler) |
-| Models/assets | glTF/GLB, KTX2 textures, meshopt/Draco; original or CC0 assets only (Quaternius, Kenney, own Blender) |
+| Language | TypeScript everywhere (Python only inside the AI/media reference services) |
+| Client | Vite + React + React Three Fiber + drei, Zustand, Tailwind, Framer Motion (served via Cloudflare Workers Static Assets inside `our-museum-api`) |
+| Text on walls | Canvas2D native HarfBuzz/CoreText/DirectWrite textures + 3D accents (Arabic shaping + RTL) |
+| Realtime | Cloudflare Workers Free + SQLite Durable Objects (`apps/realtime-edge`), max 2 players/room (Colyseus `apps/realtime` preserved as local reference) |
+| Voice / video call | LiveKit Cloud Free Build (audio-only WebRTC, minted server-side) |
+| API & Auth | Cloudflare Workers Free (`apps/api-edge`) + Better Auth (Google & GitHub OAuth only) + D1 (`apps/api` Fastify preserved as local reference) |
+| AI service | Groq `qwen/qwen3.8-27b` via `apps/api-edge` + deterministic EN/AR rule-based fallback (`apps/ai` FastAPI reference) |
+| Media service | Browser resize/compression/BlurHash + server-side binary EXIF/GPS stripping (`mediaSanitizer.ts`; `apps/media` FastAPI parity) |
+| Storage | Private Hugging Face Storage Bucket `AliiiS/our-museum-media` via server-side AWS SigV4 (never store user media on Space disks or in git) |
+| Database | Cloudflare D1 SQLite (`our-museum-db`, additive migrations `0001`, `0002`) |
+| Models/assets | glTF/GLB, Meshopt + WebP; original Blender 5.3 or CC0 assets only (`docs/CREDITS.md`) |
 | i18n | English + Arabic from day one |
-| Tests | Vitest (unit), Playwright (e2e), real-device checklist |
+| Tests | Vitest (unit/integration), Playwright (e2e), real-device checklist |
 
 Avoid hard dependencies on services that may disappear (e.g. Ready Player Me). Use original/CC0 characters.
 
@@ -104,7 +104,7 @@ Each `/apps/*` folder is deployed to its own Hugging Face Space (Spaces are git 
 - First load: under 8 MB transferred; interactive in under 6 s on 4G mid-range phone.
 - 30+ FPS on a mid-range Android (the "test phone" named in `DECISIONS.md`); 60 FPS on desktop.
 - Under 150 draw calls per frame; use instancing, merged geometry, texture atlases.
-- Texture memory budget on phones: keep GPU texture memory under ~256 MB. Stream: BlurHash -> thumbnail -> 1K when near -> unload when far.
+- Texture memory budget on phones: keep GPU texture memory under ~256 MB (tier-bounded artwork caps: 24 MB low / 64 MB medium / 128 MB high). Stream screen-space aware: BlurHash -> thumbnail (<=512 px) -> high-res wall (up to 2048 px on med/high, 1024 px on low) -> private master (<=4096 px) on Look Closer -> unload when far.
 - Max 2 videos playing at once. Videos start muted; unmute needs a user tap (iOS rule). Use `playsinline`.
 - Adaptive quality: auto-lower pixel ratio, shadows, and effects when FPS drops.
 - Realtime: send position ~10–15 Hz, interpolate on the receiver. Target round-trip under 250 ms on mobile data.
@@ -114,7 +114,7 @@ Each `/apps/*` folder is deployed to its own Hugging Face Space (Spaces are git 
 
 ## 7. UI / UX rules (updated per supervisor-authorized quiet-gallery redesign, D32)
 
-- **Concept ("A quiet private gallery"):** Warm paper neutrals (`#F7F4EE`, `#FFFFFF`, `#EFEAE2`), near-black ink (`#1D1B19`), hairline dividers (`#E2DCD2`), single oxblood accent (`#8E2F2F`) reserved for primary CTAs, links, focus rings, selected states, and progress fills. Chrome is light-theme only; dark translucent surfaces exist solely for the in-museum HUD.
+- **Concept ("A quiet private gallery"):** Warm paper neutrals (`#F7F4EE`, `#FFFFFF`, `#EFEAE2`), near-black ink (`#1D1B19`), hairline dividers (`#E2DCD2`), single oxblood accent (`#8E2F2F`) reserved for primary CTAs, links, focus rings, selected states, and progress fills. Chrome is light-theme only; dark translucent surfaces exist for the in-museum HUD, and the Shared Music panel (`--mu-*` tokens, `D45`) is always dark in both Library and Player modes.
 - **Tone & copy:** Warm, short, adult, direct sentences (max 22 words), sentence case, verb buttons, zero mascot, zero emoji in app chrome or app-generated defaults (user-authored emoji preserved in wall texts, guestbook, chat, and captions), zero exclamation marks, zero hype words ("magic", "AI-powered", "smart", "instant", "amazing", "let's"). Never show stack traces, status codes, or technical words to the user.
 - **Typography & shape:** Self-hosted OFL fonts — Fraunces + Inter (English) and Amiri + IBM Plex Sans Arabic (Arabic, Western digits `0-9`, Arabic punctuation `، ؛ ؟`). Tight radii (`6px` controls, `10px` cards/sheets/dialogs; circular only for avatars and joystick), zero pill buttons, zero gradients (except the 96px top HUD scrim), zero shadows on page cards. Signature museum placard (`Placard`) and archival mat frame (`MatFrame`) system.
 - **Mobile-first & accessibility:** Design phone-first (`min-width` CSS, logical properties only, `100dvh`/`100svh`, safe areas, `>= 44px` targets, `48px` primary CTA in thumb zone, sheets for secondary content, `prefers-reduced-motion`, `forced-colors: active`, WCAG AA verified by `scripts/check-contrast.mjs`, axe-core verified, RTL mirrored).

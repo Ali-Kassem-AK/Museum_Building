@@ -158,6 +158,38 @@ const PAIRS = [
     bg: composite(TOKENS.hudBgTouch, parseHex("#0D0C0B")),
     min: 4.5,
   },
+
+  // Section 5 Gallery Tokens — Light Mode
+  { name: "gal light: ink on wall", fg: "#17191C", bg: "#F3F4F2", min: 4.5 },
+  { name: "gal light: muted on wall", fg: "#565B63", bg: "#F3F4F2", min: 4.5 },
+  { name: "gal light: blue on wall", fg: "#2438A6", bg: "#F3F4F2", min: 4.5 },
+  { name: "gal light: ink on surface", fg: "#17191C", bg: "#FFFFFF", min: 4.5 },
+  { name: "gal light: muted on surface", fg: "#565B63", bg: "#FFFFFF", min: 4.5 },
+  { name: "gal light: blue on surface", fg: "#2438A6", bg: "#FFFFFF", min: 4.5 },
+  { name: "gal light: danger on surface", fg: "#A3231F", bg: "#FFFFFF", min: 4.5 },
+  { name: "gal light: success on surface", fg: "#1F6B45", bg: "#FFFFFF", min: 4.5 },
+  { name: "gal light: control on surface (UI 3:1)", fg: "#7C828A", bg: "#FFFFFF", min: 3.0 },
+  { name: "gal light: on-blue on blue", fg: "#FFFFFF", bg: "#2438A6", min: 4.5 },
+  { name: "gal light: on-blue on blue-hover", fg: "#FFFFFF", bg: "#1B2B82", min: 4.5 },
+  { name: "gal light: on-danger on danger", fg: "#FFFFFF", bg: "#A3231F", min: 4.5 },
+  { name: "gal light: ink on tint", fg: "#17191C", bg: "#E9ECF8", min: 4.5 },
+  { name: "gal light: blue on tint", fg: "#2438A6", bg: "#E9ECF8", min: 4.5 },
+
+  // Section 5 Gallery Tokens — Dark Mode
+  { name: "gal dark: ink on wall", fg: "#ECEEEB", bg: "#121416", min: 4.5 },
+  { name: "gal dark: muted on wall", fg: "#A9AFB6", bg: "#121416", min: 4.5 },
+  { name: "gal dark: blue on wall", fg: "#8FA0F5", bg: "#121416", min: 4.5 },
+  { name: "gal dark: ink on surface", fg: "#ECEEEB", bg: "#1B1E21", min: 4.5 },
+  { name: "gal dark: muted on surface", fg: "#A9AFB6", bg: "#1B1E21", min: 4.5 },
+  { name: "gal dark: blue on surface", fg: "#8FA0F5", bg: "#1B1E21", min: 4.5 },
+  { name: "gal dark: danger on surface", fg: "#F2918C", bg: "#1B1E21", min: 4.5 },
+  { name: "gal dark: success on surface", fg: "#7FCFA3", bg: "#1B1E21", min: 4.5 },
+  { name: "gal dark: control on surface (UI 3:1)", fg: "#6B727A", bg: "#1B1E21", min: 3.0 },
+  { name: "gal dark: on-blue on blue", fg: "#10131F", bg: "#8FA0F5", min: 4.5 },
+  { name: "gal dark: on-blue on blue-hover", fg: "#10131F", bg: "#A9B6F8", min: 4.5 },
+  { name: "gal dark: on-danger on danger", fg: "#220B0A", bg: "#F2918C", min: 4.5 },
+  { name: "gal dark: ink on tint", fg: "#ECEEEB", bg: "#232943", min: 4.5 },
+  { name: "gal dark: blue on tint", fg: "#8FA0F5", bg: "#232943", min: 4.5 },
 ];
 
 async function checkHudScreenshots(args) {

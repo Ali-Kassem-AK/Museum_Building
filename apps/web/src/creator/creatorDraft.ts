@@ -1,12 +1,17 @@
 import {
   ArtworkSchema,
   AvatarAppearanceSchema,
+  MuseumMusicSettingsSchema,
   OCCASION_TEMPLATE_IDS,
   WallTextSchema,
+  createDefaultMusicSettings,
   type AvatarAppearance,
+  type Locale,
   type LocalizedText,
+  type Museum,
   type MuseumArtwork,
   type MuseumLayout,
+  type MuseumMusicSettings,
   type MuseumSlot,
   type MuseumWallText,
   type OccasionTemplateId,
@@ -50,6 +55,20 @@ export interface CreatorVoiceNoteRecord {
   createdAt: string;
 }
 
+export interface CreatorDraftSongRecord {
+  id: string;
+  mediaId: string;
+  title: string;
+  artist: string;
+  durationSec: number;
+  sizeBytes: number;
+  mimeType: "audio/mpeg" | "audio/mp4" | "audio/aac";
+  sha256: string;
+  hasCover: boolean;
+  position: number;
+  createdAt: string;
+}
+
 /**
  * Editable artwork record stored in a local creator draft.
  * Maps 1:1 to @our-museum/shared `MuseumArtwork` when assigned to a wall slot (`slotId !== null`).
@@ -68,6 +87,18 @@ export interface CreatorArtworkRecord {
   thumbHeight: number;
   largeWidth: number;
   largeHeight: number;
+  /** Optional sanitized high-resolution master dimensions (present when source > 2048px). */
+  masterWidth?: number;
+  masterHeight?: number;
+  thumbMimeType?: string;
+  largeMimeType?: string;
+  masterMimeType?: string;
+  thumbBytes?: number;
+  largeBytes?: number;
+  masterBytes?: number;
+  hasAlpha?: boolean;
+  /** Image pipeline revision (undefined/1 = legacy 1K JPEG, 2 = Phase 12 512/2048/4096 WebP+alpha). */
+  pipelineVersion?: number;
   blurhash: string;
   dominantHex: string;
   dominantHue: number;
@@ -130,6 +161,10 @@ export interface CreatorDraft {
   aiSuggestedArrangeMode?: "date" | "color" | "story" | "shuffle";
   /** Phase 9 — Creator's customized host avatar persisted via autosave & publish. */
   hostCharacter?: AvatarAppearance;
+  /** Shared Music — Songs added before the first save, stored locally in IndexedDB. */
+  draftSongs?: CreatorDraftSongRecord[];
+  /** Shared Music — Music settings kept with the unsaved draft until first save. */
+  musicSettings?: MuseumMusicSettings;
 }
 
 export interface SizeValidationResult {
@@ -176,6 +211,8 @@ export function createInitialCreatorDraft(seed = 202640): CreatorDraft {
     wallTexts: [],
     allowGuestbook: true,
     photoAiConsent: false,
+    draftSongs: [],
+    musicSettings: createDefaultMusicSettings(),
   };
 }
 
@@ -264,6 +301,38 @@ export function sanitizeLoadedDraft(raw: unknown): CreatorDraft | null {
       if (!obj.hostCharacter || typeof obj.hostCharacter !== "object") return {};
       const parsed = AvatarAppearanceSchema.safeParse(obj.hostCharacter);
       return parsed.success ? { hostCharacter: parsed.data } : {};
+    })(),
+    draftSongs: Array.isArray(obj.draftSongs)
+      ? obj.draftSongs
+          .filter(
+            (s): s is CreatorDraftSongRecord =>
+              Boolean(
+                s &&
+                  typeof s.id === "string" &&
+                  typeof s.mediaId === "string" &&
+                  typeof s.title === "string" &&
+                  typeof s.artist === "string" &&
+                  typeof s.durationSec === "number" &&
+                  typeof s.sizeBytes === "number" &&
+                  (s.mimeType === "audio/mpeg" ||
+                    s.mimeType === "audio/mp4" ||
+                    s.mimeType === "audio/aac") &&
+                  typeof s.sha256 === "string",
+              ),
+          )
+          .map((s, idx) => ({
+            ...s,
+            hasCover: Boolean(s.hasCover),
+            position: typeof s.position === "number" ? s.position : idx,
+            createdAt: typeof s.createdAt === "string" ? s.createdAt : base.updatedAt,
+          }))
+      : [],
+    musicSettings: (() => {
+      if (!obj.musicSettings || typeof obj.musicSettings !== "object") {
+        return createDefaultMusicSettings();
+      }
+      const parsed = MuseumMusicSettingsSchema.safeParse(obj.musicSettings);
+      return parsed.success ? parsed.data : createDefaultMusicSettings();
     })(),
   };
 }
@@ -396,13 +465,41 @@ export function buildMuseumArtworksFromDraft(draft: CreatorDraft): MuseumArtwork
         variants:
           rec.kind === "image"
             ? [
-                { key: "thumb", width: Math.max(1, rec.thumbWidth), height: Math.max(1, rec.thumbHeight) },
-                { key: "large", width: Math.max(1, rec.largeWidth), height: Math.max(1, rec.largeHeight) },
+                {
+                  key: "thumb",
+                  width: Math.max(1, rec.thumbWidth),
+                  height: Math.max(1, rec.thumbHeight),
+                  ...(rec.thumbMimeType ? { mimeType: rec.thumbMimeType } : {}),
+                  ...(rec.thumbBytes && rec.thumbBytes > 0 ? { sizeBytes: Math.round(rec.thumbBytes) } : {}),
+                },
+                {
+                  key: "large",
+                  width: Math.max(1, rec.largeWidth),
+                  height: Math.max(1, rec.largeHeight),
+                  ...(rec.largeMimeType ? { mimeType: rec.largeMimeType } : {}),
+                  ...(rec.largeBytes && rec.largeBytes > 0 ? { sizeBytes: Math.round(rec.largeBytes) } : {}),
+                },
+                ...(rec.masterWidth && rec.masterHeight
+                  ? [
+                      {
+                        key: "master" as const,
+                        width: Math.max(1, rec.masterWidth),
+                        height: Math.max(1, rec.masterHeight),
+                        ...(rec.masterMimeType ? { mimeType: rec.masterMimeType } : {}),
+                        ...(rec.masterBytes && rec.masterBytes > 0 ? { sizeBytes: Math.round(rec.masterBytes) } : {}),
+                      },
+                    ]
+                  : []),
               ]
             : [
                 { key: "poster", width: Math.max(1, rec.thumbWidth), height: Math.max(1, rec.thumbHeight) },
                 { key: "video720", width: Math.max(1, rec.width), height: Math.max(1, rec.height) },
               ],
+        ...(rec.kind === "image" && rec.masterWidth && rec.masterHeight
+          ? { masterWidth: Math.max(1, rec.masterWidth), masterHeight: Math.max(1, rec.masterHeight) }
+          : {}),
+        ...(rec.hasAlpha ? { hasAlpha: true } : {}),
+        ...(rec.pipelineVersion ? { pipelineVersion: rec.pipelineVersion } : {}),
       },
       ...(rec.frameStyleId ? { frameStyleId: rec.frameStyleId } : {}),
       ...(rec.matColor ? { matColor: rec.matColor } : {}),
@@ -495,4 +592,116 @@ export function buildMuseumWallTextsFromDraft(draft: CreatorDraft): MuseumWallTe
     }
   }
   return out;
+}
+
+/**
+ * Hydrates an editable `CreatorDraft` from a saved cloud `Museum` document
+ * so the existing Creator Wizard can edit an owned museum at `/museums/:id/edit`.
+ */
+export function museumToCreatorDraft(museum: Museum, locale: Locale): CreatorDraft {
+  const inputs = museum.layout.generation.inputs;
+  const seed =
+    typeof museum.layout.generation.seed === "number" &&
+    Number.isSafeInteger(museum.layout.generation.seed)
+      ? museum.layout.generation.seed
+      : 202640;
+
+  const title =
+    (locale === "ar"
+      ? museum.meta.title.ar ?? museum.meta.title.en
+      : museum.meta.title.en ?? museum.meta.title.ar) ?? "";
+
+  const voiceNotes: Record<string, CreatorVoiceNoteRecord> = {};
+  for (const note of museum.audioNotes ?? []) {
+    voiceNotes[note.id] = {
+      id: note.id,
+      artworkId: note.artworkId,
+      mediaId: note.mediaId,
+      durationSec: note.durationSec,
+      mimeType: "audio/webm",
+      createdAt: museum.meta.updatedAt,
+    };
+  }
+
+  const artworks: CreatorArtworkRecord[] = museum.artworks.map((art, idx) => {
+    const thumbVar = art.media.variants?.find((v) => v.key === "thumb" || v.key === "poster");
+    const largeVar = art.media.variants?.find((v) => v.key === "large" || v.key === "video720");
+    const masterVar = art.media.variants?.find((v) => v.key === "master");
+    return {
+      id: art.id,
+      slotId: art.slotId,
+      mediaId: art.media.mediaId,
+      kind: art.media.kind,
+      fileName: art.caption?.en ?? art.caption?.ar ?? `exhibit-${idx + 1}`,
+      fingerprint: `remote_${art.media.mediaId}`,
+      width: art.media.width,
+      height: art.media.height,
+      thumbWidth: thumbVar?.width ?? Math.min(512, art.media.width),
+      thumbHeight: thumbVar?.height ?? Math.min(512, art.media.height),
+      largeWidth: largeVar?.width ?? art.media.width,
+      largeHeight: largeVar?.height ?? art.media.height,
+      ...(art.media.masterWidth || masterVar?.width
+        ? {
+            masterWidth: art.media.masterWidth ?? masterVar?.width,
+            masterHeight: art.media.masterHeight ?? masterVar?.height,
+          }
+        : {}),
+      ...(thumbVar?.mimeType ? { thumbMimeType: thumbVar.mimeType } : {}),
+      ...(largeVar?.mimeType ? { largeMimeType: largeVar.mimeType } : {}),
+      ...(masterVar?.mimeType ? { masterMimeType: masterVar.mimeType } : {}),
+      ...(thumbVar?.sizeBytes ? { thumbBytes: thumbVar.sizeBytes } : {}),
+      ...(largeVar?.sizeBytes ? { largeBytes: largeVar.sizeBytes } : {}),
+      ...(masterVar?.sizeBytes ? { masterBytes: masterVar.sizeBytes } : {}),
+      ...(art.media.hasAlpha ? { hasAlpha: true } : {}),
+      ...(art.media.pipelineVersion ? { pipelineVersion: art.media.pipelineVersion } : {}),
+      blurhash: art.media.blurhash ?? "",
+      dominantHex: "#D9DCD8",
+      dominantHue: 0,
+      dominantLightness: 60,
+      ...(art.media.durationSec !== undefined ? { durationSec: art.media.durationSec } : {}),
+      exifStripped: true,
+      ...(art.frameStyleId ? { frameStyleId: art.frameStyleId } : {}),
+      ...(art.matColor ? { matColor: art.matColor } : {}),
+      ...(art.caption ? { caption: art.caption } : {}),
+      ...(art.takenAt ? { takenAt: art.takenAt } : {}),
+      ...(art.isFavorite ? { isFavorite: true } : {}),
+      ...(art.audioNoteId ? { audioNoteId: art.audioNoteId } : {}),
+      order: art.order ?? idx,
+    };
+  });
+
+  const matchedOccasion = OCCASION_TEMPLATE_IDS.includes(
+    museum.meta.occasion as OccasionTemplateId,
+  )
+    ? (museum.meta.occasion as OccasionTemplateId)
+    : "custom";
+
+  return {
+    id: `edit-${museum.id}`,
+    draftVersion: CREATOR_DRAFT_SCHEMA_VERSION,
+    updatedAt: museum.meta.updatedAt,
+    currentStep: "purpose",
+    purposeText: museum.meta.purposeText ?? "",
+    title,
+    photoCountInput: String(inputs.photoCount),
+    videosEnabled: Boolean(inputs.videosEnabled),
+    videoCountInput: String(inputs.videoCount),
+    themeId: museum.theme.themeId,
+    seed,
+    artworks,
+    voiceNotes,
+    hasManualArrangement: artworks.length > 0,
+    shuffleCount: 0,
+    layout: museum.layout,
+    occasionTemplateId: matchedOccasion,
+    recipientName: museum.meta.recipientName ?? "",
+    wallTexts: museum.wallTexts ?? [],
+    allowGuestbook: museum.settings?.allowGuestbook !== false,
+    photoAiConsent: false,
+    ...(() => {
+      if (!museum.characters?.host) return {};
+      const parsed = AvatarAppearanceSchema.safeParse(museum.characters.host);
+      return parsed.success ? { hostCharacter: parsed.data } : {};
+    })(),
+  };
 }

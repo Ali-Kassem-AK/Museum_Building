@@ -202,9 +202,11 @@ export async function verifyMuseumRealtimeTicket(
  */
 export type InternalRealtimeAction =
   | "revoke_guest"
+  | "revoke_grant"
   | "close_room"
   | "guestbook_added"
-  | "guestbook_deleted";
+  | "guestbook_deleted"
+  | "music_updated";
 
 export async function signInternalRealtimeAuthHeader(
   secret: string,

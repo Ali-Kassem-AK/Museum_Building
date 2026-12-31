@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { resolvePublicAssetUrl } from "../../lib/publicAssetUrl.js";
 import type { QualityTier } from "../../walk/qualityTier.js";
 
 /**
@@ -19,21 +20,74 @@ export type GlbLodLevel = "lod0" | "lod1";
 export interface ThemeGlbLoadOptions {
   maxAnisotropy?: number;
   useLambert?: boolean;
+  maxConcurrentLoads?: number;
+  priority?: "high" | "normal";
 }
 
 export interface ThemeGlbDiagnostics {
   expectedIds: string[];
+  initialRoomExpectedIds: string[];
   loadedIds: string[];
   failedIds: string[];
   activeLod0Count: number;
   activeLod1Count: number;
+  peakConcurrency: number;
+  inFlightCount: number;
+  queuedCount: number;
+  duplicateRequests: number;
+  retryCount: number;
+  cachedTemplates: number;
 }
+
+const MAX_CACHED_GLB_TEMPLATES = 72;
+const DEFAULT_MAX_CONCURRENT_GLB_LOADS = 4;
 
 let sharedLoader: GLTFLoader | null = null;
 const templateCache = new Map<string, THREE.Group>();
 const inflightMap = new Map<string, Promise<THREE.Group>>();
 const activeRefCounts = new Map<string, number>();
 const pendingDisposeKeys = new Set<string>();
+
+let activeNetworkLoads = 0;
+let peakConcurrency = 0;
+let duplicateRequests = 0;
+let retryCount = 0;
+const highPriorityQueue: Array<() => void> = [];
+const normalPriorityQueue: Array<() => void> = [];
+
+function acquireLoadSlot(limit: number, priority: "high" | "normal" = "normal"): Promise<void> {
+  if (activeNetworkLoads < limit) {
+    activeNetworkLoads += 1;
+    if (activeNetworkLoads > peakConcurrency) peakConcurrency = activeNetworkLoads;
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    const start = () => {
+      activeNetworkLoads += 1;
+      if (activeNetworkLoads > peakConcurrency) peakConcurrency = activeNetworkLoads;
+      resolve();
+    };
+    if (priority === "high") highPriorityQueue.push(start);
+    else normalPriorityQueue.push(start);
+  });
+}
+
+function releaseLoadSlot(): void {
+  activeNetworkLoads = Math.max(0, activeNetworkLoads - 1);
+  const next = highPriorityQueue.shift() ?? normalPriorityQueue.shift();
+  if (next) next();
+}
+
+function evictExcessTemplatesLru(): void {
+  if (templateCache.size <= MAX_CACHED_GLB_TEMPLATES) return;
+  for (const [key, grp] of Array.from(templateCache.entries())) {
+    if (templateCache.size <= MAX_CACHED_GLB_TEMPLATES) break;
+    if ((activeRefCounts.get(key) ?? 0) > 0) continue;
+    disposeObjectSubtree(grp);
+    templateCache.delete(key);
+    pendingDisposeKeys.delete(key);
+  }
+}
 
 export interface AcquiredGlbAsset {
   group: THREE.Group;
@@ -45,6 +99,7 @@ const diagByTheme = new Map<
   string,
   {
     expected: Set<string>;
+    initialRoomExpected: Set<string>;
     loaded: Set<string>;
     failed: Set<string>;
     lod0Models: Set<string>;
@@ -57,6 +112,7 @@ function getDiagBucket(themeId: string) {
   if (!b) {
     b = {
       expected: new Set(),
+      initialRoomExpected: new Set(),
       loaded: new Set(),
       failed: new Set(),
       lod0Models: new Set(),
@@ -85,8 +141,7 @@ export function makeGlbCacheKey(
 }
 
 export function normalizeGlbUrl(relativePath: string): string {
-  const clean = relativePath.trim().replace(/^\/+/, "");
-  return `./${clean}`;
+  return resolvePublicAssetUrl(relativePath);
 }
 
 /**
@@ -138,9 +193,14 @@ export function getGlbRefCount(cacheKey: string): number {
   return activeRefCounts.get(cacheKey) ?? 0;
 }
 
-export function registerThemeGlbExpected(themeId: string, ids: readonly string[]): void {
+export function registerThemeGlbExpected(
+  themeId: string,
+  ids: readonly string[],
+  initialRoomIds?: readonly string[],
+): void {
   const b = getDiagBucket(themeId);
   b.expected = new Set(ids);
+  b.initialRoomExpected = new Set(initialRoomIds && initialRoomIds.length > 0 ? initialRoomIds : ids);
 }
 
 export function recordThemeGlbLodState(
@@ -159,22 +219,37 @@ export function recordThemeGlbLodState(
 }
 
 export function getThemeGlbDiagnostics(themeId: string): ThemeGlbDiagnostics {
+  const queuedCount = highPriorityQueue.length + normalPriorityQueue.length;
   const b = diagByTheme.get(themeId);
   if (!b) {
     return {
       expectedIds: [],
+      initialRoomExpectedIds: [],
       loadedIds: [],
       failedIds: [],
       activeLod0Count: 0,
       activeLod1Count: 0,
+      peakConcurrency,
+      inFlightCount: activeNetworkLoads,
+      queuedCount,
+      duplicateRequests,
+      retryCount,
+      cachedTemplates: templateCache.size,
     };
   }
   return {
     expectedIds: Array.from(b.expected).sort(),
+    initialRoomExpectedIds: Array.from(b.initialRoomExpected).sort(),
     loadedIds: Array.from(b.loaded).sort(),
     failedIds: Array.from(b.failed).sort(),
     activeLod0Count: b.lod0Models.size,
     activeLod1Count: b.lod1Models.size,
+    peakConcurrency,
+    inFlightCount: activeNetworkLoads,
+    queuedCount,
+    duplicateRequests,
+    retryCount,
+    cachedTemplates: templateCache.size,
   };
 }
 
@@ -274,6 +349,9 @@ export async function acquireThemeGlbAsset(
 
   const cached = templateCache.get(key);
   if (cached) {
+    // Refresh LRU position
+    templateCache.delete(key);
+    templateCache.set(key, cached);
     bucket.loaded.add(modelId);
     bucket.failed.delete(modelId);
     return createRefCountedHandle(key, cached);
@@ -281,30 +359,62 @@ export async function acquireThemeGlbAsset(
 
   const inflight = inflightMap.get(key);
   if (inflight) {
+    duplicateRequests += 1;
     const grp = await inflight;
     return createRefCountedHandle(key, grp);
   }
 
   const url = normalizeGlbUrl(relativePath);
-  const promise = new Promise<THREE.Group>((resolve, reject) => {
-    getLoader().load(
-      url,
-      (gltf) => {
-        const prepared = prepareLoadedTemplate(gltf.scene, options);
+  const concurrencyLimit = Math.max(
+    1,
+    options.maxConcurrentLoads ?? DEFAULT_MAX_CONCURRENT_GLB_LOADS,
+  );
+
+  const loadOnce = () =>
+    new Promise<THREE.Group>((resolve, reject) => {
+      getLoader().load(
+        url,
+        (gltf) => resolve(prepareLoadedTemplate(gltf.scene, options)),
+        undefined,
+        (err) => reject(err instanceof Error ? err : new Error(`Failed to load GLB: ${url}`)),
+      );
+    });
+
+  const promise = (async () => {
+    await acquireLoadSlot(concurrencyLimit, options.priority ?? "normal");
+    try {
+      try {
+        const prepared = await loadOnce();
         templateCache.set(key, prepared);
-        inflightMap.delete(key);
+        evictExcessTemplatesLru();
         bucket.loaded.add(modelId);
         bucket.failed.delete(modelId);
-        resolve(prepared);
-      },
-      undefined,
-      (err) => {
-        inflightMap.delete(key);
-        bucket.failed.add(modelId);
-        reject(err instanceof Error ? err : new Error(`Failed to load GLB: ${url}`));
-      },
-    );
-  });
+        return prepared;
+      } catch (firstErr) {
+        // Bounded 1-retry for transient mobile network hiccups
+        retryCount += 1;
+        await new Promise((r) => setTimeout(r, 350));
+        try {
+          const prepared = await loadOnce();
+          templateCache.set(key, prepared);
+          evictExcessTemplatesLru();
+          bucket.loaded.add(modelId);
+          bucket.failed.delete(modelId);
+          return prepared;
+        } catch (retryErr) {
+          bucket.failed.add(modelId);
+          console.warn(
+            `[glbAssetLoader] Failed to load 3D model "${modelId}" from ${url}`,
+            retryErr instanceof Error ? retryErr.message : retryErr,
+          );
+          throw firstErr;
+        }
+      }
+    } finally {
+      inflightMap.delete(key);
+      releaseLoadSlot();
+    }
+  })();
 
   inflightMap.set(key, promise);
   const result = await promise;

@@ -13,6 +13,7 @@ import {
   MicOff,
   Music,
   PhoneOff,
+  Share2,
   Smile,
 } from "lucide-react";
 import { FeedbackPreferencesSection } from "../components/FeedbackPreferencesSection.js";
@@ -72,6 +73,9 @@ export interface HudMenuSheetProps {
   onSetPtt?: (active: boolean) => void;
   onDisconnectVoice?: () => void;
   onToggleVoiceMute?: () => void;
+  onOpenMusic?: () => void;
+  onOpenShare?: () => void;
+  shareCompactFallbackOnly?: boolean;
 }
 
 const REACTION_ITEMS = [
@@ -125,6 +129,9 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
     onSetPtt,
     onDisconnectVoice,
     onToggleVoiceMute,
+    onOpenMusic,
+    onOpenShare,
+    shareCompactFallbackOnly = false,
   } = props;
 
   const partner = mpState?.partner ?? null;
@@ -140,6 +147,52 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
       testId="hud-menu-sheet"
     >
       <div className="om-hud-menu-sections">
+        {/* Shared Music — strictly the VERY FIRST item of the viewer Menu (Spec Section 2) */}
+        {onOpenMusic && (
+          <section className="om-hud-menu-section">
+            <div className="om-hud-menu-row">
+              <Button
+                variant="secondary"
+                size="md"
+                data-testid="hud-menu-music-btn"
+                leadingIcon={<Music size={20} strokeWidth={1.5} aria-hidden="true" />}
+                onClick={() => {
+                  onClose();
+                  onOpenMusic();
+                }}
+              >
+                {t(locale, "music.title")}
+              </Button>
+            </div>
+          </section>
+        )}
+
+        {/* Owner Share item (moved into Menu on compact 320px viewports per Ruling #3) */}
+        {onOpenShare && (
+          <section
+            className={
+              shareCompactFallbackOnly
+                ? "om-hud-menu-section gal-viewer-share-menu-item gal-viewer-share-menu-item--compact-fallback"
+                : "om-hud-menu-section"
+            }
+          >
+            <div className="om-hud-menu-row">
+              <Button
+                variant="secondary"
+                size="md"
+                data-testid="hud-menu-share-btn"
+                leadingIcon={<Share2 size={16} strokeWidth={1.5} aria-hidden="true" />}
+                onClick={() => {
+                  onClose();
+                  onOpenShare();
+                }}
+              >
+                {t(locale, "viewer.share")}
+              </Button>
+            </div>
+          </section>
+        )}
+
         {/* Language */}
         <section className="om-hud-menu-section">
           <p className="om-caption om-hud-menu-label">{t(locale, "walk.menuSectionLanguage")}</p>

@@ -13,9 +13,10 @@ DEFAULT_ORIGINS = [
     "http://localhost:7860",
 ]
 
-MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_VIDEO_BYTES = 24 * 1024 * 1024
 MAX_DIMENSION = 8192
+MAX_IMAGE_PIXELS = 25_000_000
 
 
 def get_allowed_origins() -> list[str]:
@@ -143,6 +144,55 @@ def parse_png_dimensions(data: bytes) -> tuple[int, int] | None:
     return (width, height)
 
 
+def strip_webp_metadata(data: bytes) -> bytes | None:
+    if len(data) < 20 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+        return None
+    kept: list[bytearray] = []
+    offset = 12
+    n = len(data)
+    while offset + 8 <= n:
+        fourcc = data[offset : offset + 4]
+        chunk_size = struct.unpack("<I", data[offset + 4 : offset + 8])[0]
+        padded = chunk_size + (chunk_size % 2)
+        if offset + 8 + padded > n:
+            return None
+        if fourcc not in (b"EXIF", b"XMP "):
+            chunk = bytearray(data[offset : offset + 8 + padded])
+            if fourcc == b"VP8X" and len(chunk) >= 12:
+                chunk[8] = chunk[8] & ~(0x04 | 0x08)
+            kept.append(chunk)
+        offset += 8 + padded
+    payload_len = 4 + sum(len(c) for c in kept)
+    out = bytearray(8 + payload_len)
+    out[:12] = data[:12]
+    struct.pack_into("<I", out, 4, payload_len)
+    cursor = 12
+    for c in kept:
+        out[cursor : cursor + len(c)] = c
+        cursor += len(c)
+    return bytes(out)
+
+
+def parse_webp_dimensions(data: bytes) -> tuple[int, int] | None:
+    if len(data) < 28 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+        return None
+    chunk = data[12:16]
+    if chunk == b"VP8X" and len(data) >= 30:
+        w = 1 + (data[24] | (data[25] << 8) | (data[26] << 16))
+        h = 1 + (data[27] | (data[28] << 8) | (data[29] << 16))
+        return (w, h)
+    if chunk == b"VP8 " and len(data) >= 30:
+        w = (data[26] | (data[27] << 8)) & 0x3FFF
+        h = (data[28] | (data[29] << 8)) & 0x3FFF
+        return (w, h)
+    if chunk == b"VP8L" and len(data) >= 25:
+        bits = struct.unpack("<I", data[21:25])[0]
+        w = (bits & 0x3FFF) + 1
+        h = ((bits >> 14) & 0x3FFF) + 1
+        return (w, h)
+    return None
+
+
 app = FastAPI(title="Our Museum Media Service", version="0.2.0", docs_url=None, redoc_url=None)
 app.add_middleware(
     CORSMiddleware,
@@ -159,6 +209,9 @@ async def add_privacy_headers(request, call_next):
     response.headers["X-Robots-Tag"] = "noindex, nofollow"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    response.headers["Cache-Control"] = "no-store"
     return response
 
 
@@ -193,12 +246,21 @@ async def sanitize_and_inspect(request: Request):
         elif mime == "image/png":
             cleaned = strip_png_metadata(raw)
             dims = parse_png_dimensions(cleaned) if cleaned else None
+        elif mime == "image/webp":
+            cleaned = strip_webp_metadata(raw)
+            dims = parse_webp_dimensions(cleaned) if cleaned else None
         else:
             cleaned = raw
             dims = None
         if not cleaned:
             raise HTTPException(status_code=400, detail="CORRUPT_MEDIA")
-        if dims and (dims[0] < 1 or dims[1] < 1 or dims[0] > MAX_DIMENSION or dims[1] > MAX_DIMENSION):
+        if dims and (
+            dims[0] < 1
+            or dims[1] < 1
+            or dims[0] > MAX_DIMENSION
+            or dims[1] > MAX_DIMENSION
+            or dims[0] * dims[1] > MAX_IMAGE_PIXELS
+        ):
             raise HTTPException(status_code=400, detail="INVALID_IMAGE_DIMENSIONS")
         return {
             "ok": True,
@@ -208,8 +270,8 @@ async def sanitize_and_inspect(request: Request):
             "sha256": hashlib.sha256(cleaned).hexdigest(),
             "width": dims[0] if dims else None,
             "height": dims[1] if dims else None,
-            "exifStripped": mime in ("image/jpeg", "image/png"),
-            "metadataSanitized": mime in ("image/jpeg", "image/png"),
+            "exifStripped": mime in ("image/jpeg", "image/png", "image/webp"),
+            "metadataSanitized": mime in ("image/jpeg", "image/png", "image/webp"),
         }
 
     if len(raw) > MAX_VIDEO_BYTES:

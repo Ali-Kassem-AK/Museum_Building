@@ -97,6 +97,8 @@ function createHarness() {
       characterBase?: "male" | "female";
       participantId?: string;
       maxPlayers?: number;
+      grantType?: "owner" | "viewer" | "share_link";
+      grantId?: string;
     },
   ) => {
     const iat = opts?.iat ?? nowMs;
@@ -108,6 +110,8 @@ function createHarness() {
       role,
       ...(opts?.participantId ? { participantId: opts.participantId } : {}),
       ...(opts?.maxPlayers ? { maxPlayers: opts.maxPlayers } : {}),
+      ...(opts?.grantType ? { grantType: opts.grantType } : {}),
+      ...(opts?.grantId ? { grantId: opts.grantId } : {}),
       displayName: opts?.displayName ?? (role === "host" ? "Ahmed" : "Sara"),
       characterBase: opts?.characterBase ?? (role === "host" ? "male" : "female"),
       spawn: role === "host" ? { x: 1, z: 1, rotY: 0 } : { x: 2, z: 1, rotY: 180 },
@@ -1070,5 +1074,99 @@ describe("Phase 6 — Authenticated Private Museum Durable Object Room", () => {
     host.sent.length = 0;
     ctrl.handleClose(guest as unknown as WebSocket, 1000, "client_leave");
     expect(host.sent.some((m) => m.type === "hold_state" && m.status === "idle" && m.reason === "disconnected")).toBe(true);
+  });
+
+  it("evicts ONLY the targeted revoked share_link or viewer grant while keeping host and other active grants connected", async () => {
+    const h = createHarness();
+    const ctrl = h.makeController();
+    const museumId = "mus_scoped_revoke";
+
+    const hostWs = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      hostWs as unknown as WebSocket,
+      JSON.stringify({
+        type: "auth",
+        ticket: await h.mintTicket(museumId, "host", {
+          participantId: "usr_owner",
+          grantType: "owner",
+          grantId: "usr_owner",
+          maxPlayers: 10,
+        }),
+      }),
+    );
+
+    const linkAWs = h.connectClient(ctrl, museumId);
+    const linkAPreRevokeTicket = await h.mintTicket(museumId, "guest", {
+      participantId: "lnk_a",
+      grantType: "share_link",
+      grantId: "shr_a",
+      maxPlayers: 10,
+    });
+    await ctrl.handleMessage(
+      linkAWs as unknown as WebSocket,
+      JSON.stringify({
+        type: "auth",
+        ticket: await h.mintTicket(museumId, "guest", {
+          participantId: "lnk_a",
+          grantType: "share_link",
+          grantId: "shr_a",
+          maxPlayers: 10,
+        }),
+      }),
+    );
+
+    const linkBWs = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      linkBWs as unknown as WebSocket,
+      JSON.stringify({
+        type: "auth",
+        ticket: await h.mintTicket(museumId, "guest", {
+          participantId: "lnk_b",
+          grantType: "share_link",
+          grantId: "shr_b",
+          maxPlayers: 10,
+        }),
+      }),
+    );
+
+    const viewerWs = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      viewerWs as unknown as WebSocket,
+      JSON.stringify({
+        type: "auth",
+        ticket: await h.mintTicket(museumId, "guest", {
+          participantId: "usr_viewer",
+          grantType: "viewer",
+          grantId: "usr_viewer",
+          maxPlayers: 10,
+        }),
+      }),
+    );
+
+    // Revoke share link A -> ONLY linkAWs closes; host, linkB, and viewer stay live!
+    const revA = ctrl.revokeGrant(museumId, "share_link", "shr_a");
+    expect(revA.evicted).toBe(true);
+    expect(revA.evictedCount).toBe(1);
+    expect(linkAWs.closed?.code).toBe(4003);
+    expect(hostWs.closed).toBeNull();
+    expect(linkBWs.closed).toBeNull();
+    expect(viewerWs.closed).toBeNull();
+
+    // Pre-revocation ticket for shr_a is rejected on late connect
+    const lateA = h.connectClient(ctrl, museumId);
+    await ctrl.handleMessage(
+      lateA as unknown as WebSocket,
+      JSON.stringify({ type: "auth", ticket: linkAPreRevokeTicket }),
+    );
+    expect(lateA.closed?.code).toBe(4003);
+    expect(lateA.sent[0]).toMatchObject({ type: "error", code: "share_revoked" });
+
+    // Remove viewer -> ONLY viewerWs closes; host and linkB stay live!
+    const revViewer = ctrl.revokeGrant(museumId, "viewer", "usr_viewer");
+    expect(revViewer.evicted).toBe(true);
+    expect(revViewer.evictedCount).toBe(1);
+    expect(viewerWs.closed?.code).toBe(4003);
+    expect(hostWs.closed).toBeNull();
+    expect(linkBWs.closed).toBeNull();
   });
 });

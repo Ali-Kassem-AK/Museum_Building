@@ -1,0 +1,2419 @@
+{
+  "timestamp": "2026-12-28T01:16:12.636Z",
+  "environment": {
+    "platform": "win32",
+    "node": "v24.14.1",
+    "browser": "Playwright Chromium (headless ANGLE SwiftShader — software WebGL, NOT hardware GPU FPS)",
+    "runsPerCell": 3
+  },
+  "staticStats": {
+    "landingJsRawKB": 180.2,
+    "landingJsGzKB": 57.8,
+    "landingCssRawKB": 62.7,
+    "landingCssGzKB": 12.1,
+    "threeBytesOnLanding": 0,
+    "enFontsKB": 113,
+    "arFontsKB": 151.6,
+    "heroPhoneAvifKB": 13.9,
+    "heroPhoneWebpKB": 16.8,
+    "landingPhoneFirstLoadKB": 199.8,
+    "creatorChunksGzKB": 49.5,
+    "threeWalkChunksGzKB": 458.1,
+    "top10Chunks": [
+      {
+        "file": "react-three-fiber.esm-DlculcWS.js",
+        "rawKB": 801.4,
+        "gzKB": 214.9
+      },
+      {
+        "file": "livekit-client.esm-DJW1eUWM.js",
+        "rawKB": 630.5,
+        "gzKB": 166.4
+      },
+      {
+        "file": "index-Cr068wGP.js",
+        "rawKB": 180.2,
+        "gzKB": 57.8
+      },
+      {
+        "file": "aiRecommendations-tN4NUzLn.js",
+        "rawKB": 158.6,
+        "gzKB": 44.7
+      },
+      {
+        "file": "WalkDemo-lEs3XPWY.js",
+        "rawKB": 135.8,
+        "gzKB": 42.2
+      },
+      {
+        "file": "exportCanvas-CJzPdwHZ.js",
+        "rawKB": 106,
+        "gzKB": 31
+      },
+      {
+        "file": "qualityTier-tXavIKRR.js",
+        "rawKB": 102,
+        "gzKB": 30.7
+      },
+      {
+        "file": "CreatorWizard-JYRbFqOi.js",
+        "rawKB": 61.9,
+        "gzKB": 19.8
+      },
+      {
+        "file": "generatedLayoutMeshData-BipiAAXn.js",
+        "rawKB": 53.9,
+        "gzKB": 19.5
+      },
+      {
+        "file": "ThemedMuseumScene-BR1vJ216.js",
+        "rawKB": 54.5,
+        "gzKB": 17
+      }
+    ],
+    "themeCount": 16,
+    "themes": [
+      {
+        "themeId": "grand-gallery",
+        "previewKB": 23.3,
+        "lod0Files": 20,
+        "lod0RawKB": 1977.9,
+        "lod0GzKB": 1578.9,
+        "lod0GeoKB": 2612.6,
+        "lod0TexKB": 819.9,
+        "lod0Images": 60,
+        "lod1Files": 20,
+        "lod1RawKB": 846.6,
+        "lod1GzKB": 688.9,
+        "lod1GeoKB": 1142,
+        "lod1TexKB": 260.3,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      },
+      {
+        "themeId": "greek-roman-marble",
+        "previewKB": 13.7,
+        "lod0Files": 21,
+        "lod0RawKB": 1991.3,
+        "lod0GzKB": 1614.5,
+        "lod0GeoKB": 2597,
+        "lod0TexKB": 833,
+        "lod0Images": 63,
+        "lod1Files": 21,
+        "lod1RawKB": 883,
+        "lod1GzKB": 720.6,
+        "lod1GeoKB": 1122.9,
+        "lod1TexKB": 295,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      },
+      {
+        "themeId": "renaissance-palazzo",
+        "previewKB": 26.3,
+        "lod0Files": 21,
+        "lod0RawKB": 2294.2,
+        "lod0GzKB": 1834.3,
+        "lod0GeoKB": 3364.8,
+        "lod0TexKB": 805.4,
+        "lod0Images": 63,
+        "lod1Files": 21,
+        "lod1RawKB": 939.7,
+        "lod1GzKB": 752.8,
+        "lod1GeoKB": 1365.3,
+        "lod1TexKB": 246.2,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      },
+      {
+        "themeId": "gothic-cathedral",
+        "previewKB": 12.6,
+        "lod0Files": 20,
+        "lod0RawKB": 1831.5,
+        "lod0GzKB": 1403.1,
+        "lod0GeoKB": 2947.8,
+        "lod0TexKB": 521.7,
+        "lod0Images": 60,
+        "lod1Files": 20,
+        "lod1RawKB": 817.4,
+        "lod1GzKB": 635.9,
+        "lod1GeoKB": 1206.6,
+        "lod1TexKB": 192.8,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      },
+      {
+        "themeId": "white-cube",
+        "previewKB": 10.3,
+        "lod0Files": 21,
+        "lod0RawKB": 1455.5,
+        "lod0GzKB": 1192.4,
+        "lod0GeoKB": 1978.7,
+        "lod0TexKB": 620.3,
+        "lod0Images": 63,
+        "lod1Files": 21,
+        "lod1RawKB": 675.1,
+        "lod1GzKB": 561.9,
+        "lod1GeoKB": 708.6,
+        "lod1TexKB": 307.9,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      },
+      {
+        "themeId": "industrial-loft",
+        "previewKB": 11.9,
+        "lod0Files": 22,
+        "lod0RawKB": 1883,
+        "lod0GzKB": 1372.4,
+        "lod0GeoKB": 3297.6,
+        "lod0TexKB": 430.9,
+        "lod0Images": 66,
+        "lod1Files": 22,
+        "lod1RawKB": 761,
+        "lod1GzKB": 574.9,
+        "lod1GeoKB": 1125.2,
+        "lod1TexKB": 173.9,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      },
+      {
+        "themeId": "art-deco",
+        "previewKB": 22.2,
+        "lod0Files": 20,
+        "lod0RawKB": 1657.3,
+        "lod0GzKB": 1314.4,
+        "lod0GeoKB": 2271,
+        "lod0TexKB": 662.2,
+        "lod0Images": 60,
+        "lod1Files": 20,
+        "lod1RawKB": 736.5,
+        "lod1GzKB": 575.8,
+        "lod1GeoKB": 964.4,
+        "lod1TexKB": 242.1,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      },
+      {
+        "themeId": "scandinavian-cozy",
+        "previewKB": 14.5,
+        "lod0Files": 20,
+        "lod0RawKB": 1700.5,
+        "lod0GzKB": 1274,
+        "lod0GeoKB": 2628,
+        "lod0TexKB": 594.4,
+        "lod0Images": 60,
+        "lod1Files": 20,
+        "lod1RawKB": 679.8,
+        "lod1GzKB": 528.5,
+        "lod1GeoKB": 833.4,
+        "lod1TexKB": 242.5,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      },
+      {
+        "themeId": "egyptian-temple",
+        "previewKB": 30.5,
+        "lod0Files": 20,
+        "lod0RawKB": 2474.8,
+        "lod0GzKB": 1928.4,
+        "lod0GeoKB": 3536.4,
+        "lod0TexKB": 926.9,
+        "lod0Images": 60,
+        "lod1Files": 20,
+        "lod1RawKB": 967.8,
+        "lod1GzKB": 765.4,
+        "lod1GeoKB": 1363.1,
+        "lod1TexKB": 268.2,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      },
+      {
+        "themeId": "islamic-geometric-courtyard",
+        "previewKB": 33.5,
+        "lod0Files": 22,
+        "lod0RawKB": 2286.4,
+        "lod0GzKB": 1667,
+        "lod0GeoKB": 3566.4,
+        "lod0TexKB": 736.5,
+        "lod0Images": 66,
+        "lod1Files": 22,
+        "lod1RawKB": 866,
+        "lod1GzKB": 688.9,
+        "lod1GeoKB": 1157.3,
+        "lod1TexKB": 262.9,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      },
+      {
+        "themeId": "japanese-zen",
+        "previewKB": 14.5,
+        "lod0Files": 22,
+        "lod0RawKB": 1534.3,
+        "lod0GzKB": 1196.9,
+        "lod0GeoKB": 2202.7,
+        "lod0TexKB": 571.9,
+        "lod0Images": 66,
+        "lod1Files": 22,
+        "lod1RawKB": 737.3,
+        "lod1GzKB": 572.2,
+        "lod1GeoKB": 952.8,
+        "lod1TexKB": 236.5,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      },
+      {
+        "themeId": "moroccan-riad",
+        "previewKB": 30.9,
+        "lod0Files": 20,
+        "lod0RawKB": 1664.4,
+        "lod0GzKB": 1191.7,
+        "lod0GeoKB": 2320,
+        "lod0TexKB": 708.9,
+        "lod0Images": 60,
+        "lod1Files": 20,
+        "lod1RawKB": 739.9,
+        "lod1GzKB": 554.6,
+        "lod1GeoKB": 994.6,
+        "lod1TexKB": 241.5,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      },
+      {
+        "themeId": "ottoman-turkish-palace",
+        "previewKB": 36.5,
+        "lod0Files": 25,
+        "lod0RawKB": 1751.5,
+        "lod0GzKB": 1230.3,
+        "lod0GeoKB": 3021,
+        "lod0TexKB": 418.5,
+        "lod0Images": 75,
+        "lod1Files": 25,
+        "lod1RawKB": 771.7,
+        "lod1GzKB": 591.8,
+        "lod1GeoKB": 1104.7,
+        "lod1TexKB": 179.2,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      },
+      {
+        "themeId": "cherry-blossom-garden",
+        "previewKB": 23.2,
+        "lod0Files": 21,
+        "lod0RawKB": 1541.9,
+        "lod0GzKB": 1242.9,
+        "lod0GeoKB": 2198.4,
+        "lod0TexKB": 581.3,
+        "lod0Images": 63,
+        "lod1Files": 21,
+        "lod1RawKB": 671.6,
+        "lod1GzKB": 541.7,
+        "lod1GeoKB": 827.9,
+        "lod1TexKB": 225.8,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      },
+      {
+        "themeId": "starry-night",
+        "previewKB": 13.7,
+        "lod0Files": 20,
+        "lod0RawKB": 1741.4,
+        "lod0GzKB": 1333.7,
+        "lod0GeoKB": 2651.4,
+        "lod0TexKB": 563.6,
+        "lod0Images": 60,
+        "lod1Files": 20,
+        "lod1RawKB": 723.7,
+        "lod1GzKB": 588.1,
+        "lod1GeoKB": 964.3,
+        "lod1TexKB": 216.4,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      },
+      {
+        "themeId": "cozy-cottage",
+        "previewKB": 11.3,
+        "lod0Files": 20,
+        "lod0RawKB": 1774.6,
+        "lod0GzKB": 1355.8,
+        "lod0GeoKB": 2406.6,
+        "lod0TexKB": 751.8,
+        "lod0Images": 60,
+        "lod1Files": 20,
+        "lod1RawKB": 748.2,
+        "lod1GzKB": 582.7,
+        "lod1GeoKB": 949.3,
+        "lod1TexKB": 252.1,
+        "extensions": [
+          "EXT_meshopt_compression",
+          "EXT_texture_webp",
+          "KHR_mesh_quantization",
+          "KHR_texture_transform"
+        ]
+      }
+    ]
+  },
+  "runtime": {
+    "small_12": {
+      "low": {
+        "runs": [
+          {
+            "first3dFrameMs": 654,
+            "themeLoadMs": 660,
+            "visibleArtworkMs": 668,
+            "roomReadyMs": 1757,
+            "roomTransitionMs": 61.4,
+            "drawCalls": 63,
+            "triangles": 94912,
+            "textures": 24,
+            "geometries": 32,
+            "avgFps": 36.5,
+            "onePercentLowFps": 4.2,
+            "avgFrameMs": 27.42,
+            "p95Ms": 166.7,
+            "maxMs": 236.9,
+            "dropped33": 5,
+            "spikes50": 3,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 181,
+            "heapBeforeMB": 19.83,
+            "heapDuringMB": 22,
+            "heapAfterMB": 25.66,
+            "effectiveTier": "low",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 54,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          },
+          {
+            "first3dFrameMs": 433,
+            "themeLoadMs": 440,
+            "visibleArtworkMs": 448,
+            "roomReadyMs": 1258,
+            "roomTransitionMs": 61.1,
+            "drawCalls": 63,
+            "triangles": 94912,
+            "textures": 24,
+            "geometries": 32,
+            "avgFps": 49.4,
+            "onePercentLowFps": 6,
+            "avgFrameMs": 20.23,
+            "p95Ms": 16.8,
+            "maxMs": 166.7,
+            "dropped33": 2,
+            "spikes50": 2,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 147,
+            "heapBeforeMB": 18.79,
+            "heapDuringMB": 24.72,
+            "heapAfterMB": 21.31,
+            "effectiveTier": "low",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 54,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          },
+          {
+            "first3dFrameMs": 442,
+            "themeLoadMs": 448,
+            "visibleArtworkMs": 458,
+            "roomReadyMs": 1229,
+            "roomTransitionMs": 60.5,
+            "drawCalls": 63,
+            "triangles": 94912,
+            "textures": 24,
+            "geometries": 32,
+            "avgFps": 48.8,
+            "onePercentLowFps": 6,
+            "avgFrameMs": 20.51,
+            "p95Ms": 16.8,
+            "maxMs": 166.7,
+            "dropped33": 2,
+            "spikes50": 2,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 155,
+            "heapBeforeMB": 20.14,
+            "heapDuringMB": 25.22,
+            "heapAfterMB": 22.07,
+            "effectiveTier": "low",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 54,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          }
+        ],
+        "summary": {
+          "first3dFrameMs": {
+            "median": 442,
+            "min": 433,
+            "max": 654,
+            "samples": [
+              433,
+              442,
+              654
+            ]
+          },
+          "themeLoadMs": {
+            "median": 448,
+            "min": 440,
+            "max": 660,
+            "samples": [
+              440,
+              448,
+              660
+            ]
+          },
+          "visibleArtworkMs": {
+            "median": 458,
+            "min": 448,
+            "max": 668,
+            "samples": [
+              448,
+              458,
+              668
+            ]
+          },
+          "roomReadyMs": {
+            "median": 1258,
+            "min": 1229,
+            "max": 1757,
+            "samples": [
+              1229,
+              1258,
+              1757
+            ]
+          },
+          "roomTransitionMs": {
+            "median": 61.1,
+            "min": 60.5,
+            "max": 61.4,
+            "samples": [
+              60.5,
+              61.1,
+              61.4
+            ]
+          },
+          "drawCalls": {
+            "median": 63,
+            "min": 63,
+            "max": 63,
+            "samples": [
+              63,
+              63,
+              63
+            ]
+          },
+          "triangles": {
+            "median": 94912,
+            "min": 94912,
+            "max": 94912,
+            "samples": [
+              94912,
+              94912,
+              94912
+            ]
+          },
+          "textures": {
+            "median": 24,
+            "min": 24,
+            "max": 24,
+            "samples": [
+              24,
+              24,
+              24
+            ]
+          },
+          "geometries": {
+            "median": 32,
+            "min": 32,
+            "max": 32,
+            "samples": [
+              32,
+              32,
+              32
+            ]
+          },
+          "avgFps": {
+            "median": 48.8,
+            "min": 36.5,
+            "max": 49.4,
+            "samples": [
+              36.5,
+              48.8,
+              49.4
+            ]
+          },
+          "onePercentLowFps": {
+            "median": 6,
+            "min": 4.2,
+            "max": 6,
+            "samples": [
+              4.2,
+              6,
+              6
+            ]
+          },
+          "avgFrameMs": {
+            "median": 20.51,
+            "min": 20.23,
+            "max": 27.42,
+            "samples": [
+              20.23,
+              20.51,
+              27.42
+            ]
+          },
+          "p95Ms": {
+            "median": 16.8,
+            "min": 16.8,
+            "max": 166.7,
+            "samples": [
+              16.8,
+              16.8,
+              166.7
+            ]
+          },
+          "maxMs": {
+            "median": 166.7,
+            "min": 166.7,
+            "max": 236.9,
+            "samples": [
+              166.7,
+              166.7,
+              236.9
+            ]
+          },
+          "dropped33": {
+            "median": 2,
+            "min": 2,
+            "max": 5,
+            "samples": [
+              2,
+              2,
+              5
+            ]
+          },
+          "spikes50": {
+            "median": 2,
+            "min": 2,
+            "max": 3,
+            "samples": [
+              2,
+              2,
+              3
+            ]
+          },
+          "longTaskCount": {
+            "median": 1,
+            "min": 1,
+            "max": 1,
+            "samples": [
+              1,
+              1,
+              1
+            ]
+          },
+          "maxLongTaskMs": {
+            "median": 155,
+            "min": 147,
+            "max": 181,
+            "samples": [
+              147,
+              155,
+              181
+            ]
+          },
+          "heapBeforeMB": {
+            "median": 19.83,
+            "min": 18.79,
+            "max": 20.14,
+            "samples": [
+              18.79,
+              19.83,
+              20.14
+            ]
+          },
+          "heapDuringMB": {
+            "median": 24.72,
+            "min": 22,
+            "max": 25.22,
+            "samples": [
+              22,
+              24.72,
+              25.22
+            ]
+          },
+          "heapAfterMB": {
+            "median": 22.07,
+            "min": 21.31,
+            "max": 25.66,
+            "samples": [
+              21.31,
+              22.07,
+              25.66
+            ]
+          }
+        },
+        "glbFailedTotal": 0,
+        "consoleErrorsTotal": 0,
+        "stability360AllPass": true
+      },
+      "medium": {
+        "runs": [
+          {
+            "first3dFrameMs": 712,
+            "themeLoadMs": 719,
+            "visibleArtworkMs": 723,
+            "roomReadyMs": 1691,
+            "roomTransitionMs": 61.3,
+            "drawCalls": 63,
+            "triangles": 94912,
+            "textures": 58,
+            "geometries": 32,
+            "avgFps": 30.1,
+            "onePercentLowFps": 1.6,
+            "avgFrameMs": 33.28,
+            "p95Ms": 66.6,
+            "maxMs": 633.3,
+            "dropped33": 4,
+            "spikes50": 3,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 633,
+            "heapBeforeMB": 21.67,
+            "heapDuringMB": 19.18,
+            "heapAfterMB": 17.74,
+            "effectiveTier": "medium",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 54,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          },
+          {
+            "first3dFrameMs": 627,
+            "themeLoadMs": 636,
+            "visibleArtworkMs": 642,
+            "roomReadyMs": 1568,
+            "roomTransitionMs": 60.5,
+            "drawCalls": 63,
+            "triangles": 94912,
+            "textures": 58,
+            "geometries": 32,
+            "avgFps": 37,
+            "onePercentLowFps": 2.1,
+            "avgFrameMs": 27.02,
+            "p95Ms": 16.7,
+            "maxMs": 483.3,
+            "dropped33": 2,
+            "spikes50": 2,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 486,
+            "heapBeforeMB": 19.62,
+            "heapDuringMB": 21.74,
+            "heapAfterMB": 19.85,
+            "effectiveTier": "medium",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 54,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          },
+          {
+            "first3dFrameMs": 603,
+            "themeLoadMs": 611,
+            "visibleArtworkMs": 618,
+            "roomReadyMs": 1529,
+            "roomTransitionMs": 61.2,
+            "drawCalls": 63,
+            "triangles": 94912,
+            "textures": 58,
+            "geometries": 32,
+            "avgFps": 37.3,
+            "onePercentLowFps": 2.1,
+            "avgFrameMs": 26.82,
+            "p95Ms": 16.8,
+            "maxMs": 483.3,
+            "dropped33": 2,
+            "spikes50": 2,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 490,
+            "heapBeforeMB": 21.66,
+            "heapDuringMB": 21.66,
+            "heapAfterMB": 19.67,
+            "effectiveTier": "medium",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 54,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          }
+        ],
+        "summary": {
+          "first3dFrameMs": {
+            "median": 627,
+            "min": 603,
+            "max": 712,
+            "samples": [
+              603,
+              627,
+              712
+            ]
+          },
+          "themeLoadMs": {
+            "median": 636,
+            "min": 611,
+            "max": 719,
+            "samples": [
+              611,
+              636,
+              719
+            ]
+          },
+          "visibleArtworkMs": {
+            "median": 642,
+            "min": 618,
+            "max": 723,
+            "samples": [
+              618,
+              642,
+              723
+            ]
+          },
+          "roomReadyMs": {
+            "median": 1568,
+            "min": 1529,
+            "max": 1691,
+            "samples": [
+              1529,
+              1568,
+              1691
+            ]
+          },
+          "roomTransitionMs": {
+            "median": 61.2,
+            "min": 60.5,
+            "max": 61.3,
+            "samples": [
+              60.5,
+              61.2,
+              61.3
+            ]
+          },
+          "drawCalls": {
+            "median": 63,
+            "min": 63,
+            "max": 63,
+            "samples": [
+              63,
+              63,
+              63
+            ]
+          },
+          "triangles": {
+            "median": 94912,
+            "min": 94912,
+            "max": 94912,
+            "samples": [
+              94912,
+              94912,
+              94912
+            ]
+          },
+          "textures": {
+            "median": 58,
+            "min": 58,
+            "max": 58,
+            "samples": [
+              58,
+              58,
+              58
+            ]
+          },
+          "geometries": {
+            "median": 32,
+            "min": 32,
+            "max": 32,
+            "samples": [
+              32,
+              32,
+              32
+            ]
+          },
+          "avgFps": {
+            "median": 37,
+            "min": 30.1,
+            "max": 37.3,
+            "samples": [
+              30.1,
+              37,
+              37.3
+            ]
+          },
+          "onePercentLowFps": {
+            "median": 2.1,
+            "min": 1.6,
+            "max": 2.1,
+            "samples": [
+              1.6,
+              2.1,
+              2.1
+            ]
+          },
+          "avgFrameMs": {
+            "median": 27.02,
+            "min": 26.82,
+            "max": 33.28,
+            "samples": [
+              26.82,
+              27.02,
+              33.28
+            ]
+          },
+          "p95Ms": {
+            "median": 16.8,
+            "min": 16.7,
+            "max": 66.6,
+            "samples": [
+              16.7,
+              16.8,
+              66.6
+            ]
+          },
+          "maxMs": {
+            "median": 483.3,
+            "min": 483.3,
+            "max": 633.3,
+            "samples": [
+              483.3,
+              483.3,
+              633.3
+            ]
+          },
+          "dropped33": {
+            "median": 2,
+            "min": 2,
+            "max": 4,
+            "samples": [
+              2,
+              2,
+              4
+            ]
+          },
+          "spikes50": {
+            "median": 2,
+            "min": 2,
+            "max": 3,
+            "samples": [
+              2,
+              2,
+              3
+            ]
+          },
+          "longTaskCount": {
+            "median": 1,
+            "min": 1,
+            "max": 1,
+            "samples": [
+              1,
+              1,
+              1
+            ]
+          },
+          "maxLongTaskMs": {
+            "median": 490,
+            "min": 486,
+            "max": 633,
+            "samples": [
+              486,
+              490,
+              633
+            ]
+          },
+          "heapBeforeMB": {
+            "median": 21.66,
+            "min": 19.62,
+            "max": 21.67,
+            "samples": [
+              19.62,
+              21.66,
+              21.67
+            ]
+          },
+          "heapDuringMB": {
+            "median": 21.66,
+            "min": 19.18,
+            "max": 21.74,
+            "samples": [
+              19.18,
+              21.66,
+              21.74
+            ]
+          },
+          "heapAfterMB": {
+            "median": 19.67,
+            "min": 17.74,
+            "max": 19.85,
+            "samples": [
+              17.74,
+              19.67,
+              19.85
+            ]
+          }
+        },
+        "glbFailedTotal": 0,
+        "consoleErrorsTotal": 0,
+        "stability360AllPass": true
+      },
+      "high": {
+        "runs": [
+          {
+            "first3dFrameMs": 899,
+            "themeLoadMs": 911,
+            "visibleArtworkMs": 915,
+            "roomReadyMs": 2780,
+            "roomTransitionMs": 61.2,
+            "drawCalls": 105,
+            "triangles": 233220,
+            "textures": 76,
+            "geometries": 55,
+            "avgFps": 5.1,
+            "onePercentLowFps": 0.2,
+            "avgFrameMs": 194.68,
+            "p95Ms": 283.2,
+            "maxMs": 5166.4,
+            "dropped33": 17,
+            "spikes50": 4,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 5178,
+            "heapBeforeMB": 28.03,
+            "heapDuringMB": 22.58,
+            "heapAfterMB": 24.07,
+            "effectiveTier": "high",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 59,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          },
+          {
+            "first3dFrameMs": 746,
+            "themeLoadMs": 755,
+            "visibleArtworkMs": 764,
+            "roomReadyMs": 2210,
+            "roomTransitionMs": 61.1,
+            "drawCalls": 105,
+            "triangles": 233220,
+            "textures": 76,
+            "geometries": 55,
+            "avgFps": 40.3,
+            "onePercentLowFps": 1.5,
+            "avgFrameMs": 24.83,
+            "p95Ms": 16.8,
+            "maxMs": 666.7,
+            "dropped33": 1,
+            "spikes50": 1,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 676,
+            "heapBeforeMB": 25.27,
+            "heapDuringMB": 29.01,
+            "heapAfterMB": 32.04,
+            "effectiveTier": "high",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 59,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          },
+          {
+            "first3dFrameMs": 2675,
+            "themeLoadMs": 2677,
+            "visibleArtworkMs": 2709,
+            "roomReadyMs": 4171,
+            "roomTransitionMs": 61.2,
+            "drawCalls": 103,
+            "triangles": 231564,
+            "textures": 76,
+            "geometries": 55,
+            "avgFps": 3.1,
+            "onePercentLowFps": 0.1,
+            "avgFrameMs": 320.83,
+            "p95Ms": 216.6,
+            "maxMs": 10616.3,
+            "dropped33": 15,
+            "spikes50": 2,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 10621,
+            "heapBeforeMB": 24.44,
+            "heapDuringMB": 19.59,
+            "heapAfterMB": 20.54,
+            "effectiveTier": "high",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 59,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          }
+        ],
+        "summary": {
+          "first3dFrameMs": {
+            "median": 899,
+            "min": 746,
+            "max": 2675,
+            "samples": [
+              746,
+              899,
+              2675
+            ]
+          },
+          "themeLoadMs": {
+            "median": 911,
+            "min": 755,
+            "max": 2677,
+            "samples": [
+              755,
+              911,
+              2677
+            ]
+          },
+          "visibleArtworkMs": {
+            "median": 915,
+            "min": 764,
+            "max": 2709,
+            "samples": [
+              764,
+              915,
+              2709
+            ]
+          },
+          "roomReadyMs": {
+            "median": 2780,
+            "min": 2210,
+            "max": 4171,
+            "samples": [
+              2210,
+              2780,
+              4171
+            ]
+          },
+          "roomTransitionMs": {
+            "median": 61.2,
+            "min": 61.1,
+            "max": 61.2,
+            "samples": [
+              61.1,
+              61.2,
+              61.2
+            ]
+          },
+          "drawCalls": {
+            "median": 105,
+            "min": 103,
+            "max": 105,
+            "samples": [
+              103,
+              105,
+              105
+            ]
+          },
+          "triangles": {
+            "median": 233220,
+            "min": 231564,
+            "max": 233220,
+            "samples": [
+              231564,
+              233220,
+              233220
+            ]
+          },
+          "textures": {
+            "median": 76,
+            "min": 76,
+            "max": 76,
+            "samples": [
+              76,
+              76,
+              76
+            ]
+          },
+          "geometries": {
+            "median": 55,
+            "min": 55,
+            "max": 55,
+            "samples": [
+              55,
+              55,
+              55
+            ]
+          },
+          "avgFps": {
+            "median": 5.1,
+            "min": 3.1,
+            "max": 40.3,
+            "samples": [
+              3.1,
+              5.1,
+              40.3
+            ]
+          },
+          "onePercentLowFps": {
+            "median": 0.2,
+            "min": 0.1,
+            "max": 1.5,
+            "samples": [
+              0.1,
+              0.2,
+              1.5
+            ]
+          },
+          "avgFrameMs": {
+            "median": 194.68,
+            "min": 24.83,
+            "max": 320.83,
+            "samples": [
+              24.83,
+              194.68,
+              320.83
+            ]
+          },
+          "p95Ms": {
+            "median": 216.6,
+            "min": 16.8,
+            "max": 283.2,
+            "samples": [
+              16.8,
+              216.6,
+              283.2
+            ]
+          },
+          "maxMs": {
+            "median": 5166.4,
+            "min": 666.7,
+            "max": 10616.3,
+            "samples": [
+              666.7,
+              5166.4,
+              10616.3
+            ]
+          },
+          "dropped33": {
+            "median": 15,
+            "min": 1,
+            "max": 17,
+            "samples": [
+              1,
+              15,
+              17
+            ]
+          },
+          "spikes50": {
+            "median": 2,
+            "min": 1,
+            "max": 4,
+            "samples": [
+              1,
+              2,
+              4
+            ]
+          },
+          "longTaskCount": {
+            "median": 1,
+            "min": 1,
+            "max": 1,
+            "samples": [
+              1,
+              1,
+              1
+            ]
+          },
+          "maxLongTaskMs": {
+            "median": 5178,
+            "min": 676,
+            "max": 10621,
+            "samples": [
+              676,
+              5178,
+              10621
+            ]
+          },
+          "heapBeforeMB": {
+            "median": 25.27,
+            "min": 24.44,
+            "max": 28.03,
+            "samples": [
+              24.44,
+              25.27,
+              28.03
+            ]
+          },
+          "heapDuringMB": {
+            "median": 22.58,
+            "min": 19.59,
+            "max": 29.01,
+            "samples": [
+              19.59,
+              22.58,
+              29.01
+            ]
+          },
+          "heapAfterMB": {
+            "median": 24.07,
+            "min": 20.54,
+            "max": 32.04,
+            "samples": [
+              20.54,
+              24.07,
+              32.04
+            ]
+          }
+        },
+        "glbFailedTotal": 0,
+        "consoleErrorsTotal": 0,
+        "stability360AllPass": true
+      }
+    },
+    "large_120": {
+      "low": {
+        "runs": [
+          {
+            "first3dFrameMs": 1478,
+            "themeLoadMs": 1483,
+            "visibleArtworkMs": 1485,
+            "roomReadyMs": 1487,
+            "roomTransitionMs": 61.8,
+            "drawCalls": 78,
+            "triangles": 113819,
+            "textures": 27,
+            "geometries": 40,
+            "avgFps": 45.6,
+            "onePercentLowFps": 4,
+            "avgFrameMs": 21.95,
+            "p95Ms": 16.8,
+            "maxMs": 250,
+            "dropped33": 2,
+            "spikes50": 2,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 257,
+            "heapBeforeMB": 22.15,
+            "heapDuringMB": 18.95,
+            "heapAfterMB": 22.09,
+            "effectiveTier": "low",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 62,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          },
+          {
+            "first3dFrameMs": 464,
+            "themeLoadMs": 471,
+            "visibleArtworkMs": 479,
+            "roomReadyMs": 1251,
+            "roomTransitionMs": 61.3,
+            "drawCalls": 78,
+            "triangles": 113819,
+            "textures": 27,
+            "geometries": 40,
+            "avgFps": 47,
+            "onePercentLowFps": 5,
+            "avgFrameMs": 21.28,
+            "p95Ms": 16.8,
+            "maxMs": 200,
+            "dropped33": 3,
+            "spikes50": 2,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 142,
+            "heapBeforeMB": 23.7,
+            "heapDuringMB": 26.48,
+            "heapAfterMB": 22.89,
+            "effectiveTier": "low",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 62,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          },
+          {
+            "first3dFrameMs": 489,
+            "themeLoadMs": 496,
+            "visibleArtworkMs": 502,
+            "roomReadyMs": 1307,
+            "roomTransitionMs": 61.9,
+            "drawCalls": 78,
+            "triangles": 113819,
+            "textures": 27,
+            "geometries": 40,
+            "avgFps": 46.5,
+            "onePercentLowFps": 5.5,
+            "avgFrameMs": 21.51,
+            "p95Ms": 33.3,
+            "maxMs": 183.3,
+            "dropped33": 4,
+            "spikes50": 2,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 150,
+            "heapBeforeMB": 24.75,
+            "heapDuringMB": 27.02,
+            "heapAfterMB": 23.02,
+            "effectiveTier": "low",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 62,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          }
+        ],
+        "summary": {
+          "first3dFrameMs": {
+            "median": 489,
+            "min": 464,
+            "max": 1478,
+            "samples": [
+              464,
+              489,
+              1478
+            ]
+          },
+          "themeLoadMs": {
+            "median": 496,
+            "min": 471,
+            "max": 1483,
+            "samples": [
+              471,
+              496,
+              1483
+            ]
+          },
+          "visibleArtworkMs": {
+            "median": 502,
+            "min": 479,
+            "max": 1485,
+            "samples": [
+              479,
+              502,
+              1485
+            ]
+          },
+          "roomReadyMs": {
+            "median": 1307,
+            "min": 1251,
+            "max": 1487,
+            "samples": [
+              1251,
+              1307,
+              1487
+            ]
+          },
+          "roomTransitionMs": {
+            "median": 61.8,
+            "min": 61.3,
+            "max": 61.9,
+            "samples": [
+              61.3,
+              61.8,
+              61.9
+            ]
+          },
+          "drawCalls": {
+            "median": 78,
+            "min": 78,
+            "max": 78,
+            "samples": [
+              78,
+              78,
+              78
+            ]
+          },
+          "triangles": {
+            "median": 113819,
+            "min": 113819,
+            "max": 113819,
+            "samples": [
+              113819,
+              113819,
+              113819
+            ]
+          },
+          "textures": {
+            "median": 27,
+            "min": 27,
+            "max": 27,
+            "samples": [
+              27,
+              27,
+              27
+            ]
+          },
+          "geometries": {
+            "median": 40,
+            "min": 40,
+            "max": 40,
+            "samples": [
+              40,
+              40,
+              40
+            ]
+          },
+          "avgFps": {
+            "median": 46.5,
+            "min": 45.6,
+            "max": 47,
+            "samples": [
+              45.6,
+              46.5,
+              47
+            ]
+          },
+          "onePercentLowFps": {
+            "median": 5,
+            "min": 4,
+            "max": 5.5,
+            "samples": [
+              4,
+              5,
+              5.5
+            ]
+          },
+          "avgFrameMs": {
+            "median": 21.51,
+            "min": 21.28,
+            "max": 21.95,
+            "samples": [
+              21.28,
+              21.51,
+              21.95
+            ]
+          },
+          "p95Ms": {
+            "median": 16.8,
+            "min": 16.8,
+            "max": 33.3,
+            "samples": [
+              16.8,
+              16.8,
+              33.3
+            ]
+          },
+          "maxMs": {
+            "median": 200,
+            "min": 183.3,
+            "max": 250,
+            "samples": [
+              183.3,
+              200,
+              250
+            ]
+          },
+          "dropped33": {
+            "median": 3,
+            "min": 2,
+            "max": 4,
+            "samples": [
+              2,
+              3,
+              4
+            ]
+          },
+          "spikes50": {
+            "median": 2,
+            "min": 2,
+            "max": 2,
+            "samples": [
+              2,
+              2,
+              2
+            ]
+          },
+          "longTaskCount": {
+            "median": 1,
+            "min": 1,
+            "max": 1,
+            "samples": [
+              1,
+              1,
+              1
+            ]
+          },
+          "maxLongTaskMs": {
+            "median": 150,
+            "min": 142,
+            "max": 257,
+            "samples": [
+              142,
+              150,
+              257
+            ]
+          },
+          "heapBeforeMB": {
+            "median": 23.7,
+            "min": 22.15,
+            "max": 24.75,
+            "samples": [
+              22.15,
+              23.7,
+              24.75
+            ]
+          },
+          "heapDuringMB": {
+            "median": 26.48,
+            "min": 18.95,
+            "max": 27.02,
+            "samples": [
+              18.95,
+              26.48,
+              27.02
+            ]
+          },
+          "heapAfterMB": {
+            "median": 22.89,
+            "min": 22.09,
+            "max": 23.02,
+            "samples": [
+              22.09,
+              22.89,
+              23.02
+            ]
+          }
+        },
+        "glbFailedTotal": 0,
+        "consoleErrorsTotal": 0,
+        "stability360AllPass": true
+      },
+      "medium": {
+        "runs": [
+          {
+            "first3dFrameMs": 614,
+            "themeLoadMs": 622,
+            "visibleArtworkMs": 632,
+            "roomReadyMs": 1557,
+            "roomTransitionMs": 60.6,
+            "drawCalls": 78,
+            "triangles": 113819,
+            "textures": 67,
+            "geometries": 40,
+            "avgFps": 27.7,
+            "onePercentLowFps": 1.8,
+            "avgFrameMs": 36.08,
+            "p95Ms": 83.4,
+            "maxMs": 550,
+            "dropped33": 9,
+            "spikes50": 3,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 546,
+            "heapBeforeMB": 20.39,
+            "heapDuringMB": 20.11,
+            "heapAfterMB": 23.4,
+            "effectiveTier": "medium",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 62,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          },
+          {
+            "first3dFrameMs": 610,
+            "themeLoadMs": 618,
+            "visibleArtworkMs": 627,
+            "roomReadyMs": 1555,
+            "roomTransitionMs": 61.4,
+            "drawCalls": 78,
+            "triangles": 113819,
+            "textures": 67,
+            "geometries": 40,
+            "avgFps": 30.3,
+            "onePercentLowFps": 2.4,
+            "avgFrameMs": 33.04,
+            "p95Ms": 149.9,
+            "maxMs": 416.7,
+            "dropped33": 6,
+            "spikes50": 3,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 417,
+            "heapBeforeMB": 20.28,
+            "heapDuringMB": 20.17,
+            "heapAfterMB": 23.62,
+            "effectiveTier": "medium",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 62,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          },
+          {
+            "first3dFrameMs": 633,
+            "themeLoadMs": 641,
+            "visibleArtworkMs": 650,
+            "roomReadyMs": 1582,
+            "roomTransitionMs": 61.3,
+            "drawCalls": 78,
+            "triangles": 113819,
+            "textures": 67,
+            "geometries": 40,
+            "avgFps": 26.8,
+            "onePercentLowFps": 1.6,
+            "avgFrameMs": 37.28,
+            "p95Ms": 50,
+            "maxMs": 633.3,
+            "dropped33": 5,
+            "spikes50": 2,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 634,
+            "heapBeforeMB": 20.29,
+            "heapDuringMB": 20.05,
+            "heapAfterMB": 23.54,
+            "effectiveTier": "medium",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 62,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          }
+        ],
+        "summary": {
+          "first3dFrameMs": {
+            "median": 614,
+            "min": 610,
+            "max": 633,
+            "samples": [
+              610,
+              614,
+              633
+            ]
+          },
+          "themeLoadMs": {
+            "median": 622,
+            "min": 618,
+            "max": 641,
+            "samples": [
+              618,
+              622,
+              641
+            ]
+          },
+          "visibleArtworkMs": {
+            "median": 632,
+            "min": 627,
+            "max": 650,
+            "samples": [
+              627,
+              632,
+              650
+            ]
+          },
+          "roomReadyMs": {
+            "median": 1557,
+            "min": 1555,
+            "max": 1582,
+            "samples": [
+              1555,
+              1557,
+              1582
+            ]
+          },
+          "roomTransitionMs": {
+            "median": 61.3,
+            "min": 60.6,
+            "max": 61.4,
+            "samples": [
+              60.6,
+              61.3,
+              61.4
+            ]
+          },
+          "drawCalls": {
+            "median": 78,
+            "min": 78,
+            "max": 78,
+            "samples": [
+              78,
+              78,
+              78
+            ]
+          },
+          "triangles": {
+            "median": 113819,
+            "min": 113819,
+            "max": 113819,
+            "samples": [
+              113819,
+              113819,
+              113819
+            ]
+          },
+          "textures": {
+            "median": 67,
+            "min": 67,
+            "max": 67,
+            "samples": [
+              67,
+              67,
+              67
+            ]
+          },
+          "geometries": {
+            "median": 40,
+            "min": 40,
+            "max": 40,
+            "samples": [
+              40,
+              40,
+              40
+            ]
+          },
+          "avgFps": {
+            "median": 27.7,
+            "min": 26.8,
+            "max": 30.3,
+            "samples": [
+              26.8,
+              27.7,
+              30.3
+            ]
+          },
+          "onePercentLowFps": {
+            "median": 1.8,
+            "min": 1.6,
+            "max": 2.4,
+            "samples": [
+              1.6,
+              1.8,
+              2.4
+            ]
+          },
+          "avgFrameMs": {
+            "median": 36.08,
+            "min": 33.04,
+            "max": 37.28,
+            "samples": [
+              33.04,
+              36.08,
+              37.28
+            ]
+          },
+          "p95Ms": {
+            "median": 83.4,
+            "min": 50,
+            "max": 149.9,
+            "samples": [
+              50,
+              83.4,
+              149.9
+            ]
+          },
+          "maxMs": {
+            "median": 550,
+            "min": 416.7,
+            "max": 633.3,
+            "samples": [
+              416.7,
+              550,
+              633.3
+            ]
+          },
+          "dropped33": {
+            "median": 6,
+            "min": 5,
+            "max": 9,
+            "samples": [
+              5,
+              6,
+              9
+            ]
+          },
+          "spikes50": {
+            "median": 3,
+            "min": 2,
+            "max": 3,
+            "samples": [
+              2,
+              3,
+              3
+            ]
+          },
+          "longTaskCount": {
+            "median": 1,
+            "min": 1,
+            "max": 1,
+            "samples": [
+              1,
+              1,
+              1
+            ]
+          },
+          "maxLongTaskMs": {
+            "median": 546,
+            "min": 417,
+            "max": 634,
+            "samples": [
+              417,
+              546,
+              634
+            ]
+          },
+          "heapBeforeMB": {
+            "median": 20.29,
+            "min": 20.28,
+            "max": 20.39,
+            "samples": [
+              20.28,
+              20.29,
+              20.39
+            ]
+          },
+          "heapDuringMB": {
+            "median": 20.11,
+            "min": 20.05,
+            "max": 20.17,
+            "samples": [
+              20.05,
+              20.11,
+              20.17
+            ]
+          },
+          "heapAfterMB": {
+            "median": 23.54,
+            "min": 23.4,
+            "max": 23.62,
+            "samples": [
+              23.4,
+              23.54,
+              23.62
+            ]
+          }
+        },
+        "glbFailedTotal": 0,
+        "consoleErrorsTotal": 0,
+        "stability360AllPass": true
+      },
+      "high": {
+        "runs": [
+          {
+            "first3dFrameMs": 772,
+            "themeLoadMs": 779,
+            "visibleArtworkMs": 790,
+            "roomReadyMs": 2188,
+            "roomTransitionMs": 61.2,
+            "drawCalls": 105,
+            "triangles": 223783,
+            "textures": 88,
+            "geometries": 59,
+            "avgFps": 43.6,
+            "onePercentLowFps": 1.9,
+            "avgFrameMs": 22.94,
+            "p95Ms": 16.8,
+            "maxMs": 533.4,
+            "dropped33": 1,
+            "spikes50": 1,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 539,
+            "heapBeforeMB": 29.16,
+            "heapDuringMB": 30.28,
+            "heapAfterMB": 33.54,
+            "effectiveTier": "high",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 64,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          },
+          {
+            "first3dFrameMs": 3863,
+            "themeLoadMs": 3867,
+            "visibleArtworkMs": 3894,
+            "roomReadyMs": 5393,
+            "roomTransitionMs": 61.3,
+            "drawCalls": 105,
+            "triangles": 223783,
+            "textures": 88,
+            "geometries": 59,
+            "avgFps": 2.8,
+            "onePercentLowFps": 0.2,
+            "avgFrameMs": 351.73,
+            "p95Ms": 438.3,
+            "maxMs": 6366.4,
+            "dropped33": 15,
+            "spikes50": 3,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 6365,
+            "heapBeforeMB": 27.35,
+            "heapDuringMB": 22.19,
+            "heapAfterMB": 26.31,
+            "effectiveTier": "high",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 64,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          },
+          {
+            "first3dFrameMs": 809,
+            "themeLoadMs": 817,
+            "visibleArtworkMs": 822,
+            "roomReadyMs": 2270,
+            "roomTransitionMs": 60.8,
+            "drawCalls": 105,
+            "triangles": 223783,
+            "textures": 88,
+            "geometries": 59,
+            "avgFps": 8.6,
+            "onePercentLowFps": 0.5,
+            "avgFrameMs": 116.1,
+            "p95Ms": 349.9,
+            "maxMs": 2216.6,
+            "dropped33": 24,
+            "spikes50": 3,
+            "longTaskCount": 1,
+            "maxLongTaskMs": 2217,
+            "heapBeforeMB": 36.13,
+            "heapDuringMB": 29.64,
+            "heapAfterMB": 32.8,
+            "effectiveTier": "high",
+            "glbFailed": 0,
+            "stability360": {
+              "sameVisibleSet": true,
+              "visibleCount": 64,
+              "hiddenCount": 0,
+              "returnMae": 0
+            },
+            "consoleErrors": 0
+          }
+        ],
+        "summary": {
+          "first3dFrameMs": {
+            "median": 809,
+            "min": 772,
+            "max": 3863,
+            "samples": [
+              772,
+              809,
+              3863
+            ]
+          },
+          "themeLoadMs": {
+            "median": 817,
+            "min": 779,
+            "max": 3867,
+            "samples": [
+              779,
+              817,
+              3867
+            ]
+          },
+          "visibleArtworkMs": {
+            "median": 822,
+            "min": 790,
+            "max": 3894,
+            "samples": [
+              790,
+              822,
+              3894
+            ]
+          },
+          "roomReadyMs": {
+            "median": 2270,
+            "min": 2188,
+            "max": 5393,
+            "samples": [
+              2188,
+              2270,
+              5393
+            ]
+          },
+          "roomTransitionMs": {
+            "median": 61.2,
+            "min": 60.8,
+            "max": 61.3,
+            "samples": [
+              60.8,
+              61.2,
+              61.3
+            ]
+          },
+          "drawCalls": {
+            "median": 105,
+            "min": 105,
+            "max": 105,
+            "samples": [
+              105,
+              105,
+              105
+            ]
+          },
+          "triangles": {
+            "median": 223783,
+            "min": 223783,
+            "max": 223783,
+            "samples": [
+              223783,
+              223783,
+              223783
+            ]
+          },
+          "textures": {
+            "median": 88,
+            "min": 88,
+            "max": 88,
+            "samples": [
+              88,
+              88,
+              88
+            ]
+          },
+          "geometries": {
+            "median": 59,
+            "min": 59,
+            "max": 59,
+            "samples": [
+              59,
+              59,
+              59
+            ]
+          },
+          "avgFps": {
+            "median": 8.6,
+            "min": 2.8,
+            "max": 43.6,
+            "samples": [
+              2.8,
+              8.6,
+              43.6
+            ]
+          },
+          "onePercentLowFps": {
+            "median": 0.5,
+            "min": 0.2,
+            "max": 1.9,
+            "samples": [
+              0.2,
+              0.5,
+              1.9
+            ]
+          },
+          "avgFrameMs": {
+            "median": 116.1,
+            "min": 22.94,
+            "max": 351.73,
+            "samples": [
+              22.94,
+              116.1,
+              351.73
+            ]
+          },
+          "p95Ms": {
+            "median": 349.9,
+            "min": 16.8,
+            "max": 438.3,
+            "samples": [
+              16.8,
+              349.9,
+              438.3
+            ]
+          },
+          "maxMs": {
+            "median": 2216.6,
+            "min": 533.4,
+            "max": 6366.4,
+            "samples": [
+              533.4,
+              2216.6,
+              6366.4
+            ]
+          },
+          "dropped33": {
+            "median": 15,
+            "min": 1,
+            "max": 24,
+            "samples": [
+              1,
+              15,
+              24
+            ]
+          },
+          "spikes50": {
+            "median": 3,
+            "min": 1,
+            "max": 3,
+            "samples": [
+              1,
+              3,
+              3
+            ]
+          },
+          "longTaskCount": {
+            "median": 1,
+            "min": 1,
+            "max": 1,
+            "samples": [
+              1,
+              1,
+              1
+            ]
+          },
+          "maxLongTaskMs": {
+            "median": 2217,
+            "min": 539,
+            "max": 6365,
+            "samples": [
+              539,
+              2217,
+              6365
+            ]
+          },
+          "heapBeforeMB": {
+            "median": 29.16,
+            "min": 27.35,
+            "max": 36.13,
+            "samples": [
+              27.35,
+              29.16,
+              36.13
+            ]
+          },
+          "heapDuringMB": {
+            "median": 29.64,
+            "min": 22.19,
+            "max": 30.28,
+            "samples": [
+              22.19,
+              29.64,
+              30.28
+            ]
+          },
+          "heapAfterMB": {
+            "median": 32.8,
+            "min": 26.31,
+            "max": 33.54,
+            "samples": [
+              26.31,
+              32.8,
+              33.54
+            ]
+          }
+        },
+        "glbFailedTotal": 0,
+        "consoleErrorsTotal": 0,
+        "stability360AllPass": true
+      }
+    }
+  },
+  "memoryCycles": {
+    "routeCycle": {
+      "samples": [
+        {
+          "stage": "landing_0",
+          "heapMB": 2.11
+        },
+        {
+          "stage": "landing_1",
+          "heapMB": 2.39
+        },
+        {
+          "stage": "landing_2",
+          "heapMB": 2.39
+        },
+        {
+          "stage": "landing_3",
+          "heapMB": 2.39
+        }
+      ],
+      "warmupToFinalGrowthPct": 0
+    },
+    "themeCycle": {
+      "samples": [
+        {
+          "step": 0,
+          "themeId": "grand-gallery",
+          "heapMB": 60.58
+        },
+        {
+          "step": 1,
+          "themeId": "egyptian-temple",
+          "heapMB": 55.54
+        },
+        {
+          "step": 2,
+          "themeId": "ottoman-turkish-palace",
+          "heapMB": 77.48
+        },
+        {
+          "step": 3,
+          "themeId": "starry-night",
+          "heapMB": 29.32
+        },
+        {
+          "step": 4,
+          "themeId": "white-cube",
+          "heapMB": 46.81
+        },
+        {
+          "step": 5,
+          "themeId": "grand-gallery",
+          "heapMB": 24.25
+        },
+        {
+          "step": 6,
+          "themeId": "egyptian-temple",
+          "heapMB": 50.86
+        },
+        {
+          "step": 7,
+          "themeId": "ottoman-turkish-palace",
+          "heapMB": 39.58
+        },
+        {
+          "step": 8,
+          "themeId": "starry-night",
+          "heapMB": 59.85
+        },
+        {
+          "step": 9,
+          "themeId": "white-cube",
+          "heapMB": 49.23
+        },
+        {
+          "step": 10,
+          "themeId": "grand-gallery",
+          "heapMB": 24.02
+        }
+      ],
+      "warmupToFinalGrowthPct": -69
+    },
+    "largeMuseumCycle": {
+      "samples": [
+        {
+          "cycle": 1,
+          "stage": "loaded",
+          "heapMB": 15.93
+        },
+        {
+          "cycle": 1,
+          "stage": "exited",
+          "heapMB": 2.48
+        },
+        {
+          "cycle": 2,
+          "stage": "loaded",
+          "heapMB": 14.71
+        },
+        {
+          "cycle": 2,
+          "stage": "exited",
+          "heapMB": 2.48
+        }
+      ],
+      "cycle1To2LoadedGrowthPct": -7.7
+    },
+    "gcNormalized": true
+  }
+}

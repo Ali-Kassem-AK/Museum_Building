@@ -2276,6 +2276,127 @@ html[data-low-end="true"] .om-step-stage[data-dir="back"] {
   align-items: flex-start;
 }
 
+.om-share-publish-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--om-sp-3);
+}
+
+/* Compact Upload Panel (1 file or 900 files; matches Creator Quiet Gallery styling) */
+.om-upload-panel {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-control);
+  background: var(--om-paper);
+}
+
+.om-upload-panel[data-phase="partial_failure"] {
+  border-color: var(--om-danger);
+}
+
+.om-upload-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.om-upload-panel-icon {
+  flex: 0 0 auto;
+}
+
+.om-upload-panel-icon--done {
+  color: var(--om-success);
+}
+
+.om-upload-panel-icon--danger {
+  color: var(--om-danger);
+}
+
+.om-upload-panel-title {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--om-ink);
+}
+
+.om-upload-panel-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--om-ink);
+}
+
+.om-upload-panel-bytes {
+  margin: 0;
+  color: var(--om-ink-2);
+}
+
+.om-upload-panel-warning {
+  margin: 0;
+  color: var(--om-danger);
+}
+
+.om-upload-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-block-start: 4px;
+}
+
+.om-failed-files-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  border-block-start: 1px solid var(--om-line);
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.om-failed-file-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-block: 8px;
+  border-block-end: 1px solid var(--om-line);
+  min-width: 0;
+}
+
+.om-failed-file-row:last-child {
+  border-block-end: none;
+  padding-block-end: 0;
+}
+
+.om-failed-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--om-ink);
+}
+
+[dir="rtl"] .om-failed-file-name {
+  text-align: right;
+}
+
+.om-failed-file-reason {
+  color: var(--om-danger);
+}
+
 .om-share-progress-block {
   width: 100%;
   display: flex;

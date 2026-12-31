@@ -54,9 +54,18 @@ const ERROR_DICTIONARY: Readonly<Record<string, FriendlyErrorEntry>> = {
     titleKey: "share.errFileTooLarge",
     bodyKey: "share.errFileTooLarge",
   },
+  PROJECT_STORAGE_EXHAUSTED: {
+    titleKey: "share.errQuotaExceeded",
+    bodyKey: "share.errQuotaExceeded",
+  },
   MUSEUM_QUOTA_EXCEEDED: {
     titleKey: "share.errQuotaExceeded",
     bodyKey: "share.errQuotaExceeded",
+  },
+  CANCELLED: {
+    titleKey: "share.errCancelled",
+    bodyKey: "share.errCancelled",
+    actionKey: "action.retry",
   },
   VERIFY_FAILED: {
     titleKey: "share.errGeneric",
@@ -76,6 +85,11 @@ const ERROR_DICTIONARY: Readonly<Record<string, FriendlyErrorEntry>> = {
   MEDIA_UPLOAD_FAILED: {
     titleKey: "share.errGeneric",
     bodyKey: "share.errGeneric",
+    actionKey: "action.retry",
+  },
+  STORAGE_PROVIDER_UNAVAILABLE: {
+    titleKey: "guest.errOfflineTitle",
+    bodyKey: "guest.errOfflineBody",
     actionKey: "action.retry",
   },
   MEDIA_FINALIZE_FAILED: {

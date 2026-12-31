@@ -1,0 +1,44 @@
+name: Phase 11 Soak Test (Local Emulated Workers)
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration_sec:
+        description: "Continuous soak duration in seconds (120 = rehearsal, 1800 = full 30-min soak)"
+        required: true
+        default: "1800"
+      theme:
+        description: "Theme ID to soak test"
+        required: true
+        default: "grand-gallery"
+
+jobs:
+  soak:
+    name: Two-User Continuous Soak (${{ inputs.duration_sec }}s / ${{ inputs.theme }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build:packages
+      - run: pip install -r tests/e2e/requirements.txt
+      - run: python -m playwright install chromium
+      - name: Run local zero-quota two-user soak
+        run: >
+          node scripts/run-local-soak-stack.mjs
+          --duration-sec "${{ inputs.duration_sec }}"
+          --theme "${{ inputs.theme }}"
+          --out-prefix "soak-artifacts/soak-${{ inputs.theme }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase11-soak-${{ inputs.theme }}-${{ inputs.duration_sec }}s
+          path: soak-artifacts/

@@ -63,12 +63,14 @@ export function getRealtimeEndpoints(): RealtimeEndpoints | null {
 }
 
 /**
- * Normalizes the Phase 5 Museum API base URL.
- * Uses `VITE_API_URL` in production; falls back to `http://localhost:8788` only on localhost.
+ * Normalizes the Museum API base URL.
+ * Under same-origin Cloudflare Workers Static Assets hosting, defaults to `window.location.origin`
+ * when `VITE_API_URL` is unset so HttpOnly SameSite=Lax cookies flow seamlessly.
  */
 export function normalizeApiBaseUrl(
   rawUrl: string | undefined,
   hostname?: string,
+  origin?: string,
 ): string | null {
   const trimmed = rawUrl?.trim();
   if (trimmed && trimmed.length > 0) {
@@ -77,6 +79,9 @@ export function normalizeApiBaseUrl(
       return cleaned;
     }
     return `https://${cleaned}`;
+  }
+  if (origin && (origin.startsWith("https://") || origin.startsWith("http://"))) {
+    return origin.replace(/\/+$/, "");
   }
   if (hostname === "localhost" || hostname === "127.0.0.1") {
     return "http://127.0.0.1:8788";
@@ -87,7 +92,8 @@ export function normalizeApiBaseUrl(
 export function getApiBaseUrl(): string | null {
   const configured = import.meta.env.VITE_API_URL as string | undefined;
   const hostname = typeof window !== "undefined" ? window.location.hostname : undefined;
-  return normalizeApiBaseUrl(configured, hostname);
+  const origin = typeof window !== "undefined" ? window.location.origin : undefined;
+  return normalizeApiBaseUrl(configured, hostname, origin);
 }
 
 export function percentile(values: readonly number[], p: number): number {

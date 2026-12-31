@@ -318,7 +318,7 @@ describe("Phase 4 — Theme Packs, Bounded History, Voice Recorder & Bilingual W
 
     const active = useAppStore.getState();
     expect(active.view).toBe("walk");
-    expect(active.walkReturnView).toBe("create");
+    expect(active.walkReturnPath).toBe("/create");
     expect(active.walkSession?.artworks?.length).toBe(1);
     expect(active.walkSession?.layout.rooms.length).toBe(draft.layout.rooms.length);
 

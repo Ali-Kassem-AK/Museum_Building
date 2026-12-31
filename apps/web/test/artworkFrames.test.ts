@@ -311,4 +311,90 @@ describe("Phase 3 — Data-Driven Frame Styles & Auto-Fit Layout", () => {
     expect(cinema!.bezelWidth).toBeLessThanOrEqual(cinema!.slot.maxWidth + 1e-5);
     expect(cinema!.bezelHeight).toBeLessThanOrEqual(cinema!.slot.maxHeight + 1e-5);
   });
+
+  it("keeps every artwork frame completely clear of doorway arch piers and corner columns across all 16 themes while preserving aspect ratio", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const {
+      ARCH_OPENING_HALF_WIDTH_BY_ID,
+      getThemeWallObstacleMargins,
+    } = await import("../src/artwork/wallClearance.js");
+
+    const packsDir = path.resolve(import.meta.dirname, "..", "src", "themes", "packs");
+    let checkedThemes = 0;
+    let checkedArtworks = 0;
+
+    for (const tid of fs.readdirSync(packsDir).sort()) {
+      const jsonPath = path.join(packsDir, tid, "theme.json");
+      if (!fs.existsSync(jsonPath)) continue;
+      const pack = JSON.parse(fs.readFileSync(jsonPath, "utf8")) as import("@our-museum/shared").ThemePack;
+      checkedThemes += 1;
+      const margins = getThemeWallObstacleMargins(pack);
+      const archModel = (pack.models ?? []).find((m) => m.role === "arch_opening");
+      const rawArchHalfW = archModel
+        ? (ARCH_OPENING_HALF_WIDTH_BY_ID[archModel.id] ?? 1.65) * (archModel.scale ?? 1)
+        : 1.05;
+
+      for (const count of [4, 12, 25, 60]) {
+        const layout = generateLayout(
+          { photoCount: count, videosEnabled: false, videoCount: 0, textWallCount: 0 },
+          pack.layoutPreferences,
+          101,
+        );
+        const artworks = generateDemoArtworksForLayout(layout);
+        const scene = buildArtworkSceneData({
+          layout,
+          artworks,
+          themePack: pack,
+          themeFrames: pack.frames,
+        });
+
+        for (const p of scene.placedArtworks) {
+          checkedArtworks += 1;
+          // Aspect ratio strictly preserved
+          const expectedRatio = p.artwork.media.width / p.artwork.media.height;
+          expect(Math.abs(p.dimensions.aspectRatio - expectedRatio)).toBeLessThan(1e-3);
+
+          const isHoriz = p.slot.rotationY === 0 || p.slot.rotationY === 180;
+          const slotCoord = isHoriz ? p.frameCenter[2] : p.frameCenter[0];
+          const slotU = isHoriz ? p.frameCenter[0] : p.frameCenter[2];
+          const halfFrameW = p.dimensions.outerWidth * 0.5;
+
+          // Zero overlap with any doorway arch pier on the exact same wall!
+          for (const door of layout.doors) {
+            if (!door.roomIds.includes(p.roomId)) continue;
+            const doorHoriz = door.rotationY === 0 || door.rotationY === 180;
+            if (doorHoriz !== isHoriz) continue;
+            const doorCoord = isHoriz ? door.position[2] : door.position[0];
+            if (Math.abs(doorCoord - slotCoord) > 0.35) continue;
+            const doorU = isHoriz ? door.position[0] : door.position[2];
+            const dist = Math.abs(slotU - doorU);
+            const minRequired = halfFrameW + rawArchHalfW + 0.08;
+            expect(
+              dist,
+              `${tid} (n=${count}) artwork ${p.artwork.id} on ${p.slot.id} overlaps doorway ${door.id}: dist=${dist.toFixed(3)} < ${minRequired.toFixed(3)}`,
+            ).toBeGreaterThanOrEqual(minRequired);
+          }
+
+          // Zero overlap with any same-wall same-row neighbor artwork!
+          for (const other of scene.placedArtworks) {
+            if (other === p || other.roomId !== p.roomId) continue;
+            if (other.slot.rotationY !== p.slot.rotationY) continue;
+            if ((other.slot.row ?? 0) !== (p.slot.row ?? 0)) continue;
+            const otherU = isHoriz ? other.frameCenter[0] : other.frameCenter[2];
+            const dist = Math.abs(slotU - otherU);
+            const minSep = (p.dimensions.outerWidth + other.dimensions.outerWidth) * 0.5 + 0.04;
+            expect(
+              dist,
+              `${tid} (n=${count}) artworks ${p.artwork.id} & ${other.artwork.id} overlap horizontally`,
+            ).toBeGreaterThanOrEqual(minSep);
+          }
+        }
+      }
+      expect(margins.doorHalfBlock(2.0)).toBeGreaterThanOrEqual(rawArchHalfW);
+    }
+
+    expect(checkedThemes).toBe(16);
+    expect(checkedArtworks).toBeGreaterThan(1000);
+  });
 });

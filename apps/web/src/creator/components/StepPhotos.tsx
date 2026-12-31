@@ -35,6 +35,10 @@ export interface StepPhotosProps {
   onRetryQueueItem: (queueId: string) => void;
   onRemoveQueueItem: (queueId: string) => void;
   onRemoveArtwork: (artworkId: string) => void;
+  onReplaceArtworkMedia?: (
+    artworkId: string,
+    file: File,
+  ) => Promise<{ ok: boolean; errorCode?: string }> | { ok: boolean; errorCode?: string };
 }
 
 function DecodedThumb({ src, alt }: { src: string; alt: string }) {
@@ -95,8 +99,11 @@ export function StepPhotos({
   onRetryQueueItem,
   onRemoveQueueItem,
   onRemoveArtwork,
+  onReplaceArtworkMedia,
 }: StepPhotosProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const replaceInputRef = useRef<HTMLInputElement>(null);
+  const replacingArtworkIdRef = useRef<string | null>(null);
   const gridContainerRef = useRef<HTMLDivElement>(null);
   const { showToast } = useToast();
 
@@ -197,7 +204,7 @@ export function StepPhotos({
           type="file"
           multiple
           aria-label={t(locale, "creator.uploadDropTitle")}
-          accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
+          accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/heic,image/heif,video/mp4,video/webm"
           data-testid="creator-file-input"
           className="om-sr-only"
           onChange={(e) => {
@@ -205,6 +212,29 @@ export function StepPhotos({
               onAddFiles(e.target.files);
             }
             e.target.value = "";
+          }}
+        />
+        <input
+          ref={replaceInputRef}
+          type="file"
+          aria-label={t(locale, "creator.replacePhoto")}
+          accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/heic,image/heif"
+          data-testid="photo-replace-input"
+          className="om-sr-only"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            const targetId = replacingArtworkIdRef.current;
+            replacingArtworkIdRef.current = null;
+            e.target.value = "";
+            if (f && targetId && onReplaceArtworkMedia) {
+              void Promise.resolve(onReplaceArtworkMedia(targetId, f)).then((res) => {
+                showToast({
+                  message: res.ok
+                    ? t(locale, "creator.replacePhotoSuccess")
+                    : t(locale, "creator.replacePhotoFailed"),
+                });
+              });
+            }
           }}
         />
 
@@ -220,6 +250,12 @@ export function StepPhotos({
         </Button>
 
         <p className="om-small om-dropzone-hint">{t(locale, "creator.uploadDropSubtitle")}</p>
+        <p
+          className="om-small om-dropzone-hint"
+          data-testid="video-audio-metadata-notice"
+        >
+          {t(locale, "creator.mediaMetadataNotice")}
+        </p>
       </div>
 
       {/* Active Queue Items (2px bottom ProgressBar while uploading, danger caption + Retry on error) */}
@@ -364,6 +400,21 @@ export function StepPhotos({
                     </button>
                     {menuOpen && (
                       <div className="om-photo-popover" role="menu">
+                        {art.kind === "image" && onReplaceArtworkMedia && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="om-photo-popover-item"
+                            data-testid={`replace-uploaded-${art.id}`}
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              replacingArtworkIdRef.current = art.id;
+                              replaceInputRef.current?.click();
+                            }}
+                          >
+                            {t(locale, "creator.replacePhoto")}
+                          </button>
+                        )}
                         <button
                           type="button"
                           role="menuitem"

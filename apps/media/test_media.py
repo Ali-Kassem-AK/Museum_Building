@@ -1,7 +1,7 @@
 import struct
 import zlib
 from fastapi.testclient import TestClient
-from app import app, strip_jpeg_metadata, strip_png_metadata
+from app import app, strip_jpeg_metadata, strip_png_metadata, strip_webp_metadata
 
 
 def _make_minimal_jpeg_with_exif() -> bytes:
@@ -80,3 +80,52 @@ def test_video_metadata_honestly_reported_unsanitized():
     assert data["mimeType"] == "video/mp4"
     assert data["exifStripped"] is False
     assert data["metadataSanitized"] is False
+
+
+def test_decompression_bomb_png_rejected_and_security_headers_present():
+    def chunk(ctype: bytes, data: bytes) -> bytes:
+        c = ctype + data
+        return struct.pack(">I", len(data)) + c + struct.pack(">I", zlib.crc32(c) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", 8192, 8192, 8, 2, 0, 0, 0)
+    bomb_png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", b"\x78\x9c\x63\x00\x00\x00\x02\x00\x01") + chunk(b"IEND", b"")
+    client = TestClient(app)
+    res = client.post("/sanitize/inspect", content=bomb_png, headers={"Content-Type": "image/png"})
+    assert res.status_code == 400
+    assert res.json()["detail"] == "INVALID_IMAGE_DIMENSIONS"
+    assert res.headers.get("x-frame-options") == "DENY"
+    assert res.headers.get("cache-control") == "no-store"
+
+
+def test_webp_exif_and_xmp_stripped_and_dimensions_parsed():
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        pad = b"\x00" if (len(data) % 2 == 1) else b""
+        return tag + struct.pack("<I", len(data)) + data + pad
+
+    vp8x = bytearray(10)
+    vp8x[0] = 0x0C  # EXIF + XMP
+    w_m1 = 2048 - 1
+    h_m1 = 1365 - 1
+    vp8x[4:7] = bytes([w_m1 & 0xFF, (w_m1 >> 8) & 0xFF, (w_m1 >> 16) & 0xFF])
+    vp8x[7:10] = bytes([h_m1 & 0xFF, (h_m1 >> 8) & 0xFF, (h_m1 >> 16) & 0xFF])
+
+    body = (
+        b"WEBP"
+        + chunk(b"VP8X", bytes(vp8x))
+        + chunk(b"VP8 ", b"\x01\x02\x03\x04")
+        + chunk(b"EXIF", b"Exif\x00\x00GPS_WEBP_PRIVATE")
+        + chunk(b"XMP ", b"<xmp>SecretCamera</xmp>")
+    )
+    raw_webp = b"RIFF" + struct.pack("<I", len(body)) + body
+    cleaned = strip_webp_metadata(raw_webp)
+    assert cleaned is not None
+    assert b"GPS_WEBP_PRIVATE" not in cleaned
+    assert b"SecretCamera" not in cleaned
+
+    client = TestClient(app)
+    res = client.post("/sanitize/inspect", content=raw_webp, headers={"Content-Type": "image/webp"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["exifStripped"] is True
+    assert data["width"] == 2048
+    assert data["height"] == 1365

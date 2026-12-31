@@ -273,6 +273,7 @@ test.describe("Phase 10 — Quiet UX Polish Verification", () => {
 
     for (const locale of ["en", "ar"] as const) {
       const ctx = await browser.newContext({
+        baseURL: testInfo.project.use.baseURL,
         viewport: { width: 390, height: 844 },
         isMobile: true,
         hasTouch: true,
@@ -332,6 +333,7 @@ test.describe("Phase 10 — Quiet UX Polish Verification", () => {
 
       // Isolated Guest context opening invitation -> Walk
       const gCtx = await browser.newContext({
+        baseURL: testInfo.project.use.baseURL,
         viewport: { width: 390, height: 844 },
         isMobile: true,
         hasTouch: true,

@@ -2,11 +2,17 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { MAX_MUSEUM_STORAGE_BYTES, VIDEO_CHUNK_BYTES } from "@our-museum/shared";
+import {
+  KV_DEFAULT_SAFETY_HEADROOM_BYTES,
+  KV_FREE_ALLOWANCE_BYTES,
+  VIDEO_CHUNK_BYTES,
+} from "@our-museum/shared";
 import { VARIANT_MAX_BYTES } from "../../api/src/core/mediaSanitizer.js";
 import { MuseumApiService, UPLOAD_CLAIM_LEASE_MS } from "../../api/src/core/service.js";
 import { D1MuseumRepository, KvPrivateObjectStore } from "../src/d1Repo.js";
-import worker, { MAX_CONTROL_JSON_BYTES, type Env } from "../src/index.js";
+import worker, { type Env } from "../src/index.js";
+import { MAX_CONTROL_JSON_BYTES } from "../src/limits.js";
+import { makeSessionContext, seedBetterAuthSession, seedD1MuseumStub, seedD1User } from "./testHelpers.js";
 
 const SCHEMA_SQL = readFileSync(resolve(process.cwd(), "schema.sql"), "utf8");
 
@@ -133,6 +139,16 @@ function createMockKv(): {
       }
       entries.delete(key);
     },
+    async list() {
+      return {
+        keys: Array.from(entries.entries()).map(([name, item]) => ({
+          name,
+          metadata: item.metadata ?? null,
+        })),
+        list_complete: true,
+        cacheStatus: null,
+      };
+    },
   } as unknown as KVNamespace;
   return {
     kv,
@@ -225,7 +241,7 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     const body = (await res.json()) as { ok: boolean; service: string; phase: number };
     expect(body.ok).toBe(true);
     expect(body.service).toBe("museum-api-edge");
-    expect(body.phase).toBe(8);
+    expect(body.phase).toBe(12);
 
     const robots = await worker.fetch(
       new Request("https://our-museum-api.workers.dev/robots.txt"),
@@ -260,6 +276,7 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     });
 
     // Insert 250 expired unfinalized uploads + 2 active (ready & non-expired pending) rows
+    seedD1MuseumStub(rawDb, "mus_cleanup_test", "usr_cleanup_test");
     const totalExpired = 250;
     for (let i = 0; i < totalExpired; i += 1) {
       const objectKey = `obj_exp_${i}`;
@@ -377,31 +394,26 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
   });
 
   it("protects Worker upload and JSON routes against unauthenticated, spoofed, and oversized streams", async () => {
-    const { env, kvEntries } = makeEnv();
+    const { env, rawDb, kvEntries } = makeEnv();
+    const user = await seedBetterAuthSession(rawDb, env.API_SIGNING_SECRET, { userId: "usr_w_stream" });
 
     // 1. Create a museum and request a signed upload URL for `thumb` (max 1 MiB)
     const createRes = await worker.fetch(
       new Request("https://our-museum-api.workers.dev/api/museums", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: user.headers({ "Content-Type": "application/json" }),
         body: JSON.stringify(loadFixtureEmptyMuseum()),
       }),
       env,
     );
     expect(createRes.status).toBe(201);
-    const { museumId, ownerToken } = (await createRes.json()) as {
-      museumId: string;
-      ownerToken: string;
-    };
+    const { museumId } = (await createRes.json()) as { museumId: string };
 
     const requestUpload = async (mediaId: string) => {
       const res = await worker.fetch(
         new Request(`https://our-museum-api.workers.dev/api/museums/${museumId}/media/upload-url`, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${ownerToken}`,
-          },
+          headers: user.headers({ "Content-Type": "application/json" }),
           body: JSON.stringify({
             mediaId,
             variant: "thumb",
@@ -550,12 +562,12 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     const validLimitBody = (await validLimitRes.json()) as { objectKey: string };
     expect(kvEntries.has(validLimitBody.objectKey)).toBe(true);
 
-    // 8. Oversized JSON payload on a control route (> 64 KiB on /api/share/inspect) -> 413!
+    // 8. Oversized JSON payload on a control route (> 64 KiB on /api/share/open) -> 413!
     const hugeJson = JSON.stringify({ shareToken: "a".repeat(MAX_CONTROL_JSON_BYTES + 100) });
     const hugeJsonRes = await worker.fetch(
-      new Request("https://our-museum-api.workers.dev/api/share/inspect", {
+      new Request("https://our-museum-api.workers.dev/api/share/open", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Requested-With": "our-museum" },
         body: hugeJson,
       }),
       env,
@@ -564,29 +576,24 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
   });
 
   it("enforces genuinely single-use signed upload tokens under concurrency and safely recovers interrupted or crashed claims", async () => {
-    const { env, kvEntries } = makeEnv();
+    const { env, rawDb, kvEntries } = makeEnv();
+    const user = await seedBetterAuthSession(rawDb, env.API_SIGNING_SECRET, { userId: "usr_w_conc" });
 
     const createRes = await worker.fetch(
       new Request("https://our-museum-api.workers.dev/api/museums", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: user.headers({ "Content-Type": "application/json" }),
         body: JSON.stringify(loadFixtureEmptyMuseum()),
       }),
       env,
     );
-    const { museumId, ownerToken } = (await createRes.json()) as {
-      museumId: string;
-      ownerToken: string;
-    };
+    const { museumId } = (await createRes.json()) as { museumId: string };
 
     const reqUp = async (mediaId: string) => {
       const res = await worker.fetch(
         new Request(`https://our-museum-api.workers.dev/api/museums/${museumId}/media/upload-url`, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${ownerToken}`,
-          },
+          headers: user.headers({ "Content-Type": "application/json" }),
           body: JSON.stringify({
             mediaId,
             variant: "thumb",
@@ -726,7 +733,7 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
 
     const leaseReq = await svc.requestUploadUrl(
       museumId,
-      `Bearer ${ownerToken}`,
+      user.session,
       { mediaId: "m_crash_lease", variant: "thumb", mimeType: "image/jpeg", sizeBytes: 256 },
       "127.0.0.1",
       "https://our-museum-api.workers.dev",
@@ -784,14 +791,17 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     });
 
     const jpeg = makeExactSizeJpeg(512, 64, 64);
+    const owner = makeSessionContext("usr_kv_rec", { createdAtMs: nowMs });
+    seedD1User(rawDb, owner.userId);
+    seedD1MuseumStub(rawDb, "mus_exp", owner.userId);
 
-    const uploadPair = async (museumId: string, ownerToken: string, mediaId: string) => {
+    const uploadPair = async (museumId: string, mediaId: string) => {
       const keys: string[] = [];
       const uploadIds: string[] = [];
       for (const variant of ["thumb", "large"] as const) {
         const r = await service.requestUploadUrl(
           museumId,
-          `Bearer ${ownerToken}`,
+          owner,
           { mediaId, variant, mimeType: "image/jpeg", sizeBytes: jpeg.length },
           "127.0.0.1",
           "https://our-museum-api.workers.dev",
@@ -809,7 +819,7 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
         keys.push((up.body as { objectKey: string }).objectKey);
         uploadIds.push(d.uploadId);
       }
-      const fin = await service.finalizeMedia(museumId, mediaId, `Bearer ${ownerToken}`, { uploadIds });
+      const fin = await service.finalizeMedia(museumId, mediaId, owner, { uploadIds });
       expect(fin.status).toBe(200);
       return keys;
     };
@@ -841,26 +851,25 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     expect(await service.cleanupExpiredUploads()).toBe(1);
     expect(kvEntries.has("obj_exp_fail_1")).toBe(false);
     expect(await repo.countPendingObjectDeletions()).toBe(0);
+    rawDb.prepare("DELETE FROM museums WHERE id = 'mus_exp'").run();
 
     // --- Scenario B: Obsolete-media pruning on PUT with transient KV failure ---
-    const c1 = await service.createMuseum(emptyMuseum, "127.0.0.1");
-    const { museumId: m1, ownerToken: tok1 } = c1.body as { museumId: string; ownerToken: string };
-    const oldKeys = await uploadPair(m1, tok1, "m_old");
-    expect((await service.updateMuseum(m1, `Bearer ${tok1}`, docWithMedia("m_old"))).status).toBe(200);
+    const c1 = await service.createMuseum(emptyMuseum, owner, "127.0.0.1");
+    const { museumId: m1 } = c1.body as { museumId: string };
+    const oldKeys = await uploadPair(m1, "m_old");
+    expect((await service.updateMuseum(m1, owner, docWithMedia("m_old"))).status).toBe(200);
 
-    const newKeys = await uploadPair(m1, tok1, "m_new");
+    const newKeys = await uploadPair(m1, "m_new");
     failDeleteKeys.add(oldKeys[0]!);
     failDeleteKeys.add(oldKeys[1]!);
-    const upd = await service.updateMuseum(m1, `Bearer ${tok1}`, docWithMedia("m_new"));
+    const upd = await service.updateMuseum(m1, owner, docWithMedia("m_new"));
     expect(upd.status).toBe(200);
     const updBody = upd.body as { prunedMediaCount: number; pendingMediaDeletions: number };
     expect(updBody.prunedMediaCount).toBe(0);
     expect(updBody.pendingMediaDeletions).toBe(2);
-    // Old media is immediately removed from media_objects (unexposed) and queued in outbox
     expect(await repo.getMediaObjectByKey(oldKeys[0]!)).toBeNull();
     expect(await repo.countPendingObjectDeletions()).toBe(2);
 
-    // KV recovers -> cleanup drains both obsolete keys while keeping newKeys intact
     failDeleteKeys.clear();
     expect(await service.cleanupExpiredUploads()).toBe(2);
     expect(kvEntries.has(oldKeys[0]!)).toBe(false);
@@ -870,58 +879,51 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     expect(await repo.countPendingObjectDeletions()).toBe(0);
 
     // --- Scenario C: deleteMedia with transient KV failure ---
-    const extraKeys = await uploadPair(m1, tok1, "m_extra");
+    const extraKeys = await uploadPair(m1, "m_extra");
     failDeleteKeys.add(extraKeys[0]!);
-    const delMediaFail = await service.deleteMedia(m1, "m_extra", `Bearer ${tok1}`);
-    // MUST NOT report 200 success while private object remains undeleted!
+    const delMediaFail = await service.deleteMedia(m1, "m_extra", owner);
     expect(delMediaFail.status).toBe(503);
     expect((delMediaFail.body as { code: string }).code).toBe("DELETION_INCOMPLETE");
     expect(kvEntries.has(extraKeys[0]!)).toBe(true);
     expect(kvEntries.has(extraKeys[1]!)).toBe(false);
-    // Removed from media_objects immediately (cannot be served while pending)
     expect(await repo.getMediaObjectByKey(extraKeys[0]!)).toBeNull();
 
-    // KV recovers -> owner retry completes deletion and returns 200!
     failDeleteKeys.clear();
-    const delMediaOk = await service.deleteMedia(m1, "m_extra", `Bearer ${tok1}`);
+    const delMediaOk = await service.deleteMedia(m1, "m_extra", owner);
     expect(delMediaOk.status).toBe(200);
     expect(kvEntries.has(extraKeys[0]!)).toBe(false);
     expect(await repo.countPendingObjectDeletions()).toBe(0);
 
     // --- Scenario D: Delete Everything with transient KV failure (owner retry + cron recovery) ---
-    const sh1 = await service.upsertShareLink(m1, `Bearer ${tok1}`, {}, "127.0.0.1");
+    const sh1 = await service.createShareLink(m1, owner, { expiresIn: "7d" }, "127.0.0.1", "https://our-museum-api.workers.dev");
     expect(sh1.status).toBe(201);
     const { shareToken } = sh1.body as { shareToken: string };
-    const unlocked = await service.unlockShare(
+    const opened = await service.openShareLink(
       { shareToken },
       "127.0.0.1",
       "https://our-museum-api.workers.dev",
     );
-    expect(unlocked.status).toBe(200);
+    expect(opened.status).toBe(200);
     const signedMediaToken = (
-      unlocked.body as { mediaUrls: Record<string, Record<string, { token: string }>> }
+      opened.body as { mediaUrls: Record<string, Record<string, { token: string }>> }
     ).mediaUrls.m_new!.large!.token;
 
-    // Fail KV delete on 1 of the 2 remaining objects during Delete Everything
     failDeleteKeys.add(newKeys[1]!);
-    const delMusFail = await service.deleteMuseum(m1, `Bearer ${tok1}`);
+    const delMusFail = await service.deleteMuseum(m1, owner);
     expect(delMusFail.status).toBe(503);
     expect((delMusFail.body as { code: string }).code).toBe("DELETION_INCOMPLETE");
     expect(kvEntries.has(newKeys[0]!)).toBe(false);
     expect(kvEntries.has(newKeys[1]!)).toBe(true);
 
-    // While deletion is pending, guest access AND signed media downloads MUST be blocked!
-    expect((await service.inspectShare({ shareToken }, "127.0.0.1")).status).toBe(404);
+    expect((await service.openShareLink({ shareToken }, "127.0.0.1", "https://our-museum-api.workers.dev")).status).toBe(404);
     expect(
-      (await service.downloadSignedMedia(newKeys[1]!, signedMediaToken, "127.0.0.1")).status,
+      (await service.downloadMediaObject(newKeys[1]!, { session: null, mediaToken: signedMediaToken, clientIp: "127.0.0.1" })).status,
     ).toBe(404);
-    // Owner cannot read or re-share the deleting museum either
-    expect((await service.getOwnerMuseum(m1, `Bearer ${tok1}`, "https://our-museum-api.workers.dev")).status).toBe(404);
-    expect((await service.upsertShareLink(m1, `Bearer ${tok1}`, {}, "127.0.0.1")).status).toBe(404);
+    expect((await service.getMuseumForUser(m1, owner, "https://our-museum-api.workers.dev")).status).toBe(404);
+    expect((await service.createShareLink(m1, owner, { expiresIn: "7d" }, "127.0.0.1", "https://our-museum-api.workers.dev")).status).toBe(404);
 
-    // KV recovers -> owner retries DELETE /api/museums/:id -> completes & removes tombstone!
     failDeleteKeys.clear();
-    const delMusOk = await service.deleteMuseum(m1, `Bearer ${tok1}`);
+    const delMusOk = await service.deleteMuseum(m1, owner);
     expect(delMusOk.status).toBe(200);
     expect(kvEntries.size).toBe(0);
     expect(await repo.countPendingObjectDeletions()).toBe(0);
@@ -929,18 +931,17 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     expect(musCount1.c).toBe(0);
 
     // --- Scenario E: Delete Everything failure recovered purely by background cron cleanup ---
-    const c2 = await service.createMuseum(emptyMuseum, "127.0.0.1");
-    const { museumId: m2, ownerToken: tok2 } = c2.body as { museumId: string; ownerToken: string };
-    await uploadPair(m2, tok2, "m_cron");
-    expect((await service.updateMuseum(m2, `Bearer ${tok2}`, docWithMedia("m_cron"))).status).toBe(200);
+    const c2 = await service.createMuseum(emptyMuseum, owner, "127.0.0.1");
+    const { museumId: m2 } = c2.body as { museumId: string };
+    await uploadPair(m2, "m_cron");
+    expect((await service.updateMuseum(m2, owner, docWithMedia("m_cron"))).status).toBe(200);
 
     setFailAllDeletes(true);
-    const delM2Fail = await service.deleteMuseum(m2, `Bearer ${tok2}`);
+    const delM2Fail = await service.deleteMuseum(m2, owner);
     expect(delM2Fail.status).toBe(503);
     expect(kvEntries.size).toBe(2);
     expect(await repo.countPendingObjectDeletions()).toBe(2);
 
-    // Cron runs after KV recovers -> deletes all KV objects, clears outbox, AND sweeps tombstone!
     setFailAllDeletes(false);
     expect(await service.cleanupExpiredUploads()).toBe(2);
     expect(kvEntries.size).toBe(0);
@@ -954,8 +955,10 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
   });
 
   it("fences upload claims by claim_id and staging_object_key so stale attempts never overwrite, release, or delete a winning attempt", async () => {
-    const { env, kvEntries } = makeEnv();
+    const { env, rawDb, kvEntries } = makeEnv();
     let nowMs = 1_760_000_000_000;
+    const owner = makeSessionContext("usr_fence", { createdAtMs: nowMs });
+    seedD1User(rawDb, owner.userId);
     const repo = new D1MuseumRepository(env.MUSEUM_DB);
     const objects = new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV);
     const svc = new MuseumApiService({
@@ -965,13 +968,13 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
       nowFn: () => nowMs,
     });
 
-    const created = await svc.createMuseum(loadFixtureEmptyMuseum(), "127.0.0.1");
+    const created = await svc.createMuseum(loadFixtureEmptyMuseum(), owner, "127.0.0.1");
     expect(created.status).toBe(201);
-    const { museumId, ownerToken } = created.body as { museumId: string; ownerToken: string };
+    const { museumId } = created.body as { museumId: string };
 
     const req = await svc.requestUploadUrl(
       museumId,
-      `Bearer ${ownerToken}`,
+      owner,
       { mediaId: "m_fence", variant: "thumb", mimeType: "image/jpeg", sizeBytes: 512 },
       "127.0.0.1",
       "https://our-museum-api.workers.dev",
@@ -1041,7 +1044,7 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     // Heartbeat lease renewal: a legitimate slow upload renewing every 25s stays protected past 60s
     const reqSlow = await svc.requestUploadUrl(
       museumId,
-      `Bearer ${ownerToken}`,
+      owner,
       { mediaId: "m_slow", variant: "thumb", mimeType: "image/jpeg", sizeBytes: 512 },
       "127.0.0.1",
       "https://our-museum-api.workers.dev",
@@ -1064,6 +1067,8 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     const repo = new D1MuseumRepository(env.MUSEUM_DB);
     const objects = new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV);
     const nowMs = 1_760_000_000_000;
+    const owner = makeSessionContext("usr_race", { createdAtMs: nowMs });
+    seedD1User(rawDb, owner.userId);
     const svc = new MuseumApiService({
       repo,
       objects,
@@ -1072,11 +1077,10 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     });
 
     // Interleaving A: beginMuseumDeletionCascade wins BEFORE createMediaObjectIfMuseumActive
-    const cA = await svc.createMuseum(loadFixtureEmptyMuseum(), "127.0.0.1");
-    const { museumId: mA, ownerToken: tokA } = cA.body as { museumId: string; ownerToken: string };
+    const cA = await svc.createMuseum(loadFixtureEmptyMuseum(), owner, "127.0.0.1");
+    const { museumId: mA } = cA.body as { museumId: string };
     await repo.beginMuseumDeletionCascade(mA, new Date(nowMs).toISOString());
 
-    // Direct atomic insert must reject cleanly
     const atomicRejected = await repo.createMediaObjectIfMuseumActive({
       uploadId: "upl_race_a",
       museumId: mA,
@@ -1093,25 +1097,23 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     });
     expect(atomicRejected).toBe(false);
 
-    // Service-level upload-url request against a deleting museum returns 404/409 and creates 0 rows
     const reqA = await svc.requestUploadUrl(
       mA,
-      `Bearer ${tokA}`,
+      owner,
       { mediaId: "m_race_a", variant: "thumb", mimeType: "image/jpeg", sizeBytes: 128 },
       "127.0.0.1",
       "https://our-museum-api.workers.dev",
     );
     expect([404, 409]).toContain(reqA.status);
-    // Finish deleting mA
-    const delA = await svc.deleteMuseum(mA, `Bearer ${tokA}`);
+    const delA = await svc.deleteMuseum(mA, owner);
     expect(delA.status).toBe(200);
 
     // Interleaving B: createMediaObjectIfMuseumActive runs right BEFORE beginMuseumDeletionCascade
-    const cB = await svc.createMuseum(loadFixtureEmptyMuseum(), "127.0.0.1");
-    const { museumId: mB, ownerToken: tokB } = cB.body as { museumId: string; ownerToken: string };
+    const cB = await svc.createMuseum(loadFixtureEmptyMuseum(), owner, "127.0.0.1");
+    const { museumId: mB } = cB.body as { museumId: string };
     const reqB = await svc.requestUploadUrl(
       mB,
-      `Bearer ${tokB}`,
+      owner,
       { mediaId: "m_race_b", variant: "thumb", mimeType: "image/jpeg", sizeBytes: 256 },
       "127.0.0.1",
       "https://our-museum-api.workers.dev",
@@ -1128,8 +1130,7 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     expect(putB.status).toBe(200);
     expect(kvEntries.size).toBe(1);
 
-    // Delete museum immediately captures that newly-created media object atomically and drains KV
-    const delB = await svc.deleteMuseum(mB, `Bearer ${tokB}`);
+    const delB = await svc.deleteMuseum(mB, owner);
     expect(delB.status).toBe(200);
     expect(kvEntries.size).toBe(0);
     expect((rawDb.prepare("SELECT COUNT(*) as c FROM museums").get() as { c: number }).c).toBe(0);
@@ -1142,6 +1143,8 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     const repo = new D1MuseumRepository(env.MUSEUM_DB);
     const objects = new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV);
     const nowMs = 1_760_000_000_000;
+    const owner = makeSessionContext("usr_bulk_del", { createdAtMs: nowMs });
+    seedD1User(rawDb, owner.userId);
     const svc = new MuseumApiService({
       repo,
       objects,
@@ -1149,10 +1152,9 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
       nowFn: () => nowMs,
     });
 
-    const created = await svc.createMuseum(loadFixtureEmptyMuseum(), "127.0.0.1");
-    const { museumId, ownerToken } = created.body as { museumId: string; ownerToken: string };
+    const created = await svc.createMuseum(loadFixtureEmptyMuseum(), owner, "127.0.0.1");
+    const { museumId } = created.body as { museumId: string };
 
-    // Enqueue 250 pending deletions for the SAME (museumId, mediaId), with the 250th key failing KV deletion
     const mediaId = "m_many_objects";
     const entries = [];
     for (let i = 0; i < 250; i += 1) {
@@ -1163,27 +1165,27 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     await repo.enqueuePendingObjectDeletions(entries, new Date(nowMs).toISOString());
     failDeleteKeys.add("obj_bulk_249");
 
-    // First deleteMedia drains 249 across multiple batches, sees 1 remaining, and MUST return 503 (never 200)!
-    const resFail = await svc.deleteMedia(museumId, mediaId, `Bearer ${ownerToken}`);
+    const resFail = await svc.deleteMedia(museumId, mediaId, owner);
     expect(resFail.status).toBe(503);
     expect((resFail.body as { code: string; pendingDeletionCount: number }).code).toBe("DELETION_INCOMPLETE");
     expect((resFail.body as { pendingDeletionCount: number }).pendingDeletionCount).toBe(1);
     expect(kvEntries.size).toBe(1);
     expect(await repo.countPendingObjectDeletions(museumId, mediaId)).toBe(1);
 
-    // Once KV recovers, retry drains the final item and returns 200 with 0 remaining!
     failDeleteKeys.clear();
-    const resOk = await svc.deleteMedia(museumId, mediaId, `Bearer ${ownerToken}`);
+    const resOk = await svc.deleteMedia(museumId, mediaId, owner);
     expect(resOk.status).toBe(200);
     expect(kvEntries.size).toBe(0);
     expect((rawDb.prepare("SELECT COUNT(*) as c FROM pending_object_deletions").get() as { c: number }).c).toBe(0);
   });
 
-  it("supports chunked private video storage, HTTP Range 206 streaming, codec rejection, 500 MiB quota, and full multi-chunk deletion", async () => {
+  it("supports chunked private video storage, HTTP Range 206 streaming, codec rejection, shared project budget enforcement, and full multi-chunk deletion", async () => {
     const { env, rawDb, kvEntries, failDeleteKeys } = makeEnv();
     const repo = new D1MuseumRepository(env.MUSEUM_DB);
     const objects = new KvPrivateObjectStore(env.MUSEUM_MEDIA_KV);
     const nowMs = Date.now();
+    const owner = makeSessionContext("usr_vid", { createdAtMs: nowMs });
+    seedD1User(rawDb, owner.userId);
     const svc = new MuseumApiService({
       repo,
       objects,
@@ -1197,18 +1199,17 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     const templateArt = (fixtureRaw.artworks as Array<Record<string, unknown>>)[0]!;
     const emptyMuseum = { ...fixtureRaw, artworks: [], audioNotes: [] };
 
-    const created = await svc.createMuseum(emptyMuseum, "127.0.0.1");
+    const created = await svc.createMuseum(emptyMuseum, owner, "127.0.0.1");
     expect(created.status).toBe(201);
-    const { museumId, ownerToken } = created.body as { museumId: string; ownerToken: string };
+    const { museumId } = created.body as { museumId: string };
 
-    // 1. Codec & container policy: QuickTime .mov (`ftypqt  `) and HEVC (`hvc1`) MUST be rejected!
     const qtBytes = new Uint8Array([
       0x00, 0x00, 0x00, 0x14, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74, 0x20, 0x20, 0x00, 0x00, 0x00, 0x00,
       0x71, 0x74, 0x20, 0x20,
     ]);
     const qtReq = await svc.requestUploadUrl(
       museumId,
-      `Bearer ${ownerToken}`,
+      owner,
       { mediaId: "m_qt", variant: "video", mimeType: "video/mp4", sizeBytes: qtBytes.length },
       "127.0.0.1",
       "https://our-museum-api.workers.dev",
@@ -1221,7 +1222,6 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     const hevcBytes = new Uint8Array([
       0x00, 0x00, 0x00, 0x14, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00, 0x00, 0x02, 0x00,
       0x69, 0x73, 0x6f, 0x6d,
-      // Valid stsd box layout: 'stsd' + version/flags(4) + count(4) + entry_size(4) + 'hvc1'
       0x73, 0x74, 0x73, 0x64,
       0x00, 0x00, 0x00, 0x00,
       0x00, 0x00, 0x00, 0x01,
@@ -1230,7 +1230,7 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     ]);
     const hevcReq = await svc.requestUploadUrl(
       museumId,
-      `Bearer ${ownerToken}`,
+      owner,
       { mediaId: "m_hevc", variant: "video", mimeType: "video/mp4", sizeBytes: hevcBytes.length },
       "127.0.0.1",
       "https://our-museum-api.workers.dev",
@@ -1240,12 +1240,9 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     expect(hevcRes.status).toBe(400);
     expect((hevcRes.body as { code: string }).code).toBe("UNSUPPORTED_VIDEO_CODEC");
 
-    // 2. Per-museum 500 MiB storage quota enforcement (create a dedicated museum nearly at quota)
-    const quotaMus = await svc.createMuseum(emptyMuseum, "127.0.0.1");
-    const { museumId: qMusId, ownerToken: qTok } = quotaMus.body as {
-      museumId: string;
-      ownerToken: string;
-    };
+    const kvEffectiveBudget = KV_FREE_ALLOWANCE_BYTES - KV_DEFAULT_SAFETY_HEADROOM_BYTES;
+    const quotaMus = await svc.createMuseum(emptyMuseum, owner, "127.0.0.1");
+    const { museumId: qMusId } = quotaMus.body as { museumId: string };
     await repo.createMediaObject({
       uploadId: "upl_existing_big",
       museumId: qMusId,
@@ -1254,7 +1251,7 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
       objectKey: "obj_existing_big",
       status: "ready",
       mimeType: "video/mp4",
-      sizeBytes: MAX_MUSEUM_STORAGE_BYTES - 1024,
+      sizeBytes: kvEffectiveBudget - 1024,
       exifStripped: false,
       metadataSanitized: false,
       createdAt: new Date(nowMs).toISOString(),
@@ -1262,7 +1259,7 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     });
     const quotaReq = await svc.requestUploadUrl(
       qMusId,
-      `Bearer ${qTok}`,
+      owner,
       {
         mediaId: "m_quota_over",
         variant: "video",
@@ -1276,11 +1273,12 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
       "https://our-museum-api.workers.dev",
     );
     expect(quotaReq.status).toBe(413);
-    expect((quotaReq.body as { code: string }).code).toBe("MUSEUM_QUOTA_EXCEEDED");
+    expect((quotaReq.body as { code: string }).code).toBe("PROJECT_STORAGE_EXHAUSTED");
 
-    // 3. Upload a real 3-chunk H.264/MP4 payload OUT OF ORDER (chunks 2, 0, 1) + poster
+    const delQ = await svc.deleteMuseum(qMusId, owner);
+    expect(delQ.status).toBe(200);
+
     const chunk0 = new Uint8Array(64);
-    // Valid MP4 ftyp isom header in chunk 0
     chunk0.set([
       0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d,
       0x00, 0x00, 0x02, 0x00, 0x69, 0x73, 0x6f, 0x6d, 0x61, 0x76, 0x63, 0x31,
@@ -1293,11 +1291,10 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     fullVideo.set(chunk1, chunk0.length);
     fullVideo.set(chunk2, chunk0.length + chunk1.length);
 
-    // Poster upload
     const posterJpeg = makeExactSizeJpeg(512, 64, 64);
     const posterReq = await svc.requestUploadUrl(
       museumId,
-      `Bearer ${ownerToken}`,
+      owner,
       { mediaId: "m_vid_chunked", variant: "poster", mimeType: "image/jpeg", sizeBytes: posterJpeg.length },
       "127.0.0.1",
       "https://our-museum-api.workers.dev",
@@ -1315,7 +1312,7 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     for (const [idx, bytes] of uploadOrder) {
       const cr = await svc.requestUploadUrl(
         museumId,
-        `Bearer ${ownerToken}`,
+        owner,
         {
           mediaId: "m_vid_chunked",
           variant: "video",
@@ -1336,26 +1333,22 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
       chunkCommittedKeys.push((putC.body as { objectKey: string }).objectKey);
     }
 
-    // Missing chunk on finalize -> 400 INCOMPLETE_CHUNKS!
-    const badFin = await svc.finalizeMedia(museumId, "m_vid_chunked", `Bearer ${ownerToken}`, {
+    const badFin = await svc.finalizeMedia(museumId, "m_vid_chunked", owner, {
       uploadIds: [posterUp.uploadId, chunkUploadIds[0]!, chunkUploadIds[1]!],
     });
     expect(badFin.status).toBe(400);
     expect((badFin.body as { code: string }).code).toBe("INCOMPLETE_CHUNKS");
 
-    // Duplicate chunkIndex on finalize -> 400 DUPLICATE_CHUNK!
-    const dupFin = await svc.finalizeMedia(museumId, "m_vid_chunked", `Bearer ${ownerToken}`, {
+    const dupFin = await svc.finalizeMedia(museumId, "m_vid_chunked", owner, {
       uploadIds: [posterUp.uploadId, chunkUploadIds[0]!, chunkUploadIds[0]!, chunkUploadIds[1]!],
     });
     expect(dupFin.status).toBe(400);
 
-    // Valid finalize of poster + all 3 chunks -> 200!
-    const okFin = await svc.finalizeMedia(museumId, "m_vid_chunked", `Bearer ${ownerToken}`, {
+    const okFin = await svc.finalizeMedia(museumId, "m_vid_chunked", owner, {
       uploadIds: [posterUp.uploadId, ...chunkUploadIds],
     });
     expect(okFin.status).toBe(200);
 
-    // Commit museum referencing the video artwork (ensure its slot accepts video!) and share it
     const layoutRaw = fixtureRaw.layout as { slots: Array<Record<string, unknown>> };
     const videoMuseumDoc = {
       ...fixtureRaw,
@@ -1381,23 +1374,22 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
       ],
       audioNotes: [],
     };
-    const commitRes = await svc.updateMuseum(museumId, `Bearer ${ownerToken}`, videoMuseumDoc);
+    const commitRes = await svc.updateMuseum(museumId, owner, videoMuseumDoc);
     expect(commitRes.status).toBe(200);
 
-    const shareRes = await svc.upsertShareLink(museumId, `Bearer ${ownerToken}`, {}, "127.0.0.1");
+    const shareRes = await svc.createShareLink(museumId, owner, { expiresIn: "7d" }, "127.0.0.1", "https://our-museum-api.workers.dev");
     expect(shareRes.status).toBe(201);
     const { shareToken } = shareRes.body as { shareToken: string };
 
-    const unlockRes = await svc.unlockShare({ shareToken }, "127.0.0.1", "https://our-museum-api.workers.dev");
-    expect(unlockRes.status).toBe(200);
+    const openRes = await svc.openShareLink({ shareToken }, "127.0.0.1", "https://our-museum-api.workers.dev");
+    expect(openRes.status).toBe(200);
     const videoDesc = (
-      unlockRes.body as {
+      openRes.body as {
         mediaUrls: Record<string, Record<string, { url: string; token: string; sizeBytes: number }>>;
       }
     ).mediaUrls.m_vid_chunked!.video!;
     expect(videoDesc.sizeBytes).toBe(fullVideo.length);
 
-    // Full download via Worker fetch -> exact reassembled concatenated bytes (chunk 0 + chunk 1 + chunk 2)!
     const fullGet = await worker.fetch(
       new Request(videoDesc.url, {
         method: "GET",
@@ -1412,7 +1404,6 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     const gotFull = new Uint8Array(await fullGet.arrayBuffer());
     expect(Array.from(gotFull)).toEqual(Array.from(fullVideo));
 
-    // Cross-chunk HTTP Range request (bytes 50..120 spans chunk0 -> chunk1 -> chunk2!) -> 206 Partial Content!
     const rangeGet = await worker.fetch(
       new Request(videoDesc.url, {
         method: "GET",
@@ -1428,7 +1419,6 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     const gotRange = new Uint8Array(await rangeGet.arrayBuffer());
     expect(Array.from(gotRange)).toEqual(Array.from(fullVideo.slice(50, 121)));
 
-    // Invalid range -> 416 Range Not Satisfiable
     const badRange = await worker.fetch(
       new Request(videoDesc.url, {
         method: "GET",
@@ -1441,14 +1431,13 @@ describe("our-museum-api Cloudflare Worker (apps/api-edge)", () => {
     );
     expect(badRange.status).toBe(416);
 
-    // Delete chunked video with a transient KV failure on chunk 2 -> 503, then retry -> ALL 3 chunks + poster removed!
     failDeleteKeys.add(chunkCommittedKeys[0]!);
-    const delFail = await svc.deleteMedia(museumId, "m_vid_chunked", `Bearer ${ownerToken}`);
+    const delFail = await svc.deleteMedia(museumId, "m_vid_chunked", owner);
     expect(delFail.status).toBe(503);
     expect(kvEntries.has(chunkCommittedKeys[0]!)).toBe(true);
 
     failDeleteKeys.clear();
-    const delOk = await svc.deleteMedia(museumId, "m_vid_chunked", `Bearer ${ownerToken}`);
+    const delOk = await svc.deleteMedia(museumId, "m_vid_chunked", owner);
     expect(delOk.status).toBe(200);
     for (const k of chunkCommittedKeys) {
       expect(kvEntries.has(k)).toBe(false);

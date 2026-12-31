@@ -194,7 +194,7 @@ describe("Phase 9 — Theme Pack System (Discovery, Loader, Validator, Kit, Audi
     const res = await loader.loadTheme("optional-rel-test");
     expect(res.status).toBe("ready");
     expect(res.activeId).toBe("optional-rel-test");
-    expect(res.resolvedAssets["optional_accent"]).toBe("./themes/optional-rel-test/missing-optional.glb");
+    expect(res.resolvedAssets["optional_accent"]).toBe("/themes/optional-rel-test/missing-optional.glb");
     loader.disposeAll();
   });
 

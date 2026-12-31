@@ -1,14 +1,16 @@
-# Phase 5 — Museum API, Private Media & Guest Share Guide
+# Phase 5 — Museum API, Private Media & Guest Share Guide (Historical Reference)
 
-## Live Zero-Cost Deployment
+> **Superseded by [AUTH_ACCOUNTS_SHARING.md](./AUTH_ACCOUNTS_SHARING.md) (2026-12-31):** Production now runs on single-origin Cloudflare Workers + Static Assets (`https://our-museum-api.our-museum-realtime-edge.workers.dev`) with Better Auth (Google & GitHub OAuth), private Hugging Face Storage Bucket (`AliiiS/our-museum-media`), multi-link view-only sharing (`/visit#<token>`), and single-use invitations (`/invite#<token>`). Legacy `ownerToken` headers and share passcodes have been permanently removed.
+
+## Historical Phase 5 Deployment Notes
 - **Frontend (HF Static Space `AliiiS/museum-web`):** `https://aliiis-museum-web.static.hf.space`
 - **Phase 5 API & Private Media (`our-museum-api`, Cloudflare Workers Free + D1 + Private KV):** `https://our-museum-api.our-museum-realtime-edge.workers.dev`
 - **Health endpoint:** `GET https://our-museum-api.our-museum-realtime-edge.workers.dev/health`
 
-## Centralized Media Limits & Supported Formats (`@our-museum/shared`)
-- **Images:** Original client selection up to `25 MiB`; uploaded `large` variant up to `20 MiB` (`< 25 MiB` KV object cap); `thumb` / `poster` up to `2 MiB`; `voice` note up to `5 MiB`. Supported image types: JPEG, PNG, WebP (and GIF converted client-side).
-- **Videos (Chunked Private Storage):** Up to **`150 MiB`** and **`180 s`** duration, automatically split by the client into ordered **`10 MiB` chunks** (`<= 15` chunks) stored in Private Workers KV with ordered chunk metadata in D1 (`chunk_index`, `total_chunks`, `total_size_bytes`).
-- **Per-Museum Quota:** **`500 MiB`** total active stored media per museum (`413 MUSEUM_QUOTA_EXCEEDED`).
+## Centralized Media Limits & Shared Storage Budget (`@our-museum/shared`)
+- **Images (Phase 12 3-Tier Quality Pipeline):** Original client selection up to `30 MiB`; `thumb` (`<= 512 px`, up to `2 MiB`), `large` (`<= 2048 px`, up to `12 MiB`), conditional `master` (`<= 4096 px` / `16.7 MP`, up to `24 MiB`), `poster` up to `2 MiB`, `voice` note up to `5 MiB`. Supported formats: WebP, JPEG, PNG (alpha preserved), AVIF decode, GIF converted client-side.
+- **Videos (Resumable Multipart / Chunked Private Storage):** Up to **`500 MiB`** and **`600 s`** duration, automatically split by the client into ordered **`10 MiB` parts** (`<= 50` parts, satisfying Cloudflare R2's 5 MiB non-final multipart minimum and KV's 25 MiB object limit). Uses native **R2 Multipart** (`createMultipartUpload` / `uploadPart` / `complete` / `abort`) when `MUSEUM_MEDIA_R2` is bound, and ordered Private KV chunks otherwise.
+- **Project-Wide Shared Storage Budget (Replaces legacy 500 MiB per-museum cap):** Configurable target **`9.5 GB` (`9,500,000,000 B`)** shared across ALL museums (`PROJECT_STORAGE_BUDGET_BYTES`), automatically clamped to the active backend's safe free-tier allowance minus other account usage and safety headroom (`950 MB` on active KV Free; `9.5 GB` once R2 is bound — strictly `$0/month`). Enforced atomically in D1 across `ready` media + unexpired upload reservations + `pending_object_deletions.size_bytes` (`413 PROJECT_STORAGE_EXHAUSTED` with live `storage` summary). See `docs/phase12/shared-storage/STORAGE_BUDGET_REPORT.md`.
 - **Supported Video Codecs / Formats Policy:**
   - **Primary (broadest desktop + Android + iOS compatibility):** **MP4 (H.264 / AVC1 video + AAC audio)**.
   - **Secondary (desktop Chrome/Firefox/Edge + Android):** **WebM (VP8 / VP9 + Opus)** (note: iOS Safari WebM support varies by OS version; H.264 MP4 is recommended for cross-platform sharing).
@@ -17,12 +19,18 @@
 ## Endpoints Summary
 All responses set `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, and explicit `CORS_ORIGINS` allow-list headers. No public museum listing endpoint exists.
 
+### Storage & Resumable Status Endpoints
+- `GET /api/storage/summary` — Returns authoritative project-wide shared storage usage, remaining available bytes, effective safe free-tier budget, and museum count (zero museum/user PII).
+- `GET /api/museums/:museumId/storage` — Owner-authenticated shared storage summary including `museumUsedBytes` and `otherMuseumsUsedBytes`.
+- `GET /api/museums/:museumId/media/status` — Owner-authenticated list of `ready`, `uploaded`, `uploading`, and `pending` parts/variants for browser-refresh and dropout resumption.
+- `DELETE /api/museums/:museumId/media/upload/:uploadId` — Cancels an unfinalized upload reservation, aborts any active R2 multipart session, deletes staged bytes if present, and returns the updated storage balance immediately.
+
 ### Owner Endpoints (`Authorization: Bearer <ownerToken>`)
 - `POST /api/museums` — Create museum (`MuseumSchema` + cross-ref validated); issues 256-bit `ownerToken`.
 - `GET /api/museums/:museumId` — Load saved museum, share summary, and signed media map.
 - `PUT /api/museums/:museumId` — Atomic save/update of `MuseumSchema` document (`<= 2 MiB`); verifies all referenced artwork/voice-note variants (including complete video chunk sets `0..totalChunks-1`) are `ready` (`400 MEDIA_NOT_READY` otherwise) and prunes obsolete/superseded remote media objects after commit.
 - `DELETE /api/museums/:museumId` — **Delete Everything**: atomically revokes guest/media access via zero-pre-SELECT D1 batch, queues all private object & staging keys in `pending_object_deletions`, deletes them from private KV across batches, and removes the museum tombstone once all objects are confirmed deleted (`503 DELETION_INCOMPLETE` if any KV delete fails temporarily).
-- `POST /api/museums/:museumId/media/upload-url` — Atomically inserts a pending upload ONLY while museum `deleting_at IS NULL` (`409 MUSEUM_DELETING` otherwise), enforces per-variant/per-chunk limits and the `500 MiB` museum quota (`413 MUSEUM_QUOTA_EXCEEDED`), supports optional `{ chunkIndex, totalChunks, totalSizeBytes }` for chunked videos, and issues a single-use 5-min signed `X-Upload-Token`.
+- `POST /api/museums/:museumId/media/upload-url` — Atomically checks active museum status (`409 MUSEUM_DELETING`) AND shared project-wide storage capacity in one SQL statement (`413 PROJECT_STORAGE_EXHAUSTED` with live `storage` summary), supports idempotent duplicate-upload prevention (`200 { alreadyUploaded: true }`), initiates native R2 multipart sessions when R2 is bound, and issues a single-use 5-min signed `X-Upload-Token`.
 - `PUT /api/media/upload/:uploadId` — Pre-authorizes `X-Upload-Token` and atomically claims `pending -> uploading` with a unique fencing `claim_id` and per-attempt `staging_object_key` (60 s lease renewed by heartbeat during slow uploads) BEFORE reading the stream. Stale attempts after lease reclaim cannot overwrite, release, or delete the winning attempt's KV object. Enforces streaming byte caps, magic bytes, codec rejection (`UNSUPPORTED_VIDEO_CODEC`), and JPEG/PNG/WebP EXIF/GPS stripping (raw videos honestly flagged `metadataSanitized: false`).
 - `POST /api/museums/:museumId/media/:mediaId/finalize` — Validates uploaded objects exist in private KV, verifies complete contiguous chunk sets (`0..totalChunks-1`, `400 INCOMPLETE_CHUNKS` / `DUPLICATE_CHUNK`), and marks `ready`.
 - `DELETE /api/museums/:museumId/media/:mediaId` — Atomically queues all object & chunk keys in `pending_object_deletions`, drains across multiple batches, and verifies exact remaining pending count for `(museumId, mediaId)` is `0` before returning `200` (otherwise `503 DELETION_INCOMPLETE`).

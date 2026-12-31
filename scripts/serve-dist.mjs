@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import zlib from "node:zlib";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const DIST = path.join(ROOT, "apps", "web", "dist");
@@ -49,7 +50,11 @@ const MIME = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".svg": "image/svg+xml",
+  ".glb": "model/gltf-binary",
+  ".wasm": "application/wasm",
 };
+
+const COMPRESSIBLE = new Set([".html", ".js", ".css", ".json", ".svg", ".glb", ".wasm", ".webmanifest"]);
 
 const server = http.createServer((req, res) => {
   const cleanUrl = (req.url || "/").split("?")[0];
@@ -58,7 +63,18 @@ const server = http.createServer((req, res) => {
     filePath = path.join(DIST, "index.html");
   }
   const ext = path.extname(filePath).toLowerCase();
-  res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
+  const contentType = MIME[ext] || "application/octet-stream";
+  const acceptEncoding = String(req.headers["accept-encoding"] || "");
+  if (COMPRESSIBLE.has(ext) && /\bgzip\b/i.test(acceptEncoding)) {
+    res.writeHead(200, {
+      "Content-Type": contentType,
+      "Content-Encoding": "gzip",
+      "Vary": "Accept-Encoding",
+    });
+    fs.createReadStream(filePath).pipe(zlib.createGzip()).pipe(res);
+    return;
+  }
+  res.writeHead(200, { "Content-Type": contentType });
   fs.createReadStream(filePath).pipe(res);
 });
 

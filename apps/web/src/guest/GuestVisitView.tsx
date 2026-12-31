@@ -1,33 +1,29 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   resolveAvatarAppearance,
   type Museum,
+  type MuseumMusicLibrary,
   type ResolvedAvatarAppearance,
 } from "@our-museum/shared";
 import {
   Button,
   Card,
-  InlineAlert,
   InvitationSeal,
   Placard,
   ProgressBar,
-  TextField,
-  formatNumber,
-  formatPlural,
   t,
 } from "@our-museum/ui";
-import { playFeedbackSound, triggerHaptic } from "../lib/feedback.js";
 import { loadGuestVisitAvatar, saveGuestVisitAvatar } from "../avatar/guestAvatarStorage.js";
 import { getThemePackById } from "../creator/themeCatalog.js";
 import { ensureOriginPreconnect, getApiBaseUrl, getRealtimeEndpoints } from "../lib/endpoints.js";
+import { lazyWithRetry } from "../lib/lazyWithRetry.js";
 import {
   createRemoteMuseumMediaResolver,
-  fetchGuestGuestbookEntries,
-  inspectGuestShareLink,
-  requestGuestRealtimeTicket,
-  requestGuestVoiceTicket,
-  submitGuestGuestbookEntry,
-  unlockGuestShareLink,
+  fetchShareGuestbookEntries,
+  openShareLink,
+  requestShareRealtimeTicket,
+  requestShareVoiceTicket,
+  submitShareGuestbookEntry,
   wakeBackendWithBackoff,
   type SignedMediaMap,
 } from "../lib/museumApiClient.js";
@@ -36,34 +32,25 @@ import { resolveHostSpawn } from "../walk/generatedLayoutMeshData.js";
 import "./guest.css";
 
 /**
- * Guest Entry Flow (`#visit/<shareToken>`) — Section 7.10 (R-087, R-154..R-157, R-230, R-231, DL-06):
- * 1. Waking: paper bg, OPENING placard, "Opening the museum…", 4px ProgressBar, slow timeout fallback
- * 2. Passcode: centered Card (max 400), h2 "This museum is protected", Passcode TextField, Continue
- * 3. Invitation Reveal: flat 480x320 card, zero shadow, AN INVITATION placard, Fraunces title,
- *    optional "From <name>", Enter the museum CTA, 240ms fade/scale + 60ms stagger + 400ms CSS flap
- * 4. Character Choice: 2 static WebP portrait RadioCards on surface-2, Continue -> enters 3D museum
+ * View-only Share-Link Guest Entry Flow (`/visit#{token}`) — No passcodes (Ruling #5).
+ * 1. Waking
+ * 2. Invitation Reveal
+ * 3. Character Choice -> enters 3D museum with Exit going to /
  */
 
 const WAKING_SLOW_TIMEOUT_MS = 10_000;
 
-const CharacterCustomizer = lazy(() =>
+const CharacterCustomizer = lazyWithRetry(() =>
   import("../avatar/CharacterCustomizer.js").then((m) => ({ default: m.CharacterCustomizer })),
 );
 
 type GuestStage =
   | { kind: "waking" }
   | {
-      kind: "passcode";
-      title: { en?: string; ar?: string };
-      themeId: string;
-      errorKey: "guest.passcodeWrong" | "guest.passcodeRateLimited" | null;
-      remainingAttempts?: number;
-    }
-  | {
       kind: "gift";
       museum: Museum;
       mediaUrls: SignedMediaMap;
-      passcodeUsed?: string;
+      music?: MuseumMusicLibrary;
       unwrapped: boolean;
     }
   | {
@@ -84,13 +71,11 @@ function resolveGuestSpawn(museum: Museum): { x: number; z: number; yawRad: numb
 export function GuestVisitView() {
   const locale = useAppStore((s) => s.locale);
   const visitToken = useAppStore((s) => s.visitToken);
-  const setView = useAppStore((s) => s.setView);
+  const navigate = useAppStore((s) => s.navigate);
   const enterGuestMuseum = useAppStore((s) => s.enterGuestMuseum);
 
   const [stage, setStage] = useState<GuestStage>({ kind: "waking" });
   const [wakingSlow, setWakingSlow] = useState(false);
-  const [passcodeInput, setPasscodeInput] = useState("");
-  const [submittingPasscode, setSubmittingPasscode] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
@@ -121,33 +106,15 @@ export function GuestVisitView() {
       return;
     }
 
-    const inspect = await inspectGuestShareLink(apiBase, visitToken, ac.signal);
+    const opened = await openShareLink(apiBase, visitToken, ac.signal);
     if (ac.signal.aborted) return;
-
-    if (inspect.status !== "ok" && inspect.status !== "passcode_required") {
-      setStage({ kind: "error", reason: inspect.status });
-      return;
-    }
-
-    if (inspect.passcodeRequired) {
-      setStage({
-        kind: "passcode",
-        title: inspect.preview.title,
-        themeId: inspect.preview.themeId,
-        errorKey: null,
-      });
-      return;
-    }
-
-    const unlocked = await unlockGuestShareLink(apiBase, visitToken, undefined, ac.signal);
-    if (ac.signal.aborted) return;
-    if (!unlocked.ok) {
+    if (!opened.ok) {
       const reason =
-        unlocked.code === "SHARE_EXPIRED"
+        opened.code === "SHARE_EXPIRED"
           ? "expired"
-          : unlocked.code === "SHARE_REVOKED"
+          : opened.code === "SHARE_REVOKED"
             ? "revoked"
-            : unlocked.code === "OFFLINE"
+            : opened.code === "OFFLINE"
               ? "offline"
               : "invalid";
       setStage({ kind: "error", reason });
@@ -156,8 +123,9 @@ export function GuestVisitView() {
 
     setStage({
       kind: "gift",
-      museum: unlocked.museum,
-      mediaUrls: unlocked.mediaUrls,
+      museum: opened.museum,
+      mediaUrls: opened.mediaUrls,
+      ...(opened.music ? { music: opened.music } : {}),
       unwrapped: false,
     });
   }, [visitToken]);
@@ -171,7 +139,6 @@ export function GuestVisitView() {
     };
   }, [loadShareLink]);
 
-  // Show calm timeout message + Try again button if waking exceeds threshold (R-230)
   useEffect(() => {
     if (stage.kind !== "waking") {
       setWakingSlow(false);
@@ -181,7 +148,6 @@ export function GuestVisitView() {
     return () => window.clearTimeout(timer);
   }, [stage.kind]);
 
-  // Move focus cleanly to stage heading on transition
   const stageFocusKey =
     stage.kind === "gift" ? `gift-${stage.unwrapped ? "char" : "invite"}` : stage.kind;
   useEffect(() => {
@@ -191,60 +157,10 @@ export function GuestVisitView() {
     });
   }, [stageFocusKey]);
 
-  const handleUnlockWithPasscode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (stage.kind !== "passcode" || !visitToken) return;
-    const apiBase = getApiBaseUrl();
-    if (!apiBase) {
-      setStage({ kind: "error", reason: "offline" });
-      return;
-    }
-    setSubmittingPasscode(true);
-    const res = await unlockGuestShareLink(apiBase, visitToken, passcodeInput.trim());
-    setSubmittingPasscode(false);
-
-    if (res.ok) {
-      setStage({
-        kind: "gift",
-        museum: res.museum,
-        mediaUrls: res.mediaUrls,
-        passcodeUsed: passcodeInput.trim(),
-        unwrapped: false,
-      });
-      return;
-    }
-
-    if (res.code === "WRONG_PASSCODE" || res.code === "PASSCODE_REQUIRED") {
-      playFeedbackSound("action_failed", { fromGesture: true });
-      triggerHaptic("error");
-      setStage({
-        ...stage,
-        errorKey: "guest.passcodeWrong",
-        remainingAttempts: res.remainingAttempts,
-      });
-    } else if (res.code === "PASSCODE_RATE_LIMITED") {
-      playFeedbackSound("action_failed", { fromGesture: true });
-      triggerHaptic("error");
-      setStage({
-        ...stage,
-        errorKey: "guest.passcodeRateLimited",
-        remainingAttempts: undefined,
-      });
-    } else if (res.code === "SHARE_EXPIRED") {
-      setStage({ kind: "error", reason: "expired" });
-    } else if (res.code === "SHARE_REVOKED") {
-      setStage({ kind: "error", reason: "revoked" });
-    } else if (res.code === "OFFLINE") {
-      setStage({ kind: "error", reason: "offline" });
-    } else {
-      setStage({ kind: "error", reason: "invalid" });
-    }
-  };
-
   const handleEnterMuseum = (chosenAvatar: ResolvedAvatarAppearance) => {
     if (stage.kind !== "gift" || !visitToken) return;
     const apiBase = getApiBaseUrl();
-    const { museum, mediaUrls, passcodeUsed } = stage;
+    const { museum, mediaUrls, music } = stage;
     saveGuestVisitAvatar(museum.id, chosenAvatar);
     const theme = getThemePackById(museum.theme.themeId);
     const spawn = resolveGuestSpawn(museum);
@@ -259,7 +175,7 @@ export function GuestVisitView() {
       voiceMediaByNoteId,
       refreshMediaUrls: apiBase
         ? async () => {
-            const refreshed = await unlockGuestShareLink(apiBase, visitToken, passcodeUsed);
+            const refreshed = await openShareLink(apiBase, visitToken);
             return refreshed.ok ? refreshed.mediaUrls : null;
           }
         : undefined,
@@ -288,9 +204,9 @@ export function GuestVisitView() {
             characterBase: chosenAvatar.base,
             avatar: chosenAvatar,
             fetchTicket: (prefs?: { characterBase?: "female" | "male"; displayName?: string }) =>
-              requestGuestRealtimeTicket(apiBase, visitToken, passcodeUsed, prefs),
+              requestShareRealtimeTicket(apiBase, visitToken, prefs),
             fetchVoiceTicket: (displayName?: string) =>
-              requestGuestVoiceTicket(apiBase, visitToken, passcodeUsed, displayName),
+              requestShareVoiceTicket(apiBase, visitToken, displayName),
           }
         : undefined;
 
@@ -298,15 +214,15 @@ export function GuestVisitView() {
       ? {
           viewerRole: "guest" as const,
           submitEntry: (slotId: string, text: string, color?: string) =>
-            submitGuestGuestbookEntry(apiBase, visitToken, slotId, text, {
-              passcode: passcodeUsed,
-              color,
-            }),
-          refreshEntries: () => fetchGuestGuestbookEntries(apiBase, visitToken, passcodeUsed),
+            submitShareGuestbookEntry(apiBase, visitToken, slotId, text, { color }),
+          refreshEntries: () => fetchShareGuestbookEntries(apiBase, visitToken),
         }
       : { viewerRole: "guest" as const };
 
     enterGuestMuseum(museum.layout, spawn, {
+      museumId: museum.id,
+      shareToken: visitToken,
+      ...(music ? { music } : {}),
       artworks: museum.artworks,
       themeId: museum.theme.themeId,
       themeFrames: theme.frames,
@@ -325,24 +241,6 @@ export function GuestVisitView() {
       ...(multiplayer ? { multiplayer } : {}),
     });
   };
-
-  const passcodeErrorMessage = (() => {
-    if (stage.kind !== "passcode" || !stage.errorKey) return null;
-    if (stage.errorKey === "guest.passcodeRateLimited") {
-      return t(locale, "guest.passcodeRateLimited");
-    }
-    if (typeof stage.remainingAttempts === "number" && stage.remainingAttempts > 0) {
-      return formatPlural(locale, stage.remainingAttempts, {
-        one: t(locale, "guest.passcodeWrongAttemptsOne", {
-          count: formatNumber(locale, stage.remainingAttempts),
-        }),
-        other: t(locale, "guest.passcodeWrongAttemptsOther", {
-          count: formatNumber(locale, stage.remainingAttempts),
-        }),
-      });
-    }
-    return t(locale, "guest.passcodeWrong");
-  })();
 
   return (
     <div
@@ -415,7 +313,7 @@ export function GuestVisitView() {
             <Button
               variant={stage.reason === "offline" ? "secondary" : "primary"}
               size="md"
-              onClick={() => setView("home")}
+              onClick={() => navigate("/")}
             >
               {t(locale, "guest.backHomeBtn")}
             </Button>
@@ -423,58 +321,7 @@ export function GuestVisitView() {
         </Card>
       )}
 
-      {/* 2. Passcode Screen */}
-      {stage.kind === "passcode" && (
-        <Card className="om-guest-passcode-card">
-          <form
-            data-testid="guest-passcode-form"
-            onSubmit={(e) => void handleUnlockWithPasscode(e)}
-            className="om-guest-passcode-form"
-          >
-            <h1 ref={headingRef} tabIndex={-1} className="om-h2 om-h1-focusable">
-              {t(locale, "guest.passcodeTitle")}
-            </h1>
-            {((locale === "ar" ? stage.title.ar ?? stage.title.en : stage.title.en ?? stage.title.ar) || null) && (
-              <p className="om-small om-guest-muted">
-                {locale === "ar" ? stage.title.ar ?? stage.title.en : stage.title.en ?? stage.title.ar}
-              </p>
-            )}
-
-            <TextField
-              label={t(locale, "guest.passcodeLabel")}
-              hint={t(locale, "guest.passcodeSubtitle")}
-              placeholder={t(locale, "guest.passcodePlaceholder")}
-              type="password"
-              autoComplete="off"
-              inputMode="text"
-              enterKeyHint="done"
-              value={passcodeInput}
-              onChange={(e) => setPasscodeInput(e.target.value)}
-              data-testid="guest-passcode-input"
-            />
-
-            {passcodeErrorMessage && (
-              <InlineAlert tone="danger" testId="guest-passcode-error">
-                {passcodeErrorMessage}
-              </InlineAlert>
-            )}
-
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              fullWidth
-              loading={submittingPasscode}
-              disabled={submittingPasscode || passcodeInput.trim().length === 0}
-              data-testid="guest-passcode-submit"
-            >
-              {t(locale, "guest.passcodeSubmit")}
-            </Button>
-          </form>
-        </Card>
-      )}
-
-      {/* 3. Invitation Reveal & 4. Character Choice */}
+      {/* 2. Invitation Reveal & 3. Character Choice */}
       {stage.kind === "gift" && (() => {
         const titleText =
           (locale === "ar"

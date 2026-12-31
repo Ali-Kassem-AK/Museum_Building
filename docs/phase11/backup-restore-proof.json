@@ -1,0 +1,47 @@
+{
+  "timestamp": "2026-12-28T00:45:40.556Z",
+  "status": "PASS",
+  "archiveStats": {
+    "entryCount": 4,
+    "totalPayloadBytes": 6276,
+    "encryptedArchiveBytes": 7486,
+    "archiveSha256": "1a038671c34b9352b8e1aaeefcc49e3f9d3574e6b6e15bf7007b4bb76020b24f",
+    "wrongKeyRejected": true
+  },
+  "passes": [
+    {
+      "pass": 1,
+      "ok": true,
+      "sqliteIntegrity": "ok",
+      "ledgerPurgedMuseums": [
+        "mus_synth_deleted_002"
+      ],
+      "ledgerPurgedKvKeys": 1,
+      "deletedMuseumRowsAfterLedger": 0,
+      "deletedMuseumKvAfterLedger": 0,
+      "activeOwnerLookupOk": true,
+      "activeShareLookupOk": true,
+      "activeGuestbookCount": 1,
+      "activeMediaChecksumMatches": "3/3",
+      "missingObjects": 0,
+      "orphanKvCount": 0
+    },
+    {
+      "pass": 2,
+      "ok": true,
+      "sqliteIntegrity": "ok",
+      "ledgerPurgedMuseums": [
+        "mus_synth_deleted_002"
+      ],
+      "ledgerPurgedKvKeys": 1,
+      "deletedMuseumRowsAfterLedger": 0,
+      "deletedMuseumKvAfterLedger": 0,
+      "activeOwnerLookupOk": true,
+      "activeShareLookupOk": true,
+      "activeGuestbookCount": 1,
+      "activeMediaChecksumMatches": "3/3",
+      "missingObjects": 0,
+      "orphanKvCount": 0
+    }
+  ]
+}

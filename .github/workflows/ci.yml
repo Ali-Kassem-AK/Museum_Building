@@ -27,6 +27,7 @@ jobs:
       - run: pnpm run build
       - run: node scripts/check-budgets.mjs
       - run: node scripts/verify-theme-richness.mjs
+      - run: node scripts/backup-restore-tool.mjs --self-test
 
   python:
     name: Python FastAPI services (ai & media)

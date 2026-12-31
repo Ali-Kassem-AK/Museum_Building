@@ -50,6 +50,10 @@ export interface StepArrangeProps {
   onAssignToSlot: (artworkId: string, slotId: string) => boolean;
   onMoveToTray: (artworkId: string) => void;
   onDeleteArtwork: (artworkId: string) => void;
+  onReplaceArtworkMedia?: (
+    artworkId: string,
+    file: File,
+  ) => Promise<{ ok: boolean; errorCode?: string }> | { ok: boolean; errorCode?: string };
   onApplyAutoArrange: (preview: AutoArrangePreview) => void;
   onChangeFrameStyle: (artworkId: string, frameStyleId: string) => void;
   onChangeCaption: (artworkId: string, captionText: string) => void;
@@ -89,6 +93,7 @@ export function StepArrange({
   onAssignToSlot,
   onMoveToTray,
   onDeleteArtwork,
+  onReplaceArtworkMedia,
   onApplyAutoArrange,
   onChangeFrameStyle,
   onChangeCaption,
@@ -455,6 +460,7 @@ export function StepArrange({
       onDeleteVoiceNote={onDeleteVoiceNote}
       onMoveToTray={onMoveToTray}
       onDeleteArtwork={onDeleteArtwork}
+      onReplaceArtworkMedia={onReplaceArtworkMedia}
     />
   );
 

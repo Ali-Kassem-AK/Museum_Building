@@ -1,4 +1,4 @@
-import type { MuseumArtwork, MuseumLayout, MuseumRoom, MuseumSlot } from "@our-museum/shared";
+import type { MuseumArtwork, MuseumLayout, MuseumRoom, MuseumSlot, ThemePack } from "@our-museum/shared";
 import type { BoxInstanceSpec } from "../walk/generatedLayoutMeshData.js";
 import { blurHashAverageHex } from "./blurhash.js";
 import {
@@ -7,6 +7,7 @@ import {
   type ThemeFrameEntry,
 } from "./frameStyles.js";
 import { resolvePackFrameStyle } from "../themes/kit/frames.js";
+import { resolveClearArtworkSlots } from "./wallClearance.js";
 
 const DEG_TO_RAD = Math.PI / 180;
 
@@ -343,6 +344,7 @@ function localToWorld(
 export function buildArtworkSceneData(options: {
   layout: MuseumLayout;
   artworks: readonly MuseumArtwork[];
+  themePack?: ThemePack | null;
   themeFrames?: readonly ThemeFrameEntry[];
   themeDefaultFrameId?: string;
   spotlightColor?: string;
@@ -350,15 +352,13 @@ export function buildArtworkSceneData(options: {
   const {
     layout,
     artworks,
+    themePack,
     themeFrames,
     themeDefaultFrameId,
     spotlightColor = "#FFF6E8",
   } = options;
 
-  const slotById = new Map<string, MuseumSlot>();
-  for (const slot of layout.slots) {
-    slotById.set(slot.id, slot);
-  }
+  const slotById = resolveClearArtworkSlots(layout, themePack);
   const roomById = new Map<string, MuseumRoom>();
   for (const room of layout.rooms) {
     roomById.set(room.id, room);

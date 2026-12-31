@@ -974,7 +974,6 @@ export const GuestbookSubmitBodySchema = z
 export const GuestShareGuestbookSubmitSchema = z
   .object({
     shareToken: z.string().min(16).max(160),
-    passcode: z.string().max(64).optional(),
     slotId: IdSchema,
     text: z.string().min(1).max(GUESTBOOK_MAX_TEXT_LENGTH * 2),
     color: ColorSchema.optional(),
@@ -985,7 +984,6 @@ export const GuestShareGuestbookSubmitSchema = z
 export const GuestShareGuestbookListSchema = z
   .object({
     shareToken: z.string().min(16).max(160),
-    passcode: z.string().max(64).optional(),
   })
   .strict();
 

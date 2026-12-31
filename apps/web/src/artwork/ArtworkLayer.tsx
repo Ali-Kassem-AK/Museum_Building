@@ -5,10 +5,11 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import type { MuseumArtwork, MuseumLayout } from "@our-museum/shared";
+import type { MuseumArtwork, MuseumLayout, ThemePack } from "@our-museum/shared";
 import type { BoxInstanceSpec } from "../walk/generatedLayoutMeshData.js";
 import {
   downscaleCanvasToMaxEdge,
@@ -31,6 +32,9 @@ import type { ArtworkMediaResolver } from "../creator/localMediaResolver.js";
 import type { FrameStyleKey, ThemeFrameEntry } from "./frameStyles.js";
 import {
   TextureStreamManager,
+  type DisposableTextureHandle,
+  type FrustumPlaneLike,
+  type StreamableArtworkEntry,
   type TextureQualityTier,
   type TextureStreamStats,
 } from "./textureStreamer.js";
@@ -45,9 +49,10 @@ import {
 } from "./videoManager.js";
 
 const POOLED_SPOTLIGHT_COUNT = 3;
-const STREAM_TICK_INTERVAL_SEC = 0.14;
+const STREAM_TICK_INTERVAL_SEC = 0.12;
 const MAX_PICK_DISTANCE_M = 18.0;
 const VIDEO_READINESS_TIMEOUT_MS = 20_000;
+const MAX_HIGHRES_UPLOADS_PER_FRAME = 1;
 
 export function makeCinemaSurfaceId(artworkId: string): string {
   return `cinema:${artworkId}`;
@@ -101,8 +106,70 @@ export interface ArtworkDiagnosticsSnapshot {
   nearestVideo: VideoItemSnapshot | null;
   videoDetails: VideoDiagnosticDetail[];
   lastVideoFetchError: string | null;
+  /** Effective WebGL texture upload & capability telemetry (Phase 12). */
+  rendererLimits: {
+    maxTextureSize: number;
+    maxAnisotropy: number;
+    appliedAnisotropy: number;
+    isWebGL2: boolean;
+    avgUploadMs: number;
+    pendingUploads: number;
+    cacheHits: number;
+    cacheMisses: number;
+    cacheBytes: number;
+  };
   /** Map of artworkId -> current texture quality tier for verification. */
   sampleTiers: Record<string, TextureQualityTier>;
+}
+
+/**
+ * Managed GPU texture wrapper ensuring deterministic `THREE.Texture.dispose()` AND
+ * immediate release of backing `HTMLCanvasElement` memory so long sessions stay flat.
+ */
+interface ManagedThreeTexture extends DisposableTextureHandle {
+  texture: THREE.Texture;
+  pixelWidth: number;
+  pixelHeight: number;
+  gpuBytes: number;
+}
+
+interface PendingTextureUpload {
+  artId: string;
+  tier: TextureQualityTier;
+  handle: ManagedThreeTexture;
+  withinBlurhashRadius: boolean;
+}
+
+function createManagedTextureHandle(
+  texture: THREE.Texture,
+  pixelWidth: number,
+  pixelHeight: number,
+  hasMipmaps: boolean,
+  backingCanvas?: HTMLCanvasElement | null,
+): ManagedThreeTexture {
+  const gpuBytes = Math.round(pixelWidth * pixelHeight * 4 * (hasMipmaps ? 1.3333 : 1));
+  let disposed = false;
+  return {
+    id: texture.id,
+    texture,
+    pixelWidth,
+    pixelHeight,
+    gpuBytes,
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      try {
+        texture.dispose();
+      } catch {
+        // Ignore WebGL context-lost dispose errors
+      }
+      if (backingCanvas) {
+        // Release 2D canvas backing RAM immediately on eviction/dispose
+        backingCanvas.width = 0;
+        backingCanvas.height = 0;
+      }
+    },
+  };
 }
 
 interface InstancedBoxLayerProps {
@@ -112,7 +179,12 @@ interface InstancedBoxLayerProps {
   useLambert?: boolean;
 }
 
-function ArtworkInstancedBoxes({ items, roughness, metalness, useLambert = false }: InstancedBoxLayerProps) {
+function ArtworkInstancedBoxes({
+  items,
+  roughness,
+  metalness,
+  useLambert = false,
+}: InstancedBoxLayerProps) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const geometry = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
   const material = useMemo(
@@ -178,10 +250,7 @@ function ArtworkInstancedBoxes({ items, roughness, metalness, useLambert = false
  */
 function InstancedSpotlightCones({ placed }: { placed: readonly PlacedArtworkSpec[] }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
-  const coneItems = useMemo(
-    () => placed.filter((p) => p.hasOverheadLamp),
-    [placed],
-  );
+  const coneItems = useMemo(() => placed.filter((p) => p.hasOverheadLamp), [placed]);
   const geometry = useMemo(() => new THREE.ConeGeometry(1, 1, 10, 1, true), []);
   const material = useMemo(
     () =>
@@ -210,7 +279,7 @@ function InstancedSpotlightCones({ placed }: { placed: readonly PlacedArtworkSpe
     const from = new THREE.Vector3();
     const to = new THREE.Vector3();
     const dir = new THREE.Vector3();
-    const up = new THREE.Vector3(0, -1, 0); // Cone tip is +Y, base is -Y -> align -Y along beam dir
+    const up = new THREE.Vector3(0, -1, 0);
     const quat = new THREE.Quaternion();
 
     for (let i = 0; i < coneItems.length; i += 1) {
@@ -248,7 +317,7 @@ function InstancedSpotlightCones({ placed }: { placed: readonly PlacedArtworkSpe
   );
 }
 
-function createBlurHashThreeTexture(artwork: MuseumArtwork): THREE.DataTexture {
+function createBlurHashThreeTexture(artwork: MuseumArtwork): ManagedThreeTexture {
   const w = 24;
   const h = 24;
   const pixels = decodeBlurHash(artwork.media.blurhash, w, h);
@@ -258,24 +327,185 @@ function createBlurHashThreeTexture(artwork: MuseumArtwork): THREE.DataTexture {
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
-  return tex;
+  return createManagedTextureHandle(tex, w, h, false, null);
 }
 
 function createCanvasThreeTexture(
   canvas: HTMLCanvasElement,
-  generateMipmaps: boolean,
-): THREE.CanvasTexture {
+  options: {
+    allowMipmaps: boolean;
+    anisotropy: number;
+  },
+): ManagedThreeTexture {
+  const w = Math.max(1, canvas.width);
+  const h = Math.max(1, canvas.height);
+  const canMipmap =
+    options.allowMipmaps || (THREE.MathUtils.isPowerOfTwo(w) && THREE.MathUtils.isPowerOfTwo(h));
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.generateMipmaps = generateMipmaps;
-  tex.minFilter = generateMipmaps ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+  tex.generateMipmaps = canMipmap;
+  tex.minFilter = canMipmap ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = Math.max(1, options.anisotropy);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
-  return tex;
+  return createManagedTextureHandle(tex, w, h, canMipmap, canvas);
 }
 
-function createCinemaEmptyFallbackTexture(): THREE.CanvasTexture | null {
+/**
+ * Decodes an image Blob using off-main-thread `createImageBitmap` (with EXIF orientation
+ * applied and high-quality capping strictly <= maxEdgePx without ever upscaling), blitting
+ * cleanly into a Canvas so all WebGL2/WebGL1 drivers render upright with zero `UNPACK_FLIP_Y`
+ * spec warnings and `ImageBitmap` resources are closed immediately.
+ */
+async function decodeImageBlobToCanvas(
+  blob: Blob,
+  maxEdgePx: number,
+  signal?: AbortSignal,
+): Promise<HTMLCanvasElement> {
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  if (typeof document === "undefined") {
+    throw new Error("Document unavailable for image decode");
+  }
+
+  if (typeof createImageBitmap === "function") {
+    let bitmap: ImageBitmap | null = null;
+    try {
+      bitmap = await createImageBitmap(blob, { imageOrientation: "from-image" });
+    } catch {
+      try {
+        bitmap = await createImageBitmap(blob);
+      } catch {
+        bitmap = null;
+      }
+    }
+
+    if (bitmap) {
+      try {
+        if (signal?.aborted) {
+          throw new DOMException("Aborted", "AbortError");
+        }
+        const srcW = Math.max(1, bitmap.width);
+        const srcH = Math.max(1, bitmap.height);
+        const maxDim = Math.max(srcW, srcH);
+
+        if (maxDim <= maxEdgePx) {
+          const canvas = document.createElement("canvas");
+          canvas.width = srcW;
+          canvas.height = srcH;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) throw new Error("2D canvas context unavailable");
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(bitmap, 0, 0, srcW, srcH);
+          return canvas;
+        }
+
+        const scale = maxEdgePx / maxDim;
+        const targetW = Math.max(1, Math.round(srcW * scale));
+        const targetH = Math.max(1, Math.round(srcH * scale));
+
+        // Attempt native high-quality resize inside createImageBitmap first
+        let resizedBitmap: ImageBitmap | null = null;
+        try {
+          resizedBitmap = await createImageBitmap(bitmap, {
+            resizeWidth: targetW,
+            resizeHeight: targetH,
+            resizeQuality: "high",
+          });
+        } catch {
+          resizedBitmap = null;
+        }
+
+        if (resizedBitmap) {
+          try {
+            if (signal?.aborted) {
+              throw new DOMException("Aborted", "AbortError");
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = resizedBitmap.width;
+            canvas.height = resizedBitmap.height;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) throw new Error("2D canvas context unavailable");
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(resizedBitmap, 0, 0);
+            return canvas;
+          } finally {
+            resizedBitmap.close();
+          }
+        }
+
+        // Fallback: blit to canvas and run stepped 2x high-quality downscale
+        const fullCanvas = document.createElement("canvas");
+        fullCanvas.width = srcW;
+        fullCanvas.height = srcH;
+        const fctx = fullCanvas.getContext("2d");
+        if (!fctx) throw new Error("2D canvas context unavailable");
+        fctx.drawImage(bitmap, 0, 0, srcW, srcH);
+        const scaled = downscaleCanvasToMaxEdge(fullCanvas, maxEdgePx);
+        if (scaled !== fullCanvas) {
+          fullCanvas.width = 0;
+          fullCanvas.height = 0;
+        }
+        return scaled;
+      } finally {
+        bitmap.close();
+      }
+    }
+  }
+
+  // Fallback path for environments without createImageBitmap
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(new DOMException("Aborted", "AbortError"));
+        return;
+      }
+      const el = new Image();
+      const onAbort = () => {
+        el.onload = null;
+        el.onerror = null;
+        reject(new DOMException("Aborted", "AbortError"));
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      el.onload = () => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve(el);
+      };
+      el.onerror = () => {
+        signal?.removeEventListener("abort", onAbort);
+        reject(new Error("Image decode failed"));
+      };
+      el.src = url;
+    });
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const srcW = Math.max(1, img.naturalWidth || img.width);
+    const srcH = Math.max(1, img.naturalHeight || img.height);
+    const canvas = document.createElement("canvas");
+    canvas.width = srcW;
+    canvas.height = srcH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("2D canvas context unavailable");
+    ctx.drawImage(img, 0, 0, srcW, srcH);
+    const scaled = downscaleCanvasToMaxEdge(canvas, maxEdgePx);
+    if (scaled !== canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    return scaled;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function createCinemaEmptyFallbackTexture(anisotropy: number): ManagedThreeTexture | null {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -302,7 +532,7 @@ function createCinemaEmptyFallbackTexture(): THREE.CanvasTexture | null {
   ctx.font = "16px sans-serif";
   ctx.fillText("No video assigned yet", 256, 166);
 
-  return createCanvasThreeTexture(canvas, false);
+  return createCanvasThreeTexture(canvas, { allowMipmaps: false, anisotropy });
 }
 
 function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
@@ -320,27 +550,44 @@ function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+function isNetworkConstrained(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const conn = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  }).connection;
+  if (!conn) return false;
+  return (
+    Boolean(conn.saveData) ||
+    conn.effectiveType === "slow-2g" ||
+    conn.effectiveType === "2g" ||
+    conn.effectiveType === "3g"
+  );
+}
+
 export interface ArtworkLayerProps {
   layout: MuseumLayout;
   artworks: readonly MuseumArtwork[];
+  themePack?: ThemePack | null;
   themeFrames?: readonly ThemeFrameEntry[];
   themeDefaultFrameId?: string;
   spotlightColor?: string;
-  /** Phase 9 Step 1.2 quality tier (controls 768px cap, Lambert materials & spotlight pooling). */
+  /** Unified quality tier controlling texture caps, anisotropy, GPU budgets, and Lambert materials. */
   qualityTier?: QualityTier;
   /** When true, suppresses legacy overhead spotlight canister fixtures (theme renders light-pool decals). */
   hideOverheadSpotlights?: boolean;
-  /** Optional Phase 4/5 media resolver (loads real local/remote media Blobs instead of procedural demo art). */
+  /** Optional Phase 4/5/12 media resolver (loads real local/remote media Blobs instead of procedural demo art). */
   mediaResolver?: ArtworkMediaResolver;
   walkStateRef: MutableRefObject<WalkStepSnapshot>;
   bridgeRef: MutableRefObject<ArtworkSystemBridge | null>;
   onSelectArtwork: (artwork: MuseumArtwork, isCinemaScreen: boolean) => void;
   onNearbyVideoChange: (nearest: VideoItemSnapshot | null, artwork: MuseumArtwork | null) => void;
+  onUnmutedVideoPlayingChange?: (playing: boolean) => void;
 }
 
 export const ArtworkLayer = memo(function ArtworkLayer({
   layout,
   artworks,
+  themePack,
   themeFrames,
   themeDefaultFrameId,
   spotlightColor = "#FFF6E8",
@@ -351,24 +598,51 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   bridgeRef,
   onSelectArtwork,
   onNearbyVideoChange,
+  onUnmutedVideoPlayingChange,
 }: ArtworkLayerProps) {
-  const { camera, gl } = useThree();
+  const { camera, gl, size } = useThree();
   const qualityConfig = getQualityTierConfig(qualityTier);
   const useLambert = qualityConfig.useLambertMaterials;
-  const maxArtworkTexturePx = qualityConfig.maxArtworkTexturePx;
   const enableDynamicSpotlights = qualityConfig.enableDynamicSpotlights;
-  const unloadScale = qualityConfig.unloadDistanceScale;
+
+  // Keep live quality refs so adaptive tier shifts update budgets cleanly WITHOUT tearing down
+  // TextureStreamManager or flashing BlurHash placeholders!
+  const qualityConfigRef = useRef(qualityConfig);
+  qualityConfigRef.current = qualityConfig;
+
+  const [contextRestoreNonce, setContextRestoreNonce] = useState(0);
+
+  // Listen for WebGL context restoration so all artwork textures reload smoothly from cache
+  useEffect(() => {
+    const dom = gl.domElement;
+    if (!dom) return;
+    const onRestored = () => {
+      setContextRestoreNonce((n) => n + 1);
+    };
+    dom.addEventListener("webglcontextrestored", onRestored, false);
+    return () => {
+      dom.removeEventListener("webglcontextrestored", onRestored, false);
+    };
+  }, [gl]);
+
+  // Drop volatile in-memory media Blob cache when leaving the gallery
+  useEffect(() => {
+    return () => {
+      mediaResolver?.clearVolatileCache?.();
+    };
+  }, [mediaResolver]);
 
   const sceneData = useMemo(
     () =>
       buildArtworkSceneData({
         layout,
         artworks,
+        themePack,
         themeFrames,
         themeDefaultFrameId,
         spotlightColor,
       }),
-    [layout, artworks, themeFrames, themeDefaultFrameId, spotlightColor],
+    [layout, artworks, themePack, themeFrames, themeDefaultFrameId, spotlightColor],
   );
 
   // Shared unit PlaneGeometry reused across EVERY artwork & cinema screen (zero geometry duplication)
@@ -394,9 +668,6 @@ export const ArtworkLayer = memo(function ArtworkLayer({
     };
   }, [sharedPlaneGeometry, sharedCinemaBezelGeometry, sharedCinemaBezelMaterial]);
 
-  // Lookup maps for O(1) imperative access without React re-renders.
-  // Keyed by unique `surfaceId` (`artwork.id` for wall slots, `cinema:<artwork.id>` for cinema screen)
-  // so a video assigned to both a wall slot and the cinema screen NEVER collides!
   const cinemaSurfaceId = sceneData.cinemaScreen?.artwork
     ? makeCinemaSurfaceId(sceneData.cinemaScreen.artwork.id)
     : "__cinema_empty__";
@@ -407,7 +678,10 @@ export const ArtworkLayer = memo(function ArtworkLayer({
       map.set(p.artwork.id, p.artwork);
     }
     if (sceneData.cinemaScreen?.artwork) {
-      map.set(makeCinemaSurfaceId(sceneData.cinemaScreen.artwork.id), sceneData.cinemaScreen.artwork);
+      map.set(
+        makeCinemaSurfaceId(sceneData.cinemaScreen.artwork.id),
+        sceneData.cinemaScreen.artwork,
+      );
     }
     return map;
   }, [sceneData]);
@@ -415,35 +689,59 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   // Imperative refs to per-artwork surface meshes & materials
   const surfaceMeshMapRef = useRef<Map<string, THREE.Mesh>>(new Map());
   const surfaceMatMapRef = useRef<Map<string, THREE.MeshBasicMaterial>>(new Map());
-  const videoPosterTexMapRef = useRef<Map<string, THREE.CanvasTexture>>(new Map());
+  const videoPosterTexMapRef = useRef<Map<string, ManagedThreeTexture>>(new Map());
   const videoBlobUrlMapRef = useRef<Map<string, string>>(new Map());
-  const cinemaEmptyTexRef = useRef<THREE.CanvasTexture | null>(null);
+  const cinemaEmptyTexRef = useRef<ManagedThreeTexture | null>(null);
+
+  // Paced high-res upload queue (applies at most 1 high-res texture per frame to avoid spikes)
+  const pendingUploadsRef = useRef<Map<string, PendingTextureUpload>>(new Map());
+  const uploadDurationTotalRef = useRef(0);
+  const uploadDurationSamplesRef = useRef(0);
 
   // Pooled real Three.js SpotLights (3 shadow-less lights dynamically aimed at nearest artworks)
   const spotLightRefs = useRef<Array<THREE.SpotLight | null>>([]);
   const spotTargetRefs = useRef<Array<THREE.Object3D | null>>([]);
   const activeSpotCountRef = useRef(0);
 
-  // Streaming & Video managers
-  const streamManagerRef = useRef<TextureStreamManager<THREE.Texture> | null>(null);
+  // Streaming & Video managers + zero-allocation reusable math objects for useFrame
+  const streamManagerRef = useRef<TextureStreamManager<ManagedThreeTexture> | null>(null);
   const videoManagerRef = useRef<VideoPlaybackManager<THREE.VideoTexture> | null>(null);
   const lastNearbyVideoKeyRef = useRef<string>("");
   const tickAccumRef = useRef(STREAM_TICK_INTERVAL_SEC);
+  const emaFrameMsRef = useRef(16.7);
+  const prevPlayerPosRef = useRef<{ x: number; z: number } | null>(null);
+  const scratchCamPosRef = useRef(new THREE.Vector3());
+  const scratchCamForwardRef = useRef(new THREE.Vector3());
+  const scratchProjScreenRef = useRef(new THREE.Matrix4());
+  const scratchFrustumRef = useRef(new THREE.Frustum());
+  const scratchPlanesRef = useRef<FrustumPlaneLike[]>(
+    Array.from({ length: 6 }, () => ({ normal: [0, 0, 0], constant: 0 })),
+  );
+
   const onSelectRef = useRef(onSelectArtwork);
   const onNearbyVideoRef = useRef(onNearbyVideoChange);
+  const onUnmutedVideoPlayingRef = useRef(onUnmutedVideoPlayingChange);
+  const lastUnmutedPlayingRef = useRef(false);
   onSelectRef.current = onSelectArtwork;
   onNearbyVideoRef.current = onNearbyVideoChange;
+  onUnmutedVideoPlayingRef.current = onUnmutedVideoPlayingChange;
 
-  // Allocate one unlit/neutral-lit material per artwork surface (Part B, B7):
-  // photos and videos keep true crisp color and are never tinted or darkened by theme lighting.
+  // Allocate one faithful unlit, fog-immune material per artwork surface (Section 7):
+  // - toneMapped: false -> preserves original sRGB photographic contrast & colors without ACES desaturation
+  // - fog: false        -> prevents foggy themes (cherry-blossom-garden, starry-night) from washing out photos
+  // - transparent       -> preserves alpha channel on transparent PNG/WebP artworks
   const artworkMaterials = useMemo(() => {
     const mats = new Map<string, THREE.MeshBasicMaterial>();
     for (const p of sceneData.placedArtworks) {
+      const hasAlpha = Boolean(p.artwork.media.hasAlpha);
       mats.set(
         p.artwork.id,
         new THREE.MeshBasicMaterial({
           color: p.blurhashHex,
           toneMapped: false,
+          fog: false,
+          transparent: hasAlpha,
+          alphaTest: hasAlpha ? 0.01 : 0,
         }),
       );
     }
@@ -456,6 +754,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         new THREE.MeshBasicMaterial({
           color: "#ffffff",
           toneMapped: false,
+          fog: false,
         }),
       );
     }
@@ -472,15 +771,19 @@ export const ArtworkLayer = memo(function ArtworkLayer({
     };
   }, [artworkMaterials]);
 
-  // Empty cinema screen fallback texture (if layout has cinema room but no video assigned)
+  // Empty cinema screen fallback texture
   useEffect(() => {
     const cs = sceneData.cinemaScreen;
     if (cs && !cs.artwork) {
-      const tex = createCinemaEmptyFallbackTexture();
-      cinemaEmptyTexRef.current = tex;
+      const aniso = Math.min(
+        gl.capabilities.getMaxAnisotropy(),
+        qualityConfigRef.current.maxAnisotropy,
+      );
+      const handle = createCinemaEmptyFallbackTexture(aniso);
+      cinemaEmptyTexRef.current = handle;
       const mat = artworkMaterials.get("__cinema_empty__");
-      if (mat && tex) {
-        mat.map = tex;
+      if (mat && handle) {
+        mat.map = handle.texture;
         mat.needsUpdate = true;
       }
       return () => {
@@ -488,50 +791,110 @@ export const ArtworkLayer = memo(function ArtworkLayer({
           mat.map = null;
           mat.needsUpdate = true;
         }
-        tex?.dispose();
+        handle?.dispose();
         cinemaEmptyTexRef.current = null;
       };
     }
     return undefined;
-  }, [sceneData.cinemaScreen, artworkMaterials]);
+  }, [sceneData.cinemaScreen, artworkMaterials, gl]);
+
+  // Lightweight live config updater when adaptive qualityTier changes (ZERO texture teardown/flashing!)
+  useEffect(() => {
+    const sm = streamManagerRef.current;
+    const cfg = getQualityTierConfig(qualityTier);
+    const unloadScale = cfg.unloadDistanceScale;
+    const appliedAniso = Math.min(gl.capabilities.getMaxAnisotropy(), cfg.maxAnisotropy);
+
+    if (sm) {
+      sm.updateConfig({
+        thumbEnterDistM: 15.5 * unloadScale,
+        thumbExitDistM: 19.5 * unloadScale,
+        full1kEnterDistM: 7.5 * unloadScale,
+        full1kExitDistM: 10.5 * unloadScale,
+        maxConcurrentDownloads: cfg.maxConcurrentArtworkDownloads,
+        maxConcurrentDecodes: cfg.maxConcurrentArtworkDecodes,
+        maxGpuBudgetBytes: cfg.artworkGpuBudgetMB * 1024 * 1024,
+        maxHighResArtworks: cfg.maxHighResArtworks,
+        maxThumbArtworks: cfg.maxThumbArtworks,
+        maxFullEdgePx: cfg.maxArtworkTexturePx,
+      });
+    }
+
+    // Update anisotropy smoothly on already-loaded textures without re-decoding
+    for (const mat of surfaceMatMapRef.current.values()) {
+      const tex = mat.map;
+      if (tex && tex.generateMipmaps && tex.anisotropy !== appliedAniso) {
+        tex.anisotropy = appliedAniso;
+        tex.needsUpdate = true;
+      }
+    }
+  }, [qualityTier, gl]);
 
   // Initialize TextureStreamManager (images) and VideoPlaybackManager (wall videos + cinema screen)
   useEffect(() => {
     const posterMap = videoPosterTexMapRef.current;
     const blobUrlMap = videoBlobUrlMapRef.current;
+    const pendingUploads = pendingUploadsRef.current;
+    pendingUploads.clear();
+    uploadDurationTotalRef.current = 0;
+    uploadDurationSamplesRef.current = 0;
 
-    const getOrCreateVideoPoster = (surfaceId: string): THREE.CanvasTexture | null => {
+    const deviceMaxTex = Math.max(512, gl.capabilities.maxTextureSize || 4096);
+    const isWebGL2 = Boolean(gl.capabilities.isWebGL2);
+    const getAppliedAniso = () =>
+      Math.min(gl.capabilities.getMaxAnisotropy(), qualityConfigRef.current.maxAnisotropy);
+
+    const getOrCreateVideoPoster = (surfaceId: string): ManagedThreeTexture | null => {
       const existing = posterMap.get(surfaceId);
       if (existing) return existing;
       const art = artworkBySurfaceId.get(surfaceId);
       if (!art || typeof document === "undefined") return null;
       const canvas = renderProceduralArtworkCanvas(art, "poster");
-      const tex = createCanvasThreeTexture(canvas, false);
-      posterMap.set(surfaceId, tex);
-      return tex;
+      const handle = createCanvasThreeTexture(canvas, {
+        allowMipmaps: isWebGL2,
+        anisotropy: getAppliedAniso(),
+      });
+      posterMap.set(surfaceId, handle);
+      return handle;
     };
 
-    // 1. Image progressive texture streamer: BlurHash -> Thumb -> 1K -> Unload
-    const imageEntries = sceneData.placedArtworks
+    // 1. Screen-space-aware, memory-bounded image progressive texture streamer
+    const imageEntries: StreamableArtworkEntry[] = sceneData.placedArtworks
       .filter((p) => p.artwork.media.kind === "image")
-      .map((p) => ({
-        id: p.artwork.id,
-        position: p.surfaceCenter,
-        hasThumb: true,
-        hasFull1k: true,
-      }));
+      .map((p) => {
+        const largeVar = p.artwork.media.variants?.find((v) => v.key === "large");
+        const hasMaster = Boolean(p.artwork.media.variants?.some((v) => v.key === "master"));
+        return {
+          id: p.artwork.id,
+          position: p.surfaceCenter,
+          worldWidth: p.dimensions.imageWidth,
+          worldHeight: p.dimensions.imageHeight,
+          wallNormal: p.normal,
+          largeWidth: largeVar?.width ?? p.artwork.media.width,
+          largeHeight: largeVar?.height ?? p.artwork.media.height,
+          hasMaster,
+          hasThumb: true,
+          hasFull1k: true,
+        };
+      });
 
-    const streamer = new TextureStreamManager<THREE.Texture>({
+    const initialCfg = qualityConfigRef.current;
+    const initialScale = initialCfg.unloadDistanceScale;
+
+    const streamer = new TextureStreamManager<ManagedThreeTexture>({
       entries: imageEntries,
-      config:
-        unloadScale < 1
-          ? {
-              thumbEnterDistM: 15.0 * unloadScale,
-              thumbExitDistM: 19.0 * unloadScale,
-              full1kEnterDistM: 7.5 * unloadScale,
-              full1kExitDistM: 10.5 * unloadScale,
-            }
-          : undefined,
+      config: {
+        thumbEnterDistM: 15.5 * initialScale,
+        thumbExitDistM: 19.5 * initialScale,
+        full1kEnterDistM: 7.5 * initialScale,
+        full1kExitDistM: 10.5 * initialScale,
+        maxConcurrentDownloads: initialCfg.maxConcurrentArtworkDownloads,
+        maxConcurrentDecodes: initialCfg.maxConcurrentArtworkDecodes,
+        maxGpuBudgetBytes: initialCfg.artworkGpuBudgetMB * 1024 * 1024,
+        maxHighResArtworks: initialCfg.maxHighResArtworks,
+        maxThumbArtworks: initialCfg.maxThumbArtworks,
+        maxFullEdgePx: initialCfg.maxArtworkTexturePx,
+      },
       loader: {
         createBlurHashTexture: (artId) => {
           const art = artworkBySurfaceId.get(artId);
@@ -541,41 +904,92 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         downloadSource: async (artId, tier, signal) => {
           const art = artworkBySurfaceId.get(artId);
           if (!art) throw new Error(`Artwork not found: ${artId}`);
-          // Short abortable async step so BlurHash -> Thumb -> 1K transitions stay smooth & cancellable
-          await sleepAbortable(tier === "thumb" ? 18 : 36, signal);
+          // Real network/IndexedDB fetch lives inside the download concurrency slot (never blocking decodes)
+          if (mediaResolver?.fetchImageBlob) {
+            const variant = tier === "full1k" ? "large" : "thumb";
+            const blob = await mediaResolver.fetchImageBlob(art, variant, signal);
+            if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+            if (!blob) {
+              throw new Error(`Image rendition unavailable: ${artId}/${variant}`);
+            }
+            return blob;
+          }
+          if (mediaResolver) {
+            // Custom mock mediaResolver without fetchImageBlob: pass artwork to decode step
+            return art;
+          }
+          // Procedural demo mode (no mediaResolver): tiny abortable async delay
+          await sleepAbortable(tier === "thumb" ? 12 : 24, signal);
           if (signal.aborted) throw new DOMException("Aborted", "AbortError");
           return art;
         },
-        decodeTexture: async (_artId, tier, source, signal) => {
+        decodeTexture: async (artId, tier, source, signal) => {
           if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+          const targetCap = Math.min(
+            deviceMaxTex,
+            tier === "full1k"
+              ? qualityConfigRef.current.maxArtworkTexturePx
+              : qualityConfigRef.current.maxThumbTexturePx,
+          );
+          const appliedAniso = getAppliedAniso();
+
+          if (source instanceof Blob) {
+            const canvas = await decodeImageBlobToCanvas(source, targetCap, signal);
+            if (signal.aborted) {
+              canvas.width = 0;
+              canvas.height = 0;
+              throw new DOMException("Aborted", "AbortError");
+            }
+            return createCanvasThreeTexture(canvas, {
+              allowMipmaps: isWebGL2,
+              anisotropy: appliedAniso,
+            });
+          }
+
           const art = source as MuseumArtwork;
           if (mediaResolver) {
             const customCanvas = await mediaResolver.loadImageCanvas(art, tier, signal);
             if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-            if (customCanvas) {
-              const capped =
-                tier === "full1k"
-                  ? downscaleCanvasToMaxEdge(customCanvas, maxArtworkTexturePx)
-                  : customCanvas;
-              return createCanvasThreeTexture(capped, tier === "full1k");
+            if (!customCanvas) {
+              // NEVER replace a user's real photo with a fake procedural cartoon sunset!
+              throw new Error(`Image canvas decode returned null for ${artId}/${tier}`);
             }
+            const capped = downscaleCanvasToMaxEdge(customCanvas, targetCap);
+            if (capped !== customCanvas) {
+              customCanvas.width = 0;
+              customCanvas.height = 0;
+            }
+            return createCanvasThreeTexture(capped, {
+              allowMipmaps: isWebGL2,
+              anisotropy: appliedAniso,
+            });
           }
-          const canvas = renderProceduralArtworkCanvas(art, tier, maxArtworkTexturePx);
-          return createCanvasThreeTexture(canvas, tier === "full1k");
+
+          const canvas = renderProceduralArtworkCanvas(art, tier, targetCap);
+          return createCanvasThreeTexture(canvas, {
+            allowMipmaps: isWebGL2,
+            anisotropy: appliedAniso,
+          });
         },
       },
       callbacks: {
-        onApplyTexture: (artId, _tier, texture, withinBlurhashRadius) => {
+        onApplyTexture: (artId, tier, handle, withinBlurhashRadius) => {
+          // Pace high-res GPU uploads to 1 per frame to prevent upload hitching;
+          // apply BlurHash, thumbnails, and evictions immediately.
+          if (tier === "full1k" && handle !== null && withinBlurhashRadius) {
+            pendingUploads.set(artId, { artId, tier, handle, withinBlurhashRadius });
+            return;
+          }
+          pendingUploads.delete(artId);
           const mat = surfaceMatMapRef.current.get(artId);
           const mesh = surfaceMeshMapRef.current.get(artId);
           if (mat) {
-            mat.map = texture;
-            mat.color.set(texture ? "#ffffff" : "#E8D2DA");
+            mat.map = handle ? handle.texture : null;
+            mat.color.set(handle ? "#ffffff" : "#E8D2DA");
             mat.needsUpdate = true;
           }
           if (mesh) {
-            // Distant artworks outside blurhashActiveRadiusM hide individual plane and show instanced mat/color
-            mesh.visible = withinBlurhashRadius && texture !== null;
+            mesh.visible = withinBlurhashRadius && handle !== null;
           }
         },
       },
@@ -603,14 +1017,13 @@ export const ArtworkLayer = memo(function ArtworkLayer({
       });
     }
 
-    // Apply initial posters to video surfaces (upgrading asynchronously if mediaResolver has stored posters)
     let postersDisposed = false;
     for (const ve of videoEntries) {
       const mat = surfaceMatMapRef.current.get(ve.id);
       const art = artworkBySurfaceId.get(ve.id);
       const fallbackPoster = getOrCreateVideoPoster(ve.id);
       if (mat && fallbackPoster) {
-        mat.map = fallbackPoster;
+        mat.map = fallbackPoster.texture;
         mat.color.set("#ffffff");
         mat.needsUpdate = true;
       }
@@ -618,11 +1031,14 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         void mediaResolver.loadImageCanvas(art, "poster").then((customCanvas) => {
           if (postersDisposed || !customCanvas) return;
           const prev = posterMap.get(ve.id);
-          const customTex = createCanvasThreeTexture(customCanvas, false);
-          posterMap.set(ve.id, customTex);
+          const customHandle = createCanvasThreeTexture(customCanvas, {
+            allowMipmaps: isWebGL2,
+            anisotropy: getAppliedAniso(),
+          });
+          posterMap.set(ve.id, customHandle);
           const liveMat = surfaceMatMapRef.current.get(ve.id);
-          if (liveMat && liveMat.map === prev) {
-            liveMat.map = customTex;
+          if (liveMat && liveMat.map === prev?.texture) {
+            liveMat.map = customHandle.texture;
             liveMat.needsUpdate = true;
           }
           prev?.dispose();
@@ -641,6 +1057,13 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         lastNearbyVideoKeyRef.current = key;
         const art = nearest ? artworkBySurfaceId.get(nearest.id) ?? null : null;
         onNearbyVideoRef.current(nearest, art);
+      }
+      const hasUnmutedPlaying = vm
+        .getAllVideoItems()
+        .some((item) => item.state === "playing" && !item.muted);
+      if (hasUnmutedPlaying !== lastUnmutedPlayingRef.current) {
+        lastUnmutedPlayingRef.current = hasUnmutedPlaying;
+        onUnmutedVideoPlayingRef.current?.(hasUnmutedPlaying);
       }
     };
 
@@ -684,8 +1107,6 @@ export const ArtworkLayer = memo(function ArtworkLayer({
           configureVideoElement(video);
           video.src = blobUrl;
 
-          // Wait for actual media readiness (loadeddata / canplay) with activity-resetting timeout,
-          // abort safety, and exact codec/error classification (zero arbitrary 2.5s cutoff!).
           const readiness = await new Promise<
             { ok: true } | { ok: false; reason: "codec_unsupported" | "load_timeout" | "load_failed" }
           >((resolve) => {
@@ -851,9 +1272,8 @@ export const ArtworkLayer = memo(function ArtworkLayer({
             mat.map = videoTex;
             mat.color.set("#ffffff");
           } else {
-            // Fall back cleanly to poster texture when far, preparing, or on error
             const poster = getOrCreateVideoPoster(entryId);
-            mat.map = poster;
+            mat.map = poster ? poster.texture : null;
             mat.color.set("#ffffff");
           }
           mat.needsUpdate = true;
@@ -863,21 +1283,43 @@ export const ArtworkLayer = memo(function ArtworkLayer({
     });
     videoManagerRef.current = videoManager;
 
-    // Run an immediate initial update at spawn pose
+    // Immediate initial stream update using camera pose
     const snap = walkStateRef.current;
-    streamer.update(snap.playerPos.x, 1.5, snap.playerPos.z);
+    camera.updateMatrixWorld();
+    camera.getWorldPosition(scratchCamPosRef.current);
+    camera.getWorldDirection(scratchCamForwardRef.current);
+    const fovDeg =
+      camera instanceof THREE.PerspectiveCamera ? camera.fov : 60;
+    streamer.updateWithCamera({
+      playerPos: [snap.playerPos.x, 1.5, snap.playerPos.z],
+      cameraPos: [
+        scratchCamPosRef.current.x,
+        scratchCamPosRef.current.y,
+        scratchCamPosRef.current.z,
+      ],
+      cameraForward: [
+        scratchCamForwardRef.current.x,
+        scratchCamForwardRef.current.y,
+        scratchCamForwardRef.current.z,
+      ],
+      viewportHeightPx: Math.max(320, size.height || window.innerHeight || 720),
+      dpr: gl.getPixelRatio(),
+      fovDeg,
+      networkSlow: isNetworkConstrained(),
+    });
     videoManager.update(snap.playerPos.x, 1.5, snap.playerPos.z);
     notifyNearbyVideo();
 
     return () => {
       postersDisposed = true;
+      pendingUploads.clear();
       streamer.disposeAll();
       videoManager.disposeAll();
       streamManagerRef.current = null;
       videoManagerRef.current = null;
 
-      for (const tex of posterMap.values()) {
-        tex.dispose();
+      for (const handle of posterMap.values()) {
+        handle.dispose();
       }
       posterMap.clear();
 
@@ -887,8 +1329,12 @@ export const ArtworkLayer = memo(function ArtworkLayer({
       blobUrlMap.clear();
       lastNearbyVideoKeyRef.current = "";
       onNearbyVideoRef.current(null, null);
+      if (lastUnmutedPlayingRef.current) {
+        lastUnmutedPlayingRef.current = false;
+        onUnmutedVideoPlayingRef.current?.(false);
+      }
     };
-  }, [sceneData, artworkBySurfaceId, walkStateRef, mediaResolver, maxArtworkTexturePx, unloadScale]);
+  }, [sceneData, artworkBySurfaceId, walkStateRef, mediaResolver, gl, camera, size.height, contextRestoreNonce]);
 
   // Attach pooled SpotLight targets cleanly to the scene
   useEffect(() => {
@@ -1007,6 +1453,8 @@ export const ArtworkLayer = memo(function ArtworkLayer({
             paused: el ? el.paused : true,
           };
         });
+        const maxAniso = gl.capabilities.getMaxAnisotropy();
+        const cacheStats = mediaResolver?.getCacheStats?.() ?? { hits: 0, misses: 0, bytes: 0 };
         return {
           placedArtworkCount:
             sceneData.placedArtworks.length + (sceneData.cinemaScreen?.artwork ? 1 : 0),
@@ -1029,12 +1477,20 @@ export const ArtworkLayer = memo(function ArtworkLayer({
             activeThumbTextures: 0,
             activeFull1kTextures: 0,
             activeGpuTextures: 0,
+            estimatedGpuBytes: 0,
+            maxGpuBudgetBytes: 0,
             inFlightDownloads: 0,
             inFlightDecodes: 0,
             transitions: 0,
             failedLoads: 0,
             cancelledRequests: 0,
             disposedTextures: 0,
+            budgetEvictions: 0,
+            framePressureActive: false,
+            visiblePlaceholdersCount: 0,
+            avgDownloadMs: 0,
+            avgDecodeMs: 0,
+            sampleDetails: [],
           },
           video: vm?.getStats() ?? {
             totalVideos: 0,
@@ -1051,6 +1507,20 @@ export const ArtworkLayer = memo(function ArtworkLayer({
           nearestVideo: vm?.getNearestControllableVideo() ?? null,
           videoDetails,
           lastVideoFetchError: mediaResolver?.getLastVideoErrorCode?.() ?? null,
+          rendererLimits: {
+            maxTextureSize: gl.capabilities.maxTextureSize || 4096,
+            maxAnisotropy: maxAniso,
+            appliedAnisotropy: Math.min(maxAniso, qualityConfigRef.current.maxAnisotropy),
+            isWebGL2: Boolean(gl.capabilities.isWebGL2),
+            avgUploadMs:
+              uploadDurationSamplesRef.current > 0
+                ? Math.round((uploadDurationTotalRef.current / uploadDurationSamplesRef.current) * 100) / 100
+                : 0,
+            pendingUploads: pendingUploadsRef.current.size,
+            cacheHits: cacheStats.hits,
+            cacheMisses: cacheStats.misses,
+            cacheBytes: cacheStats.bytes,
+          },
           sampleTiers,
         };
       },
@@ -1065,8 +1535,44 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   }, [camera, gl, sceneData, artworkBySurfaceId, bridgeRef, mediaResolver]);
 
   // Single centralized useFrame loop (ZERO React re-renders per frame!)
-  useFrame((_state, delta) => {
-    // Keep active VideoTextures fresh every rendered frame when video frames advance
+  useFrame((state, delta) => {
+    const dtMs = Math.min(250, Math.max(1, delta * 1000));
+    emaFrameMsRef.current = emaFrameMsRef.current * 0.88 + dtMs * 0.12;
+
+    // 1. Paced high-res GPU upload queue: upload at most 1 high-res texture per frame to prevent stutter
+    const pendingUploads = pendingUploadsRef.current;
+    if (pendingUploads.size > 0) {
+      let applied = 0;
+      for (const [artId, item] of pendingUploads) {
+        if (applied >= MAX_HIGHRES_UPLOADS_PER_FRAME) break;
+        pendingUploads.delete(artId);
+        const mat = surfaceMatMapRef.current.get(artId);
+        const mesh = surfaceMeshMapRef.current.get(artId);
+        if (mat) {
+          const t0 = typeof performance !== "undefined" ? performance.now() : 0;
+          mat.map = item.handle.texture;
+          mat.color.set("#ffffff");
+          mat.needsUpdate = true;
+          if (typeof gl.initTexture === "function") {
+            try {
+              gl.initTexture(item.handle.texture);
+            } catch {
+              // Ignore if context is lost
+            }
+          }
+          if (t0 > 0) {
+            uploadDurationTotalRef.current += Math.max(0, performance.now() - t0);
+            uploadDurationSamplesRef.current += 1;
+          }
+        }
+        if (mesh) {
+          mesh.visible = item.withinBlurhashRadius;
+        }
+        applied += 1;
+      }
+    }
+
+    // 2. Keep active VideoTextures fresh every rendered frame when video frames advance
     const vm = videoManagerRef.current;
     if (vm) {
       for (const mat of surfaceMatMapRef.current.values()) {
@@ -1081,27 +1587,81 @@ export const ArtworkLayer = memo(function ArtworkLayer({
 
     tickAccumRef.current += delta;
     if (tickAccumRef.current < STREAM_TICK_INTERVAL_SEC) return;
+    const elapsedSec = Math.max(0.05, tickAccumRef.current);
     tickAccumRef.current = 0;
 
     const snap = walkStateRef.current;
     const px = snap.playerPos.x;
     const pz = snap.playerPos.z;
 
-    streamManagerRef.current?.update(px, 1.5, pz);
+    let vx = 0;
+    let vz = 0;
+    if (prevPlayerPosRef.current) {
+      vx = (px - prevPlayerPosRef.current.x) / elapsedSec;
+      vz = (pz - prevPlayerPosRef.current.z) / elapsedSec;
+    }
+    prevPlayerPosRef.current = { x: px, z: pz };
+
+    // 3. Screen-space-aware streaming tick with exact camera frustum & DPR (zero per-frame heap churn)
+    const sm = streamManagerRef.current;
+    if (sm) {
+      const cam = state.camera;
+      cam.updateMatrixWorld();
+      cam.getWorldPosition(scratchCamPosRef.current);
+      cam.getWorldDirection(scratchCamForwardRef.current);
+      scratchProjScreenRef.current.multiplyMatrices(
+        cam.projectionMatrix,
+        cam.matrixWorldInverse,
+      );
+      scratchFrustumRef.current.setFromProjectionMatrix(scratchProjScreenRef.current);
+
+      const planesOut = scratchPlanesRef.current;
+      const srcPlanes = scratchFrustumRef.current.planes;
+      for (let i = 0; i < 6; i += 1) {
+        const sp = srcPlanes[i]!;
+        const dst = planesOut[i]!;
+        dst.normal[0] = sp.normal.x;
+        dst.normal[1] = sp.normal.y;
+        dst.normal[2] = sp.normal.z;
+        dst.constant = sp.constant;
+      }
+
+      const fovDeg = cam instanceof THREE.PerspectiveCamera ? cam.fov : 60;
+      sm.updateWithCamera({
+        playerPos: [px, 1.5, pz],
+        cameraPos: [
+          scratchCamPosRef.current.x,
+          scratchCamPosRef.current.y,
+          scratchCamPosRef.current.z,
+        ],
+        cameraForward: [
+          scratchCamForwardRef.current.x,
+          scratchCamForwardRef.current.y,
+          scratchCamForwardRef.current.z,
+        ],
+        viewportHeightPx: Math.max(320, state.size.height || 720),
+        dpr: state.gl.getPixelRatio(),
+        fovDeg,
+        velocity: [vx, 0, vz],
+        frustumPlanes: planesOut,
+        recentFrameMs: emaFrameMsRef.current,
+        networkSlow: isNetworkConstrained(),
+      });
+    }
+
     videoManagerRef.current?.update(px, 1.5, pz);
 
-    // Re-aim the 3 pooled real shadow-less SpotLights only on high tier (P-03: disabled on low/medium)
+    // 4. Re-aim the 3 pooled real shadow-less SpotLights only on high tier
     const placed = sceneData.placedArtworks;
     if (!enableDynamicSpotlights) {
       activeSpotCountRef.current = 0;
     } else if (placed.length > 0) {
-      // Find top-3 nearest without allocating full sorted copy on 500 artworks
       const bestIdx: number[] = [];
       const bestDist: number[] = [];
       for (let i = 0; i < placed.length; i += 1) {
         const fc = placed[i]!.frameCenter;
         const d2 = (fc[0] - px) * (fc[0] - px) + (fc[2] - pz) * (fc[2] - pz);
-        if (d2 > 144) continue; // Only illuminate within 12 m
+        if (d2 > 144) continue;
         if (bestIdx.length < POOLED_SPOTLIGHT_COUNT) {
           bestIdx.push(i);
           bestDist.push(d2);
@@ -1152,7 +1712,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         </>
       )}
 
-      {/* Pooled real shadow-less gallery SpotLights dynamically aimed at nearest 3 artworks (high tier only per P-03) */}
+      {/* Pooled real shadow-less gallery SpotLights dynamically aimed at nearest 3 artworks (high tier only) */}
       {enableDynamicSpotlights && Array.from({ length: POOLED_SPOTLIGHT_COUNT }).map((_, i) => (
         <group key={`pooled_spot_${i}`}>
           <spotLight

@@ -23,13 +23,51 @@ describe("Phase 9 T-ENG-002 — Meshopt GLB progressive LOD loader & additive sc
     expect(selectGlbLod(8.2, "high")).toBe("lod1");
   });
 
-  it("normalizes relative GLB paths safely", () => {
+  it("normalizes GLB paths to root-absolute URLs safe under nested routes like /museums/:id", async () => {
     expect(normalizeGlbUrl("/themes/egyptian-temple/models/egy_cat_lod0.glb")).toBe(
-      "./themes/egyptian-temple/models/egy_cat_lod0.glb",
+      "/themes/egyptian-temple/models/egy_cat_lod0.glb",
     );
     expect(normalizeGlbUrl("themes/egyptian-temple/models/egy_cat_lod1.glb")).toBe(
-      "./themes/egyptian-temple/models/egy_cat_lod1.glb",
+      "/themes/egyptian-temple/models/egy_cat_lod1.glb",
     );
+    expect(normalizeGlbUrl("./themes/egyptian-temple/models/egy_cat_lod1.glb")).toBe(
+      "/themes/egyptian-temple/models/egy_cat_lod1.glb",
+    );
+
+    // Must never resolve under /museums/themes/... when opened from /museums/:id
+    const resolvedFromNestedRoute = new URL(
+      normalizeGlbUrl("themes/ottoman-turkish-palace/models/tr_fountain_lod0.glb"),
+      "https://example.test/museums/mus_105eaeaa86ecfbd725bedfcb",
+    );
+    expect(resolvedFromNestedRoute.pathname).toBe(
+      "/themes/ottoman-turkish-palace/models/tr_fountain_lod0.glb",
+    );
+
+    // Every GLB referenced across all 16 theme packs must exist under public/ and normalize to /themes/...
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const packsDir = path.resolve(import.meta.dirname, "..", "src", "themes", "packs");
+    const publicDir = path.resolve(import.meta.dirname, "..", "public");
+    let checked = 0;
+    for (const tid of fs.readdirSync(packsDir)) {
+      const jsonPath = path.join(packsDir, tid, "theme.json");
+      if (!fs.existsSync(jsonPath)) continue;
+      const pack = JSON.parse(fs.readFileSync(jsonPath, "utf8")) as {
+        models?: Array<{ id: string; lod0: string; lod1: string }>;
+      };
+      for (const m of pack.models ?? []) {
+        for (const rel of [m.lod0, m.lod1]) {
+          const url = normalizeGlbUrl(rel);
+          expect(url.startsWith("/themes/")).toBe(true);
+          const diskPath = path.join(publicDir, url.replace(/^\/+/, ""));
+          expect(fs.existsSync(diskPath), `Missing GLB on disk: ${diskPath}`).toBe(true);
+          const header = fs.readFileSync(diskPath).subarray(0, 4).toString("ascii");
+          expect(header, `Invalid GLB magic header: ${diskPath}`).toBe("glTF");
+          checked += 1;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(600);
   });
 
   it("evicts other themes from GPU cache while keeping the active theme", () => {

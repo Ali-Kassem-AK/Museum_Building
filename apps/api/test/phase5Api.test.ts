@@ -5,6 +5,7 @@ import { buildApp } from "../src/app.js";
 import {
   MemoryMuseumRepository,
   MemoryPrivateObjectStore,
+  type AuthSessionContext,
 } from "../src/core/ports.js";
 import { validateAndSanitizeMediaBytes } from "../src/core/mediaSanitizer.js";
 
@@ -14,6 +15,25 @@ function loadFixtureMuseum(): Record<string, unknown> {
     "../../packages/shared/examples/museum.example.json",
   );
   return JSON.parse(readFileSync(fixturePath, "utf8")) as Record<string, unknown>;
+}
+
+function makeSession(userId: string, name = "Alice", nowMs = Date.now()): AuthSessionContext {
+  const iso = new Date(nowMs).toISOString();
+  return {
+    sessionId: `ses_${userId}`,
+    userId,
+    createdAtMs: nowMs,
+    expiresAtMs: nowMs + 7 * 24 * 60 * 60 * 1000,
+    user: {
+      id: userId,
+      name,
+      email: `${userId}@example.test`,
+      image: null,
+      emailVerified: true,
+      createdAt: iso,
+      updatedAt: iso,
+    },
+  };
 }
 
 /**
@@ -29,7 +49,6 @@ function makeJpegWithExif(width = 320, height = 240): Uint8Array {
   app1[3] = app1Len & 0xff;
   app1.set(exifText, 4);
 
-  // SOF0 segment with exact dimensions
   const sofBody = new Uint8Array([
     8,
     (height >>> 8) & 0xff,
@@ -76,28 +95,36 @@ function makeFakeMp4(): Uint8Array {
   ]);
 }
 
-describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
-  it("validates MuseumSchema on create/update and rejects invalid payloads", async () => {
-    const app = await buildApp({ signingSecret: "test-secret-phase5-0123456789" });
+describe("Phase 5 + Auth — Museum API, Private Media, Multi-Link Sharing & Security", () => {
+  it("validates MuseumSchema on create/update, requires session auth, and enforces 404 isolation", async () => {
+    const sessions = new Map<string, AuthSessionContext>([
+      ["alice", makeSession("usr_alice", "Alice")],
+      ["bob", makeSession("usr_bob", "Bob")],
+    ]);
+    const app = await buildApp({
+      signingSecret: "test-secret-phase5-0123456789",
+      sessionResolver: (req) => sessions.get(String(req.headers["x-test-user"] ?? "")) ?? null,
+    });
+
+    // Unauthenticated list & create return 401
+    expect((await app.inject({ method: "GET", url: "/api/museums" })).statusCode).toBe(401);
+    expect((await app.inject({ method: "POST", url: "/api/museums", payload: {} })).statusCode).toBe(401);
 
     const invalid = await app.inject({
       method: "POST",
       url: "/api/museums",
+      headers: { "x-test-user": "alice" },
       payload: { broken: true },
     });
     expect(invalid.statusCode).toBe(400);
     expect(invalid.json().code).toBe("INVALID_MUSEUM_SCHEMA");
 
-    // No public museum listing endpoint exists
-    const listAttempt = await app.inject({ method: "GET", url: "/api/museums" });
-    expect(listAttempt.statusCode).toBe(404);
-
     const museum = loadFixtureMuseum();
-    // Create an empty staging museum container first, then update it cleanly
     const emptyMuseum = { ...museum, artworks: [], audioNotes: [] };
     const created = await app.inject({
       method: "POST",
       url: "/api/museums",
+      headers: { "x-test-user": "alice" },
       payload: emptyMuseum,
     });
     expect(created.statusCode).toBe(201);
@@ -106,22 +133,30 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     expect(created.headers["x-content-type-options"]).toBe("nosniff");
     expect(created.headers["cache-control"]).toBe("no-store");
 
-    const { museumId, ownerToken } = created.json();
-    expect(ownerToken).toMatch(/^om_own_[0-9a-f]{64}$/); // 256-bit owner token
+    const { museumId } = created.json();
+    // Legacy ownerToken is NEVER returned
+    expect(created.json().ownerToken).toBeUndefined();
 
-    // Update requires valid owner token
-    const unauthUpdate = await app.inject({
-      method: "PUT",
-      url: `/api/museums/${museumId}`,
-      payload: emptyMuseum,
-    });
-    expect(unauthUpdate.statusCode).toBe(401);
+    // Unauthenticated update returns 401; another user gets 404 (never 403)
+    expect(
+      (await app.inject({ method: "PUT", url: `/api/museums/${museumId}`, payload: emptyMuseum })).statusCode,
+    ).toBe(401);
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url: `/api/museums/${museumId}`,
+          headers: { "x-test-user": "bob" },
+          payload: emptyMuseum,
+        })
+      ).statusCode,
+    ).toBe(404);
 
-    // Updating with artworks whose media has NOT been uploaded/finalized must be rejected (400 MEDIA_NOT_READY)
+    // Updating with artworks whose media has NOT been uploaded/finalized is rejected (400 MEDIA_NOT_READY)
     const missingMediaUpdate = await app.inject({
       method: "PUT",
       url: `/api/museums/${museumId}`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "alice" },
       payload: museum,
     });
     expect(missingMediaUpdate.statusCode).toBe(400);
@@ -130,7 +165,7 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     const updated = await app.inject({
       method: "PUT",
       url: `/api/museums/${museumId}`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "alice" },
       payload: emptyMuseum,
     });
     expect(updated.statusCode).toBe(200);
@@ -143,23 +178,30 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     let now = 1_750_000_000_000;
     const repo = new MemoryMuseumRepository();
     const objects = new MemoryPrivateObjectStore();
+    const alice = makeSession("usr_alice", "Alice", now);
     const app = await buildApp({
       repo,
       objects,
       signingSecret: "test-secret-phase5-media-0123456789",
       nowFn: () => now,
+      sessionResolver: (req) => (req.headers["x-test-user"] === "alice" ? alice : null),
     });
 
     const museum = loadFixtureMuseum();
-    const created = await app.inject({ method: "POST", url: "/api/museums", payload: museum });
-    const { museumId, ownerToken } = created.json();
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/museums",
+      headers: { "x-test-user": "alice" },
+      payload: museum,
+    });
+    const { museumId } = created.json();
 
     // 1. Request signed upload URL for a JPEG with embedded GPS EXIF
     const jpegWithExif = makeJpegWithExif(640, 480);
     const reqUp = await app.inject({
       method: "POST",
       url: `/api/museums/${museumId}/media/upload-url`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "alice" },
       payload: {
         mediaId: "m_photo_1",
         variant: "large",
@@ -201,7 +243,6 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     expect(upBody.width).toBe(640);
     expect(upBody.height).toBe(480);
 
-    // Confirm private object bytes in storage do NOT contain the GPS string!
     const stored = await objects.getObject(upBody.objectKey as string);
     expect(stored).not.toBeNull();
     const storedText = new TextDecoder("latin1").decode(stored!.bytes);
@@ -223,7 +264,7 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     const fin = await app.inject({
       method: "POST",
       url: `/api/museums/${museumId}/media/m_photo_1/finalize`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "alice" },
       payload: { uploadIds: [uploadId] },
     });
     expect(fin.statusCode).toBe(200);
@@ -241,7 +282,7 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     const pendingReq = await app.inject({
       method: "POST",
       url: `/api/museums/${museumId}/media/upload-url`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "alice" },
       payload: {
         mediaId: "m_abandoned",
         variant: "thumb",
@@ -250,7 +291,6 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
       },
     });
     const abandoned = pendingReq.json();
-    // Advance clock past 5-minute TTL
     now += 6 * 60 * 1000;
     const expiredPut = await app.inject({
       method: "PUT",
@@ -264,11 +304,10 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     expect(expiredPut.statusCode).toBe(410);
     expect(expiredPut.json().code).toBe("UPLOAD_URL_EXPIRED");
 
-    // Trigger opportunistic cleanup by requesting another upload URL
     await app.inject({
       method: "POST",
       url: `/api/museums/${museumId}/media/upload-url`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "alice" },
       payload: {
         mediaId: "m_photo_2",
         variant: "thumb",
@@ -281,15 +320,17 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     await app.close();
   });
 
-  it("enforces >=128-bit guest tokens, creator/guest auth separation, passcodes, rate limiting, expiry, revocation, and delete-everything", async () => {
+  it("enforces 32-byte share tokens, view-only access, max 5 links, expiry, revocation, and delete-everything", async () => {
     let now = 1_750_000_000_000;
     const repo = new MemoryMuseumRepository();
     const objects = new MemoryPrivateObjectStore();
+    const alice = makeSession("usr_alice", "Alice", now);
     const app = await buildApp({
       repo,
       objects,
       signingSecret: "test-secret-phase5-share-0123456789",
       nowFn: () => now,
+      sessionResolver: (req) => (req.headers["x-test-user"] === "alice" ? alice : null),
     });
 
     const museum = loadFixtureMuseum();
@@ -310,15 +351,20 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
       audioNotes: [],
     };
     const stagingMuseum = { ...singleArtworkMuseum, artworks: [], audioNotes: [] };
-    const created = await app.inject({ method: "POST", url: "/api/museums", payload: stagingMuseum });
-    const { museumId, ownerToken } = created.json();
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/museums",
+      headers: { "x-test-user": "alice" },
+      payload: stagingMuseum,
+    });
+    const { museumId } = created.json();
 
     // Upload and finalize BOTH required variants (thumb + large) for m_shared
     const jpeg = makeJpegWithExif(400, 300);
     const upReqThumb = await app.inject({
       method: "POST",
       url: `/api/museums/${museumId}/media/upload-url`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "alice" },
       payload: { mediaId: "m_shared", variant: "thumb", mimeType: "image/jpeg", sizeBytes: jpeg.length },
     });
     const thumbUp = upReqThumb.json();
@@ -332,7 +378,7 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     const upReq = await app.inject({
       method: "POST",
       url: `/api/museums/${museumId}/media/upload-url`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "alice" },
       payload: { mediaId: "m_shared", variant: "large", mimeType: "image/jpeg", sizeBytes: jpeg.length },
     });
     const { uploadId, uploadToken } = upReq.json();
@@ -347,95 +393,45 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     await app.inject({
       method: "POST",
       url: `/api/museums/${museumId}/media/m_shared/finalize`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "alice" },
       payload: { uploadIds: [thumbUp.uploadId, uploadId] },
     });
 
-    // Commit museum referencing m_shared now that both variants are ready
     const commitRes = await app.inject({
       method: "PUT",
       url: `/api/museums/${museumId}`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "alice" },
       payload: singleArtworkMuseum,
     });
     expect(commitRes.statusCode).toBe(200);
 
-    // Create passcode-protected share link expiring in 2 hours
+    // Create view-only share link expiring in 1 day (32 random bytes = 43 base64url chars)
     const shareRes = await app.inject({
       method: "POST",
-      url: `/api/museums/${museumId}/share`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
-      payload: { passcode: "roses-2026", expiresInHours: 2 },
+      url: `/api/museums/${museumId}/share-links`,
+      headers: { "x-test-user": "alice" },
+      payload: { expiresIn: "1d" },
     });
     expect(shareRes.statusCode).toBe(201);
-    const { shareToken } = shareRes.json();
-    // 160-bit token (`om_sh_` + 40 hex chars >= 128 bits)
-    expect(shareToken).toMatch(/^om_sh_[0-9a-f]{40}$/);
+    const { shareToken, link } = shareRes.json() as { shareToken: string; link: { id: string } };
+    expect(shareToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
-    // Guest share token MUST NEVER grant creator edit/delete authority!
-    const guestAsOwnerPut = await app.inject({
-      method: "PUT",
-      url: `/api/museums/${museumId}`,
-      headers: { Authorization: `Bearer ${shareToken}` },
-      payload: museum,
-    });
-    expect(guestAsOwnerPut.statusCode).toBe(401);
-
-    const guestAsOwnerDel = await app.inject({
-      method: "DELETE",
-      url: `/api/museums/${museumId}`,
-      headers: { Authorization: `Bearer ${shareToken}` },
-    });
-    expect(guestAsOwnerDel.statusCode).toBe(401);
-
-    // Inspect reports passcode_required without leaking artworks or mediaUrls
-    const inspect = await app.inject({
+    // Share link holder opens museum cleanly without sign-in
+    const opened = await app.inject({
       method: "POST",
-      url: "/api/share/inspect",
+      url: "/api/share/open",
       payload: { shareToken },
     });
-    expect(inspect.statusCode).toBe(200);
-    expect(inspect.json().status).toBe("passcode_required");
-    expect(inspect.json().mediaUrls).toBeUndefined();
-
-    // Wrong passcode rate limiting (5 failures -> 429 lockout)
-    for (let attempt = 1; attempt <= 4; attempt += 1) {
-      const bad = await app.inject({
-        method: "POST",
-        url: "/api/share/unlock",
-        payload: { shareToken, passcode: "wrong-code" },
-      });
-      expect(bad.statusCode).toBe(401);
-      expect(bad.json().code).toBe("WRONG_PASSCODE");
-    }
-    const fifthBad = await app.inject({
-      method: "POST",
-      url: "/api/share/unlock",
-      payload: { shareToken, passcode: "wrong-code" },
-    });
-    expect(fifthBad.statusCode).toBe(429);
-    expect(fifthBad.json().code).toBe("PASSCODE_RATE_LIMITED");
-
-    // Advance past 15-min lockout window -> correct passcode succeeds!
-    now += 16 * 60 * 1000;
-    const unlock = await app.inject({
-      method: "POST",
-      url: "/api/share/unlock",
-      payload: { shareToken, passcode: "roses-2026" },
-    });
-    expect(unlock.statusCode).toBe(200);
-    const unlockBody = unlock.json();
-    expect(unlockBody.museum.id).toBe(museumId);
-    const signedDesc = unlockBody.mediaUrls.m_shared.large;
+    expect(opened.statusCode).toBe(200);
+    const openBody = opened.json();
+    expect(openBody.museum.id).toBe(museumId);
+    const signedDesc = openBody.mediaUrls.m_shared.large;
     expect(signedDesc).toBeDefined();
 
-    // Private media download without token -> 401
+    // Private media download without token or session -> 404 (never reveals existence)
     const dlUrlPath = new URL(signedDesc.url as string).pathname;
-    const noTok = await app.inject({
-      method: "GET",
-      url: dlUrlPath,
-    });
-    expect(noTok.statusCode).toBe(401);
+    const noTok = await app.inject({ method: "GET", url: dlUrlPath });
+    expect(noTok.statusCode).toBe(404);
 
     // Private media download WITH valid signed header -> 200 sanitized image bytes
     const dlOk = await app.inject({
@@ -446,53 +442,45 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     expect(dlOk.statusCode).toBe(200);
     expect(dlOk.headers["content-type"]).toContain("image/jpeg");
 
-    // Stop sharing (revoke) IMMEDIATELY blocks both share unlock AND already-issued guest media URLs!
+    // Revoking link IMMEDIATELY blocks both share open AND already-issued media tokens (404)
     const rev = await app.inject({
-      method: "POST",
-      url: `/api/museums/${museumId}/share/revoke`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      method: "DELETE",
+      url: `/api/museums/${museumId}/share-links/${link.id}`,
+      headers: { "x-test-user": "alice" },
     });
     expect(rev.statusCode).toBe(200);
     expect(rev.json().revoked).toBe(true);
 
-    const afterRevInspect = await app.inject({
-      method: "POST",
-      url: "/api/share/inspect",
-      payload: { shareToken },
-    });
-    expect(afterRevInspect.statusCode).toBe(410);
-    expect(afterRevInspect.json().code).toBe("SHARE_REVOKED");
+    expect(
+      (await app.inject({ method: "POST", url: "/api/share/open", payload: { shareToken } })).statusCode,
+    ).toBe(404);
 
     const afterRevMedia = await app.inject({
       method: "GET",
       url: dlUrlPath,
       headers: { "X-Media-Token": signedDesc.token },
     });
-    expect(afterRevMedia.statusCode).toBe(410);
+    expect(afterRevMedia.statusCode).toBe(404);
 
-    // Re-share with short 1-hour expiry and verify expiry enforcement
+    // Expiry enforcement (1d link expires after 25 hours)
     const share2 = await app.inject({
       method: "POST",
-      url: `/api/museums/${museumId}/share`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
-      payload: { expiresInHours: 1 },
+      url: `/api/museums/${museumId}/share-links`,
+      headers: { "x-test-user": "alice" },
+      payload: { expiresIn: "1d" },
     });
     const token2 = share2.json().shareToken;
-    now += 61 * 60 * 1000;
-    const expiredInspect = await app.inject({
-      method: "POST",
-      url: "/api/share/inspect",
-      payload: { shareToken: token2 },
-    });
-    expect(expiredInspect.statusCode).toBe(410);
-    expect(expiredInspect.json().code).toBe("SHARE_EXPIRED");
+    now += 25 * 60 * 60 * 1000;
+    expect(
+      (await app.inject({ method: "POST", url: "/api/share/open", payload: { shareToken: token2 } })).statusCode,
+    ).toBe(404);
 
-    // Delete Everything removes BOTH museum metadata AND private object storage!
+    // Delete Everything removes BOTH museum metadata AND private object storage
     expect(objects.listKeys()).toContain(committedObjectKey);
     const del = await app.inject({
       method: "DELETE",
       url: `/api/museums/${museumId}`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "alice" },
     });
     expect(del.statusCode).toBe(200);
     expect(del.json().deletedObjectsCount).toBe(2);
@@ -505,19 +493,19 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
   it("enforces tight CORS allow-list and rejects arbitrary origins", async () => {
     const app = await buildApp({
       signingSecret: "test-secret-cors-0123456789",
-      allowedOrigins: ["https://aliiis-museum-web.static.hf.space"],
+      allowedOrigins: ["https://our-museum-api.our-museum-realtime-edge.workers.dev"],
     });
 
     const allowed = await app.inject({
       method: "OPTIONS",
       url: "/health",
       headers: {
-        Origin: "https://aliiis-museum-web.static.hf.space",
+        Origin: "https://our-museum-api.our-museum-realtime-edge.workers.dev",
         "Access-Control-Request-Method": "GET",
       },
     });
     expect(allowed.headers["access-control-allow-origin"]).toBe(
-      "https://aliiis-museum-web.static.hf.space",
+      "https://our-museum-api.our-museum-realtime-edge.workers.dev",
     );
 
     const blocked = await app.inject({
@@ -536,10 +524,12 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
   it("prunes obsolete remote media objects atomically when artworks are replaced on republish", async () => {
     const repo = new MemoryMuseumRepository();
     const objects = new MemoryPrivateObjectStore();
+    const alice = makeSession("usr_alice", "Alice");
     const app = await buildApp({
       repo,
       objects,
       signingSecret: "test-secret-prune-0123456789",
+      sessionResolver: (req) => (req.headers["x-test-user"] === "alice" ? alice : null),
     });
 
     const base = loadFixtureMuseum();
@@ -563,9 +553,10 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     const created = await app.inject({
       method: "POST",
       url: "/api/museums",
+      headers: { "x-test-user": "alice" },
       payload: { ...base, artworks: [], audioNotes: [] },
     });
-    const { museumId, ownerToken } = created.json();
+    const { museumId } = created.json();
     const jpeg = makeJpegWithExif(320, 240);
 
     const uploadPair = async (mediaId: string): Promise<string[]> => {
@@ -575,7 +566,7 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
         const req = await app.inject({
           method: "POST",
           url: `/api/museums/${museumId}/media/upload-url`,
-          headers: { Authorization: `Bearer ${ownerToken}` },
+          headers: { "x-test-user": "alice" },
           payload: { mediaId, variant, mimeType: "image/jpeg", sizeBytes: jpeg.length },
         });
         const data = req.json();
@@ -592,7 +583,7 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
       await app.inject({
         method: "POST",
         url: `/api/museums/${museumId}/media/${mediaId}/finalize`,
-        headers: { Authorization: `Bearer ${ownerToken}` },
+        headers: { "x-test-user": "alice" },
         payload: { uploadIds },
       });
       return keys;
@@ -602,29 +593,27 @@ describe("Phase 5 — Museum API, Private Media, Sharing & Security", () => {
     const putA = await app.inject({
       method: "PUT",
       url: `/api/museums/${museumId}`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "alice" },
       payload: makeDocWithMedia("m_old_a"),
     });
     expect(putA.statusCode).toBe(200);
     expect(objects.listKeys()).toHaveLength(2);
 
-    // Attempting to overwrite with m_new_b BEFORE m_new_b is uploaded fails and leaves m_old_a intact
     const prematurePut = await app.inject({
       method: "PUT",
       url: `/api/museums/${museumId}`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "alice" },
       payload: makeDocWithMedia("m_new_b"),
     });
     expect(prematurePut.statusCode).toBe(400);
     expect(prematurePut.json().code).toBe("MEDIA_NOT_READY");
     expect((await repo.getMuseum(museumId))?.document.artworks[0]?.media.mediaId).toBe("m_old_a");
 
-    // Now upload & finalize m_new_b, then commit -> obsolete keysA are pruned automatically!
     const keysB = await uploadPair("m_new_b");
     const putB = await app.inject({
       method: "PUT",
       url: `/api/museums/${museumId}`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "alice" },
       payload: makeDocWithMedia("m_new_b"),
     });
     expect(putB.statusCode).toBe(200);

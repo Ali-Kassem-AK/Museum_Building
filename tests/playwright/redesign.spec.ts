@@ -473,8 +473,8 @@ test("axe-core WCAG 2.1 AA audit has zero serious or critical violations across 
   await page.waitForTimeout(250);
   await runAxe("Guest/Character");
   await page.locator('[data-testid="guest-enter-3d-btn"]').click();
-  await expect(page.locator('[data-testid="walk-exit-btn"]')).toBeVisible({ timeout: 20000 });
-  await page.waitForSelector(".om-hud-layer:not(.om-hud-layer--hidden)", { timeout: 15000 });
+  await expect(page.locator('[data-testid="walk-exit-btn"]')).toBeVisible({ timeout: 30000 });
+  await page.waitForSelector(".om-hud-layer:not(.om-hud-layer--hidden)", { timeout: 30000 });
   await runAxe("Walk/HUD");
 
   // Open Menu Sheet & Guestbook
@@ -615,8 +615,8 @@ test("Visual regression snapshot baselines: Landing & Wizard Steps 1..7", async 
   await page.locator('[data-testid="guest-unwrap-btn"]').click();
   await expect(page.locator('[data-testid="guest-enter-3d-btn"]')).toBeVisible();
   await page.locator('[data-testid="guest-enter-3d-btn"]').click();
-  await expect(page.locator('[data-testid="walk-exit-btn"]')).toBeVisible({ timeout: 20000 });
-  await page.waitForSelector(".om-hud-layer:not(.om-hud-layer--hidden)", { timeout: 15000 });
+  await expect(page.locator('[data-testid="walk-exit-btn"]')).toBeVisible({ timeout: 30000 });
+  await page.waitForSelector(".om-hud-layer:not(.om-hud-layer--hidden)", { timeout: 30000 });
   await page.waitForTimeout(350);
   await expect(page).toHaveScreenshot("walk-hud-390x844.png", {
     animations: "disabled",

@@ -8,7 +8,12 @@
     />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="theme-color" content="#F7F4EE" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' blob: data: https://*.googleusercontent.com https://avatars.githubusercontent.com; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob: data: https://our-museum-api.our-museum-realtime-edge.workers.dev https://our-museum-realtime.our-museum-realtime-edge.workers.dev wss://our-museum-realtime.our-museum-realtime-edge.workers.dev https://*.livekit.cloud wss://*.livekit.cloud https://fonts.googleapis.com https://fonts.gstatic.com http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self';"
+    />
+    <meta name="theme-color" content="#F3F4F2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121416" media="(prefers-color-scheme: dark)" />
     <meta
       name="description"
       content="Turn your photos into a private 3D museum you can walk through together."
@@ -19,7 +24,7 @@
       property="og:description"
       content="Upload your photos, arrange them on the walls, and share a private link. Walk through it side by side."
     />
-    <meta property="og:image" content="./og-share.jpg" />
+    <meta property="og:image" content="/og-share.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -27,20 +32,20 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Our Museum" />
-    <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <link
       rel="preload"
-      href="/fonts/inter-400-600-latin.woff2"
+      href="/fonts/source-serif-4-600-latin.woff2"
       as="font"
       type="font/woff2"
       crossorigin
     />
     <link
       rel="preload"
-      href="/fonts/fraunces-400-500-latin.woff2"
+      href="/fonts/ibm-plex-sans-400-latin.woff2"
       as="font"
       type="font/woff2"
       crossorigin

@@ -4,12 +4,14 @@ import type {
   Locale,
   MuseumArtwork,
   MuseumLayout,
+  MuseumMusicLibrary,
+  MuseumMusicSettings,
   MuseumWallText,
   ResolvedAvatarAppearance,
 } from "@our-museum/shared";
 import { applyLocaleToDocument, ensureLocaleLoaded } from "@our-museum/ui";
 import type { ThemeFrameEntry } from "./artwork/frameStyles.js";
-import type { CreatorDraft } from "./creator/creatorDraft.js";
+import type { CreatorDraft, CreatorDraftSongRecord } from "./creator/creatorDraft.js";
 import type { ArtworkMediaResolver } from "./creator/localMediaResolver.js";
 import type {
   GuestbookDeleteResult,
@@ -17,7 +19,8 @@ import type {
   GuestbookSubmitResult,
 } from "./lib/museumApiClient.js";
 import type { MultiplayerSessionConfig } from "./multiplayer/realtimeClient.js";
-import { isDebugModeEnabled, parseHashRoute, parseVisitTokenFromHash } from "./lib/viewport.js";
+import { isDebugModeEnabled, parseHashRoute } from "./lib/viewport.js";
+import { parseAppRoute, type AppRoute } from "./router.js";
 
 export interface WalkGuestbookActions {
   viewerRole: "host" | "guest" | "preview";
@@ -31,13 +34,23 @@ export interface WalkGuestbookActions {
 
 export type ViewMode =
   | "home"
+  | "sign-in"
+  | "museums"
+  | "shared"
+  | "settings"
+  | "privacy"
   | "create"
+  | "museum-edit"
+  | "museum-view"
+  | "invite"
   | "visit"
   | "walk"
   | "spike-a"
-  | "spike-b"
   | "layout-debug"
-  | "ui-gallery";
+  | "ui-gallery"
+  | "not-found";
+
+export type ViewerAccessRole = "owner" | "viewer" | "share_link" | "preview";
 
 export interface GeneratedWalkSession {
   layout: MuseumLayout;
@@ -46,41 +59,35 @@ export interface GeneratedWalkSession {
     z: number;
     yawRad: number;
   };
-  /** Optional Phase 3/4/5 artworks bound to layout.slots (in-memory only, never in URL/storage). */
+  /** Server museum ID when viewing an owned or shared museum (enables owner Share button). */
+  museumId?: string;
+  /** Access role determining Section 9 viewer controls (Back target + Share button visibility). */
+  viewerAccessRole?: ViewerAccessRole;
   artworks?: MuseumArtwork[];
-  /** Optional active theme id for frame defaults & spotlight styling. */
   themeId?: string;
-  /** Optional ThemePack frame definitions for frame style default resolution. */
   themeFrames?: readonly ThemeFrameEntry[];
-  /** Optional ThemePack artwork spotlight color. */
   spotlightColor?: string;
-  /** Optional Phase 4/5 local or remote media resolver for real uploaded artworks. */
   mediaResolver?: ArtworkMediaResolver;
-  /** Optional guest-selected starting avatar ("female" | "male"). */
   initialCharacter?: "female" | "male";
-  /** Phase 9 — Full stylized avatar appearance for the local player. */
   initialAvatar?: ResolvedAvatarAppearance;
-  /** Phase 9 — Callback invoked when the user customizes their character during a walk. */
   onSaveLocalAvatar?: (next: ResolvedAvatarAppearance) => void;
-  /** Optional museum display title (used on local Selfie Together keepsakes). */
   museumTitle?: string;
-  /** Optional Phase 6 authenticated multiplayer + voice session (when visiting a published museum). */
   multiplayer?: MultiplayerSessionConfig;
-  /** Optional Phase 7 wall texts rendered in 3D on text slots. */
   wallTexts?: MuseumWallText[];
-  /** Optional Phase 7 initial persistent guestbook entries. */
   guestbookEntries?: GuestbookEntry[];
-  /** Optional Phase 7 guestbook write permission setting. */
   allowGuestbook?: boolean;
-  /** Optional Phase 7 live persistent guestbook API actions. */
   guestbookActions?: WalkGuestbookActions;
+  /** Shared Music library loaded with the museum (authenticated or share link). */
+  music?: MuseumMusicLibrary;
+  /** Share-link token used to refresh music metadata and renew the 1-hour media cookie. */
+  shareToken?: string;
+  /** Unsaved draft songs + settings for Creator 3D Preview. */
+  draftMusic?: {
+    songs: readonly CreatorDraftSongRecord[];
+    settings: MuseumMusicSettings;
+  };
 }
 
-/**
- * Resolves a hash route segment into a ViewMode.
- * #layout-debug is strictly dev-only (dead-code eliminated in production builds).
- * #visit/<shareToken> opens the private Phase 5 Guest Flow (token stays strictly in URL fragment).
- */
 export function resolveViewFromHash(
   hash: string,
   isDev = Boolean(import.meta.env.DEV),
@@ -90,47 +97,52 @@ export function resolveViewFromHash(
   const debugEnabled = isDebugModeEnabled(search, hash);
   if (h === "create" || h === "walk") return h;
   if (h.startsWith("visit/")) return "visit";
-  if ((h === "spike-a" || h === "spike-b" || h === "ui-gallery") && (debugEnabled || isDev)) {
+  if (import.meta.env.DEV && isDev && (h === "spike-a" || h === "ui-gallery") && (debugEnabled || isDev)) {
     return h;
   }
   if (import.meta.env.DEV && isDev && h === "layout-debug") return "layout-debug";
   return "home";
 }
 
-function readInitialView(): ViewMode {
-  if (typeof window === "undefined") return "home";
-  return resolveViewFromHash(window.location.hash);
+function readInitialRoute(): AppRoute {
+  if (typeof window === "undefined") return { kind: "home" };
+  return parseAppRoute(window.location.pathname, window.location.search, window.location.hash);
 }
 
-function readInitialVisitToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return parseVisitTokenFromHash(window.location.hash);
-}
-
-function syncWindowHash(view: ViewMode, visitToken?: string | null): void {
-  if (typeof window === "undefined") return;
-  const currentHash = window.location.hash;
-  const qIdx = currentHash.indexOf("?");
-  const hashQuery = qIdx >= 0 ? currentHash.slice(qIdx) : "";
-  if (view === "visit" && visitToken) {
-    window.location.hash = `visit/${encodeURIComponent(visitToken)}`;
-    return;
+function readStoredLocale(): Locale {
+  if (typeof window === "undefined") return "en";
+  try {
+    const saved = window.localStorage.getItem("our-museum:locale");
+    if (saved === "ar" || saved === "en") return saved;
+  } catch {
+    // Ignore storage errors
   }
-  window.location.hash = view === "home" ? "" : `${view}${hashQuery}`;
+  return "en";
+}
+
+function persistLocale(locale: Locale): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem("our-museum:locale", locale);
+  } catch {
+    // Ignore
+  }
 }
 
 interface AppState {
   locale: Locale;
+  route: AppRoute;
   view: ViewMode;
-  /** Active Phase 5 guest share token read strictly from `#visit/<token>` fragment. */
   visitToken: string | null;
-  /** In-memory only generated layout handoff from Creator Wizard, Guest Flow, or dev-only #layout-debug. */
   walkSession: GeneratedWalkSession | null;
-  walkReturnView: "home" | "create" | "visit" | "layout-debug";
-  /** Optional in-memory backup of the active creator draft when entering 3D preview after a storage save failure. */
+  walkReturnPath: string;
   creatorDraftFallback: CreatorDraft | null;
+  navigationGuard: (() => boolean) | null;
+  setNavigationGuard: (guard: (() => boolean) | null) => void;
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
+  navigate: (path: string, options?: { replace?: boolean; preserveWalkSession?: boolean; force?: boolean }) => void;
+  syncFromLocation: () => void;
   setView: (view: ViewMode) => void;
   syncViewFromHash: (hash: string) => void;
   consumeCreatorDraftFallback: () => CreatorDraft | null;
@@ -143,6 +155,8 @@ interface AppState {
     layout: MuseumLayout,
     spawn: { x: number; z: number; yawRad: number },
     options?: {
+      museumId?: string;
+      returnPath?: string;
       artworks?: MuseumArtwork[];
       themeId?: string;
       themeFrames?: readonly ThemeFrameEntry[];
@@ -158,12 +172,43 @@ interface AppState {
       guestbookEntries?: GuestbookEntry[];
       allowGuestbook?: boolean;
       guestbookActions?: WalkGuestbookActions;
+      music?: MuseumMusicLibrary;
+      draftMusic?: {
+        songs: readonly CreatorDraftSongRecord[];
+        settings: MuseumMusicSettings;
+      };
     },
   ) => void;
   enterGuestMuseum: (
     layout: MuseumLayout,
     spawn: { x: number; z: number; yawRad: number },
     options?: {
+      museumId?: string;
+      shareToken?: string;
+      music?: MuseumMusicLibrary;
+      artworks?: MuseumArtwork[];
+      themeId?: string;
+      themeFrames?: readonly ThemeFrameEntry[];
+      spotlightColor?: string;
+      mediaResolver?: ArtworkMediaResolver;
+      initialCharacter?: "female" | "male";
+      initialAvatar?: ResolvedAvatarAppearance;
+      onSaveLocalAvatar?: (next: ResolvedAvatarAppearance) => void;
+      museumTitle?: string;
+      multiplayer?: MultiplayerSessionConfig;
+      wallTexts?: MuseumWallText[];
+      guestbookEntries?: GuestbookEntry[];
+      allowGuestbook?: boolean;
+      guestbookActions?: WalkGuestbookActions;
+    },
+  ) => void;
+  enterAccountMuseum: (
+    layout: MuseumLayout,
+    spawn: { x: number; z: number; yawRad: number },
+    options: {
+      museumId: string;
+      role: "owner" | "viewer";
+      music?: MuseumMusicLibrary;
       artworks?: MuseumArtwork[];
       themeId?: string;
       themeFrames?: readonly ThemeFrameEntry[];
@@ -183,13 +228,20 @@ interface AppState {
   exitWalk: () => void;
 }
 
+const initialRoute = readInitialRoute();
+
 export const useAppStore = create<AppState>((set, get) => ({
-  locale: "en",
-  view: readInitialView(),
-  visitToken: readInitialVisitToken(),
+  locale: readStoredLocale(),
+  route: initialRoute,
+  view: initialRoute.kind,
+  visitToken: initialRoute.kind === "visit" ? initialRoute.token : null,
   walkSession: null,
-  walkReturnView: "home",
+  walkReturnPath: "/",
   creatorDraftFallback: null,
+  navigationGuard: null,
+
+  setNavigationGuard: (guard) => set({ navigationGuard: guard }),
+
   consumeCreatorDraftFallback: () => {
     const fallback = get().creatorDraftFallback;
     if (fallback !== null) {
@@ -197,68 +249,146 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     return fallback;
   },
+
   setLocale: (locale) => {
+    persistLocale(locale);
     void ensureLocaleLoaded(locale).then(() => {
       applyLocaleToDocument(locale);
       set({ locale });
     });
   },
+
   toggleLocale: () => {
     const next: Locale = get().locale === "en" ? "ar" : "en";
+    persistLocale(next);
     void ensureLocaleLoaded(next).then(() => {
       applyLocaleToDocument(next);
       set({ locale: next });
     });
   },
-  setView: (view) => {
-    syncWindowHash(view);
-    // Navigating directly via setView clears any dev-only generated walk session
-    // so ordinary #walk always starts cleanly in PHASE1_TEST_ROOM.
-    set({
-      view,
-      visitToken: view === "visit" ? get().visitToken : null,
-      walkSession: null,
-      walkReturnView: "home",
-      creatorDraftFallback: null,
-    });
-  },
-  syncViewFromHash: (hash) => {
-    const next = resolveViewFromHash(hash);
-    if (next === get().view) {
-      if (next !== "visit") return;
-      const nextToken = parseVisitTokenFromHash(hash);
-      if (nextToken === get().visitToken) return;
+
+  navigate: (path, options) => {
+    const guard = get().navigationGuard;
+    if (!options?.force && guard && !guard()) {
+      return;
     }
-    const nextToken = next === "visit" ? parseVisitTokenFromHash(hash) : null;
+    if (typeof window !== "undefined") {
+      const target = path.startsWith("/") || path.startsWith("#") ? path : `/${path}`;
+      if (options?.replace) {
+        window.history.replaceState(null, "", target);
+      } else {
+        window.history.pushState(null, "", target);
+      }
+      const parsed = parseAppRoute(
+        window.location.pathname,
+        window.location.search,
+        window.location.hash,
+      );
+      set({
+        route: parsed,
+        view: parsed.kind,
+        visitToken: parsed.kind === "visit" ? parsed.token : null,
+        walkSession: options?.preserveWalkSession ? get().walkSession : null,
+        creatorDraftFallback: parsed.kind === "create" || parsed.kind === "museum-edit"
+          ? get().creatorDraftFallback
+          : null,
+      });
+      return;
+    }
+    const url = new URL(path.startsWith("/") ? path : `/${path}`, "http://localhost");
+    const parsed = parseAppRoute(url.pathname, url.search, url.hash);
     set({
-      view: next,
-      visitToken: nextToken,
-      walkSession: null,
-      walkReturnView: "home",
-      creatorDraftFallback: null,
+      route: parsed,
+      view: parsed.kind,
+      visitToken: parsed.kind === "visit" ? parsed.token : null,
+      walkSession: options?.preserveWalkSession ? get().walkSession : null,
     });
   },
+
+  syncFromLocation: () => {
+    if (typeof window === "undefined") return;
+    const parsed = parseAppRoute(
+      window.location.pathname,
+      window.location.search,
+      window.location.hash,
+    );
+    const currentWalk = get().walkSession;
+    const keepWalk =
+      currentWalk !== null &&
+      (parsed.kind === "walk" ||
+        (parsed.kind === "museum-view" && currentWalk.museumId === parsed.museumId));
+    set({
+      route: parsed,
+      view: parsed.kind,
+      visitToken: parsed.kind === "visit" ? parsed.token : null,
+      walkSession: keepWalk ? currentWalk : null,
+      creatorDraftFallback:
+        parsed.kind === "create" || parsed.kind === "museum-edit"
+          ? get().creatorDraftFallback
+          : null,
+    });
+  },
+
+  setView: (view) => {
+    const pathMap: Partial<Record<ViewMode, string>> = {
+      home: "/",
+      "sign-in": "/sign-in",
+      museums: "/museums",
+      shared: "/shared",
+      settings: "/settings",
+      privacy: "/privacy",
+      create: "/create",
+      walk: "/#walk",
+      ...(import.meta.env.DEV
+        ? {
+            "spike-a": "/#spike-a",
+            "ui-gallery": "/#ui-gallery",
+            "layout-debug": "/#layout-debug",
+          }
+        : {}),
+    };
+    const path = pathMap[view] ?? "/";
+    get().navigate(path);
+  },
+
+  syncViewFromHash: (hash) => {
+    const parsed = parseAppRoute("/", "", hash);
+    const currentWalk = get().walkSession;
+    const keepWalk =
+      currentWalk !== null &&
+      (parsed.kind === "walk" ||
+        (parsed.kind === "museum-view" && currentWalk.museumId === parsed.museumId));
+    set({
+      route: parsed,
+      view: parsed.kind,
+      visitToken: parsed.kind === "visit" ? parsed.token : null,
+      walkSession: keepWalk ? currentWalk : null,
+    });
+  },
+
   enterGeneratedWalk: (layout, spawn, options) => {
     if (!import.meta.env.DEV) return;
-    syncWindowHash("walk");
     set({
-      view: "walk",
       walkSession: {
         layout,
         spawn,
+        viewerAccessRole: "preview",
         ...(options?.artworks ? { artworks: options.artworks } : {}),
         ...(options?.themeId ? { themeId: options.themeId } : {}),
       },
-      walkReturnView: "layout-debug",
+      walkReturnPath: "/#layout-debug",
     });
+    get().navigate("/#walk", { preserveWalkSession: true });
   },
+
   enterCreatorPreview: (layout, spawn, options) => {
-    syncWindowHash("walk");
+    const returnPath = options?.returnPath ?? "/create";
     set({
-      view: "walk",
       walkSession: {
         layout,
         spawn,
+        viewerAccessRole: options?.museumId ? "owner" : "preview",
+        ...(options?.museumId ? { museumId: options.museumId } : {}),
         ...(options?.artworks ? { artworks: options.artworks } : {}),
         ...(options?.themeId ? { themeId: options.themeId } : {}),
         ...(options?.themeFrames ? { themeFrames: options.themeFrames } : {}),
@@ -273,18 +403,24 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...(options?.guestbookEntries ? { guestbookEntries: options.guestbookEntries } : {}),
         ...(options?.allowGuestbook !== undefined ? { allowGuestbook: options.allowGuestbook } : {}),
         ...(options?.guestbookActions ? { guestbookActions: options.guestbookActions } : {}),
+        ...(options?.music ? { music: options.music } : {}),
+        ...(options?.draftMusic ? { draftMusic: options.draftMusic } : {}),
       },
-      walkReturnView: "create",
+      walkReturnPath: returnPath,
       creatorDraftFallback: options?.draftFallback ?? null,
     });
+    get().navigate("/#walk", { preserveWalkSession: true });
   },
+
   enterGuestMuseum: (layout, spawn, options) => {
-    syncWindowHash("walk");
     set({
-      view: "walk",
       walkSession: {
         layout,
         spawn,
+        viewerAccessRole: "share_link",
+        ...(options?.museumId ? { museumId: options.museumId } : {}),
+        ...(options?.shareToken ? { shareToken: options.shareToken } : {}),
+        ...(options?.music ? { music: options.music } : {}),
         ...(options?.artworks ? { artworks: options.artworks } : {}),
         ...(options?.themeId ? { themeId: options.themeId } : {}),
         ...(options?.themeFrames ? { themeFrames: options.themeFrames } : {}),
@@ -300,26 +436,48 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...(options?.allowGuestbook !== undefined ? { allowGuestbook: options.allowGuestbook } : {}),
         ...(options?.guestbookActions ? { guestbookActions: options.guestbookActions } : {}),
       },
-      walkReturnView: "visit",
+      // Ruling #3: Share-link visitors' Exit button goes to /
+      walkReturnPath: "/",
+      creatorDraftFallback: null,
+    });
+    get().navigate("/#walk", { preserveWalkSession: true });
+  },
+
+  enterAccountMuseum: (layout, spawn, options) => {
+    const returnPath = options.role === "owner" ? "/museums" : "/shared";
+    set({
+      walkSession: {
+        layout,
+        spawn,
+        museumId: options.museumId,
+        viewerAccessRole: options.role,
+        ...(options.music ? { music: options.music } : {}),
+        ...(options.artworks ? { artworks: options.artworks } : {}),
+        ...(options.themeId ? { themeId: options.themeId } : {}),
+        ...(options.themeFrames ? { themeFrames: options.themeFrames } : {}),
+        ...(options.spotlightColor ? { spotlightColor: options.spotlightColor } : {}),
+        ...(options.mediaResolver ? { mediaResolver: options.mediaResolver } : {}),
+        ...(options.initialCharacter ? { initialCharacter: options.initialCharacter } : {}),
+        ...(options.initialAvatar ? { initialAvatar: options.initialAvatar } : {}),
+        ...(options.onSaveLocalAvatar ? { onSaveLocalAvatar: options.onSaveLocalAvatar } : {}),
+        ...(options.museumTitle ? { museumTitle: options.museumTitle } : {}),
+        ...(options.multiplayer ? { multiplayer: options.multiplayer } : {}),
+        ...(options.wallTexts ? { wallTexts: options.wallTexts } : {}),
+        ...(options.guestbookEntries ? { guestbookEntries: options.guestbookEntries } : {}),
+        ...(options.allowGuestbook !== undefined ? { allowGuestbook: options.allowGuestbook } : {}),
+        ...(options.guestbookActions ? { guestbookActions: options.guestbookActions } : {}),
+      },
+      walkReturnPath: returnPath,
       creatorDraftFallback: null,
     });
   },
+
   exitWalk: () => {
-    const returnView = get().walkReturnView;
-    const visitToken = get().visitToken;
-    const target: ViewMode =
-      returnView === "create"
-        ? "create"
-        : returnView === "visit" && visitToken
-          ? "visit"
-          : import.meta.env.DEV && returnView === "layout-debug"
-            ? "layout-debug"
-            : "home";
-    syncWindowHash(target, target === "visit" ? visitToken : null);
+    const target = get().walkReturnPath || "/";
     set({
-      view: target,
       walkSession: null,
-      walkReturnView: "home",
+      walkReturnPath: "/",
     });
+    get().navigate(target);
   },
 }));

@@ -1,0 +1,127 @@
+{
+  "status": "PASS",
+  "themeId": "egyptian-temple",
+  "targetDurationSec": 90,
+  "actualDurationSec": 91.7,
+  "samplesWritten": 28,
+  "samplesPath": "docs\\phase11\\soak-egyptian-samples.jsonl",
+  "thirdParticipantRejected": true,
+  "holdHandsVerified": true,
+  "controlledDrops": [
+    {
+      "tSec": 45.6,
+      "role": "guest",
+      "reconnectMs": 1088.8
+    }
+  ],
+  "maxDrawCalls": 40,
+  "hostAvgFpsMedian": 20.4,
+  "guestAvgFpsMedian": 19.8,
+  "avgRttMs": 4.1,
+  "hostHeapStartEndGrowthPct": {
+    "startMB": 25.27,
+    "warmupMB": 24.39,
+    "peakMB": 30.15,
+    "endMB": 28.57,
+    "warmupToEndPct": 17.1
+  },
+  "guestHeapStartEndGrowthPct": {
+    "startMB": 25.26,
+    "warmupMB": 28.4,
+    "peakMB": 35.55,
+    "endMB": 32.06,
+    "warmupToEndPct": 12.9
+  },
+  "tokenLeakedInUrls": false,
+  "cleanedUp": true,
+  "hostErrors": {
+    "console": 0,
+    "page": 0,
+    "crashed": 0,
+    "samples": []
+  },
+  "guestErrors": {
+    "console": 0,
+    "page": 0,
+    "crashed": 0,
+    "samples": []
+  },
+  "finalHost": {
+    "tSec": 90.2,
+    "role": "host",
+    "avgFps": 16.8,
+    "avgFrameMs": 59.43,
+    "p95FrameMs": 66.8,
+    "longFrames": 42,
+    "frameSamples": 76,
+    "heapMB": 30.54,
+    "drawCalls": 24,
+    "triangles": 21951,
+    "textures": 62,
+    "geometries": 52,
+    "pos": [
+      0.04,
+      -2
+    ],
+    "mpStatus": "connected",
+    "rttMs": 2,
+    "avgRttMs": 2,
+    "reconnectCount": 0,
+    "movesSent": 25,
+    "posesReceived": 21,
+    "invalidMsgs": 0,
+    "remoteCount": 1,
+    "remotePos": [
+      -0.46,
+      -2.41
+    ],
+    "voiceStatus": "idle",
+    "glbFailed": 0,
+    "glbInFlight": 0,
+    "artFailed": 0,
+    "artInFlight": 0,
+    "holdPhase": "idle",
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "crashed": 0
+  },
+  "finalGuest": {
+    "tSec": 90.2,
+    "role": "guest",
+    "avgFps": 16.9,
+    "avgFrameMs": 59.21,
+    "p95FrameMs": 66.8,
+    "longFrames": 42,
+    "frameSamples": 76,
+    "heapMB": 27.31,
+    "drawCalls": 28,
+    "triangles": 31183,
+    "textures": 71,
+    "geometries": 58,
+    "pos": [
+      -0.46,
+      -2.41
+    ],
+    "mpStatus": "connected",
+    "rttMs": 3,
+    "avgRttMs": 3,
+    "reconnectCount": 1,
+    "movesSent": 21,
+    "posesReceived": 20,
+    "invalidMsgs": 0,
+    "remoteCount": 1,
+    "remotePos": [
+      0.04,
+      -2
+    ],
+    "voiceStatus": "idle",
+    "glbFailed": 0,
+    "glbInFlight": 0,
+    "artFailed": 0,
+    "artInFlight": 0,
+    "holdPhase": "idle",
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "crashed": 0
+  }
+}

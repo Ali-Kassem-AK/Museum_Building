@@ -4,6 +4,7 @@ import {
   validateThemePack,
   type ThemePack,
 } from "@our-museum/shared";
+import { resolvePublicAssetUrl } from "../../lib/publicAssetUrl.js";
 import {
   defaultThemeRegistry,
   type ThemePackRegistry,
@@ -236,8 +237,7 @@ function resolvePackAssets(pack: ThemePack): {
       }
       continue;
     }
-    const cleanPath = asset.path.replace(/^\/+/, "");
-    resolvedAssets[asset.id] = `./${cleanPath}`;
+    resolvedAssets[asset.id] = resolvePublicAssetUrl(asset.path);
   }
   return { resolvedAssets, missingOptionalAssetIds };
 }

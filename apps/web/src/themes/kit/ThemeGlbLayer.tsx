@@ -156,9 +156,12 @@ const InstancedGlbGroup = memo(function InstancedGlbGroup({
     let cancelled = false;
     const path = lod === "lod0" ? model.lod0 : model.lod1;
     const maxAniso = gl?.capabilities?.getMaxAnisotropy?.() ?? 4;
+    const maxConcurrentLoads = getQualityTierConfig(qualityTier).maxConcurrentGlbLoads;
     acquireThemeGlbAsset(themeId, model.id, lod, path, {
       maxAnisotropy: maxAniso,
       useLambert,
+      maxConcurrentLoads,
+      priority: model.role.startsWith("arch_") ? "high" : "normal",
     })
       .then((handle) => {
         if (cancelled) {
@@ -204,7 +207,7 @@ const InstancedGlbGroup = memo(function InstancedGlbGroup({
     return () => {
       cancelled = true;
     };
-  }, [themeId, model, lod, useLambert, gl]);
+  }, [themeId, model, lod, useLambert, qualityTier, gl]);
 
   if (subMeshes.length === 0 || placements.length === 0) return null;
 
@@ -318,12 +321,13 @@ const GlbModelInstance = memo(function GlbModelInstance({
     placement.model.role === "arch_opening" ||
     placement.model.role === "statue";
 
-  // Tighter mobile LOD hysteresis on medium phones; low tier pinned to LOD1
-  const switchOutDistM = qualityTier === "medium" ? (isMajorForm ? 11.5 : 8.5) : isMajorForm ? 13.0 : 11.0;
-  const switchInDistM = qualityTier === "medium" ? (isMajorForm ? 9.0 : 6.5) : isMajorForm ? 10.5 : 9.0;
+  // Phase 11: tighter mobile LOD hysteresis on medium phones; start medium on lightweight LOD1
+  // so entry rooms download 2x less and render ~50% fewer tris until the visitor approaches closely.
+  const switchOutDistM = qualityTier === "medium" ? (isMajorForm ? 7.0 : 5.0) : isMajorForm ? 13.0 : 11.0;
+  const switchInDistM = qualityTier === "medium" ? (isMajorForm ? 5.2 : 3.6) : isMajorForm ? 10.5 : 9.0;
 
   const [requestedLod, setRequestedLod] = useState<GlbLodLevel>(() =>
-    forceLod0 ? "lod0" : qualityTier === "low" ? "lod1" : "lod0",
+    forceLod0 ? "lod0" : qualityTier === "high" && isNearbyRoom ? "lod0" : "lod1",
   );
   const useLambert = getQualityTierConfig(qualityTier).useLambertMaterials;
   const reducedMotion = useMemo(
@@ -353,9 +357,12 @@ const GlbModelInstance = memo(function GlbModelInstance({
     let cancelled = false;
     const path = requestedLod === "lod0" ? placement.model.lod0 : placement.model.lod1;
     const maxAniso = gl?.capabilities?.getMaxAnisotropy?.() ?? 4;
+    const maxConcurrentLoads = getQualityTierConfig(qualityTier).maxConcurrentGlbLoads;
     acquireThemeGlbAsset(themeId, placement.model.id, requestedLod, path, {
       maxAnisotropy: maxAniso,
       useLambert,
+      maxConcurrentLoads,
+      priority: isNearbyRoom || placement.model.role === "hero" ? "high" : "normal",
     })
       .then((handle) => {
         if (cancelled) {
@@ -393,7 +400,7 @@ const GlbModelInstance = memo(function GlbModelInstance({
     return () => {
       cancelled = true;
     };
-  }, [themeId, placement.model, placement.fitRoomHeight, placement.scale, requestedLod, useLambert, gl, reducedMotion]);
+  }, [themeId, placement.model, placement.fitRoomHeight, placement.scale, requestedLod, useLambert, qualityTier, gl, reducedMotion, isNearbyRoom]);
 
   useFrame((state, rawDelta) => {
     const grp = groupRef.current;
@@ -547,11 +554,24 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
     [resolvedPlacements],
   );
 
+  const initialRoomModelIds = useMemo(() => {
+    if (!initialRoomId) return placedModelIds;
+    const ids = new Set<string>();
+    for (const p of resolvedPlacements) {
+      const rid = findRoomIdAt(p.position[0], p.position[2], roomRects);
+      if (rid === initialRoomId || p.model.role === "hero") {
+        ids.add(p.model.id);
+      }
+    }
+    return ids.size > 0 ? Array.from(ids) : placedModelIds;
+  }, [initialRoomId, resolvedPlacements, roomRects, placedModelIds]);
+
   useEffect(() => {
     disposeThemeGlbCache(pack.themeId);
     registerThemeGlbExpected(
       pack.themeId,
       placedModelIds.length > 0 ? placedModelIds : modelsRef.current.map((m) => m.id),
+      initialRoomModelIds,
     );
     if (hasCachedThemeGlbs(pack.themeId)) {
       setStage(3);
@@ -564,7 +584,7 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
       window.clearTimeout(t2);
       window.clearTimeout(t3);
     };
-  }, [pack.themeId, pack.version, placedModelIds]);
+  }, [pack.themeId, pack.version, placedModelIds, initialRoomModelIds]);
 
   // Partition placements into:
   // 1) GPU-Instanced batches (repeated >= 2 static non-animated, non-inspectable models: columns, arches, lanterns, benches, props)

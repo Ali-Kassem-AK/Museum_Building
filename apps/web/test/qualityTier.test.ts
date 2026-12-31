@@ -7,11 +7,15 @@ import {
 } from "../src/walk/qualityTier.js";
 
 describe("Phase 9 Step 1.2 — Unified Quality Tiers & Adaptive Step-Down", () => {
-  it("detects low tier on deviceMemory <= 4, hardwareConcurrency <= 4, or Save-Data", () => {
-    expect(detectDeviceQualityTier({ deviceMemory: 4, hardwareConcurrency: 8, isTouch: false })).toBe("low");
+  it("detects low tier on weak hardware (<= 2 GB RAM, <= 2 cores, 3 GB + <= 4 cores, or Save-Data) and medium on 4 GB mid-range phones", () => {
     expect(detectDeviceQualityTier({ deviceMemory: 2, hardwareConcurrency: 8, isTouch: true })).toBe("low");
-    expect(detectDeviceQualityTier({ deviceMemory: 8, hardwareConcurrency: 4, isTouch: false })).toBe("low");
+    expect(detectDeviceQualityTier({ deviceMemory: 8, hardwareConcurrency: 2, isTouch: false })).toBe("low");
+    expect(detectDeviceQualityTier({ deviceMemory: 3, hardwareConcurrency: 4, isTouch: true })).toBe("low");
     expect(detectDeviceQualityTier({ deviceMemory: 8, hardwareConcurrency: 8, saveData: true, isTouch: false })).toBe("low");
+    // Phase 12: 4 GB mid-range phones stay on medium (retaining MSAA, crisp DPR, and selective 2K wall textures)
+    expect(detectDeviceQualityTier({ deviceMemory: 4, hardwareConcurrency: 6, isTouch: true })).toBe("medium");
+    expect(detectDeviceQualityTier({ deviceMemory: 4, hardwareConcurrency: 8, isTouch: false })).toBe("medium");
+    expect(detectDeviceQualityTier({ deviceMemory: 8, hardwareConcurrency: 4, isTouch: false })).toBe("medium");
   });
 
   it("detects medium on touch devices and high on desktop devices", () => {
@@ -21,18 +25,23 @@ describe("Phase 9 Step 1.2 — Unified Quality Tiers & Adaptive Step-Down", () =
     expect(detectDeviceQualityTier({ isTouch: false })).toBe("high");
   });
 
-  it("enforces P-01 DPR caps, P-02 768px low texture cap, and P-03 Lambert/no-shadow low tier", () => {
+  it("enforces Phase 12 DPR caps, artwork texture caps (1024 low / 2048 med+high), GPU budgets, and Lambert/no-shadow low tier", () => {
     const low = getQualityTierConfig("low");
     const med = getQualityTierConfig("medium");
     const high = getQualityTierConfig("high");
 
     expect(low.dpr).toEqual([1, 1.25]);
     expect(med.dpr).toEqual([1, 1.5]);
-    expect(high.dpr).toEqual([1, 1.5]);
+    expect(high.dpr).toEqual([1, 1.6]);
 
-    expect(low.maxArtworkTexturePx).toBe(768);
-    expect(med.maxArtworkTexturePx).toBe(1024);
-    expect(high.maxArtworkTexturePx).toBe(1024);
+    expect(low.maxArtworkTexturePx).toBe(1024);
+    expect(med.maxArtworkTexturePx).toBe(2048);
+    expect(high.maxArtworkTexturePx).toBe(2048);
+
+    expect(low.artworkGpuBudgetMB).toBeLessThan(med.artworkGpuBudgetMB);
+    expect(med.artworkGpuBudgetMB).toBeLessThan(high.artworkGpuBudgetMB);
+    expect(low.maxAnisotropy).toBeLessThanOrEqual(med.maxAnisotropy);
+    expect(med.maxAnisotropy).toBeLessThanOrEqual(high.maxAnisotropy);
 
     expect(low.proceduralTexturePx).toBe(256);
     expect(med.proceduralTexturePx).toBe(512);

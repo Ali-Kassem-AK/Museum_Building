@@ -1,0 +1,1439 @@
+/* Shared Music in the Museum — Exact Section 3..14 Design Tokens & Layout
+ * Always dark in both Library (Creator) and Player (Viewer) modes.
+ * Zero gradients, zero blur, zero glass, zero glow, zero neon, zero purple,
+ * zero pill buttons, zero scaling on press, zero inline color/spacing/type styles.
+ */
+
+.mu-root {
+  --mu-bg: #1B1E21;
+  --mu-raised: #24282D;
+  --mu-current: #232943;
+  --mu-text: #ECEEEB;
+  --mu-muted: #A9AFB6;
+  --mu-accent: #8FA0F5;
+  --mu-on-accent: #10131F;
+  --mu-line: #30353A;
+  --mu-control: #6B727A;
+  --mu-danger: #F2918C;
+  --mu-overlay: rgba(0, 0, 0, 0.45);
+
+  --mu-font-serif: "Source Serif 4", Georgia, serif;
+  --mu-font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+
+  color: var(--mu-text);
+  font-family: var(--mu-font-sans);
+  box-sizing: border-box;
+}
+
+html[dir="rtl"] .mu-root {
+  --mu-font-serif: "Amiri", Georgia, serif;
+  --mu-font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif;
+}
+
+html[dir="rtl"] .mu-root .om-icon-mirror {
+  transform: scaleX(-1);
+}
+
+.mu-root *,
+.mu-root *::before,
+.mu-root *::after {
+  box-sizing: border-box;
+}
+
+/* ── Creator Sub-bar Music Button + Badge (Section 2) ────────────────────── */
+.mu-subbar-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  color: var(--ink, #17191C);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 120ms ease-out;
+}
+
+.mu-subbar-btn:hover {
+  background: var(--wall, #F3F4F2);
+}
+
+.mu-subbar-btn:focus-visible {
+  outline: 2px solid var(--blue, #2438A6);
+  outline-offset: 2px;
+}
+
+.mu-subbar-badge {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding-inline: 4px;
+  border-radius: 999px;
+  background: #2438A6;
+  color: #FFFFFF;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* ── Overlay & Panel Container (Section 4) ───────────────────────────────── */
+.mu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: var(--mu-overlay);
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+
+.mu-backdrop--open {
+  opacity: 1;
+}
+
+.mu-backdrop--closing {
+  opacity: 0;
+  transition: opacity 160ms ease-in;
+}
+
+.mu-panel {
+  position: fixed;
+  z-index: 1210;
+  background: var(--mu-bg);
+  color: var(--mu-text);
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  outline: none;
+  max-width: 100vw;
+  /* Portrait phone bottom sheet default (< 640px & height >= 500px) */
+  inset-inline: 0;
+  inset-block-end: 0;
+  height: 70dvh;
+  max-height: 92dvh;
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+  padding-block-end: env(safe-area-inset-bottom, 0px);
+  padding-inline-start: env(safe-area-inset-left, 0px);
+  padding-inline-end: env(safe-area-inset-right, 0px);
+  transform: translateY(100%);
+  transition: transform 220ms cubic-bezier(0.2, 0, 0, 1), height 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.mu-panel--open {
+  transform: translateY(0);
+}
+
+.mu-panel--closing {
+  transform: translateY(100%);
+  transition: transform 160ms ease-in;
+}
+
+.mu-panel--expanded {
+  height: 92dvh;
+}
+
+.mu-panel--dragging-sheet {
+  transition: none;
+}
+
+/* Tablet & Desktop (>= 640px and height >= 500px): right side panel 380px (left in RTL) */
+@media (min-width: 640px) and (min-height: 500px) {
+  .mu-panel {
+    inset-block: 0;
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+    width: 380px;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding-block-start: env(safe-area-inset-top, 0px);
+    padding-block-end: env(safe-area-inset-bottom, 0px);
+    padding-inline-end: env(safe-area-inset-right, 0px);
+    transform: translateX(100%);
+  }
+
+  html[dir="rtl"] .mu-panel {
+    transform: translateX(-100%);
+  }
+
+  .mu-panel--open,
+  html[dir="rtl"] .mu-panel--open {
+    transform: translateX(0);
+  }
+
+  .mu-panel--closing {
+    transform: translateX(100%);
+  }
+
+  html[dir="rtl"] .mu-panel--closing {
+    transform: translateX(-100%);
+  }
+}
+
+/* Phone landscape & short screens (height < 500px): right side panel 360px, full height */
+@media (max-height: 499px) {
+  .mu-panel {
+    inset-block: 0;
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+    width: min(360px, 100vw);
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding-block-start: env(safe-area-inset-top, 0px);
+    padding-block-end: env(safe-area-inset-bottom, 0px);
+    padding-inline-end: env(safe-area-inset-right, 0px);
+    transform: translateX(100%);
+  }
+
+  html[dir="rtl"] .mu-panel {
+    transform: translateX(-100%);
+  }
+
+  .mu-panel--open,
+  html[dir="rtl"] .mu-panel--open {
+    transform: translateX(0);
+  }
+
+  .mu-panel--closing {
+    transform: translateX(100%);
+  }
+
+  html[dir="rtl"] .mu-panel--closing {
+    transform: translateX(-100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mu-backdrop,
+  .mu-backdrop--closing,
+  .mu-panel,
+  .mu-panel--closing {
+    transition: none;
+  }
+}
+
+/* ── Bottom Sheet Handle (Section 4: 36x4px --mu-control, 8px from top) ─── */
+.mu-sheet-handle-zone {
+  display: flex;
+  justify-content: center;
+  padding-block-start: 8px;
+  padding-block-end: 4px;
+  touch-action: none;
+  cursor: grab;
+  flex-shrink: 0;
+}
+
+.mu-sheet-handle-bar {
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--mu-control);
+}
+
+@media (min-width: 640px) and (min-height: 500px), (max-height: 499px) {
+  .mu-sheet-handle-zone {
+    display: none;
+  }
+}
+
+/* ── Panel Header (48px) ─────────────────────────────────────────────────── */
+.mu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  height: 48px;
+  padding-inline: 16px;
+  flex-shrink: 0;
+  touch-action: none;
+}
+
+.mu-header-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mu-header-title {
+  margin: 0;
+  font-family: var(--mu-font-serif);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+  color: var(--mu-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mu-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* ── Connection Lost Notice (32px under header, Section 12) ─────────────── */
+.mu-reconnecting-bar {
+  height: 32px;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  padding-inline: 16px;
+  background: var(--mu-raised);
+  border-block-start: 1px solid var(--mu-line);
+  border-block-end: 1px solid var(--mu-line);
+  color: var(--mu-muted);
+  font-size: 13px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+/* ── Buttons & Interactive States (Section 12) ───────────────────────────── */
+.mu-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 2px;
+  color: var(--mu-text);
+  cursor: pointer;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.mu-icon-btn--48 {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+}
+
+.mu-icon-btn--muted {
+  color: var(--mu-muted);
+}
+
+.mu-icon-btn--active {
+  color: var(--mu-accent);
+}
+
+.mu-icon-btn--danger {
+  color: var(--mu-danger);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mu-icon-btn:hover:not(:disabled),
+  .mu-text-btn:hover:not(:disabled),
+  .mu-secondary-btn:hover:not(:disabled),
+  .mu-menu-item:hover:not(:disabled),
+  .mu-song-row:hover {
+    background: var(--mu-raised);
+  }
+}
+
+.mu-icon-btn:active:not(:disabled),
+.mu-text-btn:active:not(:disabled),
+.mu-secondary-btn:active:not(:disabled),
+.mu-menu-item:active:not(:disabled),
+.mu-song-row:active {
+  background: var(--mu-raised);
+}
+
+.mu-icon-btn:focus-visible,
+.mu-text-btn:focus-visible,
+.mu-primary-btn:focus-visible,
+.mu-secondary-btn:focus-visible,
+.mu-play-btn:focus-visible,
+.mu-menu-item:focus-visible,
+.mu-switch:focus-visible,
+.mu-input:focus-visible,
+.mu-select:focus-visible,
+.mu-slider-hit:focus-visible,
+.mu-song-main-btn:focus-visible {
+  outline: 2px solid var(--mu-accent);
+  outline-offset: 2px;
+}
+
+.mu-icon-btn:disabled,
+.mu-text-btn:disabled,
+.mu-primary-btn:disabled,
+.mu-secondary-btn:disabled,
+.mu-play-btn:disabled,
+.mu-menu-item:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.mu-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 16px;
+  background: var(--mu-accent);
+  color: var(--mu-on-accent);
+  border: 0;
+  border-radius: 2px;
+  font-family: var(--mu-font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mu-primary-btn:active:not(:disabled) {
+  opacity: 0.85;
+}
+
+.mu-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 16px;
+  background: transparent;
+  color: var(--mu-text);
+  border: 1px solid var(--mu-line);
+  border-radius: 2px;
+  font-family: var(--mu-font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mu-text-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: 12px;
+  background: transparent;
+  color: var(--mu-accent);
+  border: 0;
+  border-radius: 2px;
+  font-family: var(--mu-font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mu-text-btn--muted {
+  color: var(--mu-muted);
+  font-weight: 500;
+}
+
+/* ── Artwork Tile & Exact Section 7 Placeholder ──────────────────────────── */
+.mu-art-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #24282D;
+  border: 1px solid var(--mu-line);
+  color: var(--mu-muted);
+}
+
+.mu-art-tile--48 {
+  width: 48px;
+  height: 48px;
+}
+
+.mu-art-tile--64 {
+  width: 64px;
+  height: 64px;
+}
+
+.mu-art-tile--72 {
+  width: 72px;
+  height: 72px;
+}
+
+.mu-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mu-art-playing-scrim {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+  color: var(--mu-text);
+}
+
+/* ── Player Section (Section 5) ──────────────────────────────────────────── */
+.mu-player {
+  padding-inline: 16px;
+  padding-block-end: 8px;
+  flex-shrink: 0;
+  border-block-end: 1px solid var(--mu-line);
+}
+
+.mu-now-playing {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  padding-block: 4px;
+}
+
+.mu-now-playing-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.mu-now-playing-title {
+  margin: 0;
+  font-family: var(--mu-font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--mu-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mu-now-playing-artist {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--mu-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Progress bar (44px touch area, ALWAYS LTR) */
+.mu-progress-block {
+  direction: ltr;
+  margin-block-start: 4px;
+}
+
+.mu-slider-hit {
+  position: relative;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.mu-slider-hit--readonly {
+  cursor: default;
+}
+
+.mu-slider-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--mu-line);
+}
+
+.mu-slider-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  border-radius: 2px;
+  background: var(--mu-accent);
+}
+
+.mu-slider-thumb {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--mu-text);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.mu-slider-hit--dragging .mu-slider-thumb {
+  width: 18px;
+  height: 18px;
+}
+
+.mu-seek-bubble {
+  position: absolute;
+  bottom: 32px;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border-radius: 2px;
+  background: var(--mu-raised);
+  border: 1px solid var(--mu-line);
+  color: var(--mu-text);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.mu-progress-times {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: -8px;
+  padding-bottom: 4px;
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--mu-muted);
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+}
+
+/* Transport Controls Row (64px, evenly spaced, ALWAYS LTR) */
+.mu-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 64px;
+  direction: ltr;
+  margin-block: 4px;
+}
+
+.mu-control-dot {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--mu-accent);
+}
+
+.mu-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  min-width: 64px;
+  min-height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mu-accent);
+  color: var(--mu-on-accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mu-play-btn--48 {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+}
+
+.mu-play-btn:active:not(:disabled) {
+  opacity: 0.85;
+}
+
+.mu-spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--mu-on-accent);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: mu-spin 700ms linear infinite;
+}
+
+@keyframes mu-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Visitor Without Control Row (Section 5 + Supervisor Q2) */
+.mu-visitor-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding-block: 4px;
+}
+
+.mu-visitor-status-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mu-muted);
+}
+
+.mu-playback-error {
+  margin: 4px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mu-danger);
+}
+
+/* Volume Row (44px) */
+.mu-volume-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.mu-volume-slider-wrap {
+  flex: 1;
+  direction: ltr;
+}
+
+.mu-ios-volume-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mu-muted);
+  padding-block: 8px;
+}
+
+/* Compact Player (< 500px height landscape) */
+.mu-player--compact {
+  padding-inline: 12px;
+  padding-block-end: 4px;
+}
+
+.mu-compact-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+}
+
+.mu-compact-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.mu-compact-title {
+  margin: 0;
+  font-family: var(--mu-font-serif);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--mu-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mu-compact-artist {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--mu-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mu-compact-transport {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  direction: ltr;
+  flex-shrink: 0;
+}
+
+.mu-compact-menu-wrap {
+  position: relative;
+}
+
+/* ── Song List Section (Section 6) ───────────────────────────────────────── */
+.mu-list-area {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.mu-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  padding-inline: 16px;
+  flex-shrink: 0;
+}
+
+.mu-list-heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--mu-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.mu-rights-note {
+  margin: 0;
+  padding-inline: 16px;
+  padding-block-end: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--mu-muted);
+  flex-shrink: 0;
+}
+
+/* Batch Upload Panel above Song List (Section 8) */
+.mu-upload-box {
+  margin-inline: 16px;
+  margin-block-end: 8px;
+  padding: 12px;
+  background: var(--mu-raised);
+  border: 1px solid var(--mu-line);
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.mu-upload-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.mu-upload-bar-track {
+  width: 100%;
+  height: 4px;
+  margin-block: 8px;
+  border-radius: 2px;
+  background: var(--mu-line);
+  overflow: hidden;
+  direction: ltr;
+}
+
+.mu-upload-bar-fill {
+  height: 100%;
+  background: var(--mu-accent);
+  border-radius: 2px;
+}
+
+.mu-upload-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--mu-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mu-upload-failed-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+  border-block-start: 1px solid var(--mu-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  max-height: 84px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mu-upload-failed-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mu-upload-failed-name {
+  color: var(--mu-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mu-upload-failed-reason {
+  color: var(--mu-danger);
+}
+
+.mu-dupe-note {
+  margin-inline: 16px;
+  margin-block-end: 8px;
+  padding: 8px 12px;
+  background: var(--mu-raised);
+  border: 1px solid var(--mu-line);
+  border-radius: 2px;
+  font-size: 13px;
+  color: var(--mu-muted);
+  flex-shrink: 0;
+}
+
+/* Search Input (> 8 songs, Section 6) */
+.mu-search-wrap {
+  padding-inline: 16px;
+  padding-block-end: 8px;
+  flex-shrink: 0;
+}
+
+.mu-search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mu-search-icon {
+  position: absolute;
+  inset-inline-start: 12px;
+  color: var(--mu-muted);
+  pointer-events: none;
+}
+
+.mu-input {
+  width: 100%;
+  height: 44px;
+  padding-inline: 12px;
+  background: var(--mu-raised);
+  color: var(--mu-text);
+  border: 1px solid var(--mu-line);
+  border-radius: 2px;
+  font-family: var(--mu-font-sans);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.mu-input--search {
+  padding-inline-start: 40px;
+}
+
+.mu-input::placeholder {
+  color: var(--mu-muted);
+}
+
+/* Scrollable Song List (never drags the sheet!) */
+.mu-list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mu-song-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mu-song-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+  padding-block: 8px;
+  padding-inline: 16px 8px;
+  border-block-end: 1px solid var(--mu-line);
+  background: transparent;
+}
+
+.mu-song-row--current {
+  background: var(--mu-current);
+}
+
+.mu-song-row--current::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--mu-accent);
+}
+
+.mu-song-row--dragging {
+  background: var(--mu-raised);
+  border-block-start: 1px solid var(--mu-accent);
+  border-block-end: 1px solid var(--mu-accent);
+}
+
+.mu-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 44px;
+  margin-inline-end: 4px;
+  color: var(--mu-muted);
+  flex-shrink: 0;
+  cursor: grabbing;
+}
+
+.mu-song-main-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mu-song-main-btn--readonly {
+  cursor: default;
+}
+
+.mu-song-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.mu-song-title {
+  display: block;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--mu-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mu-song-artist {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--mu-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mu-song-duration {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mu-muted);
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  margin-inline-start: 8px;
+  flex-shrink: 0;
+}
+
+.mu-row-menu-anchor {
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* ── Popover Menus (4px radius) ──────────────────────────────────────────── */
+.mu-menu {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 44px;
+  z-index: 1250;
+  min-width: 176px;
+  padding: 4px;
+  background: var(--mu-bg);
+  border: 1px solid var(--mu-line);
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+}
+
+.mu-menu--up {
+  top: auto;
+  bottom: 44px;
+}
+
+.mu-menu--fixed {
+  position: fixed;
+  top: auto;
+  inset-inline-end: auto;
+  z-index: 1300;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+}
+
+.mu-menu--compact-player {
+  min-width: 224px;
+  padding: 8px;
+  gap: 8px;
+}
+
+.mu-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 2px;
+  color: var(--mu-text);
+  font-family: var(--mu-font-sans);
+  font-size: 14px;
+  font-weight: 400;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mu-menu-item--danger {
+  color: var(--mu-danger);
+}
+
+/* ── Desktop Drag-and-Drop Overlay (Section 8) ───────────────────────────── */
+.mu-drop-overlay {
+  position: absolute;
+  inset: 8px;
+  z-index: 1260;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mu-bg);
+  border: 2px dashed var(--mu-accent);
+  border-radius: 4px;
+  color: var(--mu-text);
+  font-size: 15px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* ── Empty State (Section 12) ────────────────────────────────────────────── */
+.mu-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px 24px;
+  gap: 12px;
+}
+
+.mu-empty-title {
+  margin: 0;
+  font-family: var(--mu-font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--mu-text);
+}
+
+.mu-empty-body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--mu-muted);
+  max-width: 260px;
+}
+
+/* ── Delete Undo Bar (6s, Section 6) ─────────────────────────────────────── */
+.mu-undo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding-inline: 16px;
+  background: var(--mu-raised);
+  border-block-start: 1px solid var(--mu-line);
+  font-size: 14px;
+  color: var(--mu-text);
+  flex-shrink: 0;
+}
+
+/* ── Rename Dialog (4px radius, Section 6) ───────────────────────────────── */
+.mu-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  background: var(--mu-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.mu-dialog {
+  width: 100%;
+  max-width: 348px;
+  padding: 16px;
+  background: var(--mu-bg);
+  border: 1px solid var(--mu-line);
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mu-dialog-title {
+  margin: 0;
+  font-family: var(--mu-font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--mu-text);
+}
+
+.mu-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mu-field-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mu-muted);
+}
+
+.mu-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ── Music Settings View (Section 9) ─────────────────────────────────────── */
+.mu-settings-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 16px 24px;
+  display: flex;
+  flex-direction: column;
+}
+
+.mu-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding-block: 8px;
+  border-block-end: 1px solid var(--mu-line);
+}
+
+.mu-settings-row--stacked {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+  padding-block: 12px;
+}
+
+.mu-settings-label {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--mu-text);
+}
+
+.mu-settings-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mu-settings-value {
+  font-size: 13px;
+  color: var(--mu-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Exact 44×26px switch (--mu-control off, --mu-accent on, 22px white knob) */
+.mu-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 44px;
+  height: 26px;
+  padding: 2px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--mu-control);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease-out;
+}
+
+.mu-switch--on {
+  background: var(--mu-accent);
+}
+
+.mu-switch-knob {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  transform: translateX(0);
+  transition: transform 140ms ease-out;
+}
+
+.mu-switch--on .mu-switch-knob {
+  transform: translateX(18px);
+}
+
+html[dir="rtl"] .mu-switch--on .mu-switch-knob {
+  transform: translateX(-18px);
+}
+
+.mu-select {
+  width: 100%;
+  height: 44px;
+  padding-inline: 12px;
+  background: var(--mu-raised);
+  color: var(--mu-text);
+  border: 1px solid var(--mu-line);
+  border-radius: 2px;
+  font-family: var(--mu-font-sans);
+  font-size: 14px;
+}
+
+/* ── Entering Join Card (Section 10) ─────────────────────────────────────── */
+.mu-join-card-wrap {
+  position: fixed;
+  inset-inline: 16px;
+  inset-block-end: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 950;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* Lift above virtual joystick & partner chip on narrow touch portrait viewports so movement controls are NEVER covered */
+@media (max-width: 639px) and (min-height: 500px) {
+  .mu-join-card-wrap {
+    inset-block-end: calc(176px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.mu-join-card {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 360px;
+  padding: 12px 16px;
+  background: var(--mu-bg);
+  border: 1px solid var(--mu-line);
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mu-join-card-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mu-join-card-heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--mu-text);
+}
+
+.mu-join-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mu-join-card-actions .mu-primary-btn {
+  flex: 1;
+}
+
+/* ── Top-Center Now Playing & Headphones Notice (Section 10 & 11) ────────── */
+.mu-top-notice-wrap {
+  position: fixed;
+  inset-block-start: calc(64px + env(safe-area-inset-top, 0px));
+  inset-inline: 16px;
+  z-index: 940;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.mu-top-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 8px 12px;
+  background: var(--mu-bg);
+  border: 1px solid var(--mu-line);
+  border-radius: 4px;
+  color: var(--mu-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  pointer-events: none;
+}
+
+.mu-top-notice-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mu-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

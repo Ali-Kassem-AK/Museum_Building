@@ -3,12 +3,20 @@
   "name": "our-museum-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-01-01",
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/health", "/robots.txt"]
+  },
   "d1_databases": [
     {
       "binding": "MUSEUM_DB",
       "database_name": "our-museum-db",
-      "database_id": "805df0fc-6ea4-4963-967e-a2b068cd744d"
+      "database_id": "805df0fc-6ea4-4963-967e-a2b068cd744d",
+      "migrations_dir": "migrations"
     }
   ],
   "kv_namespaces": [
@@ -17,6 +25,16 @@
       "id": "e2cfcc31530f4c6991aab3305c91c7c8"
     }
   ],
+  // Zero-code R2 activation: once Cloudflare R2 is enabled on the account and bucket
+  // `our-museum-media` is created, uncomment the binding below and redeploy.
+  // The Worker automatically switches from KV Free (950 MB safe ceiling) to
+  // R2 Free (9.5 GB shared project ceiling, native multipart + Range streaming).
+  // "r2_buckets": [
+  //   {
+  //     "binding": "MUSEUM_MEDIA_R2",
+  //     "bucket_name": "our-museum-media"
+  //   }
+  // ],
   "services": [
     {
       "binding": "REALTIME_SERVICE",
@@ -27,7 +45,21 @@
     "crons": ["0 */6 * * *"]
   },
   "vars": {
-    "CORS_ORIGINS": "https://aliiis-museum-web.static.hf.space,https://aliiis-museum-web.hf.space,http://localhost:5173,http://localhost:7860,http://127.0.0.1:5173,http://127.0.0.1:7860",
-    "GROQ_MODEL": "qwen/qwen3.8-27b"
+    "CORS_ORIGINS": "https://our-museum-api.our-museum-realtime-edge.workers.dev,https://aliiis-museum-web.static.hf.space,https://aliiis-museum-web.hf.space,http://localhost:8788,http://127.0.0.1:8788,http://localhost:5173,http://localhost:7860,http://127.0.0.1:5173,http://127.0.0.1:7860",
+    "BETTER_AUTH_URL": "https://our-museum-api.our-museum-realtime-edge.workers.dev",
+    "GROQ_MODEL": "qwen/qwen3.8-27b",
+    // Pluggable storage provider: "hf-bucket" | "kv" | "r2".
+    // Auto-selects "hf-bucket" (~94.7 GB safe ceiling within 100 GB HF Free) once
+    // Worker Secrets HF_S3_ACCESS_KEY_ID and HF_S3_SECRET_ACCESS_KEY are set;
+    // safely falls back to "kv" (950 MB KV Free) until credentials are provisioned.
+    "STORAGE_PROVIDER": "hf-bucket",
+    "STORAGE_READ_FALLBACK_KV": "false",
+    "HF_BUCKET_NAMESPACE": "AliiiS",
+    "HF_BUCKET_NAME": "our-museum-media",
+    "PROJECT_STORAGE_BUDGET_BYTES": "100000000000",
+    // Accounts for existing unrelated private bucket AliiiS/ttm-persistent-backups (265,671,163 B verified 2026-12-30) on HF only;
+    // keeps KV Free at its exact 950 MB ceiling (0 B other KV usage) whenever KV fallback is active.
+    "HF_ACCOUNT_OTHER_USAGE_BYTES": "265671163",
+    "STORAGE_ACCOUNT_OTHER_USAGE_BYTES": "0"
   }
 }

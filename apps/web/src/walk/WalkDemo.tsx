@@ -1,6 +1,5 @@
 import {
   Suspense,
-  lazy,
   type MutableRefObject,
   type PointerEvent,
   useCallback,
@@ -9,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ArrowLeft, Compass, Eye, Hand, Image as ImageIcon, Menu, MessageSquare, Mic, MicOff, Volume2 } from "lucide-react";
+import { ArrowLeft, Compass, Eye, Hand, Image as ImageIcon, Menu, MessageSquare, Mic, MicOff, Share2, Volume2 } from "lucide-react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import {
@@ -28,6 +27,7 @@ import {
 } from "@our-museum/shared";
 import { Button, Hint, InlineAlert, ProgressBar, t, useLowEndMode } from "@our-museum/ui";
 import { disposeFeedbackAudio } from "../lib/feedback.js";
+import { lazyWithRetry } from "../lib/lazyWithRetry.js";
 import { getGuestHintSpec } from "../lib/guideCatalog.js";
 import {
   loadGuideState,
@@ -53,7 +53,7 @@ import {
 import { hasClearLineOfSight, SIT_STANDUP_SEC } from "../avatar/emoteAnimations.js";
 import { ThemeAudioEngine } from "../themes/runtime/audioEngine.js";
 import { useThemePack } from "../themes/runtime/loader.js";
-import { getThemeGlbDiagnostics } from "../themes/runtime/glbAssetLoader.js";
+import { disposeThemeGlbCache, getThemeGlbDiagnostics } from "../themes/runtime/glbAssetLoader.js";
 import type {
   ArtworkDiagnosticsSnapshot,
   ArtworkSystemBridge,
@@ -82,69 +82,93 @@ import {
   type VoiceClientSnapshot,
 } from "../multiplayer/voiceClient.js";
 
-// Lazy-loaded chunks so ordinary #walk (PHASE1_TEST_ROOM) never pays upfront cost
-// while both Creator Wizard "Walk it in 3D" and dev #layout-debug reuse the exact same real 3D scene.
-const GeneratedLayoutGeometry = lazy(() =>
+// Lazy-loaded chunks with automatic stale-chunk reload recovery
+const GeneratedLayoutGeometry = lazyWithRetry(() =>
   import("./GeneratedLayoutGeometry.js").then((m) => ({
     default: m.GeneratedLayoutGeometry,
   })),
 );
 
-const ArtworkLayer = lazy(() =>
+const ArtworkLayer = lazyWithRetry(() =>
   import("../artwork/ArtworkLayer.js").then((m) => ({
     default: m.ArtworkLayer,
   })),
 );
 
-const LookCloserModal = lazy(() =>
+const LookCloserModal = lazyWithRetry(() =>
   import("../artwork/LookCloserModal.js").then((m) => ({
     default: m.LookCloserModal,
   })),
 );
 
-const RemotePartnerRig = lazy(() =>
+const RemotePartnerRig = lazyWithRetry(() =>
   import("../multiplayer/RemotePartnerRig.js").then((m) => ({
     default: m.RemotePartnerRig,
   })),
 );
 
-const ArtworkPointerMarker = lazy(() =>
+const ArtworkPointerMarker = lazyWithRetry(() =>
   import("../multiplayer/ArtworkPointerMarker.js").then((m) => ({
     default: m.ArtworkPointerMarker,
   })),
 );
 
-const MultiplayerHud = lazy(() =>
+const MultiplayerHud = lazyWithRetry(() =>
   import("../multiplayer/MultiplayerHud.js").then((m) => ({
     default: m.MultiplayerHud,
   })),
 );
 
-const WallTextLayer = lazy(() =>
+const WallTextLayer = lazyWithRetry(() =>
   import("../wallText/WallTextLayer.js").then((m) => ({
     default: m.WallTextLayer,
   })),
 );
 
-const GuestbookModal = lazy(() =>
+const GuestbookModal = lazyWithRetry(() =>
   import("../wallText/GuestbookModal.js").then((m) => ({
     default: m.GuestbookModal,
   })),
 );
 
-const WalkGuideModal = lazy(() =>
+const WalkGuideModal = lazyWithRetry(() =>
   import("../components/WalkGuideModal.js").then((m) => ({
     default: m.WalkGuideModal,
   })),
 );
 
-const CharacterCustomizer = lazy(() =>
+const CharacterCustomizer = lazyWithRetry(() =>
   import("../avatar/CharacterCustomizer.js").then((m) => ({
     default: m.CharacterCustomizer,
   })),
 );
+
+const ShareMuseumDialog = lazyWithRetry(() =>
+  import("../pages/MuseumDialogs.js").then((m) => ({
+    default: m.ShareMuseumDialog,
+  })),
+);
+
+const MusicPanel = lazyWithRetry(() =>
+  import("../music/MusicPanel.js").then((m) => ({
+    default: m.MusicPanel,
+  })),
+);
+
+const MusicJoinCard = lazyWithRetry(() =>
+  import("../music/MusicOverlays.js").then((m) => ({
+    default: m.MusicJoinCard,
+  })),
+);
+
+const MusicTopNotices = lazyWithRetry(() =>
+  import("../music/MusicOverlays.js").then((m) => ({
+    default: m.MusicTopNotices,
+  })),
+);
 import { copyText } from "../lib/clipboard.js";
-import { average } from "../lib/endpoints.js";
+import { average, getApiBaseUrl } from "../lib/endpoints.js";
+import { useViewerMusic } from "../music/useViewerMusic.js";
 import {
   getResponsiveCameraFraming,
   isDebugModeEnabled,
@@ -165,14 +189,26 @@ import { ReactionsSheet, type HoldHandsDisableReason } from "./ReactionsSheet.js
 import { PHASE1_TEST_ROOM } from "./testRoomFixture.js";
 import {
   AdaptiveQualityMonitor,
+  clearLearnedQualityTier,
   detectDeviceQualityTier,
   getQualityTierConfig,
   loadGraphicsPreference,
+  loadLearnedQualityTier,
+  probeWebGlCapabilities,
+  refineTierWithCapabilities,
   resolveEffectiveQualityTier,
   saveGraphicsPreference,
+  saveLearnedQualityTier,
   type GraphicsPreference,
   type QualityTier,
+  type WebGlRendererCapabilities,
 } from "./qualityTier.js";
+import {
+  computeGalleryLoadingState,
+  createInitialLoadingMetrics,
+  type GalleryLoadingMetrics,
+  type GalleryLoadingViewState,
+} from "./loadingTelemetry.js";
 import { TouchJoystick } from "./TouchControls.js";
 import {
   MOUSE_LOOK_SENSITIVITY,
@@ -292,12 +328,18 @@ declare global {
       quality?: {
         preference: GraphicsPreference;
         detectedTier: QualityTier;
+        learnedTier: QualityTier | null;
         effectiveTier: QualityTier;
         dpr: [number, number];
         maxArtworkTexturePx: number;
         useLambertMaterials: boolean;
         adaptiveDrops: number;
+        capabilities: WebGlRendererCapabilities | null;
       };
+      loadingMetrics?: GalleryLoadingMetrics;
+      contextLost?: boolean;
+      simulateContextLoss?: () => void;
+      simulateContextRestored?: () => void;
       lookCloserOpen: boolean;
       wallTexts?: WallTextDiagnosticsSnapshot | null;
       guestbook?: {
@@ -819,6 +861,7 @@ export function WalkDemo() {
   const exitWalk = useAppStore((s) => s.exitWalk);
   const storeWalkSession = useAppStore((s) => s.walkSession);
   const [captureOverrideTheme, setCaptureOverrideTheme] = useState<string | null>(null);
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const captureParams = useMemo(() => parseCaptureParams(), []);
   const captureSession = useMemo<GeneratedWalkSession | null>(() => {
     if (storeWalkSession || !captureParams) return null;
@@ -942,58 +985,125 @@ export function WalkDemo() {
   const audioRef = useRef<ThemeAudioEngine>(new ThemeAudioEngine());
   const [muted, setMuted] = useState<boolean>(() => audioRef.current.isMuted());
   const [audioVolume, setAudioVolume] = useState<number>(() => audioRef.current.getVolume());
-  const [detectedTier] = useState<QualityTier>(() => detectDeviceQualityTier());
+  const [detectedTier, setDetectedTier] = useState<QualityTier>(() => detectDeviceQualityTier());
+  const [learnedTier, setLearnedTier] = useState<QualityTier | null>(() => loadLearnedQualityTier());
+  const [rendererCaps, setRendererCaps] = useState<WebGlRendererCapabilities | null>(null);
   const [graphicsPreference, setGraphicsPreference] = useState<GraphicsPreference>(() =>
     loadGraphicsPreference(),
   );
+  const [adaptiveTierOverride, setAdaptiveTierOverride] = useState<QualityTier | null>(null);
   const [adaptiveDrops, setAdaptiveDrops] = useState(0);
-  const effectiveQualityTier = useMemo(
-    () => resolveEffectiveQualityTier(graphicsPreference, detectedTier, adaptiveDrops),
-    [graphicsPreference, detectedTier, adaptiveDrops],
-  );
+  const effectiveQualityTier = useMemo(() => {
+    if (graphicsPreference !== "auto") {
+      return resolveEffectiveQualityTier(graphicsPreference, detectedTier, 0);
+    }
+    if (adaptiveTierOverride) return adaptiveTierOverride;
+    return resolveEffectiveQualityTier(graphicsPreference, detectedTier, adaptiveDrops, learnedTier);
+  }, [graphicsPreference, detectedTier, adaptiveDrops, learnedTier, adaptiveTierOverride]);
   const qualityConfig = useMemo(
     () => getQualityTierConfig(effectiveQualityTier),
     [effectiveQualityTier],
   );
   const adaptiveMonitorRef = useRef<AdaptiveQualityMonitor>(
-    new AdaptiveQualityMonitor(detectedTier),
+    new AdaptiveQualityMonitor(effectiveQualityTier, undefined, undefined, undefined, {
+      ceilingTier: detectedTier,
+      allowStepUp: true,
+    }),
   );
   const qualityDiagRef = useRef({
     preference: graphicsPreference,
     detectedTier,
+    learnedTier,
     effectiveTier: effectiveQualityTier,
     dpr: qualityConfig.dpr,
     maxArtworkTexturePx: qualityConfig.maxArtworkTexturePx,
+    artworkGpuBudgetMB: qualityConfig.artworkGpuBudgetMB,
+    maxHighResArtworks: qualityConfig.maxHighResArtworks,
+    maxAnisotropy: qualityConfig.maxAnisotropy,
     useLambertMaterials: qualityConfig.useLambertMaterials,
     adaptiveDrops,
+    capabilities: rendererCaps,
   });
   qualityDiagRef.current = {
     preference: graphicsPreference,
     detectedTier,
+    learnedTier,
     effectiveTier: effectiveQualityTier,
     dpr: qualityConfig.dpr,
     maxArtworkTexturePx: qualityConfig.maxArtworkTexturePx,
+    artworkGpuBudgetMB: qualityConfig.artworkGpuBudgetMB,
+    maxHighResArtworks: qualityConfig.maxHighResArtworks,
+    maxAnisotropy: qualityConfig.maxAnisotropy,
     useLambertMaterials: qualityConfig.useLambertMaterials,
     adaptiveDrops,
+    capabilities: rendererCaps,
   };
   const handleChangeGraphicsPreference = useCallback(
     (nextPref: GraphicsPreference) => {
       setGraphicsPreference(nextPref);
       saveGraphicsPreference(nextPref);
+      clearLearnedQualityTier();
+      setLearnedTier(null);
+      setAdaptiveTierOverride(null);
       setAdaptiveDrops(0);
-      adaptiveMonitorRef.current.resetToTier(
-        resolveEffectiveQualityTier(nextPref, detectedTier, 0),
-      );
+      const nextTier = resolveEffectiveQualityTier(nextPref, detectedTier, 0);
+      adaptiveMonitorRef.current.resetToTier(nextTier, detectedTier);
     },
     [detectedTier],
   );
-  const handleAdaptiveStepDown = useCallback(() => {
-    if (graphicsPreference !== "auto") return;
-    setAdaptiveDrops((prev) => Math.min(2, prev + 1));
-  }, [graphicsPreference]);
+  const handleAdaptiveStepDown = useCallback(
+    (nextTier: QualityTier) => {
+      if (graphicsPreference !== "auto") return;
+      setAdaptiveTierOverride(nextTier);
+      setAdaptiveDrops(adaptiveMonitorRef.current.getDropsCount());
+      setLearnedTier(nextTier);
+      saveLearnedQualityTier(nextTier);
+    },
+    [graphicsPreference],
+  );
+
+  // WebGL context loss & restoration state + saved pose recovery
+  const [contextLost, setContextLost] = useState(false);
+  const contextLostRef = useRef(false);
+  contextLostRef.current = contextLost;
+  const savedContextPoseRef = useRef<{ x: number; z: number; yawRad: number; pitchRad: number } | null>(null);
+  const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const contextCleanupRef = useRef<(() => void) | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  useEffect(() => {
+    return () => {
+      contextCleanupRef.current?.();
+      contextCleanupRef.current = null;
+      disposeThemeGlbCache();
+    };
+  }, []);
+
+  // Phase 11 Gallery Loading Telemetry & Stage State
+  const loadingMountTsRef = useRef<number>(typeof performance !== "undefined" ? performance.now() : Date.now());
+  const firstFrameReadyRef = useRef<boolean>(false);
+  const loadingMetricsRef = useRef<GalleryLoadingMetrics>(createInitialLoadingMetrics());
+  const [loadingView, setLoadingView] = useState<GalleryLoadingViewState>(() =>
+    computeGalleryLoadingState({
+      hasSession: Boolean(walkSession),
+      elapsedMs: 0,
+      first3dFrameReady: false,
+      themeReady: false,
+      glbExpected: 0,
+      glbLoaded: 0,
+      glbFailed: 0,
+      artTotal: walkSession?.artworks?.length ?? 0,
+      artReady: 0,
+      artInFlight: 0,
+    }),
+  );
   const [pointerLocked, setPointerLocked] = useState(false);
   const [copied, setCopied] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [musicOpen, setMusicOpen] = useState(false);
+  const [wallVideoUnmutedPlaying, setWallVideoUnmutedPlaying] = useState(false);
+  const [modalVideoUnmutedPlaying, setModalVideoUnmutedPlaying] = useState(false);
+  const [voiceNotePlaying, setVoiceNotePlaying] = useState(false);
   const [walkGuideOpen, setWalkGuideOpen] = useState(false);
   const [guideState, setGuideState] = useState<GuideState>(() => loadGuideState());
   const [activeWalkHint, setActiveWalkHint] = useState<GuestHintId | null>(null);
@@ -1099,9 +1209,11 @@ export function WalkDemo() {
   const guestbookEntriesRef = useRef<GuestbookEntry[]>(guestbookEntries);
   const allowGuestbookRef = useRef<boolean>(allowGuestbook);
   const guestbookOpenRef = useRef<boolean>(guestbookOpen);
+  const musicOpenRef = useRef<boolean>(musicOpen);
   guestbookEntriesRef.current = guestbookEntries;
   allowGuestbookRef.current = allowGuestbook;
   guestbookOpenRef.current = guestbookOpen;
+  musicOpenRef.current = musicOpen;
 
   const mpClientRef = useRef<MuseumMultiplayerClient | null>(null);
   const voiceClientRef = useRef<MuseumVoiceClient | null>(null);
@@ -1327,16 +1439,179 @@ export function WalkDemo() {
     };
   }, []);
 
-  // First-frame 400ms loading fade -> 600ms delay -> 240ms HUD reveal (Section 2B.4, R-088, R-158)
+  // Phase 11 — Instrumented staged loading gate (180ms anti-flash, real counts, 10s slow retry, 16s escape hatch)
   const handleFirstFrame = useCallback(() => {
-    setLoadingPhase((prev) => (prev === "loading" ? "fading" : prev));
+    firstFrameReadyRef.current = true;
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (loadingMetricsRef.current.first3dFrameMs === null) {
+      loadingMetricsRef.current.first3dFrameMs = Math.round(now - loadingMountTsRef.current);
+    }
+    if (!walkSessionRef.current || hideHudForCapture) {
+      setLoadingPhase((prev) => (prev === "loading" ? "fading" : prev));
+    }
+  }, [hideHudForCapture]);
+
+  useEffect(() => {
+    // Restore saved player pose if we reloaded after a WebGL context loss
+    try {
+      const raw = window.sessionStorage.getItem("om_walk_pose_recovery_v1");
+      if (raw) {
+        window.sessionStorage.removeItem("om_walk_pose_recovery_v1");
+        const pose = JSON.parse(raw) as { x?: number; z?: number; yawRad?: number; pitchRad?: number };
+        if (typeof pose.x === "number" && typeof pose.z === "number") {
+          walkStateRef.current = controllerRef.current.resetPose({
+            x: pose.x,
+            z: pose.z,
+            yawRad: typeof pose.yawRad === "number" ? pose.yawRad : walkStateRef.current.cameraYawRad,
+            pitchRad: typeof pose.pitchRad === "number" ? pose.pitchRad : walkStateRef.current.cameraPitchRad,
+            mode: walkStateRef.current.cameraMode,
+          });
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
   }, []);
 
   useEffect(() => {
-    const safetyTimer = window.setTimeout(() => {
-      setLoadingPhase((prev) => (prev === "loading" ? "fading" : prev));
-    }, 1800);
-    return () => window.clearTimeout(safetyTimer);
+    if (loadingPhase !== "loading") return;
+    const tick = () => {
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const elapsedMs = Math.max(0, now - loadingMountTsRef.current);
+      const sess = walkSessionRef.current;
+      const tState = themeStateRef.current;
+      const themeReady = !sess || tState.status === "ready";
+      const glbDiag = sess ? getThemeGlbDiagnostics(tState.pack.themeId) : null;
+      const artDiag = artworkBridgeRef.current?.getDiagnostics()?.streaming ?? null;
+      const artTotal = sess?.artworks?.length ?? 0;
+      const artReady = artDiag ? artDiag.thumbCount + artDiag.full1kCount : 0;
+      const artInFlight = artDiag ? artDiag.inFlightDownloads + artDiag.inFlightDecodes : 0;
+      const themeHasGlbPack = Boolean(sess && (tState.pack.models?.length ?? 0) > 0);
+
+      // Prioritize entrance-room visible objects before entry; background rooms continue streaming smoothly
+      const initialIds =
+        glbDiag && glbDiag.initialRoomExpectedIds.length > 0
+          ? glbDiag.initialRoomExpectedIds
+          : glbDiag?.expectedIds ?? [];
+      const loadedSet = new Set(glbDiag?.loadedIds ?? []);
+      const failedSet = new Set(glbDiag?.failedIds ?? []);
+      let initialLoaded = 0;
+      let initialFailed = 0;
+      for (const id of initialIds) {
+        if (loadedSet.has(id)) initialLoaded += 1;
+        else if (failedSet.has(id)) initialFailed += 1;
+      }
+
+      // If this theme ships GLBs, wait for ThemeGlbLayer to register expectedIds instead of treating 0 as ready
+      const effectiveGlbExpected =
+        initialIds.length > 0 ? initialIds.length : themeHasGlbPack ? 1 : 0;
+      const effectiveGlbLoaded = initialIds.length > 0 ? initialLoaded : 0;
+      const effectiveGlbFailed = initialIds.length > 0 ? initialFailed : 0;
+
+      const m = loadingMetricsRef.current;
+      if (themeReady && m.themeReadyMs === null) m.themeReadyMs = Math.round(elapsedMs);
+      if (glbDiag) {
+        m.failedAssetCount = glbDiag.failedIds.length + (artDiag?.failedLoads ?? 0);
+        m.duplicateRequests = glbDiag.duplicateRequests;
+        m.peakConcurrency = Math.max(m.peakConcurrency, glbDiag.peakConcurrency);
+        if (
+          initialIds.length > 0 &&
+          initialLoaded + initialFailed >= initialIds.length &&
+          m.roomReadyMs === null
+        ) {
+          m.roomReadyMs = Math.round(elapsedMs);
+        }
+      } else if (!themeHasGlbPack && themeReady && firstFrameReadyRef.current && m.roomReadyMs === null) {
+        m.roomReadyMs = Math.round(elapsedMs);
+      }
+      if ((artTotal === 0 || artReady > 0) && m.visibleArtworkReadyMs === null) {
+        m.visibleArtworkReadyMs = Math.round(elapsedMs);
+      }
+
+      const nextView = computeGalleryLoadingState({
+        hasSession: Boolean(sess),
+        elapsedMs,
+        first3dFrameReady: firstFrameReadyRef.current,
+        themeReady,
+        glbExpected: effectiveGlbExpected,
+        glbLoaded: effectiveGlbLoaded,
+        glbFailed: effectiveGlbFailed,
+        artTotal,
+        artReady,
+        artInFlight,
+      });
+      setLoadingView(nextView);
+
+      if (nextView.isReadyToEnter || hideHudForCapture || elapsedMs >= 20_000) {
+        if (m.roomReadyMs === null && (nextView.isReadyToEnter || elapsedMs >= 20_000)) {
+          m.roomReadyMs = Math.round(elapsedMs);
+        }
+        if (m.movementReadyMs === null) m.movementReadyMs = Math.round(elapsedMs);
+        if (
+          m.allAssetsMs === null &&
+          artInFlight === 0 &&
+          (!glbDiag || glbDiag.inFlightCount === 0)
+        ) {
+          m.allAssetsMs = Math.round(elapsedMs);
+        }
+        setLoadingPhase((prev) => (prev === "loading" ? "fading" : prev));
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 180);
+    return () => window.clearInterval(id);
+  }, [loadingPhase, hideHudForCapture, reloadNonce]);
+
+  const handleLoadingRetry = useCallback(() => {
+    loadingMountTsRef.current = typeof performance !== "undefined" ? performance.now() : Date.now();
+    setReloadNonce((n) => n + 1);
+    setCaptureOverrideTheme((prev) => prev);
+  }, []);
+
+  const handleLoadingEnterAnyway = useCallback(() => {
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (loadingMetricsRef.current.movementReadyMs === null) {
+      loadingMetricsRef.current.movementReadyMs = Math.round(now - loadingMountTsRef.current);
+    }
+    setLoadingPhase((prev) => (prev === "loading" ? "fading" : prev));
+  }, []);
+
+  const handleContextLostEvent = useCallback(() => {
+    const snap = walkStateRef.current;
+    const saved = {
+      x: snap.playerPos.x,
+      z: snap.playerPos.z,
+      yawRad: snap.cameraYawRad,
+      pitchRad: snap.cameraPitchRad,
+    };
+    savedContextPoseRef.current = saved;
+    try {
+      window.sessionStorage.setItem("om_walk_pose_recovery_v1", JSON.stringify(saved));
+    } catch {
+      // Ignore storage errors
+    }
+    inputRef.current.clearAll();
+    setContextLost(true);
+  }, []);
+
+  const handleContextRestoredEvent = useCallback(() => {
+    setContextLost(false);
+    const saved = savedContextPoseRef.current;
+    if (saved) {
+      walkStateRef.current = controllerRef.current.resetPose({
+        x: saved.x,
+        z: saved.z,
+        yawRad: saved.yawRad,
+        pitchRad: saved.pitchRad,
+        mode: walkStateRef.current.cameraMode,
+      });
+    }
+  }, []);
+
+  const handleReloadAfterContextLoss = useCallback(() => {
+    if (typeof window !== "undefined") {
+      window.location.reload();
+    }
   }, []);
 
   useEffect(() => {
@@ -1384,9 +1659,62 @@ export function WalkDemo() {
     audioRef.current.setVoiceDucking(voiceActive);
   }, [voiceState.status, voiceState.muted, voiceState.remoteSpeaking]);
 
+  // Shared Music in the Museum (Player Mode)
+  const viewerApiBaseUrl = useMemo(() => getApiBaseUrl(), []);
+  const isMusicOwner =
+    walkSession?.viewerAccessRole === "owner" || walkSession?.viewerAccessRole === "preview";
+  const handleMusicAudiblePlayingChange = useCallback((playing: boolean) => {
+    // Pause theme ambient sound while shared music plays, keeping footsteps working
+    audioRef.current.setAmbientPaused(playing);
+  }, []);
+
+  const viewerMusic = useViewerMusic({
+    locale,
+    apiBaseUrl: viewerApiBaseUrl,
+    museumId: walkSession?.museumId,
+    shareToken: walkSession?.shareToken,
+    isOwner: isMusicOwner,
+    initialLibrary: walkSession?.music ?? null,
+    draftMusic: walkSession?.draftMusic ?? null,
+    mpClientRef,
+    mpConnected: mpState?.status === "connected",
+    onAudiblePlayingChange: handleMusicAudiblePlayingChange,
+  });
+
+  const viewerMusicRef = useRef(viewerMusic);
+  viewerMusicRef.current = viewerMusic;
+
+  // Voice chat ducking (30% while anyone speaks, restore 1s after) + one-time headphones notice
+  useEffect(() => {
+    const connected = voiceState.status === "connected";
+    const anyoneSpeaking = connected && Boolean(voiceState.localSpeaking || voiceState.remoteSpeaking);
+    viewerMusic.setVoiceChatState(connected, anyoneSpeaking);
+  }, [voiceState.status, voiceState.localSpeaking, voiceState.remoteSpeaking, viewerMusic]);
+
+  // Only unmuted playing museum videos and playing voice notes pause shared music (never muted wall videos)
+  useEffect(() => {
+    viewerMusic.setMediaInterruption("video", wallVideoUnmutedPlaying || modalVideoUnmutedPlaying);
+  }, [wallVideoUnmutedPlaying, modalVideoUnmutedPlaying, viewerMusic]);
+
+  useEffect(() => {
+    viewerMusic.setMediaInterruption("voiceNote", voiceNotePlaying);
+  }, [voiceNotePlaying, viewerMusic]);
+
+  // Clear movement/look inputs cleanly whenever the music panel opens
+  useEffect(() => {
+    if (musicOpen) {
+      inputRef.current.clearAll();
+      if (typeof document !== "undefined" && document.pointerLockElement) {
+        document.exitPointerLock?.();
+      }
+    }
+  }, [musicOpen]);
+
   // HUD Auto-Hide after 4s idle while walking; paused when any overlay/sheet/modal is open (R-164, R-242)
   const overlayBlocksAutoHide =
     menuOpen ||
+    musicOpen ||
+    shareDialogOpen ||
     walkGuideOpen ||
     reactionsOpen ||
     chatOpen ||
@@ -1617,6 +1945,7 @@ export function WalkDemo() {
       },
       onRoomSynced: (reconnected) => {
         if (!reconnected) return;
+        void viewerMusicRef.current.refreshLibrary();
         const refresh = walkSessionRef.current?.guestbookActions?.refreshEntries;
         if (!refresh) return;
         void refresh().then((res) => {
@@ -1625,6 +1954,12 @@ export function WalkDemo() {
             setAllowGuestbook(res.allowGuestbook);
           }
         });
+      },
+      onMusicState: (musicState) => {
+        viewerMusicRef.current.handleRemoteMusicState(musicState);
+      },
+      onMusicLibraryChanged: () => {
+        viewerMusicRef.current.handleRemoteMusicLibraryChanged();
       },
     });
     mpClientRef.current = client;
@@ -2122,7 +2457,15 @@ export function WalkDemo() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (gateActiveRef.current || lookCloserRef.current || guestbookOpenRef.current || isTyping(e.target)) return;
+      if (
+        gateActiveRef.current ||
+        lookCloserRef.current ||
+        guestbookOpenRef.current ||
+        musicOpenRef.current ||
+        isTyping(e.target)
+      ) {
+        return;
+      }
       ensureAudioUnlocked();
       const k = e.key.toLowerCase();
       if (k === "v" && !e.repeat) {
@@ -2189,6 +2532,7 @@ export function WalkDemo() {
         !gateActiveRef.current &&
         !lookCloserRef.current &&
         !guestbookOpenRef.current &&
+        !musicOpenRef.current &&
         surface &&
         document.pointerLockElement === surface
       ) {
@@ -2364,6 +2708,25 @@ export function WalkDemo() {
           : null,
         setCaptureTheme: (nextThemeId: string) => setCaptureOverrideTheme(nextThemeId),
         quality: qualityDiagRef.current,
+        loadingMetrics: { ...loadingMetricsRef.current },
+        contextLost: contextLostRef.current,
+        simulateContextLoss: () => {
+          const canvas = glCanvasRef.current;
+          if (canvas) {
+            const ev = new Event("webglcontextlost", { cancelable: true });
+            canvas.dispatchEvent(ev);
+          } else {
+            handleContextLostEvent();
+          }
+        },
+        simulateContextRestored: () => {
+          const canvas = glCanvasRef.current;
+          if (canvas) {
+            canvas.dispatchEvent(new Event("webglcontextrestored"));
+          } else {
+            handleContextRestoredEvent();
+          }
+        },
         lookCloserOpen: lookCloserRef.current !== null,
         wallTexts: wallTextDiagRef.current,
         guestbook: {
@@ -2580,7 +2943,7 @@ export function WalkDemo() {
     return () => {
       delete window.__WALK_DIAGNOSTICS__;
     };
-  }, [buildReport, captureEyeHeightM, computeHoldHandsContext, handleChangeGraphicsPreference, handleRespondHoldHands, handleTriggerLocalEmote]);
+  }, [buildReport, captureEyeHeightM, computeHoldHandsContext, handleChangeGraphicsPreference, handleContextLostEvent, handleContextRestoredEvent, handleRespondHoldHands, handleTriggerLocalEmote]);
 
   const handleCopy = async () => {
     const ok = await copyText(buildReport());
@@ -2594,7 +2957,7 @@ export function WalkDemo() {
   // (isolated by pointerId from virtual joystick; ignores drags >= 8px so looking never opens modal)
   const onSurfacePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     lastPointerTypeRef.current = e.pointerType || null;
-    if (lookCloserRef.current || guestbookOpenRef.current) return;
+    if (lookCloserRef.current || guestbookOpenRef.current || musicOpenRef.current) return;
     ensureAudioUnlocked();
     const surface = canvasSurfaceRef.current;
     if (e.pointerType === "touch" || e.pointerType === "pen") {
@@ -2626,7 +2989,7 @@ export function WalkDemo() {
   };
 
   const onSurfacePointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (lookCloserRef.current) return;
+    if (lookCloserRef.current || musicOpenRef.current) return;
     const tap = tapCandidateRef.current;
     if (tap && tap.pointerId === e.pointerId) {
       const dist = Math.hypot(e.clientX - tap.startX, e.clientY - tap.startY);
@@ -2686,15 +3049,49 @@ export function WalkDemo() {
         className="om-walk-surface"
       >
         <Canvas
-          frameloop={tabHidden || characterModalOpen ? "never" : "always"}
+          frameloop={tabHidden || characterModalOpen || contextLost ? "never" : "always"}
           shadows={false}
           dpr={qualityConfig.dpr}
           gl={{
             antialias: effectiveQualityTier !== "low",
+            powerPreference: effectiveQualityTier === "low" ? "low-power" : "default",
             toneMapping: THREE.ACESFilmicToneMapping,
             toneMappingExposure: 1.05,
           }}
           camera={{ fov: effectiveFov, near: 0.1, far: walkSession ? 220 : 60 }}
+          onCreated={({ gl }) => {
+            const ctx = gl.getContext();
+            const caps = probeWebGlCapabilities(ctx);
+            if (caps) {
+              setRendererCaps(caps);
+              setDetectedTier((prev) => {
+                const refined = refineTierWithCapabilities(prev, caps);
+                if (refined !== prev) {
+                  adaptiveMonitorRef.current.resetToTier(
+                    resolveEffectiveQualityTier(graphicsPreference, refined, 0, learnedTier),
+                    refined,
+                  );
+                }
+                return refined;
+              });
+            }
+            const dom = gl.domElement;
+            glCanvasRef.current = dom;
+            contextCleanupRef.current?.();
+            const onLost = (ev: Event) => {
+              ev.preventDefault();
+              handleContextLostEvent();
+            };
+            const onRestored = () => {
+              handleContextRestoredEvent();
+            };
+            dom.addEventListener("webglcontextlost", onLost, false);
+            dom.addEventListener("webglcontextrestored", onRestored, false);
+            contextCleanupRef.current = () => {
+              dom.removeEventListener("webglcontextlost", onLost, false);
+              dom.removeEventListener("webglcontextrestored", onRestored, false);
+            };
+          }}
         >
           {walkSession ? (
             <Suspense fallback={null}>
@@ -2711,6 +3108,7 @@ export function WalkDemo() {
               <ArtworkLayer
                 layout={walkSession.layout}
                 artworks={walkSession.artworks ?? EMPTY_ARTWORKS}
+                themePack={activeThemePack}
                 themeFrames={activeThemePack?.frames ?? walkSession.themeFrames}
                 spotlightColor={activeThemePack?.lighting.artworkSpot.color ?? walkSession.spotlightColor}
                 qualityTier={effectiveQualityTier}
@@ -2720,6 +3118,7 @@ export function WalkDemo() {
                 bridgeRef={artworkBridgeRef}
                 onSelectArtwork={handleSelectArtwork}
                 onNearbyVideoChange={handleNearbyVideoChange}
+                onUnmutedVideoPlayingChange={setWallVideoUnmutedPlaying}
               />
               <WallTextLayer
                 layout={walkSession.layout}
@@ -2802,16 +3201,88 @@ export function WalkDemo() {
         </Canvas>
       </div>
 
-      {/* 3D Loading Overlay (Section 7.11, R-088, R-158): fades 400ms to first frame */}
-      {loadingPhase !== "done" && (
+      {/* Phase 11 — D32 Gallery Loading Overlay (anti-flash 180ms, real stages & counts, slow-net retry, never spins forever) */}
+      {loadingPhase !== "done" && (loadingView.showOverlay || loadingPhase === "fading") && (
         <div
           data-testid="walk-loading-overlay"
+          role="status"
+          aria-live="polite"
           className={`om-walk-loading ${loadingPhase === "fading" ? "om-walk-loading--fade" : ""}`.trim()}
         >
-          <span className="om-walk-loading-wordmark">Our Museum</span>
-          <p className="om-caption om-walk-loading-caption">{t(locale, "walk.preparingRooms")}</p>
-          <div className="om-walk-loading-bar">
-            <ProgressBar label={t(locale, "walk.preparingRooms")} />
+          <div className="om-walk-loading-card">
+            <span className="om-walk-loading-placard">{t(locale, "walk.loadingPlacard")}</span>
+            <svg
+              className="om-walk-loading-arch"
+              viewBox="0 0 72 48"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M10 46V24C10 11 22 4 36 4C50 4 62 11 62 24V46"
+                stroke="currentColor"
+                strokeWidth="1.25"
+              />
+              <path d="M4 46H68" stroke="currentColor" strokeWidth="1.25" />
+              <rect x="26" y="20" width="20" height="16" stroke="currentColor" strokeWidth="1" />
+            </svg>
+            <span className="om-walk-loading-wordmark">
+              {walkSession?.museumTitle || t(locale, "walk.loadingTitle")}
+            </span>
+            <p className="om-caption om-walk-loading-caption" data-testid="walk-loading-stage">
+              {loadingView.stage === "objects" && loadingView.total > 0
+                ? t(locale, "walk.loadingStageObjects", {
+                    done: loadingView.done,
+                    total: loadingView.total,
+                  })
+                : loadingView.stage === "artworks" && loadingView.total > 0
+                  ? t(locale, "walk.loadingStageArtworks", {
+                      done: loadingView.done,
+                      total: loadingView.total,
+                    })
+                  : loadingView.stage === "ready"
+                    ? t(locale, "walk.loadingStageReady")
+                    : t(locale, "walk.loadingStageTheme")}
+            </p>
+            <div className="om-walk-loading-bar">
+              <ProgressBar
+                value={loadingView.percent}
+                label={t(locale, "walk.loadingTitle")}
+              />
+            </div>
+            {loadingView.isSlow && (
+              <>
+                <p className="om-walk-loading-slow">{t(locale, "walk.loadingSlow")}</p>
+                <div className="om-walk-loading-actions">
+                  <Button variant="secondary" size="sm" onClick={handleLoadingRetry}>
+                    {t(locale, "walk.loadingRetry")}
+                  </Button>
+                  {loadingView.canEnterAnyway && (
+                    <Button variant="primary" size="sm" onClick={handleLoadingEnterAnyway}>
+                      {t(locale, "walk.loadingEnterAnyway")}
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Phase 11 — WebGL Context Loss Calm Recovery Overlay */}
+      {contextLost && (
+        <div
+          data-testid="walk-context-lost-overlay"
+          role="alertdialog"
+          aria-modal="true"
+          className="om-context-lost-backdrop"
+        >
+          <div className="om-context-lost-card">
+            <span className="om-walk-loading-placard">{t(locale, "walk.contextLostPlacard")}</span>
+            <h2 className="om-context-lost-title">{t(locale, "walk.contextLostTitle")}</h2>
+            <p className="om-context-lost-body">{t(locale, "walk.contextLostBody")}</p>
+            <Button variant="primary" onClick={handleReloadAfterContextLoss}>
+              {t(locale, "walk.contextReloadBtn")}
+            </Button>
           </div>
         </div>
       )}
@@ -2839,22 +3310,64 @@ export function WalkDemo() {
             </div>
           </div>
         )}
-        {/* Persistent Top HUD Row (max 4 phone controls: Exit, Mic, Menu, Chat; R-075, R-160) */}
+        {/* Persistent Top HUD Row — Section 9 & Ruling #3 Back + Owner Share controls */}
         <div data-walk-hud="topbar" className="om-hud-top">
           <div className="om-hud-cluster">
             <button
               type="button"
               data-testid="walk-exit-btn"
               onClick={handleExit}
-              aria-label={t(locale, "walk.exit")}
-              className="om-hud-btn om-hud-surface om-hud-exit om-hud-btn--labeled"
+              aria-label={
+                walkSession?.viewerAccessRole === "owner"
+                  ? t(locale, "viewer.backToMyMuseums")
+                  : walkSession?.viewerAccessRole === "viewer"
+                    ? t(locale, "viewer.backToShared")
+                    : walkSession?.viewerAccessRole === "share_link"
+                      ? t(locale, "viewer.exit")
+                      : t(locale, "walk.exit")
+              }
+              title={
+                walkSession?.viewerAccessRole === "owner"
+                  ? t(locale, "viewer.backToMyMuseums")
+                  : walkSession?.viewerAccessRole === "viewer"
+                    ? t(locale, "viewer.backToShared")
+                    : walkSession?.viewerAccessRole === "share_link"
+                      ? t(locale, "viewer.exit")
+                      : t(locale, "walk.exit")
+              }
+              className="gal-viewer-btn om-hud-exit"
             >
               <ArrowLeft size={20} strokeWidth={1.5} className="om-icon-mirror" aria-hidden="true" />
-              <span className="om-hud-desktop-label">{t(locale, "walk.exit")}</span>
             </button>
           </div>
 
           <div className="om-hud-cluster om-hud-autohide">
+            {/* Owner-only Share button (left of top-right cluster, 8px gap; icon-only on phones; compact <=340px moves into Menu) */}
+            {walkSession?.viewerAccessRole === "owner" && walkSession.museumId && (
+              <button
+                type="button"
+                data-testid="viewer-share-btn"
+                aria-label={t(locale, "viewer.share")}
+                title={t(locale, "viewer.share")}
+                onClick={() => {
+                  inputRef.current.clearAll();
+                  if (document.pointerLockElement) document.exitPointerLock?.();
+                  setShareDialogOpen(true);
+                }}
+                className={[
+                  "gal-viewer-btn",
+                  "gal-viewer-btn--share",
+                  "gal-viewer-share-desktop",
+                  walkSession.multiplayer && mpState ? "gal-viewer-share-desktop--compact-fallback" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                <Share2 size={20} strokeWidth={1.5} aria-hidden="true" />
+                <span className="gal-viewer-share-label">{t(locale, "viewer.share")}</span>
+              </button>
+            )}
+
             {/* Voice Mic toggle (multiplayer sessions only) */}
             {walkSession?.multiplayer && mpState && (
               voiceState.status !== "connected" ? (
@@ -2958,8 +3471,8 @@ export function WalkDemo() {
           </div>
         </div>
 
-        {/* Touch Virtual Joystick (96px outer / 40px thumb; touch devices only; R-163) */}
-        {viewport.isCoarsePointer && (
+        {/* Touch Virtual Joystick (96px outer / 40px thumb; disabled while Music panel is open) */}
+        {viewport.isCoarsePointer && !musicOpen && (
           <TouchJoystick
             inputRef={inputRef}
             onUserGesture={() => {
@@ -3028,7 +3541,13 @@ export function WalkDemo() {
           !debugMode &&
           !nearbyVideo &&
           !overlayBlocksAutoHide &&
-          !holdBlocksHint && (() => {
+          !holdBlocksHint &&
+          !(
+            viewerMusic.songs.length > 0 &&
+            viewerMusic.settings.startOnEnter &&
+            !viewerMusic.snapshot.joined &&
+            !viewerMusic.snapshot.declinedJoin
+          ) && (() => {
             const spec = getGuestHintSpec(activeWalkHint);
             const icon =
               activeWalkHint === "first_frame" ? (
@@ -3222,7 +3741,114 @@ export function WalkDemo() {
           ensureAudioUnlocked();
           void voiceClientRef.current?.toggleMute();
         }}
+        onOpenMusic={() => {
+          inputRef.current.clearAll();
+          if (document.pointerLockElement) document.exitPointerLock?.();
+          setMusicOpen(true);
+        }}
+        onOpenShare={
+          walkSession?.viewerAccessRole === "owner" && walkSession.museumId
+            ? () => {
+                inputRef.current.clearAll();
+                if (document.pointerLockElement) document.exitPointerLock?.();
+                setShareDialogOpen(true);
+              }
+            : undefined
+        }
+        shareCompactFallbackOnly={Boolean(walkSession?.multiplayer && mpState)}
       />
+
+      {/* Shared Music — Entering Join Card (Section 10: bottom center once 3D scene is ready) */}
+      {!hideHudForCapture &&
+        hudRevealed &&
+        !musicOpen &&
+        !overlayBlocksAutoHide &&
+        viewerMusic.songs.length > 0 &&
+        viewerMusic.settings.startOnEnter &&
+        !viewerMusic.snapshot.joined &&
+        !viewerMusic.snapshot.declinedJoin && (
+          <Suspense fallback={null}>
+            <MusicJoinCard
+              locale={locale}
+              coverUrl={viewerMusic.firstTrackCoverUrl}
+              onJoin={() => {
+                ensureAudioUnlocked();
+                viewerMusic.joinMusic();
+              }}
+              onNotNow={() => viewerMusic.declineJoin()}
+            />
+          </Suspense>
+        )}
+
+      {/* Shared Music — Top-Center Non-Blocking Notices ("Now playing: {title}" & headphones hint) */}
+      {!hideHudForCapture &&
+        (viewerMusic.nowPlayingNoticeTitle || viewerMusic.snapshot.showHeadphonesNotice) && (
+          <Suspense fallback={null}>
+            <MusicTopNotices
+              locale={locale}
+              nowPlayingTitle={viewerMusic.nowPlayingNoticeTitle}
+              nowPlayingNonce={viewerMusic.snapshot.nowPlayingNoticeNonce}
+              showHeadphonesNotice={viewerMusic.snapshot.showHeadphonesNotice}
+              onClearNowPlaying={viewerMusic.clearNowPlayingNotice}
+              onClearHeadphones={viewerMusic.clearHeadphonesNotice}
+            />
+          </Suspense>
+        )}
+
+      {/* Shared Music Panel (Player Mode — Sections 4, 5, 6, 8, 9, 12) */}
+      {musicOpen && (
+        <Suspense fallback={null}>
+          <MusicPanel
+            open={musicOpen}
+            mode="player"
+            locale={locale}
+            isOwner={isMusicOwner}
+            canControl={viewerMusic.canControl}
+            reconnecting={mpState?.status === "reconnecting"}
+            songs={viewerMusic.songs}
+            settings={viewerMusic.settings}
+            playerSnapshot={viewerMusic.snapshot}
+            uploadBatch={viewerMusic.uploadBatch}
+            duplicateCount={viewerMusic.duplicateCount}
+            deletedUndoVisible={viewerMusic.deletedUndoVisible}
+            onClose={() => setMusicOpen(false)}
+            onAddFiles={(files) => void viewerMusic.addFiles(files)}
+            onCancelUpload={viewerMusic.cancelUpload}
+            onRetryFailedUploads={viewerMusic.retryFailedUploads}
+            onTapSong={viewerMusic.tapSong}
+            onPlayNext={viewerMusic.playNext}
+            onRenameSong={(songId, title, artist) =>
+              void viewerMusic.renameSong(songId, title, artist)
+            }
+            onReorderSongs={(orderedIds) => void viewerMusic.reorderSongs(orderedIds)}
+            onDeleteSong={(songId) => void viewerMusic.deleteSong(songId)}
+            onUndoDelete={() => void viewerMusic.undoDelete()}
+            onUpdateSettings={(patch) => void viewerMusic.updateSettings(patch)}
+            onTogglePlayPause={viewerMusic.togglePlayPause}
+            onPrevious={viewerMusic.previous}
+            onNext={viewerMusic.next}
+            onSeek={viewerMusic.seek}
+            onToggleShuffle={viewerMusic.toggleShuffle}
+            onCycleRepeat={viewerMusic.cycleRepeat}
+            onSetVolume={viewerMusic.setVolume}
+            onToggleMute={viewerMusic.toggleMute}
+            onPauseForMe={viewerMusic.pauseForMe}
+            onRejoin={viewerMusic.rejoinMusic}
+          />
+        </Suspense>
+      )}
+
+      {/* Owner Share Dialog inside Museum Viewer (Section 9) */}
+      {walkSession?.viewerAccessRole === "owner" && walkSession.museumId && shareDialogOpen && (
+        <Suspense fallback={null}>
+          <ShareMuseumDialog
+            open={shareDialogOpen}
+            locale={locale}
+            museumId={walkSession.museumId}
+            onClose={() => setShareDialogOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Phase 10 Reopenable Walk Guide Sheet (Sections 2.5 & 3.3 — lazy loaded) */}
       {walkGuideOpen && (
@@ -3381,6 +4007,8 @@ export function WalkDemo() {
             onToggleVideoMute={handleToggleVideoMute}
             getVideoSrc={(id) => artworkBridgeRef.current?.getVideoSrc(id) ?? null}
             onNavigateArtwork={placedArtworksCount > 1 ? handleNavigateLookCloser : undefined}
+            onVoiceNotePlayingChange={setVoiceNotePlaying}
+            onModalVideoUnmutedPlayingChange={setModalVideoUnmutedPlaying}
             onPointAtArtwork={
               walkSession.multiplayer && mpState?.status === "connected"
                 ? (artworkId) => {

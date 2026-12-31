@@ -105,6 +105,7 @@ export class ThemeAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private duckGain: GainNode | null = null;
+  private ambientMusicGain: GainNode | null = null;
   private footstepBuf: AudioBuffer | null = null;
   private activeLayer: ActiveLayer | null = null;
   private fadingLayers: ActiveLayer[] = [];
@@ -114,6 +115,7 @@ export class ThemeAudioEngine {
   private muted: boolean;
   private volume: number;
   private voiceActive = false;
+  private ambientPaused = false;
   private tabHidden = false;
   private unlocked = false;
   private disposed = false;
@@ -142,6 +144,10 @@ export class ThemeAudioEngine {
     return this.voiceActive;
   }
 
+  public isAmbientPaused(): boolean {
+    return this.ambientPaused;
+  }
+
   public getFootstepCount(): number {
     return this.footstepCount;
   }
@@ -165,12 +171,16 @@ export class ThemeAudioEngine {
       try {
         const ctx = new Ctor();
         this.ctx = ctx;
+        const ambientMusic = ctx.createGain();
+        ambientMusic.gain.value = this.ambientPaused ? 0 : 1.0;
         const duck = ctx.createGain();
         duck.gain.value = this.voiceActive ? VOICE_DUCK_FACTOR : 1.0;
         const master = ctx.createGain();
         master.gain.value = this.muted ? 0 : this.volume;
+        ambientMusic.connect(duck);
         duck.connect(master);
         master.connect(ctx.destination);
+        this.ambientMusicGain = ambientMusic;
         this.duckGain = duck;
         this.masterGain = master;
         this.footstepBuf = createNoiseBuffer(ctx, "pink", 0.1);
@@ -240,6 +250,22 @@ export class ThemeAudioEngine {
     }
   }
 
+  /**
+   * Pauses ONLY the theme's ambient soundscape while shared music plays, keeping footsteps
+   * (which route directly to `masterGain`) completely audible. Restores smoothly when music stops.
+   */
+  public setAmbientPaused(paused: boolean): void {
+    if (this.ambientPaused === paused) return;
+    this.ambientPaused = paused;
+    if (!this.ctx || !this.ambientMusicGain) return;
+    const target = paused ? 0 : 1.0;
+    try {
+      this.ambientMusicGain.gain.setTargetAtTime(target, this.ctx.currentTime, paused ? 0.08 : 0.14);
+    } catch {
+      this.ambientMusicGain.gain.value = target;
+    }
+  }
+
   /** Suspends AudioContext when browser tab is hidden and resumes when visible again. */
   public setTabHidden(hidden: boolean): void {
     if (this.tabHidden === hidden) return;
@@ -292,8 +318,8 @@ export class ThemeAudioEngine {
 
   private startLayer(recipeKey: string, recipe: ThemeAudioRecipe, fadeInSec: number): void {
     const ctx = this.ctx;
-    const duck = this.duckGain;
-    if (!ctx || !duck) return;
+    const ambientDest = this.ambientMusicGain ?? this.duckGain;
+    if (!ctx || !ambientDest) return;
 
     const layerGain = ctx.createGain();
     const targetGain = Math.min(0.45, recipe.masterGain ?? 0.16);
@@ -304,7 +330,7 @@ export class ThemeAudioEngine {
     } catch {
       layerGain.gain.value = targetGain;
     }
-    layerGain.connect(duck);
+    layerGain.connect(ambientDest);
 
     const layer: ActiveLayer = {
       recipeKey,
@@ -378,7 +404,14 @@ export class ThemeAudioEngine {
           (seq.minIntervalSec + Math.random() * Math.max(0.1, seq.maxIntervalSec - seq.minIntervalSec)) *
           1000;
         const tid = window.setTimeout(() => {
-          if (this.disposed || this.activeLayer !== layer || !this.ctx || this.tabHidden || this.muted) {
+          if (
+            this.disposed ||
+            this.activeLayer !== layer ||
+            !this.ctx ||
+            this.tabHidden ||
+            this.muted ||
+            this.ambientPaused
+          ) {
             scheduleNextNote();
             return;
           }
@@ -421,7 +454,14 @@ export class ThemeAudioEngine {
           (ev.minIntervalSec + Math.random() * Math.max(0.1, ev.maxIntervalSec - ev.minIntervalSec)) *
           1000;
         const tid = window.setTimeout(() => {
-          if (this.disposed || this.activeLayer !== layer || !this.ctx || this.tabHidden || this.muted) {
+          if (
+            this.disposed ||
+            this.activeLayer !== layer ||
+            !this.ctx ||
+            this.tabHidden ||
+            this.muted ||
+            this.ambientPaused
+          ) {
             scheduleNextEvent();
             return;
           }
@@ -610,6 +650,7 @@ export class ThemeAudioEngine {
     }
     this.fadingLayers = [];
     this.footstepBuf = null;
+    this.ambientMusicGain = null;
     this.duckGain = null;
     this.masterGain = null;
     if (this.ctx) {

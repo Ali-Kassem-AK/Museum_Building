@@ -1,9 +1,15 @@
 import {
   MAX_ORIGINAL_IMAGE_BYTES,
   MAX_ORIGINAL_IMAGE_DIM_PX,
+  MAX_SINGLE_KV_OBJECT_BYTES,
   MAX_VIDEO_DURATION_SEC,
   MAX_VIDEO_TOTAL_BYTES,
   MIN_IMAGE_DIM_PX,
+  OPTIONAL_DECODE_IMAGE_MIMES,
+  RENDITION_MASTER_MAX_DIM,
+  RENDITION_MASTER_MAX_PIXELS,
+  RENDITION_THUMB_MAX_DIM,
+  RENDITION_WALL_MAX_DIM,
   SUPPORTED_IMAGE_INPUT_MIMES,
   SUPPORTED_VIDEO_MIMES,
   formatMiB,
@@ -11,22 +17,34 @@ import {
 import { encodeBlurHash } from "../artwork/blurhash.js";
 
 /**
- * Client-side media validation, compression, thumbnail generation, BlurHash + dominant color
- * extraction, codec verification, and EXIF/GPS metadata stripping for Phase 4/5.
+ * Phase 12 — High-Fidelity, Privacy-Preserving Client Media Pipeline.
  *
- * All size and format limits are imported from `@our-museum/shared` so client validation
- * matches the server and Cloudflare KV chunked storage architecture exactly.
+ * Replaces the legacy 1024px JPEG 0.84 bottleneck with a 3-tier adaptive rendition pipeline:
+ *  - `thumb`  (<= 512 px,  WebP q0.84 / JPEG q0.85 fallback / PNG for alpha) -> fast crisp mid-distance wall & UI previews
+ *  - `large`  (<= 2048 px, WebP q0.89 / JPEG q0.91 fallback / PNG for alpha) -> sharp nearby 3D wall textures
+ *  - `master` (<= 4096 px & <= 16.7 MP, ONLY when source > 2048 px, WebP q0.93 / JPEG q0.93 / PNG) -> Look Closer zoom
+ *
+ * Guarantees:
+ *  - Zero upscaling beyond source dimensions.
+ *  - Correct EXIF orientation via `createImageBitmap({ imageOrientation: "from-image" })` + fallback.
+ *  - True transparency preservation (transparent PNG/WebP/AVIF never blackened to JPEG!).
+ *  - Progressive 2x stepped high-quality downscaling preventing single-pass Canvas2D aliasing on hair/text/eyes.
+ *  - 100% EXIF, GPS, XMP, IPTC, tEXt, and COM metadata stripping (fresh canvas redraw + binary chunk stripping).
+ *  - Explicit canvas memory teardown & ImageBitmap.close() so mobile RAM stays flat across 50-200 photo batches.
  */
 
 export const MAX_IMAGE_FILE_BYTES = MAX_ORIGINAL_IMAGE_BYTES;
 export const MAX_VIDEO_FILE_BYTES = MAX_VIDEO_TOTAL_BYTES;
 export { MAX_VIDEO_DURATION_SEC, MIN_IMAGE_DIM_PX };
 export const MAX_IMAGE_DIM_PX = MAX_ORIGINAL_IMAGE_DIM_PX;
-export const TARGET_LARGE_MAX_DIM = 1024;
-export const TARGET_THUMB_MAX_DIM = 256;
-export const TARGET_POSTER_MAX_DIM = 512;
+export const TARGET_THUMB_MAX_DIM = RENDITION_THUMB_MAX_DIM; // 512
+export const TARGET_LARGE_MAX_DIM = RENDITION_WALL_MAX_DIM; // 2048
+export const TARGET_MASTER_MAX_DIM = RENDITION_MASTER_MAX_DIM; // 4096
+export const TARGET_POSTER_MAX_DIM = 768;
+export const IMAGE_PIPELINE_VERSION = 2;
 
 export const ALLOWED_IMAGE_MIMES = new Set<string>(SUPPORTED_IMAGE_INPUT_MIMES);
+export const OPTIONAL_IMAGE_MIMES = new Set<string>(OPTIONAL_DECODE_IMAGE_MIMES);
 export const ALLOWED_VIDEO_MIMES = new Set<string>(SUPPORTED_VIDEO_MIMES);
 
 export type MediaValidationErrorCode =
@@ -52,23 +70,38 @@ export interface ProcessedMediaResult {
   kind: "image" | "video";
   fileName: string;
   fingerprint: string;
+  /** True oriented source pixel width. */
   width: number;
+  /** True oriented source pixel height. */
   height: number;
   thumbWidth: number;
   thumbHeight: number;
   largeWidth: number;
   largeHeight: number;
+  /** Stored high-res master dimensions (present ONLY when source > 2048px and master generated). */
+  masterWidth?: number;
+  masterHeight?: number;
+  thumbMimeType?: string;
+  largeMimeType?: string;
+  masterMimeType?: string;
+  thumbBytes?: number;
+  largeBytes?: number;
+  masterBytes?: number;
+  hasAlpha?: boolean;
+  pipelineVersion?: number;
   blurhash: string;
   dominantHex: string;
   dominantHue: number;
   dominantLightness: number;
   takenAt?: string;
   durationSec?: number;
-  /** Stripped & compressed display Blob (1K JPEG/WebP for images, or original video Blob). */
+  /** Stripped & high-quality wall display Blob (<= 2048px WebP/JPEG/PNG for images, or original video Blob). */
   primaryBlob: Blob;
-  /** Lightweight thumbnail/poster Blob (256px for images, 512px for videos). */
+  /** Crisp thumbnail/poster Blob (<= 512px for images, <= 768px for videos). */
   thumbBlob: Blob;
-  /** Guaranteed true for all images after canvas re-encoding or binary segment stripping. */
+  /** Optional sanitized private master Blob (<= 4096px) for close-up inspection when source > 2048px. */
+  masterBlob?: Blob;
+  /** Guaranteed true for all images after canvas re-encoding + binary segment stripping. */
   exifStripped: boolean;
   originalBytes: number;
   processedBytes: number;
@@ -89,16 +122,13 @@ export function hasJpegExifOrMetadataSegments(bytes: Uint8Array): boolean {
       offset += 1;
       marker = bytes[offset + 1]!;
     }
-    // Start of Scan (SOS) or End of Image (EOI) -> image entropy payload starts
     if (marker === 0xda || marker === 0xd9) break;
-    // Standalone markers without length
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
       offset += 2;
       continue;
     }
     const segLen = (bytes[offset + 2]! << 8) | bytes[offset + 3]!;
     if (segLen < 2 || offset + 2 + segLen > bytes.length) break;
-    // APP1 (EXIF/GPS/XMP = 0xE1), APP2 (ICC/FPXR = 0xE2), APP13 (IPTC = 0xED), COM (0xFE)
     if (marker === 0xe1 || marker === 0xe2 || marker === 0xed || marker === 0xfe) {
       return true;
     }
@@ -108,8 +138,8 @@ export function hasJpegExifOrMetadataSegments(bytes: Uint8Array): boolean {
 }
 
 /**
- * Pure binary JPEG metadata stripper that removes APP1 (EXIF/GPS/XMP), APP2, APP13 (IPTC),
- * and COM segments while keeping SOF/DHT/DQT/SOS image data byte-intact.
+ * Pure binary JPEG metadata stripper removing APP1 (EXIF/GPS/XMP), APP2, APP13 (IPTC),
+ * and COM segments while keeping SOF/DHT/DQT/SOS entropy payload byte-intact.
  */
 export function stripJpegExifSegments(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
@@ -118,7 +148,7 @@ export function stripJpegExifSegments(bytes: Uint8Array): Uint8Array<ArrayBuffer
     return copy;
   }
 
-  const kept: Uint8Array[] = [bytes.subarray(0, 2)]; // SOI 0xFF 0xD8
+  const kept: Uint8Array[] = [bytes.subarray(0, 2)];
   let offset = 2;
 
   while (offset + 1 < bytes.length) {
@@ -133,7 +163,6 @@ export function stripJpegExifSegments(bytes: Uint8Array): Uint8Array<ArrayBuffer
     if (markerPos >= bytes.length) break;
     const marker = bytes[markerPos]!;
 
-    // SOS (0xDA) or EOI (0xD9): keep rest of stream verbatim
     if (marker === 0xda || marker === 0xd9) {
       kept.push(bytes.subarray(offset));
       break;
@@ -156,7 +185,6 @@ export function stripJpegExifSegments(bytes: Uint8Array): Uint8Array<ArrayBuffer
       break;
     }
 
-    // Drop APP1 (EXIF/GPS/XMP), APP2, APP13 (IPTC), COM
     const shouldStrip =
       marker === 0xe1 || marker === 0xe2 || marker === 0xed || marker === 0xfe;
     if (!shouldStrip) {
@@ -172,6 +200,103 @@ export function stripJpegExifSegments(bytes: Uint8Array): Uint8Array<ArrayBuffer
   for (const chunk of kept) {
     out.set(chunk, pos);
     pos += chunk.length;
+  }
+  return out;
+}
+
+function asciiSlice(bytes: Uint8Array, offset: number, len: number): string {
+  let out = "";
+  for (let i = 0; i < len && offset + i < bytes.length; i += 1) {
+    out += String.fromCharCode(bytes[offset + i]!);
+  }
+  return out;
+}
+
+/**
+ * Pure binary WebP metadata stripper removing `EXIF` and `XMP ` RIFF chunks
+ * and clearing VP8X metadata flags.
+ */
+export function stripWebpMetadataChunks(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  if (bytes.length < 20 || asciiSlice(bytes, 0, 4) !== "RIFF" || asciiSlice(bytes, 8, 4) !== "WEBP") {
+    const copy = new Uint8Array(new ArrayBuffer(bytes.length));
+    copy.set(bytes);
+    return copy;
+  }
+  const kept: Uint8Array[] = [];
+  let offset = 12;
+  while (offset + 8 <= bytes.length) {
+    const fourcc = asciiSlice(bytes, offset, 4);
+    const chunkSize =
+      (bytes[offset + 4]! |
+        (bytes[offset + 5]! << 8) |
+        (bytes[offset + 6]! << 16) |
+        (bytes[offset + 7]! << 24)) >>>
+      0;
+    const padded = chunkSize + (chunkSize % 2);
+    if (offset + 8 + padded > bytes.length) {
+      const copy = new Uint8Array(new ArrayBuffer(bytes.length));
+      copy.set(bytes);
+      return copy;
+    }
+    if (fourcc !== "EXIF" && fourcc !== "XMP ") {
+      const slice = new Uint8Array(bytes.subarray(offset, offset + 8 + padded));
+      if (fourcc === "VP8X" && slice.length >= 12) {
+        slice[8] = slice[8]! & ~(0x04 | 0x08);
+      }
+      kept.push(slice);
+    }
+    offset += 8 + padded;
+  }
+  let payloadLen = 4;
+  for (const c of kept) payloadLen += c.length;
+  const out = new Uint8Array(new ArrayBuffer(8 + payloadLen));
+  out.set(bytes.subarray(0, 12), 0);
+  out[4] = payloadLen & 0xff;
+  out[5] = (payloadLen >>> 8) & 0xff;
+  out[6] = (payloadLen >>> 16) & 0xff;
+  out[7] = (payloadLen >>> 24) & 0xff;
+  let cursor = 12;
+  for (const c of kept) {
+    out.set(c, cursor);
+    cursor += c.length;
+  }
+  return out;
+}
+
+/**
+ * Pure binary PNG metadata stripper removing `eXIf`, `tEXt`, `iTXt`, `zTXt`, and `tIME` chunks.
+ */
+export function stripPngMetadataChunks(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  if (bytes.length < 24 || bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47) {
+    const copy = new Uint8Array(new ArrayBuffer(bytes.length));
+    copy.set(bytes);
+    return copy;
+  }
+  const kept: Uint8Array[] = [bytes.subarray(0, 8)];
+  let offset = 8;
+  while (offset + 12 <= bytes.length) {
+    const dataLen =
+      ((bytes[offset]! << 24) |
+        (bytes[offset + 1]! << 16) |
+        (bytes[offset + 2]! << 8) |
+        bytes[offset + 3]!) >>>
+      0;
+    const ctype = asciiSlice(bytes, offset + 4, 4);
+    const total = 12 + dataLen;
+    if (offset + total > bytes.length) break;
+    if (ctype !== "eXIf" && ctype !== "tEXt" && ctype !== "iTXt" && ctype !== "zTXt" && ctype !== "tIME") {
+      kept.push(bytes.subarray(offset, offset + total));
+    }
+    offset += total;
+    if (ctype === "IEND") break;
+  }
+  let totalBytes = 0;
+  for (const c of kept) totalBytes += c.length;
+  const out = new Uint8Array(new ArrayBuffer(totalBytes));
+  let cursor = 0;
+  for (const c of kept) {
+    out.set(c, cursor);
+    cursor += c.length;
   }
   return out;
 }
@@ -200,7 +325,6 @@ export function validateMediaFileMeta(file: {
   const mime = file.type.toLowerCase().split(";")[0]?.trim() ?? "";
   const ext = file.name.toLowerCase().split(".").pop() ?? "";
 
-  // Explicitly reject QuickTime (.mov) with clear codec guidance instead of silently storing unplayable files
   if (mime === "video/quicktime" || ext === "mov") {
     throw new MediaProcessingError(
       "UNSUPPORTED_VIDEO_CODEC",
@@ -210,7 +334,8 @@ export function validateMediaFileMeta(file: {
 
   const isImage =
     ALLOWED_IMAGE_MIMES.has(mime) ||
-    (!mime && ["jpg", "jpeg", "png", "webp", "gif"].includes(ext));
+    OPTIONAL_IMAGE_MIMES.has(mime) ||
+    (!mime && ["jpg", "jpeg", "png", "webp", "avif", "gif", "heic", "heif"].includes(ext));
   const isVideo =
     ALLOWED_VIDEO_MIMES.has(mime) ||
     (!mime && ["mp4", "webm"].includes(ext));
@@ -218,7 +343,7 @@ export function validateMediaFileMeta(file: {
   if (!isImage && !isVideo) {
     throw new MediaProcessingError(
       "UNSUPPORTED_TYPE",
-      "Unsupported file type. Please choose JPG, PNG, WebP images or MP4 (H.264) / WebM videos.",
+      "Unsupported file type. Please choose JPG, PNG, WebP, or AVIF images, or MP4 (H.264) / WebM videos.",
     );
   }
 
@@ -242,21 +367,62 @@ export function validateMediaFileMeta(file: {
 }
 
 /**
- * Computes scaled target dimensions preserving aspect ratio with no upscaling.
+ * Computes scaled target dimensions preserving aspect ratio with strict ZERO upscaling.
  */
 export function computeFittedDimensions(
   width: number,
   height: number,
   maxDim: number,
+  maxPixels?: number,
 ): { width: number; height: number } {
   const w = Math.max(1, Math.round(width));
   const h = Math.max(1, Math.round(height));
+  let scale = 1;
   const longest = Math.max(w, h);
-  if (longest <= maxDim) return { width: w, height: h };
-  const scale = maxDim / longest;
+  if (longest > maxDim) {
+    scale = Math.min(scale, maxDim / longest);
+  }
+  if (maxPixels && w * h * scale * scale > maxPixels) {
+    scale = Math.min(scale, Math.sqrt(maxPixels / (w * h)));
+  }
+  if (scale >= 1) return { width: w, height: h };
   return {
     width: Math.max(1, Math.round(w * scale)),
     height: Math.max(1, Math.round(h * scale)),
+  };
+}
+
+/**
+ * Pure rendition plan calculator (used by pipeline + unit tests).
+ * Computes exact non-upscaled dimensions for thumb, large (wall), and optional master.
+ */
+export interface ImageRenditionPlan {
+  sourceWidth: number;
+  sourceHeight: number;
+  thumb: { width: number; height: number };
+  large: { width: number; height: number };
+  /** Present ONLY when source exceeds `TARGET_LARGE_MAX_DIM` (2048 px) so <= 2K photos never duplicate storage. */
+  master: { width: number; height: number } | null;
+}
+
+export function planImageRenditions(
+  sourceWidth: number,
+  sourceHeight: number,
+): ImageRenditionPlan {
+  const sw = Math.max(1, Math.round(sourceWidth));
+  const sh = Math.max(1, Math.round(sourceHeight));
+  const thumb = computeFittedDimensions(sw, sh, TARGET_THUMB_MAX_DIM);
+  const large = computeFittedDimensions(sw, sh, TARGET_LARGE_MAX_DIM);
+  const needsSeparateMaster = Math.max(sw, sh) > TARGET_LARGE_MAX_DIM;
+  const master = needsSeparateMaster
+    ? computeFittedDimensions(sw, sh, TARGET_MASTER_MAX_DIM, RENDITION_MASTER_MAX_PIXELS)
+    : null;
+  return {
+    sourceWidth: sw,
+    sourceHeight: sh,
+    thumb,
+    large,
+    master,
   };
 }
 
@@ -329,15 +495,43 @@ function formatDateFromEpochMs(ms: number | undefined): string | undefined {
   return `${y}-${m}-${d}`;
 }
 
+let cachedWebpEncodeSupport: boolean | null = null;
+
+/**
+ * Feature-detects whether this browser's `canvas.toBlob("image/webp")` genuinely encodes WebP.
+ * Cached once per session; falls back cleanly to JPEG/PNG when unsupported.
+ */
+async function supportsWebpEncoding(): Promise<boolean> {
+  if (cachedWebpEncodeSupport !== null) return cachedWebpEncodeSupport;
+  if (typeof document === "undefined") {
+    cachedWebpEncodeSupport = false;
+    return false;
+  }
+  try {
+    const c = document.createElement("canvas");
+    c.width = 4;
+    c.height = 4;
+    const blob = await new Promise<Blob | null>((resolve) => {
+      c.toBlob((b) => resolve(b), "image/webp", 0.85);
+    });
+    c.width = 0;
+    c.height = 0;
+    cachedWebpEncodeSupport = Boolean(blob && blob.type === "image/webp" && blob.size > 0);
+  } catch {
+    cachedWebpEncodeSupport = false;
+  }
+  return cachedWebpEncodeSupport;
+}
+
 function canvasToBlob(
   canvas: HTMLCanvasElement,
   mimeType: string,
-  quality: number,
+  quality?: number,
 ): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
-        if (blob) resolve(blob);
+        if (blob && blob.size > 0) resolve(blob);
         else reject(new MediaProcessingError("DECODE_FAILED", "Could not encode image."));
       },
       mimeType,
@@ -346,7 +540,19 @@ function canvasToBlob(
   });
 }
 
-function loadImageElementFromBlob(blob: Blob, signal?: AbortSignal): Promise<HTMLImageElement> {
+function releaseCanvas(canvas: HTMLCanvasElement): void {
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+interface DecodedImageSource {
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  close: () => void;
+}
+
+function loadImageElementFromBlob(blob: Blob, signal?: AbortSignal): Promise<DecodedImageSource> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(new MediaProcessingError("CANCELLED", "Processing cancelled."));
@@ -365,7 +571,16 @@ function loadImageElementFromBlob(blob: Blob, signal?: AbortSignal): Promise<HTM
     signal?.addEventListener("abort", onAbort, { once: true });
     img.onload = () => {
       cleanup();
-      resolve(img);
+      const width = img.naturalWidth || img.width;
+      const height = img.naturalHeight || img.height;
+      resolve({
+        source: img,
+        width,
+        height,
+        close: () => {
+          img.src = "";
+        },
+      });
     };
     img.onerror = () => {
       cleanup();
@@ -375,6 +590,176 @@ function loadImageElementFromBlob(blob: Blob, signal?: AbortSignal): Promise<HTM
   });
 }
 
+/**
+ * Decodes an image file with EXIF orientation automatically applied (`imageOrientation: "from-image"`).
+ * Prefers off-main-thread `createImageBitmap`, with automatic fallback to `HTMLImageElement`.
+ */
+async function decodeImageWithOrientation(
+  file: File,
+  signal?: AbortSignal,
+): Promise<DecodedImageSource> {
+  if (signal?.aborted) {
+    throw new MediaProcessingError("CANCELLED", "Processing cancelled.");
+  }
+
+  const mime = file.type.toLowerCase().split(";")[0]?.trim() ?? "";
+  const ext = file.name.toLowerCase().split(".").pop() ?? "";
+  const isOptionalFormat = OPTIONAL_IMAGE_MIMES.has(mime) || ext === "heic" || ext === "heif";
+
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      if (signal?.aborted) {
+        bitmap.close();
+        throw new MediaProcessingError("CANCELLED", "Processing cancelled.");
+      }
+      if (bitmap.width > 0 && bitmap.height > 0) {
+        return {
+          source: bitmap,
+          width: bitmap.width,
+          height: bitmap.height,
+          close: () => {
+            try {
+              bitmap.close();
+            } catch {
+              // ignore already closed
+            }
+          },
+        };
+      }
+      bitmap.close();
+    } catch (err) {
+      if (err instanceof MediaProcessingError) throw err;
+      // Fall through to HTMLImageElement decode attempt
+    }
+  }
+
+  try {
+    return await loadImageElementFromBlob(file, signal);
+  } catch (err) {
+    if (err instanceof MediaProcessingError && err.code === "CANCELLED") throw err;
+    if (isOptionalFormat) {
+      throw new MediaProcessingError(
+        "UNSUPPORTED_TYPE",
+        "This browser cannot decode HEIC/HEIF photos directly. Please convert to JPG, PNG, or WebP.",
+      );
+    }
+    throw new MediaProcessingError("DECODE_FAILED", "Could not read this photo.");
+  }
+}
+
+/**
+ * Progressive 2x stepped high-quality downscaler.
+ * Avoids Canvas2D single-pass box-filter aliasing on high-ratio downscales (e.g. 4032 -> 512)
+ * while keeping crisp eyes, hair strands, and fine typography.
+ */
+function renderSteppedDownscale(
+  source: CanvasImageSource,
+  srcW: number,
+  srcH: number,
+  dstW: number,
+  dstH: number,
+): HTMLCanvasElement {
+  let curSource: CanvasImageSource = source;
+  let curW = srcW;
+  let curH = srcH;
+  const intermediateCanvases: HTMLCanvasElement[] = [];
+
+  try {
+    // Step down by at most 2x per pass until within 2x of target
+    while (curW > dstW * 2 || curH > dstH * 2) {
+      const nextW = Math.max(dstW, Math.round(curW * 0.5));
+      const nextH = Math.max(dstH, Math.round(curH * 0.5));
+      const stepCanvas = document.createElement("canvas");
+      stepCanvas.width = nextW;
+      stepCanvas.height = nextH;
+      const stepCtx = stepCanvas.getContext("2d");
+      if (!stepCtx) {
+        throw new MediaProcessingError("DECODE_FAILED", "Canvas 2D context unavailable.");
+      }
+      stepCtx.imageSmoothingEnabled = true;
+      stepCtx.imageSmoothingQuality = "high";
+      stepCtx.drawImage(curSource, 0, 0, nextW, nextH);
+      intermediateCanvases.push(stepCanvas);
+      curSource = stepCanvas;
+      curW = nextW;
+      curH = nextH;
+    }
+
+    const finalCanvas = document.createElement("canvas");
+    finalCanvas.width = dstW;
+    finalCanvas.height = dstH;
+    const finalCtx = finalCanvas.getContext("2d");
+    if (!finalCtx) {
+      throw new MediaProcessingError("DECODE_FAILED", "Canvas 2D context unavailable.");
+    }
+    finalCtx.imageSmoothingEnabled = true;
+    finalCtx.imageSmoothingQuality = "high";
+    finalCtx.drawImage(curSource, 0, 0, dstW, dstH);
+    return finalCanvas;
+  } finally {
+    for (const c of intermediateCanvases) {
+      releaseCanvas(c);
+    }
+  }
+}
+
+/**
+ * Checks whether a rendered canvas contains genuine semi-transparent or transparent pixels.
+ */
+function detectCanvasTransparency(canvas: HTMLCanvasElement): boolean {
+  const sampleMax = 128;
+  const dims = computeFittedDimensions(canvas.width, canvas.height, sampleMax);
+  const probe = document.createElement("canvas");
+  probe.width = dims.width;
+  probe.height = dims.height;
+  try {
+    const ctx = probe.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return false;
+    ctx.drawImage(canvas, 0, 0, dims.width, dims.height);
+    const data = ctx.getImageData(0, 0, dims.width, dims.height).data;
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i]! < 250) return true;
+    }
+    return false;
+  } finally {
+    releaseCanvas(probe);
+  }
+}
+
+/**
+ * Encodes a canvas into a privacy-stripped Blob in the chosen format (WebP, PNG, or JPEG),
+ * applying belt-and-suspenders binary metadata stripping AND respecting maxBytes cap.
+ */
+async function encodeSanitizedCanvasBlob(
+  canvas: HTMLCanvasElement,
+  format: "image/webp" | "image/jpeg" | "image/png",
+  quality: number,
+  maxBytes: number,
+): Promise<Blob> {
+  let q = quality;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const rawBlob = await canvasToBlob(
+      canvas,
+      format,
+      format === "image/png" ? undefined : q,
+    );
+    const rawBytes = new Uint8Array(await rawBlob.arrayBuffer());
+    const stripped =
+      format === "image/jpeg"
+        ? stripJpegExifSegments(rawBytes)
+        : format === "image/webp"
+          ? stripWebpMetadataChunks(rawBytes)
+          : stripPngMetadataChunks(rawBytes);
+
+    if (stripped.byteLength <= maxBytes || format === "image/png" || attempt === 2) {
+      return new Blob([stripped], { type: format });
+    }
+    q = Math.max(0.74, q - 0.06);
+  }
+  throw new MediaProcessingError("DECODE_FAILED", "Could not encode image within size limits.");
+}
+
 function extractColorAndBlurHashFromCanvas(sourceCanvas: HTMLCanvasElement): {
   blurhash: string;
   dominantHex: string;
@@ -382,35 +767,47 @@ function extractColorAndBlurHashFromCanvas(sourceCanvas: HTMLCanvasElement): {
   dominantLightness: number;
 } {
   const sampleW = 16;
-  const sampleH = Math.max(8, Math.min(16, Math.round((sampleW * sourceCanvas.height) / Math.max(1, sourceCanvas.width))));
+  const sampleH = Math.max(
+    8,
+    Math.min(16, Math.round((sampleW * sourceCanvas.height) / Math.max(1, sourceCanvas.width))),
+  );
   const sample = document.createElement("canvas");
   sample.width = sampleW;
   sample.height = sampleH;
-  const ctx = sample.getContext("2d");
-  if (!ctx) {
+  try {
+    const ctx = sample.getContext("2d", { willReadFrequently: true });
+    if (!ctx) {
+      return {
+        blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+        dominantHex: "#E8D2DA",
+        dominantHue: 340,
+        dominantLightness: 0.85,
+      };
+    }
+    ctx.drawImage(sourceCanvas, 0, 0, sampleW, sampleH);
+    const imgData = ctx.getImageData(0, 0, sampleW, sampleH);
+    const dom = extractDominantColorFromPixels(imgData.data);
+    const blurhash = encodeBlurHash(imgData.data, sampleW, sampleH, 4, 3);
     return {
-      blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
-      dominantHex: "#E8D2DA",
-      dominantHue: 340,
-      dominantLightness: 0.85,
+      blurhash,
+      dominantHex: dom.hex,
+      dominantHue: dom.hue,
+      dominantLightness: dom.lightness,
     };
+  } finally {
+    releaseCanvas(sample);
   }
-  ctx.drawImage(sourceCanvas, 0, 0, sampleW, sampleH);
-  const imgData = ctx.getImageData(0, 0, sampleW, sampleH);
-  const dom = extractDominantColorFromPixels(imgData.data);
-  const blurhash = encodeBlurHash(imgData.data, sampleW, sampleH, 4, 3);
-  return {
-    blurhash,
-    dominantHex: dom.hex,
-    dominantHue: dom.hue,
-    dominantLightness: dom.lightness,
-  };
 }
 
 /**
  * Processes an uploaded image file strictly on the client:
- * validates type/size/dimensions, strips EXIF/GPS by clean canvas redraw + JPEG segment strip,
- * produces compressed 1K (`large`) and 256px (`thumb`) Blobs, and computes BlurHash + dominant color.
+ *  - Validates type/size/dimensions
+ *  - Decodes safely with EXIF orientation baked in
+ *  - Detects real alpha transparency so transparent PNGs/WebPs are never blackened
+ *  - Generates stepped high-quality renditions:
+ *      thumb (<= 512px), large (<= 2048px), and conditional master (<= 4096px when source > 2048px)
+ *  - Strips 100% of EXIF, GPS, XMP, IPTC, tEXt, and COM metadata
+ *  - Computes BlurHash + dominant color and frees all intermediate canvas/ImageBitmap memory
  */
 export async function processImageFile(
   file: File,
@@ -425,84 +822,157 @@ export async function processImageFile(
     throw new MediaProcessingError("UNSUPPORTED_TYPE", "Expected an image file.");
   }
 
-  const img = await loadImageElementFromBlob(file, signal);
-  const natW = img.naturalWidth || img.width;
-  const natH = img.naturalHeight || img.height;
+  const decoded = await decodeImageWithOrientation(file, signal);
+  const canvasesToRelease: HTMLCanvasElement[] = [];
 
-  if (
-    natW < MIN_IMAGE_DIM_PX ||
-    natH < MIN_IMAGE_DIM_PX ||
-    natW > MAX_IMAGE_DIM_PX ||
-    natH > MAX_IMAGE_DIM_PX
-  ) {
-    throw new MediaProcessingError(
-      "DIMENSIONS_INVALID",
-      "Image dimensions must be between 32px and 16,000px.",
+  try {
+    const natW = decoded.width;
+    const natH = decoded.height;
+
+    if (
+      natW < MIN_IMAGE_DIM_PX ||
+      natH < MIN_IMAGE_DIM_PX ||
+      natW > MAX_IMAGE_DIM_PX ||
+      natH > MAX_IMAGE_DIM_PX
+    ) {
+      throw new MediaProcessingError(
+        "DIMENSIONS_INVALID",
+        "Image dimensions must be between 32px and 16,000px.",
+      );
+    }
+
+    const plan = planImageRenditions(natW, natH);
+    const webpOk = await supportsWebpEncoding();
+
+    if (signal?.aborted) {
+      throw new MediaProcessingError("CANCELLED", "Processing cancelled.");
+    }
+
+    // 1. Render master canvas first ONLY when source > 2048px (avoids re-reading original)
+    let masterCanvas: HTMLCanvasElement | null = null;
+    if (plan.master) {
+      masterCanvas = renderSteppedDownscale(
+        decoded.source,
+        natW,
+        natH,
+        plan.master.width,
+        plan.master.height,
+      );
+      canvasesToRelease.push(masterCanvas);
+    }
+
+    // 2. Render 2K wall display canvas (`large`, <= 2048px, never upscaled)
+    const largeSource = masterCanvas ?? decoded.source;
+    const largeSrcW = masterCanvas ? masterCanvas.width : natW;
+    const largeSrcH = masterCanvas ? masterCanvas.height : natH;
+    const largeCanvas = renderSteppedDownscale(
+      largeSource,
+      largeSrcW,
+      largeSrcH,
+      plan.large.width,
+      plan.large.height,
     );
+    canvasesToRelease.push(largeCanvas);
+
+    // 3. Render crisp 512px thumbnail canvas from `largeCanvas` using stepped high-quality filter
+    const thumbCanvas = renderSteppedDownscale(
+      largeCanvas,
+      largeCanvas.width,
+      largeCanvas.height,
+      plan.thumb.width,
+      plan.thumb.height,
+    );
+    canvasesToRelease.push(thumbCanvas);
+
+    const hasAlpha = detectCanvasTransparency(thumbCanvas);
+    const colorInfo = extractColorAndBlurHashFromCanvas(thumbCanvas);
+
+    if (signal?.aborted) {
+      throw new MediaProcessingError("CANCELLED", "Processing cancelled.");
+    }
+
+    // Select optimal lossless/alpha-safe or modern high-efficiency encoding format
+    const targetFormat: "image/webp" | "image/jpeg" | "image/png" = webpOk
+      ? "image/webp"
+      : hasAlpha
+        ? "image/png"
+        : "image/jpeg";
+
+    const thumbQ = targetFormat === "image/webp" ? 0.84 : 0.85;
+    const largeQ = targetFormat === "image/webp" ? 0.89 : 0.91;
+    const masterQ = targetFormat === "image/webp" ? 0.93 : 0.93;
+
+    const primaryBlob = await encodeSanitizedCanvasBlob(
+      largeCanvas,
+      targetFormat,
+      largeQ,
+      MAX_SINGLE_KV_OBJECT_BYTES,
+    );
+    const thumbBlob = await encodeSanitizedCanvasBlob(
+      thumbCanvas,
+      targetFormat,
+      thumbQ,
+      2 * 1024 * 1024,
+    );
+
+    let masterBlob: Blob | undefined;
+    if (masterCanvas && plan.master) {
+      masterBlob = await encodeSanitizedCanvasBlob(
+        masterCanvas,
+        targetFormat,
+        masterQ,
+        MAX_SINGLE_KV_OBJECT_BYTES,
+      );
+    }
+
+    if (signal?.aborted) {
+      throw new MediaProcessingError("CANCELLED", "Processing cancelled.");
+    }
+
+    const totalProcessedBytes = primaryBlob.size + thumbBlob.size + (masterBlob?.size ?? 0);
+
+    return {
+      kind: "image",
+      fileName: file.name,
+      fingerprint: computeFileFingerprint(file),
+      width: natW,
+      height: natH,
+      thumbWidth: plan.thumb.width,
+      thumbHeight: plan.thumb.height,
+      largeWidth: plan.large.width,
+      largeHeight: plan.large.height,
+      ...(plan.master && masterBlob
+        ? {
+            masterWidth: plan.master.width,
+            masterHeight: plan.master.height,
+            masterMimeType: masterBlob.type,
+            masterBytes: masterBlob.size,
+            masterBlob,
+          }
+        : {}),
+      thumbMimeType: thumbBlob.type,
+      largeMimeType: primaryBlob.type,
+      thumbBytes: thumbBlob.size,
+      largeBytes: primaryBlob.size,
+      hasAlpha,
+      pipelineVersion: IMAGE_PIPELINE_VERSION,
+      blurhash: colorInfo.blurhash,
+      dominantHex: colorInfo.dominantHex,
+      dominantHue: colorInfo.dominantHue,
+      dominantLightness: colorInfo.dominantLightness,
+      takenAt: formatDateFromEpochMs(file.lastModified),
+      primaryBlob,
+      thumbBlob,
+      exifStripped: true,
+      originalBytes: file.size,
+      processedBytes: totalProcessedBytes,
+    };
+  } finally {
+    decoded.close();
+    for (const c of canvasesToRelease) {
+      releaseCanvas(c);
+    }
   }
-
-  const largeDims = computeFittedDimensions(natW, natH, TARGET_LARGE_MAX_DIM);
-  const thumbDims = computeFittedDimensions(natW, natH, TARGET_THUMB_MAX_DIM);
-
-  // Draw onto fresh canvases -> 100% strips all EXIF, GPS, XMP, and camera metadata
-  const largeCanvas = document.createElement("canvas");
-  largeCanvas.width = largeDims.width;
-  largeCanvas.height = largeDims.height;
-  const largeCtx = largeCanvas.getContext("2d");
-  if (!largeCtx) {
-    throw new MediaProcessingError("DECODE_FAILED", "Canvas 2D context unavailable.");
-  }
-  largeCtx.imageSmoothingEnabled = true;
-  largeCtx.imageSmoothingQuality = "high";
-  largeCtx.drawImage(img, 0, 0, largeDims.width, largeDims.height);
-
-  const thumbCanvas = document.createElement("canvas");
-  thumbCanvas.width = thumbDims.width;
-  thumbCanvas.height = thumbDims.height;
-  const thumbCtx = thumbCanvas.getContext("2d");
-  if (!thumbCtx) {
-    throw new MediaProcessingError("DECODE_FAILED", "Canvas 2D context unavailable.");
-  }
-  thumbCtx.imageSmoothingEnabled = true;
-  thumbCtx.imageSmoothingQuality = "high";
-  thumbCtx.drawImage(largeCanvas, 0, 0, thumbDims.width, thumbDims.height);
-
-  const colorInfo = extractColorAndBlurHashFromCanvas(thumbCanvas);
-
-  if (signal?.aborted) {
-    throw new MediaProcessingError("CANCELLED", "Processing cancelled.");
-  }
-
-  const rawLargeBlob = await canvasToBlob(largeCanvas, "image/jpeg", 0.84);
-  const rawThumbBlob = await canvasToBlob(thumbCanvas, "image/jpeg", 0.76);
-
-  // Belt-and-suspenders: also run binary JPEG segment stripper on encoded bytes
-  const largeBytes = stripJpegExifSegments(new Uint8Array(await rawLargeBlob.arrayBuffer()));
-  const thumbBytes = stripJpegExifSegments(new Uint8Array(await rawThumbBlob.arrayBuffer()));
-  const primaryBlob = new Blob([largeBytes], { type: "image/jpeg" });
-  const thumbBlob = new Blob([thumbBytes], { type: "image/jpeg" });
-
-  return {
-    kind: "image",
-    fileName: file.name,
-    fingerprint: computeFileFingerprint(file),
-    width: natW,
-    height: natH,
-    thumbWidth: thumbDims.width,
-    thumbHeight: thumbDims.height,
-    largeWidth: largeDims.width,
-    largeHeight: largeDims.height,
-    blurhash: colorInfo.blurhash,
-    dominantHex: colorInfo.dominantHex,
-    dominantHue: colorInfo.dominantHue,
-    dominantLightness: colorInfo.dominantLightness,
-    takenAt: formatDateFromEpochMs(file.lastModified),
-    primaryBlob,
-    thumbBlob,
-    exifStripped: true,
-    originalBytes: file.size,
-    processedBytes: primaryBlob.size + thumbBlob.size,
-  };
 }
 
 /**
@@ -581,7 +1051,6 @@ export async function processVideoFile(
         cleanup();
         reject(new MediaProcessingError("CANCELLED", "Processing cancelled."));
       };
-      // Generous 15s readiness window for larger files; never accept undecodable streams silently!
       const timer = window.setTimeout(() => {
         cleanup();
         if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
@@ -627,20 +1096,30 @@ export async function processVideoFile(
     const posterCanvas = document.createElement("canvas");
     posterCanvas.width = posterDims.width;
     posterCanvas.height = posterDims.height;
-    const ctx = posterCanvas.getContext("2d");
-    if (!ctx) {
-      throw new MediaProcessingError("DECODE_FAILED", "Canvas 2D context unavailable.");
-    }
-    ctx.fillStyle = "#1E182B";
-    ctx.fillRect(0, 0, posterDims.width, posterDims.height);
-    if (video.readyState >= 2 && video.videoWidth > 0) {
-      ctx.drawImage(video, 0, 0, posterDims.width, posterDims.height);
-    }
+    let thumbBlob: Blob;
+    let colorInfo: ReturnType<typeof extractColorAndBlurHashFromCanvas>;
+    try {
+      const ctx = posterCanvas.getContext("2d");
+      if (!ctx) {
+        throw new MediaProcessingError("DECODE_FAILED", "Canvas 2D context unavailable.");
+      }
+      ctx.fillStyle = "#1E182B";
+      ctx.fillRect(0, 0, posterDims.width, posterDims.height);
+      if (video.readyState >= 2 && video.videoWidth > 0) {
+        ctx.drawImage(video, 0, 0, posterDims.width, posterDims.height);
+      }
 
-    const colorInfo = extractColorAndBlurHashFromCanvas(posterCanvas);
-    const rawPoster = await canvasToBlob(posterCanvas, "image/jpeg", 0.8);
-    const posterBytes = stripJpegExifSegments(new Uint8Array(await rawPoster.arrayBuffer()));
-    const thumbBlob = new Blob([posterBytes], { type: "image/jpeg" });
+      colorInfo = extractColorAndBlurHashFromCanvas(posterCanvas);
+      const webpOk = await supportsWebpEncoding();
+      thumbBlob = await encodeSanitizedCanvasBlob(
+        posterCanvas,
+        webpOk ? "image/webp" : "image/jpeg",
+        0.85,
+        2 * 1024 * 1024,
+      );
+    } finally {
+      releaseCanvas(posterCanvas);
+    }
 
     return {
       kind: "video",
@@ -652,6 +1131,8 @@ export async function processVideoFile(
       thumbHeight: posterDims.height,
       largeWidth: natW,
       largeHeight: natH,
+      thumbMimeType: thumbBlob.type,
+      thumbBytes: thumbBlob.size,
       blurhash: colorInfo.blurhash,
       dominantHex: colorInfo.dominantHex,
       dominantHue: colorInfo.dominantHue,
@@ -660,7 +1141,6 @@ export async function processVideoFile(
       durationSec: duration,
       primaryBlob: file,
       thumbBlob,
-      // Only the generated JPEG poster is EXIF-stripped; raw video containers are not re-muxed client-side
       exifStripped: false,
       originalBytes: file.size,
       processedBytes: file.size + thumbBlob.size,

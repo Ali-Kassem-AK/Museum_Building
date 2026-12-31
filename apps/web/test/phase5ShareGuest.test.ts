@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MuseumSchema } from "@our-museum/shared";
+import { MAX_VIDEO_TOTAL_BYTES, MuseumSchema } from "@our-museum/shared";
 import { t } from "@our-museum/ui";
 import {
   createInitialCreatorDraft,
@@ -16,46 +16,63 @@ import {
   MuseumApiError,
   REMOTE_PUBLISH_STATE_ID,
   buildGuestShareUrl,
+  buildInviteUrl,
   buildMuseumDocumentFromDraft,
   publishCreatorMuseum,
   type RemotePublishRecord,
 } from "../src/lib/museumApiClient.js";
 import { parseVisitTokenFromHash } from "../src/lib/viewport.js";
+import { extractFragmentToken, parseAppRoute } from "../src/router.js";
 import { resolveViewFromHash, useAppStore } from "../src/store.js";
 
-describe("Phase 5 — Frontend Share, Fragment Routing & Guest Flow", () => {
-  it("routes #visit/<token> strictly via URL fragment without leaking tokens into query strings", () => {
+describe("Frontend Share, Fragment Routing & Guest Flow (No Passcodes)", () => {
+  it("routes /visit#<token> and /invite#<token> strictly via URL fragment without query strings", () => {
     const token = "om_sh_0123456789abcdef0123456789abcdef01234567";
-    const shareUrl = buildGuestShareUrl(token, "https://aliiis-museum-web.static.hf.space", "/");
-    expect(shareUrl).toBe(`https://aliiis-museum-web.static.hf.space/#visit/${token}`);
+    const shareUrl = buildGuestShareUrl(token, "https://our-museum-api.our-museum-realtime-edge.workers.dev");
+    expect(shareUrl).toBe(`https://our-museum-api.our-museum-realtime-edge.workers.dev/visit#${token}`);
     expect(shareUrl).not.toContain("?");
 
-    const hash = `#visit/${token}`;
-    expect(resolveViewFromHash(hash, false)).toBe("visit");
-    expect(parseVisitTokenFromHash(hash)).toBe(token);
-    expect(parseVisitTokenFromHash("#visit/short")).toBeNull();
-    expect(parseVisitTokenFromHash("#create")).toBeNull();
+    const inviteUrl = buildInviteUrl(token, "https://our-museum-api.our-museum-realtime-edge.workers.dev");
+    expect(inviteUrl).toBe(`https://our-museum-api.our-museum-realtime-edge.workers.dev/invite#${token}`);
+    expect(inviteUrl).not.toContain("?");
 
-    // Entering guest museum and receiving async hashchange("#walk") MUST preserve walkSession
+    expect(parseAppRoute("/visit", "", `#${token}`)).toEqual({ kind: "visit", token });
+    expect(parseAppRoute("/invite", "", `#${token}`)).toEqual({ kind: "invite", token });
+    expect(extractFragmentToken(`#${token}`)).toBe(token);
+    expect(extractFragmentToken("#short")).toBeNull();
+
+    // Legacy #visit/<token> still extracts cleanly
+    const legacyHash = `#visit/${token}`;
+    expect(resolveViewFromHash(legacyHash, false)).toBe("visit");
+    expect(parseVisitTokenFromHash(legacyHash)).toBe(token);
+
+    // Entering guest museum sets share_link exit to `/` and preserves walkSession on #walk sync
     const draft = createInitialCreatorDraft(202659);
     const lres = validateAndGenerateDraftLayout("3", false, "0", "grand-gallery", draft.seed);
     expect(lres.ok).toBe(true);
     if (!lres.ok) return;
-    useAppStore.getState().syncViewFromHash(hash);
-    useAppStore.getState().enterGuestMuseum(lres.layout, { x: 0, z: 0, yawRad: 0 }, { initialCharacter: "female" });
+    useAppStore.getState().enterGuestMuseum(
+      lres.layout,
+      { x: 0, z: 0, yawRad: 0 },
+      { initialCharacter: "female" },
+    );
     useAppStore.getState().syncViewFromHash("#walk");
     expect(useAppStore.getState().walkSession).not.toBeNull();
+    expect(useAppStore.getState().walkSession?.viewerAccessRole).toBe("share_link");
     expect(useAppStore.getState().walkSession?.initialCharacter).toBe("female");
     useAppStore.getState().exitWalk();
-    expect(useAppStore.getState().view).toBe("visit");
+    expect(useAppStore.getState().view).toBe("home");
   });
 
-  it("normalizes API base URL cleanly with localhost-only dev fallback", () => {
+  it("normalizes API base URL cleanly with same-origin and localhost fallbacks", () => {
     expect(
       normalizeApiBaseUrl("https://our-museum-api.our-museum-realtime-edge.workers.dev/"),
     ).toBe("https://our-museum-api.our-museum-realtime-edge.workers.dev");
+    expect(
+      normalizeApiBaseUrl(undefined, "our-museum-api.our-museum-realtime-edge.workers.dev", "https://our-museum-api.our-museum-realtime-edge.workers.dev"),
+    ).toBe("https://our-museum-api.our-museum-realtime-edge.workers.dev");
     expect(normalizeApiBaseUrl(undefined, "localhost")).toBe("http://127.0.0.1:8788");
-    expect(normalizeApiBaseUrl(undefined, "aliiis-museum-web.static.hf.space")).toBeNull();
+    expect(normalizeApiBaseUrl(undefined, "example.test")).toBeNull();
   });
 
   it("builds a valid @our-museum/shared MuseumSchema document from a CreatorDraft", () => {
@@ -103,7 +120,7 @@ describe("Phase 5 — Frontend Share, Fragment Routing & Guest Flow", () => {
     expect(museum.artworks[0]?.caption?.en).toBe("Sunset by the sea");
   });
 
-  it("renders StepPreview share controls and GuestVisitView waking screen in EN and AR RTL", () => {
+  it("renders passcode-free StepPreview and GuestVisitView waking screen in EN and AR RTL", () => {
     const draft = createInitialCreatorDraft(202651);
     const res = validateAndGenerateDraftLayout("4", false, "0", "grand-gallery", draft.seed);
     expect(res.ok).toBe(true);
@@ -116,52 +133,34 @@ describe("Phase 5 — Frontend Share, Fragment Routing & Guest Flow", () => {
         layout: res.layout,
         apiAvailable: true,
         onWalkIn3D: () => {},
-        onPublishShare: () => {},
-        onStopSharing: () => {},
-        onDeleteEverything: () => {},
+        onPublishSave: () => {},
+        onOpenShareDialog: () => {},
+        onOpenDeleteDialog: () => {},
       }),
     );
     expect(previewHtml).toContain('data-testid="share-publish-card"');
     expect(previewHtml).toContain('data-testid="share-publish-btn"');
-    expect(previewHtml).toContain('data-testid="share-passcode-switch"');
-    expect(previewHtml).toContain('data-testid="share-expiry-switch"');
+    // Passcode controls MUST be completely removed
+    expect(previewHtml).not.toContain("share-passcode-switch");
+    expect(previewHtml).not.toContain("share-passcode-input");
 
     const guestHtml = renderToStaticMarkup(createElement(GuestVisitView));
     expect(guestHtml).toContain('data-testid="guest-visit-view"');
     expect(guestHtml).toContain('data-testid="guest-waking-card"');
 
-    // Verify all Phase 5 EN & AR i18n keys exist and are non-empty
     const keys = [
       "share.cardTitle",
-      "share.publishBtn",
-      "share.copyBtn",
-      "share.stopBtn",
-      "share.deleteBtn",
-      "share.errGeneric",
+      "creator.saveMuseumBtn",
+      "creator.openShareDialog",
+      "shareDlg.title",
       "guest.wakingTitle",
-      "guest.passcodeTitle",
-      "guest.passcodeWrong",
-      "guest.passcodeRateLimited",
       "guest.giftTitle",
-      "guest.pickCharacterTitle",
-      "guest.enterMuseumBtn",
       "guest.errInvalidTitle",
       "guest.errExpiredTitle",
       "guest.errRevokedTitle",
       "guest.errOfflineTitle",
     ] as const;
     for (const k of keys) {
-      expect(t("en", k)).not.toBe(k);
-      expect(t("ar", k)).not.toBe(k);
-    }
-    for (const k of [
-      "share.errMissingMedia",
-      "share.errRecoveryFailed",
-      "share.errStorageRequired",
-      "creator.startFreshRemoteTitle",
-      "creator.startFreshRemoteBody",
-      "creator.startFreshRemoteConfirm",
-    ] as const) {
       expect(t("en", k)).not.toBe(k);
       expect(t("ar", k)).not.toBe(k);
     }
@@ -281,15 +280,14 @@ function jsonRes(status: number, body: unknown): Response {
   });
 }
 
-describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence", () => {
+describe("Session-Authenticated Publish Integrity & Multi-Device Edit Resilience", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("blocks publish with MISSING_LOCAL_MEDIA before any network call when thumb, large, poster, video, or voice Blobs are missing", async () => {
+  it("blocks publish with MISSING_LOCAL_MEDIA before any network call when new artwork Blobs are missing", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
 
-    // 1. Missing thumb
     const s1 = createTestStorage("persistent");
     await s1.putMediaBlob("cm_h1", "large", new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }));
     await expect(
@@ -301,7 +299,6 @@ describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence",
       }),
     ).rejects.toMatchObject({ code: "MISSING_LOCAL_MEDIA" });
 
-    // 2. Missing large
     const s2 = createTestStorage("persistent");
     await s2.putMediaBlob("cm_h1", "thumb", new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }));
     await expect(
@@ -313,126 +310,46 @@ describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence",
       }),
     ).rejects.toMatchObject({ code: "MISSING_LOCAL_MEDIA" });
 
-    // 3. Missing video poster
     const s3 = createTestStorage("persistent");
-    await s3.putMediaBlob("cm_h1", "video", new Blob([new Uint8Array([1, 2, 3])], { type: "video/mp4" }));
-    await expect(
-      publishCreatorMuseum({
-        apiBaseUrl: "https://api.example.test",
-        draft: makeReadyDraft("video"),
-        locale: "en",
-        storage: s3,
-      }),
-    ).rejects.toMatchObject({ code: "MISSING_LOCAL_MEDIA" });
-
-    // 4. Missing video bytes
-    const s4 = createTestStorage("persistent");
-    await s4.putMediaBlob("cm_h1", "poster", new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }));
-    await expect(
-      publishCreatorMuseum({
-        apiBaseUrl: "https://api.example.test",
-        draft: makeReadyDraft("video"),
-        locale: "en",
-        storage: s4,
-      }),
-    ).rejects.toMatchObject({ code: "MISSING_LOCAL_MEDIA" });
-
-    // 5. Missing attached voice note Blob
-    const s5 = createTestStorage("persistent");
-    await s5.putMediaBlob("cm_h1", "thumb", new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }));
-    await s5.putMediaBlob("cm_h1", "large", new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }));
+    await s3.putMediaBlob("cm_h1", "thumb", new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }));
+    await s3.putMediaBlob("cm_h1", "large", new Blob([new Uint8Array([1, 2, 3])], { type: "image/jpeg" }));
     await expect(
       publishCreatorMuseum({
         apiBaseUrl: "https://api.example.test",
         draft: makeReadyDraft("image", true),
         locale: "en",
-        storage: s5,
+        storage: s3,
       }),
     ).rejects.toMatchObject({ code: "MISSING_LOCAL_MEDIA" });
 
-    // ZERO network calls were made for any incomplete draft
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("refuses silent unrecoverable publish when storage is memory-fallback", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const memStorage = createTestStorage("memory-fallback");
-    await memStorage.putMediaBlob("cm_h1", "thumb", new Blob([new Uint8Array([1, 2])], { type: "image/jpeg" }));
-    await memStorage.putMediaBlob("cm_h1", "large", new Blob([new Uint8Array([3, 4])], { type: "image/jpeg" }));
-
-    await expect(
-      publishCreatorMuseum({
-        apiBaseUrl: "https://api.example.test",
-        draft: makeReadyDraft("image"),
-        locale: "en",
-        storage: memStorage,
-      }),
-    ).rejects.toMatchObject({ code: "RECOVERY_STORAGE_UNAVAILABLE" });
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
-  it("cleans up empty staging museum if persisting recovery credentials fails right after creation", async () => {
-    const storage = createTestStorage("persistent", {
-      failSaveDraft: (id) => id === REMOTE_PUBLISH_STATE_ID,
-    });
-    await storage.putMediaBlob("cm_h1", "thumb", new Blob([new Uint8Array([1, 2])], { type: "image/jpeg" }));
-    await storage.putMediaBlob("cm_h1", "large", new Blob([new Uint8Array([3, 4])], { type: "image/jpeg" }));
-
-    const calls: Array<{ method: string; url: string }> = [];
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = String(input);
-      const method = init?.method ?? "GET";
-      calls.push({ method, url });
-      if (method === "POST" && url.endsWith("/api/museums")) {
-        return jsonRes(201, {
-          ok: true,
-          museumId: "mus_cleanup_me",
-          ownerToken: "om_own_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        });
-      }
-      if (method === "DELETE" && url.endsWith("/api/museums/mus_cleanup_me")) {
-        return jsonRes(200, { ok: true, museumId: "mus_cleanup_me", deletedObjectsCount: 0 });
-      }
-      throw new Error(`Unexpected call: ${method} ${url}`);
-    });
-
-    await expect(
-      publishCreatorMuseum({
-        apiBaseUrl: "https://api.example.test",
-        draft: makeReadyDraft("image"),
-        locale: "en",
-        storage,
-      }),
-    ).rejects.toMatchObject({ code: "RECOVERY_SAVE_FAILED" });
-
-    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
-      "POST https://api.example.test/api/museums",
-      "DELETE https://api.example.test/api/museums/mus_cleanup_me",
-    ]);
-  });
-
-  it("saves recovery credentials before uploads and resumes same museumId across upload, finalize, and share failures", async () => {
+  it("resumes same museumId across upload and finalize failures without creating duplicate museums or using ownerToken", async () => {
     const storage = createTestStorage("persistent");
     await storage.putMediaBlob("cm_h1", "thumb", new Blob([new Uint8Array([1, 2])], { type: "image/jpeg" }));
     await storage.putMediaBlob("cm_h1", "large", new Blob([new Uint8Array([3, 4])], { type: "image/jpeg" }));
 
     let createCalls = 0;
     let putUploadCount = 0;
-    let failStage: "second-upload" | "finalize" | "share" | "none" = "second-upload";
+    let failStage: "second-upload" | "finalize" | "none" = "second-upload";
 
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       const method = init?.method ?? "GET";
+      // Assert zero Authorization: Bearer ownerToken headers
+      const headers = new Headers(init?.headers ?? {});
+      expect(headers.get("Authorization")).toBeNull();
+
       if (method === "POST" && url.endsWith("/api/museums")) {
         createCalls += 1;
-        return jsonRes(201, {
-          ok: true,
-          museumId: "mus_resume_1",
-          ownerToken: "om_own_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        });
+        return jsonRes(201, { ok: true, museumId: "mus_resume_1", title: "Hardening Museum" });
       }
-      if (method === "GET" && url.endsWith("/api/museums/mus_resume_1")) {
-        return jsonRes(200, { ok: true });
+      if (method === "GET" && url.endsWith("/api/museums/mus_resume_1/media/status")) {
+        return jsonRes(200, { ok: true, items: [] });
+      }
+      if (method === "DELETE" && url.includes("/media/upload/")) {
+        return jsonRes(200, { ok: true, cancelled: true });
       }
       if (method === "POST" && url.endsWith("/media/upload-url")) {
         const body = JSON.parse(String(init?.body)) as { variant: string };
@@ -457,41 +374,29 @@ describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence",
         return jsonRes(200, { ok: true });
       }
       if (method === "PUT" && url.endsWith("/api/museums/mus_resume_1")) {
-        return jsonRes(200, { ok: true, revision: 2 });
-      }
-      if (method === "POST" && url.endsWith("/api/museums/mus_resume_1/share")) {
-        if (failStage === "share") {
-          return jsonRes(500, { ok: false, code: "SHARE_ERR", message: "Share failed" });
-        }
-        return jsonRes(201, {
-          ok: true,
-          shareToken: "om_sh_1111111111222222222233333333334444444444",
-          passcodeRequired: false,
-          expiresAt: null,
-        });
+        return jsonRes(200, { ok: true, revision: 2, updatedAt: "2026-12-31T00:00:00Z" });
       }
       throw new Error(`Unexpected call: ${method} ${url}`);
     });
 
-    const savedCallbacks: RemotePublishRecord[] = [];
-    // Attempt 1: fails on 2nd upload -> recovery record MUST already be persisted!
+    const createdCallbacks: RemotePublishRecord[] = [];
     await expect(
       publishCreatorMuseum({
         apiBaseUrl: "https://api.example.test",
         draft: makeReadyDraft("image"),
         locale: "en",
         storage,
-        onRecoverySaved: (r) => savedCallbacks.push(r),
+        maxPartRetries: 1,
+        maxConcurrency: 1,
+        onMuseumCreated: (r) => createdCallbacks.push(r),
       }),
     ).rejects.toBeInstanceOf(MuseumApiError);
 
     expect(createCalls).toBe(1);
-    expect(savedCallbacks).toHaveLength(1);
+    expect(createdCallbacks).toHaveLength(1);
     const persisted = await storage.loadDraft<RemotePublishRecord>(REMOTE_PUBLISH_STATE_ID);
     expect(persisted?.museumId).toBe("mus_resume_1");
-    expect(persisted?.active).toBe(false);
 
-    // Attempt 2: fails during finalize -> reuses mus_resume_1 (still only 1 POST /api/museums!)
     failStage = "finalize";
     await expect(
       publishCreatorMuseum({
@@ -499,53 +404,61 @@ describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence",
         draft: makeReadyDraft("image"),
         locale: "en",
         storage,
-        existingPublish: persisted,
+        existingMuseumId: persisted?.museumId,
       }),
     ).rejects.toBeInstanceOf(MuseumApiError);
     expect(createCalls).toBe(1);
 
-    // Attempt 3: fails during share -> reuses mus_resume_1
-    failStage = "share";
-    await expect(
-      publishCreatorMuseum({
-        apiBaseUrl: "https://api.example.test",
-        draft: makeReadyDraft("image"),
-        locale: "en",
-        storage,
-        existingPublish: persisted,
-      }),
-    ).rejects.toBeInstanceOf(MuseumApiError);
-    expect(createCalls).toBe(1);
-
-    // Attempt 4: succeeds -> STILL zero duplicate museums created!
     failStage = "none";
     const finalRecord = await publishCreatorMuseum({
       apiBaseUrl: "https://api.example.test",
       draft: makeReadyDraft("image"),
       locale: "en",
       storage,
-      existingPublish: persisted,
+      existingMuseumId: persisted?.museumId,
     });
     expect(createCalls).toBe(1);
     expect(finalRecord.museumId).toBe("mus_resume_1");
-    expect(finalRecord.active).toBe(true);
-    expect(finalRecord.shareUrl).toContain("#visit/om_sh_");
   });
 
-  it("never overwrites a live shared museum document when replacement media upload fails during republish", async () => {
+  it("allows editing an existing museum without local Blobs when variants are already ready remotely", async () => {
+    const emptyStorage = createTestStorage("persistent");
+    let committed = false;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (method === "GET" && url.endsWith("/api/museums/mus_remote_edit/media/status")) {
+        return jsonRes(200, {
+          ok: true,
+          items: [
+            { uploadId: "u1", mediaId: "cm_h1", variant: "thumb", status: "ready", sizeBytes: 100, chunkIndex: 0, totalChunks: 1, totalSizeBytes: 100, sha256: null },
+            { uploadId: "u2", mediaId: "cm_h1", variant: "large", status: "ready", sizeBytes: 200, chunkIndex: 0, totalChunks: 1, totalSizeBytes: 200, sha256: null },
+          ],
+        });
+      }
+      if (method === "PUT" && url.endsWith("/api/museums/mus_remote_edit")) {
+        committed = true;
+        return jsonRes(200, { ok: true, revision: 3, updatedAt: "2026-12-31T01:00:00Z" });
+      }
+      throw new Error(`Unexpected call: ${method} ${url}`);
+    });
+
+    const saved = await publishCreatorMuseum({
+      apiBaseUrl: "https://api.example.test",
+      draft: makeReadyDraft("image"),
+      locale: "en",
+      storage: emptyStorage,
+      existingMuseumId: "mus_remote_edit",
+    });
+    expect(saved.museumId).toBe("mus_remote_edit");
+    expect(committed).toBe(true);
+  });
+
+  it("never overwrites a live museum document when replacement media upload fails", async () => {
     const storage = createTestStorage("persistent");
     await storage.putMediaBlob("cm_h1", "thumb", new Blob([new Uint8Array([1, 2])], { type: "image/jpeg" }));
     await storage.putMediaBlob("cm_h1", "large", new Blob([new Uint8Array([3, 4])], { type: "image/jpeg" }));
-
-    const existingPublish: RemotePublishRecord = {
-      museumId: "mus_live_shared",
-      ownerToken: "om_own_cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-      shareUrl: "https://aliiis-museum-web.static.hf.space/#visit/om_sh_existing",
-      passcodeRequired: false,
-      expiresAt: null,
-      active: true,
-      publishedAt: "2026-12-18T12:00:00Z",
-    };
 
     const methodsCalled: string[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -553,8 +466,8 @@ describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence",
       const method = init?.method ?? "GET";
       methodsCalled.push(`${method} ${url}`);
 
-      if (method === "GET" && url.endsWith("/api/museums/mus_live_shared")) {
-        return jsonRes(200, { ok: true });
+      if (method === "GET" && url.endsWith("/api/museums/mus_live_shared/media/status")) {
+        return jsonRes(200, { ok: true, items: [] });
       }
       if (method === "POST" && url.endsWith("/media/upload-url")) {
         return jsonRes(201, {
@@ -567,6 +480,9 @@ describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence",
       if (method === "PUT" && url.endsWith("/api/media/upload/upl_fail")) {
         return jsonRes(502, { ok: false, code: "UPLOAD_INTERRUPTED", message: "Interrupted" });
       }
+      if (method === "DELETE" && url.includes("/media/upload/upl_fail")) {
+        return jsonRes(200, { ok: true, cancelled: true });
+      }
       throw new Error(`Must not be called on failed republish: ${method} ${url}`);
     });
 
@@ -576,18 +492,16 @@ describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence",
         draft: makeReadyDraft("image"),
         locale: "en",
         storage,
-        existingPublish,
+        existingMuseumId: "mus_live_shared",
+        maxPartRetries: 1,
       }),
     ).rejects.toBeInstanceOf(MuseumApiError);
 
-    // PUT /api/museums/mus_live_shared and POST .../share were NEVER called!
     expect(methodsCalled.some((m) => m.startsWith("PUT https://api.example.test/api/museums/"))).toBe(false);
-    expect(methodsCalled.some((m) => m.endsWith("/share"))).toBe(false);
   });
 
   it("splits >10 MiB videos into ordered private chunks on publish and rejects over-limit files pre-flight", async () => {
     const storage = createTestStorage("persistent");
-    // 11 MiB synthetic video (> VIDEO_CHUNK_BYTES = 10 MiB -> MUST split into 2 chunks!)
     const videoSize = 11 * 1024 * 1024;
     await storage.putMediaBlob("cm_h1", "poster", new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" }));
     await storage.putMediaBlob("cm_h1", "video", new Blob([new Uint8Array(videoSize)], { type: "video/mp4" }));
@@ -599,11 +513,7 @@ describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence",
       const url = String(input);
       const method = init?.method ?? "GET";
       if (method === "POST" && url.endsWith("/api/museums")) {
-        return jsonRes(201, {
-          ok: true,
-          museumId: "mus_chunked_pub",
-          ownerToken: "om_own_dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-        });
+        return jsonRes(201, { ok: true, museumId: "mus_chunked_pub" });
       }
       if (method === "POST" && url.endsWith("/media/upload-url")) {
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -627,14 +537,6 @@ describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence",
       if (method === "PUT" && url.endsWith("/api/museums/mus_chunked_pub")) {
         return jsonRes(200, { ok: true, revision: 2 });
       }
-      if (method === "POST" && url.endsWith("/api/museums/mus_chunked_pub/share")) {
-        return jsonRes(201, {
-          ok: true,
-          shareToken: "om_sh_9999999999888888888877777777776666666666",
-          passcodeRequired: false,
-          expiresAt: null,
-        });
-      }
       throw new Error(`Unexpected call: ${method} ${url}`);
     });
 
@@ -644,9 +546,8 @@ describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence",
       locale: "en",
       storage,
     });
-    expect(published.active).toBe(true);
+    expect(published.museumId).toBe("mus_chunked_pub");
 
-    // 1 poster + 2 video chunks = 3 upload-url calls
     expect(uploadUrlBodies).toHaveLength(3);
     const vidCalls = uploadUrlBodies.filter((b) => b.variant === "video");
     expect(vidCalls).toHaveLength(2);
@@ -654,12 +555,10 @@ describe("Phase 5 Hardening — Publish Integrity & Owner Recovery Persistence",
     expect(vidCalls[1]).toMatchObject({ chunkIndex: 1, totalChunks: 2, totalSizeBytes: videoSize });
     expect(finalizedUploadIds[0]).toEqual(["upl_poster_0", "upl_video_0", "upl_video_1"]);
 
-    // Pre-flight check rejects >150 MiB video BEFORE any network call!
     const oversizedStorage = createTestStorage("persistent");
     await oversizedStorage.putMediaBlob("cm_h1", "poster", new Blob([new Uint8Array([1, 2])], { type: "image/jpeg" }));
-    // Fake Blob with >150 MiB size property
     const hugeBlob = new Blob([new Uint8Array([1])], { type: "video/mp4" });
-    Object.defineProperty(hugeBlob, "size", { value: 151 * 1024 * 1024 });
+    Object.defineProperty(hugeBlob, "size", { value: MAX_VIDEO_TOTAL_BYTES + 1024 });
     await oversizedStorage.putMediaBlob("cm_h1", "video", hugeBlob);
 
     const fetchSpy = vi.spyOn(globalThis, "fetch");

@@ -29,6 +29,7 @@ import {
   type ResolvedAvatarAppearance,
 } from "@our-museum/shared";
 import { Button, SegmentedControl, Tabs, TextField, t } from "@our-museum/ui";
+import { resolvePublicAssetUrl } from "../lib/publicAssetUrl.js";
 import { AvatarFigure } from "./AvatarFigure.js";
 import { HairStyleThumb, OutfitStyleThumb } from "./avatarStyleThumbs.js";
 import "./avatar.css";
@@ -252,7 +253,9 @@ export function CharacterCustomizer({
     }
   }, []);
 
-  const fallbackImg = draft.base === "male" ? "./characters/male.webp" : "./characters/female.webp";
+  const fallbackImg = resolvePublicAssetUrl(
+    draft.base === "male" ? "characters/male.webp" : "characters/female.webp",
+  );
 
   return (
     <section

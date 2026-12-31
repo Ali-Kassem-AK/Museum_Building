@@ -1,0 +1,1696 @@
+{
+  "mode": "after",
+  "commit": "fd2b7db",
+  "timestamp": "2026-12-30T19:43:53.989Z",
+  "environment": {
+    "platform": "win32",
+    "node": "v24.14.1",
+    "browser": "Playwright Chromium 161.0.8219.4 (headless ANGLE SwiftShader — software WebGL, NOT physical smartphone GPU)",
+    "themeId": "moroccan-riad",
+    "seed": 12001,
+    "photoCount": 52,
+    "runsPerColdCell": 3
+  },
+  "storage": {
+    "storedBytesPerPhoto": 293592,
+    "totalStoredBytes52Photos": 15266792,
+    "estimatedStorage50PhotosMB": 14,
+    "estimatedStorage100PhotosMB": 28,
+    "estimatedStorage200PhotosMB": 56
+  },
+  "results": {
+    "weak_android": {
+      "profile": {
+        "id": "weak_android",
+        "label": "Weak Android (emulated 360x800 @ DPR 2, 2GB RAM, 2 CPU)",
+        "viewport": {
+          "width": 360,
+          "height": 800
+        },
+        "dpr": 2,
+        "isMobile": true,
+        "hasTouch": true,
+        "deviceMemory": 2,
+        "hardwareConcurrency": 2,
+        "pref": "auto"
+      },
+      "coldFastWifi": {
+        "runs": [
+          {
+            "initialMuseumLoadMs": 1534,
+            "timeToUsableMovementMs": 1778,
+            "timeToFirstVisiblePhotoMs": 1781,
+            "timeToSharpNearbyPhotoMs": 3,
+            "lookCloserLoadMs": 158,
+            "lookCloserNaturalWidth": 3024,
+            "lookCloserNaturalHeight": 4032,
+            "avgFps": 31.5,
+            "medianFrameMs": 33.3,
+            "p95FrameMs": 66.6,
+            "p99FrameMs": 83.4,
+            "onePercentLowFps": 12,
+            "longTasksOver50Ms": 0,
+            "inputLatencyMs": 351.7,
+            "peakHeapMB": 23.87,
+            "estArtworkGpuMemMB": 15.74,
+            "avgDownloadMs": 36.9,
+            "avgDecodeMs": 11.8,
+            "avgUploadMs": 0.15,
+            "appliedAnisotropy": 4,
+            "cacheHits": 51,
+            "cacheMisses": 69,
+            "totalGpuTextures": 65,
+            "peakActiveArtworkTextures": 56,
+            "artworkDrawCalls": 55,
+            "totalDrawCalls": 39,
+            "triangles": 36766,
+            "initialTransferredBytes": 233352,
+            "totalTransferredBytes": 3809676,
+            "mediaTransferredBytes": 3084360,
+            "avgRenditionBytes": 44701,
+            "networkRequests": 146,
+            "mediaRequests": 69,
+            "variantRequests": {
+              "thumb": 51,
+              "large": 17,
+              "master": 1
+            },
+            "failedImageRequests": 0,
+            "visiblePlaceholdersAfterSettling": 1,
+            "webglContextLosses": 0,
+            "effectiveTier": "low",
+            "dpr": [
+              1,
+              1.25
+            ],
+            "maxArtworkTexturePx": 1024,
+            "consoleErrorsCount": 5,
+            "consoleErrors": [
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)"
+            ]
+          },
+          {
+            "initialMuseumLoadMs": 1235,
+            "timeToUsableMovementMs": 1246,
+            "timeToFirstVisiblePhotoMs": 1249,
+            "timeToSharpNearbyPhotoMs": 45,
+            "lookCloserLoadMs": 168,
+            "lookCloserNaturalWidth": 3024,
+            "lookCloserNaturalHeight": 4032,
+            "avgFps": 29.6,
+            "medianFrameMs": 33.3,
+            "p95FrameMs": 66.7,
+            "p99FrameMs": 116.7,
+            "onePercentLowFps": 8.6,
+            "longTasksOver50Ms": 1,
+            "inputLatencyMs": 71.4,
+            "peakHeapMB": 24.05,
+            "estArtworkGpuMemMB": 15.74,
+            "avgDownloadMs": 9.8,
+            "avgDecodeMs": 10.9,
+            "avgUploadMs": 0.14,
+            "appliedAnisotropy": 4,
+            "cacheHits": 37,
+            "cacheMisses": 62,
+            "totalGpuTextures": 57,
+            "peakActiveArtworkTextures": 55,
+            "artworkDrawCalls": 55,
+            "totalDrawCalls": 39,
+            "triangles": 36766,
+            "initialTransferredBytes": 233352,
+            "totalTransferredBytes": 3125280,
+            "mediaTransferredBytes": 2399964,
+            "avgRenditionBytes": 38709,
+            "networkRequests": 138,
+            "mediaRequests": 62,
+            "variantRequests": {
+              "thumb": 50,
+              "large": 11,
+              "master": 1
+            },
+            "failedImageRequests": 0,
+            "visiblePlaceholdersAfterSettling": 1,
+            "webglContextLosses": 0,
+            "effectiveTier": "low",
+            "dpr": [
+              1,
+              1.25
+            ],
+            "maxArtworkTexturePx": 1024,
+            "consoleErrorsCount": 4,
+            "consoleErrors": [
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)"
+            ]
+          },
+          {
+            "initialMuseumLoadMs": 1252,
+            "timeToUsableMovementMs": 1262,
+            "timeToFirstVisiblePhotoMs": 1268,
+            "timeToSharpNearbyPhotoMs": 5,
+            "lookCloserLoadMs": 115,
+            "lookCloserNaturalWidth": 3024,
+            "lookCloserNaturalHeight": 4032,
+            "avgFps": 29.6,
+            "medianFrameMs": 33.3,
+            "p95FrameMs": 66.7,
+            "p99FrameMs": 100.1,
+            "onePercentLowFps": 10,
+            "longTasksOver50Ms": 1,
+            "inputLatencyMs": 73.8,
+            "peakHeapMB": 24.15,
+            "estArtworkGpuMemMB": 8.74,
+            "avgDownloadMs": 12.1,
+            "avgDecodeMs": 10.4,
+            "avgUploadMs": 0.22,
+            "appliedAnisotropy": 4,
+            "cacheHits": 41,
+            "cacheMisses": 58,
+            "totalGpuTextures": 66,
+            "peakActiveArtworkTextures": 54,
+            "artworkDrawCalls": 55,
+            "totalDrawCalls": 39,
+            "triangles": 36766,
+            "initialTransferredBytes": 233352,
+            "totalTransferredBytes": 3034480,
+            "mediaTransferredBytes": 2309164,
+            "avgRenditionBytes": 39813,
+            "networkRequests": 134,
+            "mediaRequests": 58,
+            "variantRequests": {
+              "thumb": 48,
+              "large": 9,
+              "master": 1
+            },
+            "failedImageRequests": 0,
+            "visiblePlaceholdersAfterSettling": 1,
+            "webglContextLosses": 0,
+            "effectiveTier": "low",
+            "dpr": [
+              1,
+              1.25
+            ],
+            "maxArtworkTexturePx": 1024,
+            "consoleErrorsCount": 4,
+            "consoleErrors": [
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)"
+            ]
+          }
+        ],
+        "summary": {
+          "initialMuseumLoadMs": {
+            "median": 1252,
+            "min": 1235,
+            "max": 1534,
+            "samples": [
+              1235,
+              1252,
+              1534
+            ]
+          },
+          "timeToUsableMovementMs": {
+            "median": 1262,
+            "min": 1246,
+            "max": 1778,
+            "samples": [
+              1246,
+              1262,
+              1778
+            ]
+          },
+          "timeToFirstVisiblePhotoMs": {
+            "median": 1268,
+            "min": 1249,
+            "max": 1781,
+            "samples": [
+              1249,
+              1268,
+              1781
+            ]
+          },
+          "timeToSharpNearbyPhotoMs": {
+            "median": 5,
+            "min": 3,
+            "max": 45,
+            "samples": [
+              3,
+              5,
+              45
+            ]
+          },
+          "lookCloserLoadMs": {
+            "median": 158,
+            "min": 115,
+            "max": 168,
+            "samples": [
+              115,
+              158,
+              168
+            ]
+          },
+          "avgFps": {
+            "median": 29.6,
+            "min": 29.6,
+            "max": 31.5,
+            "samples": [
+              29.6,
+              29.6,
+              31.5
+            ]
+          },
+          "medianFrameMs": {
+            "median": 33.3,
+            "min": 33.3,
+            "max": 33.3,
+            "samples": [
+              33.3,
+              33.3,
+              33.3
+            ]
+          },
+          "p95FrameMs": {
+            "median": 66.7,
+            "min": 66.6,
+            "max": 66.7,
+            "samples": [
+              66.6,
+              66.7,
+              66.7
+            ]
+          },
+          "p99FrameMs": {
+            "median": 100.1,
+            "min": 83.4,
+            "max": 116.7,
+            "samples": [
+              83.4,
+              100.1,
+              116.7
+            ]
+          },
+          "onePercentLowFps": {
+            "median": 10,
+            "min": 8.6,
+            "max": 12,
+            "samples": [
+              8.6,
+              10,
+              12
+            ]
+          },
+          "longTasksOver50Ms": {
+            "median": 1,
+            "min": 0,
+            "max": 1,
+            "samples": [
+              0,
+              1,
+              1
+            ]
+          },
+          "inputLatencyMs": {
+            "median": 73.8,
+            "min": 71.4,
+            "max": 351.7,
+            "samples": [
+              71.4,
+              73.8,
+              351.7
+            ]
+          },
+          "peakHeapMB": {
+            "median": 24.05,
+            "min": 23.87,
+            "max": 24.15,
+            "samples": [
+              23.87,
+              24.05,
+              24.15
+            ]
+          },
+          "estArtworkGpuMemMB": {
+            "median": 15.74,
+            "min": 8.74,
+            "max": 15.74,
+            "samples": [
+              8.74,
+              15.74,
+              15.74
+            ]
+          },
+          "totalGpuTextures": {
+            "median": 65,
+            "min": 57,
+            "max": 66,
+            "samples": [
+              57,
+              65,
+              66
+            ]
+          },
+          "peakActiveArtworkTextures": {
+            "median": 55,
+            "min": 54,
+            "max": 56,
+            "samples": [
+              54,
+              55,
+              56
+            ]
+          },
+          "artworkDrawCalls": {
+            "median": 55,
+            "min": 55,
+            "max": 55,
+            "samples": [
+              55,
+              55,
+              55
+            ]
+          },
+          "totalDrawCalls": {
+            "median": 39,
+            "min": 39,
+            "max": 39,
+            "samples": [
+              39,
+              39,
+              39
+            ]
+          },
+          "triangles": {
+            "median": 36766,
+            "min": 36766,
+            "max": 36766,
+            "samples": [
+              36766,
+              36766,
+              36766
+            ]
+          },
+          "initialTransferredBytes": {
+            "median": 233352,
+            "min": 233352,
+            "max": 233352,
+            "samples": [
+              233352,
+              233352,
+              233352
+            ]
+          },
+          "totalTransferredBytes": {
+            "median": 3125280,
+            "min": 3034480,
+            "max": 3809676,
+            "samples": [
+              3034480,
+              3125280,
+              3809676
+            ]
+          },
+          "mediaTransferredBytes": {
+            "median": 2399964,
+            "min": 2309164,
+            "max": 3084360,
+            "samples": [
+              2309164,
+              2399964,
+              3084360
+            ]
+          },
+          "avgRenditionBytes": {
+            "median": 39813,
+            "min": 38709,
+            "max": 44701,
+            "samples": [
+              38709,
+              39813,
+              44701
+            ]
+          },
+          "avgDecodeMs": {
+            "median": 10.9,
+            "min": 10.4,
+            "max": 11.8,
+            "samples": [
+              10.4,
+              10.9,
+              11.8
+            ]
+          },
+          "avgUploadMs": {
+            "median": 0.15,
+            "min": 0.14,
+            "max": 0.22,
+            "samples": [
+              0.14,
+              0.15,
+              0.22
+            ]
+          },
+          "networkRequests": {
+            "median": 138,
+            "min": 134,
+            "max": 146,
+            "samples": [
+              134,
+              138,
+              146
+            ]
+          },
+          "mediaRequests": {
+            "median": 62,
+            "min": 58,
+            "max": 69,
+            "samples": [
+              58,
+              62,
+              69
+            ]
+          },
+          "failedImageRequests": {
+            "median": 0,
+            "min": 0,
+            "max": 0,
+            "samples": [
+              0,
+              0,
+              0
+            ]
+          },
+          "visiblePlaceholdersAfterSettling": {
+            "median": 1,
+            "min": 1,
+            "max": 1,
+            "samples": [
+              1,
+              1,
+              1
+            ]
+          }
+        }
+      },
+      "warmFastWifi": {
+        "initialMuseumLoadMs": 1293,
+        "timeToUsableMovementMs": 1304,
+        "timeToFirstVisiblePhotoMs": 1306,
+        "timeToSharpNearbyPhotoMs": 31,
+        "lookCloserLoadMs": 146,
+        "lookCloserNaturalWidth": 3024,
+        "lookCloserNaturalHeight": 4032,
+        "avgFps": 29.3,
+        "medianFrameMs": 33.3,
+        "p95FrameMs": 66.8,
+        "p99FrameMs": 83.4,
+        "onePercentLowFps": 12,
+        "longTasksOver50Ms": 1,
+        "inputLatencyMs": 50.9,
+        "peakHeapMB": 40.74,
+        "estArtworkGpuMemMB": 15.74,
+        "avgDownloadMs": 11.3,
+        "avgDecodeMs": 10.7,
+        "avgUploadMs": 0.13,
+        "appliedAnisotropy": 4,
+        "cacheHits": 38,
+        "cacheMisses": 63,
+        "totalGpuTextures": 64,
+        "peakActiveArtworkTextures": 55,
+        "artworkDrawCalls": 55,
+        "totalDrawCalls": 39,
+        "triangles": 36766,
+        "initialTransferredBytes": 389140,
+        "totalTransferredBytes": 3560874,
+        "mediaTransferredBytes": 2679770,
+        "avgRenditionBytes": 42536,
+        "networkRequests": 143,
+        "mediaRequests": 63,
+        "variantRequests": {
+          "thumb": 50,
+          "large": 12,
+          "master": 1
+        },
+        "failedImageRequests": 0,
+        "visiblePlaceholdersAfterSettling": 1,
+        "webglContextLosses": 0,
+        "effectiveTier": "low",
+        "dpr": [
+          1,
+          1.25
+        ],
+        "maxArtworkTexturePx": 1024,
+        "consoleErrorsCount": 4,
+        "consoleErrors": [
+          "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        ]
+      }
+    },
+    "midrange_android": {
+      "profile": {
+        "id": "midrange_android",
+        "label": "Mid-range Android Landscape (emulated 844x390 @ DPR 2.8125, 4GB RAM, 6 CPU)",
+        "viewport": {
+          "width": 844,
+          "height": 390
+        },
+        "dpr": 2.8125,
+        "isMobile": true,
+        "hasTouch": true,
+        "deviceMemory": 4,
+        "hardwareConcurrency": 6,
+        "pref": "auto"
+      },
+      "coldFastWifi": {
+        "runs": [
+          {
+            "initialMuseumLoadMs": 2194,
+            "timeToUsableMovementMs": 2266,
+            "timeToFirstVisiblePhotoMs": 2268,
+            "timeToSharpNearbyPhotoMs": 3,
+            "lookCloserLoadMs": 159,
+            "lookCloserNaturalWidth": 3024,
+            "lookCloserNaturalHeight": 4032,
+            "avgFps": 19.7,
+            "medianFrameMs": 50,
+            "p95FrameMs": 83.3,
+            "p99FrameMs": 83.4,
+            "onePercentLowFps": 12,
+            "longTasksOver50Ms": 0,
+            "inputLatencyMs": 27.4,
+            "peakHeapMB": 28.63,
+            "estArtworkGpuMemMB": 8.59,
+            "avgDownloadMs": 19.7,
+            "avgDecodeMs": 6.3,
+            "avgUploadMs": 0,
+            "appliedAnisotropy": 4,
+            "cacheHits": 54,
+            "cacheMisses": 52,
+            "totalGpuTextures": 101,
+            "peakActiveArtworkTextures": 52,
+            "artworkDrawCalls": 55,
+            "totalDrawCalls": 58,
+            "triangles": 46107,
+            "initialTransferredBytes": 252484,
+            "totalTransferredBytes": 2216646,
+            "mediaTransferredBytes": 1277478,
+            "avgRenditionBytes": 24567,
+            "networkRequests": 177,
+            "mediaRequests": 52,
+            "variantRequests": {
+              "thumb": 50,
+              "large": 1,
+              "master": 1
+            },
+            "failedImageRequests": 0,
+            "visiblePlaceholdersAfterSettling": 16,
+            "webglContextLosses": 0,
+            "effectiveTier": "low",
+            "dpr": [
+              1,
+              1.25
+            ],
+            "maxArtworkTexturePx": 1024,
+            "consoleErrorsCount": 5,
+            "consoleErrors": [
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)"
+            ]
+          },
+          {
+            "initialMuseumLoadMs": 2004,
+            "timeToUsableMovementMs": 2037,
+            "timeToFirstVisiblePhotoMs": 2041,
+            "timeToSharpNearbyPhotoMs": 10,
+            "lookCloserLoadMs": 103,
+            "lookCloserNaturalWidth": 3024,
+            "lookCloserNaturalHeight": 4032,
+            "avgFps": 4,
+            "medianFrameMs": 266.6,
+            "p95FrameMs": 633.4,
+            "p99FrameMs": 633.4,
+            "onePercentLowFps": 1.6,
+            "longTasksOver50Ms": 2,
+            "inputLatencyMs": 713.5,
+            "peakHeapMB": 29.18,
+            "estArtworkGpuMemMB": 10.87,
+            "avgDownloadMs": 37.4,
+            "avgDecodeMs": 6.8,
+            "avgUploadMs": 0.2,
+            "appliedAnisotropy": 4,
+            "cacheHits": 38,
+            "cacheMisses": 54,
+            "totalGpuTextures": 88,
+            "peakActiveArtworkTextures": 52,
+            "artworkDrawCalls": 55,
+            "totalDrawCalls": 58,
+            "triangles": 46107,
+            "initialTransferredBytes": 252484,
+            "totalTransferredBytes": 2275018,
+            "mediaTransferredBytes": 1306994,
+            "avgRenditionBytes": 24204,
+            "networkRequests": 140,
+            "mediaRequests": 54,
+            "variantRequests": {
+              "thumb": 52,
+              "large": 1,
+              "master": 1
+            },
+            "failedImageRequests": 0,
+            "visiblePlaceholdersAfterSettling": 17,
+            "webglContextLosses": 0,
+            "effectiveTier": "low",
+            "dpr": [
+              1,
+              1.25
+            ],
+            "maxArtworkTexturePx": 1024,
+            "consoleErrorsCount": 4,
+            "consoleErrors": [
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)"
+            ]
+          },
+          {
+            "initialMuseumLoadMs": 2397,
+            "timeToUsableMovementMs": 2406,
+            "timeToFirstVisiblePhotoMs": 2416,
+            "timeToSharpNearbyPhotoMs": 1540,
+            "lookCloserLoadMs": 93,
+            "lookCloserNaturalWidth": 3024,
+            "lookCloserNaturalHeight": 4032,
+            "avgFps": 5.2,
+            "medianFrameMs": 100,
+            "p95FrameMs": 633.3,
+            "p99FrameMs": 700.1,
+            "onePercentLowFps": 1.4,
+            "longTasksOver50Ms": 5,
+            "inputLatencyMs": 658.8,
+            "peakHeapMB": 30.06,
+            "estArtworkGpuMemMB": 9.53,
+            "avgDownloadMs": 123.5,
+            "avgDecodeMs": 27.2,
+            "avgUploadMs": 0.2,
+            "appliedAnisotropy": 4,
+            "cacheHits": 24,
+            "cacheMisses": 53,
+            "totalGpuTextures": 90,
+            "peakActiveArtworkTextures": 53,
+            "artworkDrawCalls": 55,
+            "totalDrawCalls": 58,
+            "triangles": 46107,
+            "initialTransferredBytes": 252484,
+            "totalTransferredBytes": 2405618,
+            "mediaTransferredBytes": 1303898,
+            "avgRenditionBytes": 24602,
+            "networkRequests": 182,
+            "mediaRequests": 53,
+            "variantRequests": {
+              "thumb": 51,
+              "large": 1,
+              "master": 1
+            },
+            "failedImageRequests": 0,
+            "visiblePlaceholdersAfterSettling": 16,
+            "webglContextLosses": 0,
+            "effectiveTier": "low",
+            "dpr": [
+              1,
+              1.25
+            ],
+            "maxArtworkTexturePx": 1024,
+            "consoleErrorsCount": 5,
+            "consoleErrors": [
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)"
+            ]
+          }
+        ],
+        "summary": {
+          "initialMuseumLoadMs": {
+            "median": 2194,
+            "min": 2004,
+            "max": 2397,
+            "samples": [
+              2004,
+              2194,
+              2397
+            ]
+          },
+          "timeToUsableMovementMs": {
+            "median": 2266,
+            "min": 2037,
+            "max": 2406,
+            "samples": [
+              2037,
+              2266,
+              2406
+            ]
+          },
+          "timeToFirstVisiblePhotoMs": {
+            "median": 2268,
+            "min": 2041,
+            "max": 2416,
+            "samples": [
+              2041,
+              2268,
+              2416
+            ]
+          },
+          "timeToSharpNearbyPhotoMs": {
+            "median": 10,
+            "min": 3,
+            "max": 1540,
+            "samples": [
+              3,
+              10,
+              1540
+            ]
+          },
+          "lookCloserLoadMs": {
+            "median": 103,
+            "min": 93,
+            "max": 159,
+            "samples": [
+              93,
+              103,
+              159
+            ]
+          },
+          "avgFps": {
+            "median": 5.2,
+            "min": 4,
+            "max": 19.7,
+            "samples": [
+              4,
+              5.2,
+              19.7
+            ]
+          },
+          "medianFrameMs": {
+            "median": 100,
+            "min": 50,
+            "max": 266.6,
+            "samples": [
+              50,
+              100,
+              266.6
+            ]
+          },
+          "p95FrameMs": {
+            "median": 633.3,
+            "min": 83.3,
+            "max": 633.4,
+            "samples": [
+              83.3,
+              633.3,
+              633.4
+            ]
+          },
+          "p99FrameMs": {
+            "median": 633.4,
+            "min": 83.4,
+            "max": 700.1,
+            "samples": [
+              83.4,
+              633.4,
+              700.1
+            ]
+          },
+          "onePercentLowFps": {
+            "median": 1.6,
+            "min": 1.4,
+            "max": 12,
+            "samples": [
+              1.4,
+              1.6,
+              12
+            ]
+          },
+          "longTasksOver50Ms": {
+            "median": 2,
+            "min": 0,
+            "max": 5,
+            "samples": [
+              0,
+              2,
+              5
+            ]
+          },
+          "inputLatencyMs": {
+            "median": 658.8,
+            "min": 27.4,
+            "max": 713.5,
+            "samples": [
+              27.4,
+              658.8,
+              713.5
+            ]
+          },
+          "peakHeapMB": {
+            "median": 29.18,
+            "min": 28.63,
+            "max": 30.06,
+            "samples": [
+              28.63,
+              29.18,
+              30.06
+            ]
+          },
+          "estArtworkGpuMemMB": {
+            "median": 9.53,
+            "min": 8.59,
+            "max": 10.87,
+            "samples": [
+              8.59,
+              9.53,
+              10.87
+            ]
+          },
+          "totalGpuTextures": {
+            "median": 90,
+            "min": 88,
+            "max": 101,
+            "samples": [
+              88,
+              90,
+              101
+            ]
+          },
+          "peakActiveArtworkTextures": {
+            "median": 52,
+            "min": 52,
+            "max": 53,
+            "samples": [
+              52,
+              52,
+              53
+            ]
+          },
+          "artworkDrawCalls": {
+            "median": 55,
+            "min": 55,
+            "max": 55,
+            "samples": [
+              55,
+              55,
+              55
+            ]
+          },
+          "totalDrawCalls": {
+            "median": 58,
+            "min": 58,
+            "max": 58,
+            "samples": [
+              58,
+              58,
+              58
+            ]
+          },
+          "triangles": {
+            "median": 46107,
+            "min": 46107,
+            "max": 46107,
+            "samples": [
+              46107,
+              46107,
+              46107
+            ]
+          },
+          "initialTransferredBytes": {
+            "median": 252484,
+            "min": 252484,
+            "max": 252484,
+            "samples": [
+              252484,
+              252484,
+              252484
+            ]
+          },
+          "totalTransferredBytes": {
+            "median": 2275018,
+            "min": 2216646,
+            "max": 2405618,
+            "samples": [
+              2216646,
+              2275018,
+              2405618
+            ]
+          },
+          "mediaTransferredBytes": {
+            "median": 1303898,
+            "min": 1277478,
+            "max": 1306994,
+            "samples": [
+              1277478,
+              1303898,
+              1306994
+            ]
+          },
+          "avgRenditionBytes": {
+            "median": 24567,
+            "min": 24204,
+            "max": 24602,
+            "samples": [
+              24204,
+              24567,
+              24602
+            ]
+          },
+          "avgDecodeMs": {
+            "median": 6.8,
+            "min": 6.3,
+            "max": 27.2,
+            "samples": [
+              6.3,
+              6.8,
+              27.2
+            ]
+          },
+          "avgUploadMs": {
+            "median": 0.2,
+            "min": 0,
+            "max": 0.2,
+            "samples": [
+              0,
+              0.2,
+              0.2
+            ]
+          },
+          "networkRequests": {
+            "median": 177,
+            "min": 140,
+            "max": 182,
+            "samples": [
+              140,
+              177,
+              182
+            ]
+          },
+          "mediaRequests": {
+            "median": 53,
+            "min": 52,
+            "max": 54,
+            "samples": [
+              52,
+              53,
+              54
+            ]
+          },
+          "failedImageRequests": {
+            "median": 0,
+            "min": 0,
+            "max": 0,
+            "samples": [
+              0,
+              0,
+              0
+            ]
+          },
+          "visiblePlaceholdersAfterSettling": {
+            "median": 16,
+            "min": 16,
+            "max": 17,
+            "samples": [
+              16,
+              16,
+              17
+            ]
+          }
+        }
+      },
+      "warmFastWifi": {
+        "initialMuseumLoadMs": 1610,
+        "timeToUsableMovementMs": 2308,
+        "timeToFirstVisiblePhotoMs": 2315,
+        "timeToSharpNearbyPhotoMs": 1964,
+        "lookCloserLoadMs": 117,
+        "lookCloserNaturalWidth": 3024,
+        "lookCloserNaturalHeight": 4032,
+        "avgFps": 7.8,
+        "medianFrameMs": 66.6,
+        "p95FrameMs": 583.3,
+        "p99FrameMs": 766.6,
+        "onePercentLowFps": 1.3,
+        "longTasksOver50Ms": 5,
+        "inputLatencyMs": 590.8,
+        "peakHeapMB": 35.5,
+        "estArtworkGpuMemMB": 8.59,
+        "avgDownloadMs": 201.8,
+        "avgDecodeMs": 26,
+        "avgUploadMs": 0.3,
+        "appliedAnisotropy": 4,
+        "cacheHits": 21,
+        "cacheMisses": 50,
+        "totalGpuTextures": 102,
+        "peakActiveArtworkTextures": 53,
+        "artworkDrawCalls": 55,
+        "totalDrawCalls": 58,
+        "triangles": 46107,
+        "initialTransferredBytes": 345494,
+        "totalTransferredBytes": 2742288,
+        "mediaTransferredBytes": 1236716,
+        "avgRenditionBytes": 24734,
+        "networkRequests": 195,
+        "mediaRequests": 50,
+        "variantRequests": {
+          "thumb": 48,
+          "large": 1,
+          "master": 1
+        },
+        "failedImageRequests": 0,
+        "visiblePlaceholdersAfterSettling": 16,
+        "webglContextLosses": 0,
+        "effectiveTier": "low",
+        "dpr": [
+          1,
+          1.25
+        ],
+        "maxArtworkTexturePx": 1024,
+        "consoleErrorsCount": 5,
+        "consoleErrors": [
+          "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        ]
+      }
+    },
+    "highend_desktop": {
+      "profile": {
+        "id": "highend_desktop",
+        "label": "High-end / Reference Desktop (emulated 1280x800 @ DPR 2, 8GB RAM, 8 CPU)",
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "dpr": 2,
+        "isMobile": false,
+        "hasTouch": false,
+        "deviceMemory": 8,
+        "hardwareConcurrency": 8,
+        "pref": "auto"
+      },
+      "coldFastWifi": {
+        "runs": [
+          {
+            "initialMuseumLoadMs": 2589,
+            "timeToUsableMovementMs": 9920,
+            "timeToFirstVisiblePhotoMs": 9933,
+            "timeToSharpNearbyPhotoMs": 23,
+            "lookCloserLoadMs": 154,
+            "lookCloserNaturalWidth": 3024,
+            "lookCloserNaturalHeight": 4032,
+            "avgFps": 3.6,
+            "medianFrameMs": 166.7,
+            "p95FrameMs": 916.3,
+            "p99FrameMs": 1000,
+            "onePercentLowFps": 1,
+            "longTasksOver50Ms": 4,
+            "inputLatencyMs": 2126.8,
+            "peakHeapMB": 26.67,
+            "estArtworkGpuMemMB": 10.58,
+            "avgDownloadMs": 189.9,
+            "avgDecodeMs": 8.5,
+            "avgUploadMs": 0.13,
+            "appliedAnisotropy": 4,
+            "cacheHits": 33,
+            "cacheMisses": 52,
+            "totalGpuTextures": 110,
+            "peakActiveArtworkTextures": 54,
+            "artworkDrawCalls": 55,
+            "totalDrawCalls": 55,
+            "triangles": 46101,
+            "initialTransferredBytes": 725504,
+            "totalTransferredBytes": 2874716,
+            "mediaTransferredBytes": 1542584,
+            "avgRenditionBytes": 29665,
+            "networkRequests": 204,
+            "mediaRequests": 52,
+            "variantRequests": {
+              "thumb": 47,
+              "large": 4,
+              "master": 1
+            },
+            "failedImageRequests": 0,
+            "visiblePlaceholdersAfterSettling": 8,
+            "webglContextLosses": 0,
+            "effectiveTier": "low",
+            "dpr": [
+              1,
+              1.25
+            ],
+            "maxArtworkTexturePx": 1024,
+            "consoleErrorsCount": 8,
+            "consoleErrors": [
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)"
+            ]
+          },
+          {
+            "initialMuseumLoadMs": 2506,
+            "timeToUsableMovementMs": 9187,
+            "timeToFirstVisiblePhotoMs": 9201,
+            "timeToSharpNearbyPhotoMs": 3353,
+            "lookCloserLoadMs": 101,
+            "lookCloserNaturalWidth": 3024,
+            "lookCloserNaturalHeight": 4032,
+            "avgFps": 2.5,
+            "medianFrameMs": 416.7,
+            "p95FrameMs": 950,
+            "p99FrameMs": 950,
+            "onePercentLowFps": 1.1,
+            "longTasksOver50Ms": 2,
+            "inputLatencyMs": 2334.8,
+            "peakHeapMB": 22.71,
+            "estArtworkGpuMemMB": 26.02,
+            "avgDownloadMs": 227.4,
+            "avgDecodeMs": 5.2,
+            "avgUploadMs": 0.2,
+            "appliedAnisotropy": 16,
+            "cacheHits": 29,
+            "cacheMisses": 53,
+            "totalGpuTextures": 73,
+            "peakActiveArtworkTextures": 53,
+            "artworkDrawCalls": 55,
+            "totalDrawCalls": 57,
+            "triangles": 54261,
+            "initialTransferredBytes": 647156,
+            "totalTransferredBytes": 2464374,
+            "mediaTransferredBytes": 1289780,
+            "avgRenditionBytes": 24335,
+            "networkRequests": 155,
+            "mediaRequests": 53,
+            "variantRequests": {
+              "thumb": 51,
+              "large": 1,
+              "master": 1
+            },
+            "failedImageRequests": 0,
+            "visiblePlaceholdersAfterSettling": 7,
+            "webglContextLosses": 0,
+            "effectiveTier": "high",
+            "dpr": [
+              1,
+              1.6
+            ],
+            "maxArtworkTexturePx": 2048,
+            "consoleErrorsCount": 6,
+            "consoleErrors": [
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)"
+            ]
+          },
+          {
+            "initialMuseumLoadMs": 473,
+            "timeToUsableMovementMs": 5220,
+            "timeToFirstVisiblePhotoMs": 5238,
+            "timeToSharpNearbyPhotoMs": 13,
+            "lookCloserLoadMs": 161,
+            "lookCloserNaturalWidth": 3024,
+            "lookCloserNaturalHeight": 4032,
+            "avgFps": 0.9,
+            "medianFrameMs": 966.6,
+            "p95FrameMs": 1733.2,
+            "p99FrameMs": 1733.2,
+            "onePercentLowFps": 0.6,
+            "longTasksOver50Ms": 1,
+            "inputLatencyMs": 11235.5,
+            "peakHeapMB": 25.88,
+            "estArtworkGpuMemMB": 14.3,
+            "avgDownloadMs": 130,
+            "avgDecodeMs": 12.3,
+            "avgUploadMs": 0.2,
+            "appliedAnisotropy": 16,
+            "cacheHits": 8,
+            "cacheMisses": 54,
+            "totalGpuTextures": 74,
+            "peakActiveArtworkTextures": 53,
+            "artworkDrawCalls": 55,
+            "totalDrawCalls": 61,
+            "triangles": 85378,
+            "initialTransferredBytes": 748396,
+            "totalTransferredBytes": 2431424,
+            "mediaTransferredBytes": 1306994,
+            "avgRenditionBytes": 24204,
+            "networkRequests": 140,
+            "mediaRequests": 54,
+            "variantRequests": {
+              "thumb": 52,
+              "large": 1,
+              "master": 1
+            },
+            "failedImageRequests": 0,
+            "visiblePlaceholdersAfterSettling": 19,
+            "webglContextLosses": 0,
+            "effectiveTier": "high",
+            "dpr": [
+              1,
+              1.6
+            ],
+            "maxArtworkTexturePx": 2048,
+            "consoleErrorsCount": 6,
+            "consoleErrors": [
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)",
+              "Failed to load resource: the server responded with a status of 404 (Not Found)"
+            ]
+          }
+        ],
+        "summary": {
+          "initialMuseumLoadMs": {
+            "median": 2506,
+            "min": 473,
+            "max": 2589,
+            "samples": [
+              473,
+              2506,
+              2589
+            ]
+          },
+          "timeToUsableMovementMs": {
+            "median": 9187,
+            "min": 5220,
+            "max": 9920,
+            "samples": [
+              5220,
+              9187,
+              9920
+            ]
+          },
+          "timeToFirstVisiblePhotoMs": {
+            "median": 9201,
+            "min": 5238,
+            "max": 9933,
+            "samples": [
+              5238,
+              9201,
+              9933
+            ]
+          },
+          "timeToSharpNearbyPhotoMs": {
+            "median": 23,
+            "min": 13,
+            "max": 3353,
+            "samples": [
+              13,
+              23,
+              3353
+            ]
+          },
+          "lookCloserLoadMs": {
+            "median": 154,
+            "min": 101,
+            "max": 161,
+            "samples": [
+              101,
+              154,
+              161
+            ]
+          },
+          "avgFps": {
+            "median": 2.5,
+            "min": 0.9,
+            "max": 3.6,
+            "samples": [
+              0.9,
+              2.5,
+              3.6
+            ]
+          },
+          "medianFrameMs": {
+            "median": 416.7,
+            "min": 166.7,
+            "max": 966.6,
+            "samples": [
+              166.7,
+              416.7,
+              966.6
+            ]
+          },
+          "p95FrameMs": {
+            "median": 950,
+            "min": 916.3,
+            "max": 1733.2,
+            "samples": [
+              916.3,
+              950,
+              1733.2
+            ]
+          },
+          "p99FrameMs": {
+            "median": 1000,
+            "min": 950,
+            "max": 1733.2,
+            "samples": [
+              950,
+              1000,
+              1733.2
+            ]
+          },
+          "onePercentLowFps": {
+            "median": 1,
+            "min": 0.6,
+            "max": 1.1,
+            "samples": [
+              0.6,
+              1,
+              1.1
+            ]
+          },
+          "longTasksOver50Ms": {
+            "median": 2,
+            "min": 1,
+            "max": 4,
+            "samples": [
+              1,
+              2,
+              4
+            ]
+          },
+          "inputLatencyMs": {
+            "median": 2334.8,
+            "min": 2126.8,
+            "max": 11235.5,
+            "samples": [
+              2126.8,
+              2334.8,
+              11235.5
+            ]
+          },
+          "peakHeapMB": {
+            "median": 25.88,
+            "min": 22.71,
+            "max": 26.67,
+            "samples": [
+              22.71,
+              25.88,
+              26.67
+            ]
+          },
+          "estArtworkGpuMemMB": {
+            "median": 14.3,
+            "min": 10.58,
+            "max": 26.02,
+            "samples": [
+              10.58,
+              14.3,
+              26.02
+            ]
+          },
+          "totalGpuTextures": {
+            "median": 74,
+            "min": 73,
+            "max": 110,
+            "samples": [
+              73,
+              74,
+              110
+            ]
+          },
+          "peakActiveArtworkTextures": {
+            "median": 53,
+            "min": 53,
+            "max": 54,
+            "samples": [
+              53,
+              53,
+              54
+            ]
+          },
+          "artworkDrawCalls": {
+            "median": 55,
+            "min": 55,
+            "max": 55,
+            "samples": [
+              55,
+              55,
+              55
+            ]
+          },
+          "totalDrawCalls": {
+            "median": 57,
+            "min": 55,
+            "max": 61,
+            "samples": [
+              55,
+              57,
+              61
+            ]
+          },
+          "triangles": {
+            "median": 54261,
+            "min": 46101,
+            "max": 85378,
+            "samples": [
+              46101,
+              54261,
+              85378
+            ]
+          },
+          "initialTransferredBytes": {
+            "median": 725504,
+            "min": 647156,
+            "max": 748396,
+            "samples": [
+              647156,
+              725504,
+              748396
+            ]
+          },
+          "totalTransferredBytes": {
+            "median": 2464374,
+            "min": 2431424,
+            "max": 2874716,
+            "samples": [
+              2431424,
+              2464374,
+              2874716
+            ]
+          },
+          "mediaTransferredBytes": {
+            "median": 1306994,
+            "min": 1289780,
+            "max": 1542584,
+            "samples": [
+              1289780,
+              1306994,
+              1542584
+            ]
+          },
+          "avgRenditionBytes": {
+            "median": 24335,
+            "min": 24204,
+            "max": 29665,
+            "samples": [
+              24204,
+              24335,
+              29665
+            ]
+          },
+          "avgDecodeMs": {
+            "median": 8.5,
+            "min": 5.2,
+            "max": 12.3,
+            "samples": [
+              5.2,
+              8.5,
+              12.3
+            ]
+          },
+          "avgUploadMs": {
+            "median": 0.2,
+            "min": 0.13,
+            "max": 0.2,
+            "samples": [
+              0.13,
+              0.2,
+              0.2
+            ]
+          },
+          "networkRequests": {
+            "median": 155,
+            "min": 140,
+            "max": 204,
+            "samples": [
+              140,
+              155,
+              204
+            ]
+          },
+          "mediaRequests": {
+            "median": 53,
+            "min": 52,
+            "max": 54,
+            "samples": [
+              52,
+              53,
+              54
+            ]
+          },
+          "failedImageRequests": {
+            "median": 0,
+            "min": 0,
+            "max": 0,
+            "samples": [
+              0,
+              0,
+              0
+            ]
+          },
+          "visiblePlaceholdersAfterSettling": {
+            "median": 8,
+            "min": 7,
+            "max": 19,
+            "samples": [
+              7,
+              8,
+              19
+            ]
+          }
+        }
+      },
+      "warmFastWifi": {
+        "initialMuseumLoadMs": 3605,
+        "timeToUsableMovementMs": 3631,
+        "timeToFirstVisiblePhotoMs": 3639,
+        "timeToSharpNearbyPhotoMs": 106,
+        "lookCloserLoadMs": 94,
+        "lookCloserNaturalWidth": 3024,
+        "lookCloserNaturalHeight": 4032,
+        "avgFps": 1.1,
+        "medianFrameMs": 966.6,
+        "p95FrameMs": 1050,
+        "p99FrameMs": 1050,
+        "onePercentLowFps": 1,
+        "longTasksOver50Ms": 1,
+        "inputLatencyMs": 3207.1,
+        "peakHeapMB": 27.97,
+        "estArtworkGpuMemMB": 9.31,
+        "avgDownloadMs": 192.2,
+        "avgDecodeMs": 7.1,
+        "avgUploadMs": 0.2,
+        "appliedAnisotropy": 16,
+        "cacheHits": 10,
+        "cacheMisses": 50,
+        "totalGpuTextures": 69,
+        "peakActiveArtworkTextures": 53,
+        "artworkDrawCalls": 55,
+        "totalDrawCalls": 62,
+        "triangles": 104941,
+        "initialTransferredBytes": 800160,
+        "totalTransferredBytes": 2538686,
+        "mediaTransferredBytes": 1281084,
+        "avgRenditionBytes": 25622,
+        "networkRequests": 135,
+        "mediaRequests": 50,
+        "variantRequests": {
+          "thumb": 48,
+          "large": 1,
+          "master": 1
+        },
+        "failedImageRequests": 0,
+        "visiblePlaceholdersAfterSettling": 17,
+        "webglContextLosses": 0,
+        "effectiveTier": "high",
+        "dpr": [
+          1,
+          1.6
+        ],
+        "maxArtworkTexturePx": 2048,
+        "consoleErrorsCount": 5,
+        "consoleErrors": [
+          "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        ]
+      }
+    },
+    "midrange_android_slow4g": {
+      "initialMuseumLoadMs": 1724,
+      "timeToUsableMovementMs": 1742,
+      "timeToFirstVisiblePhotoMs": 1745,
+      "timeToSharpNearbyPhotoMs": 2949,
+      "lookCloserLoadMs": 3299,
+      "lookCloserNaturalWidth": 3024,
+      "lookCloserNaturalHeight": 4032,
+      "avgFps": 19.5,
+      "medianFrameMs": 50,
+      "p95FrameMs": 83.3,
+      "p99FrameMs": 166.7,
+      "onePercentLowFps": 6,
+      "longTasksOver50Ms": 2,
+      "inputLatencyMs": 586.9,
+      "peakHeapMB": 28.82,
+      "estArtworkGpuMemMB": 8.24,
+      "avgDownloadMs": 260.9,
+      "avgDecodeMs": 5.9,
+      "avgUploadMs": 0.3,
+      "appliedAnisotropy": 4,
+      "cacheHits": 24,
+      "cacheMisses": 55,
+      "totalGpuTextures": 97,
+      "peakActiveArtworkTextures": 52,
+      "artworkDrawCalls": 55,
+      "totalDrawCalls": 58,
+      "triangles": 46107,
+      "initialTransferredBytes": 189706,
+      "totalTransferredBytes": 2158728,
+      "mediaTransferredBytes": 1317258,
+      "avgRenditionBytes": 23950,
+      "networkRequests": 176,
+      "mediaRequests": 55,
+      "variantRequests": {
+        "thumb": 53,
+        "large": 1,
+        "master": 1
+      },
+      "failedImageRequests": 0,
+      "visiblePlaceholdersAfterSettling": 16,
+      "webglContextLosses": 0,
+      "effectiveTier": "low",
+      "dpr": [
+        1,
+        1.25
+      ],
+      "maxArtworkTexturePx": 1024,
+      "consoleErrorsCount": 5,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    }
+  }
+}

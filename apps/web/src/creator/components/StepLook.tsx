@@ -17,6 +17,7 @@ import {
   t,
   type MessageKey,
 } from "@our-museum/ui";
+import { resolvePublicAssetUrl } from "../../lib/publicAssetUrl.js";
 import {
   defaultThemeRegistry,
   filterManifestEntries,
@@ -218,7 +219,7 @@ export function StepLook({
             const retryNonce = erroredImgIds[entry.themeId] ?? 0;
             const hasError = retryNonce > 0 && !loadedImgIds[entry.themeId];
             const isLoaded = Boolean(loadedImgIds[entry.themeId]);
-            const previewSrc = `./${entry.preview.replace(/^\/+/, "")}${retryNonce > 1 ? `?r=${retryNonce}` : ""}`;
+            const previewSrc = `${resolvePublicAssetUrl(entry.preview)}${retryNonce > 1 ? `?r=${retryNonce}` : ""}`;
             const swatches = [
               entry.palette.wall,
               entry.palette.floor,

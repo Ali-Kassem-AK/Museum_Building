@@ -2,28 +2,14 @@ import { DurableObject } from "cloudflare:workers";
 import {
   GuestbookEntrySchema,
   IdSchema,
-  MUSEUM_RT_MAX_PLAYERS_LIMIT,
-  MuseumRoomIdSchema,
-  SchemaVersionSchema,
-  verifyInternalRealtimeAuthHeader,
-  type InternalRealtimeAction,
+  MuseumMusicSettingsSchema,
+  MuseumRealtimeGrantTypeSchema,
 } from "@our-museum/shared";
-import {
-  RoomCodeSchema,
-  buildCorsHeaders,
-  isHttpOriginAllowed,
-  isWebSocketOriginAllowed,
-  parseAllowedOrigins,
-} from "./protocol.js";
+import { handleRealtimeFetch, type RealtimeWorkerEnv } from "./handler.js";
 import { MuseumRoomController, type RoomSqlStorageLike } from "./room.js";
 import { MuseumMultiplayerController } from "./museumRoom.js";
 
-export interface Env {
-  MUSEUM_ROOMS: DurableObjectNamespace;
-  /** Server-side HMAC secret shared with `our-museum-api` for Phase 6 room tickets & internal revocation. */
-  REALTIME_TICKET_SECRET?: string;
-  CORS_ORIGINS?: string;
-}
+export type Env = RealtimeWorkerEnv;
 
 export class MuseumRoom extends DurableObject<Env> {
   private readonly legacyController: MuseumRoomController;
@@ -51,6 +37,31 @@ export class MuseumRoom extends DurableObject<Env> {
         status: 200,
         headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
       });
+    }
+
+    if (request.method === "POST" && url.pathname === "/internal/revoke-grant") {
+      const museumId = url.searchParams.get("m") ?? "";
+      try {
+        const body = (await request.json()) as { grantType?: unknown; grantId?: unknown };
+        const parsedType = MuseumRealtimeGrantTypeSchema.safeParse(body.grantType);
+        const grantId = typeof body.grantId === "string" ? body.grantId.trim() : "";
+        if (!parsedType.success || grantId.length === 0 || grantId.length > 128) {
+          return new Response(JSON.stringify({ ok: false, error: "invalid_grant" }), {
+            status: 400,
+            headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
+          });
+        }
+        const res = this.museumController.revokeGrant(museumId, parsedType.data, grantId);
+        return new Response(JSON.stringify({ ok: true, ...res }), {
+          status: 200,
+          headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
+        });
+      } catch {
+        return new Response(JSON.stringify({ ok: false, error: "invalid_json" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
+        });
+      }
     }
 
     if (request.method === "POST" && url.pathname === "/internal/close") {
@@ -120,6 +131,58 @@ export class MuseumRoom extends DurableObject<Env> {
       }
     }
 
+    if (request.method === "POST" && url.pathname === "/internal/music-updated") {
+      const museumId = url.searchParams.get("m") ?? "";
+      try {
+        const body = (await request.json()) as {
+          revision?: unknown;
+          settings?: unknown;
+          songIds?: unknown;
+          songDurations?: unknown;
+          deletedSongId?: unknown;
+        };
+        const parsedSettings = MuseumMusicSettingsSchema.safeParse(body.settings);
+        const revision = Number(body.revision ?? 0);
+        const songIds = Array.isArray(body.songIds)
+          ? body.songIds.filter((s): s is string => typeof s === "string" && s.length > 0 && s.length <= 64)
+          : null;
+        if (!parsedSettings.success || !Number.isFinite(revision) || !songIds) {
+          return new Response(JSON.stringify({ ok: false, error: "invalid_music_event" }), {
+            status: 400,
+            headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
+          });
+        }
+        const songDurations: Record<string, number> = {};
+        if (body.songDurations && typeof body.songDurations === "object") {
+          for (const [k, v] of Object.entries(body.songDurations as Record<string, unknown>)) {
+            if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
+              songDurations[k] = v;
+            }
+          }
+        }
+        const deletedSongId =
+          typeof body.deletedSongId === "string" && body.deletedSongId.length > 0
+            ? body.deletedSongId
+            : null;
+        const res = this.museumController.applyMusicLibraryUpdate(museumId, {
+          revision,
+          settings: parsedSettings.data,
+          songIds,
+          songDurations,
+          deletedSongId,
+        });
+        return new Response(JSON.stringify({ ok: true, ...res }), {
+          status: 200,
+          headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
+        });
+      } catch {
+        return new Response(JSON.stringify({ ok: false, error: "invalid_json" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
+        });
+      }
+    }
+
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response(JSON.stringify({ ok: false, error: "expected_websocket" }), {
         status: 426,
@@ -165,165 +228,6 @@ export class MuseumRoom extends DurableObject<Env> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-    const origin = request.headers.get("Origin");
-    const allowedOrigins = parseAllowedOrigins(env.CORS_ORIGINS);
-    const corsHeaders = buildCorsHeaders(origin, allowedOrigins);
-
-    if (request.method === "OPTIONS") {
-      if (!isHttpOriginAllowed(origin, allowedOrigins)) {
-        return new Response(null, { status: 403, headers: { "X-Robots-Tag": "noindex, nofollow" } });
-      }
-      return new Response(null, { status: 204, headers: corsHeaders });
-    }
-
-    if (url.pathname === "/robots.txt") {
-      return new Response("User-agent: *\nDisallow: /\n", {
-        status: 200,
-        headers: { "Content-Type": "text/plain; charset=utf-8", "X-Robots-Tag": "noindex, nofollow" },
-      });
-    }
-
-    if (url.pathname === "/health") {
-      return new Response(
-        JSON.stringify({
-          ok: true,
-          service: "museum-realtime-edge",
-          runtime: "cloudflare-workers-do",
-          version: "0.4.0",
-          phase: 7,
-          protocolVersions: [1, 2],
-          maxPlayersLimit: MUSEUM_RT_MAX_PLAYERS_LIMIT,
-          contractVersion: SchemaVersionSchema.parse("1.0.0"),
-          ticketAuthConfigured: Boolean(
-            env.REALTIME_TICKET_SECRET && env.REALTIME_TICKET_SECRET.length >= 16,
-          ),
-        }),
-        {
-          status: 200,
-          headers: {
-            "Content-Type": "application/json; charset=utf-8",
-            ...corsHeaders,
-          },
-        },
-      );
-    }
-
-    // Authenticated internal Worker-to-Worker room revocation, closure, & guestbook broadcast endpoints
-    const internalMatch =
-      /^\/internal\/rooms\/([^/]+)\/(revoke-guest|close|guestbook-added|guestbook-deleted)$/.exec(
-        url.pathname,
-      );
-    if (request.method === "POST" && internalMatch) {
-      const museumId = decodeURIComponent(internalMatch[1]!);
-      const actionPath = internalMatch[2] as
-        | "revoke-guest"
-        | "close"
-        | "guestbook-added"
-        | "guestbook-deleted";
-      const parsedId = MuseumRoomIdSchema.safeParse(museumId);
-      if (!parsedId.success) {
-        return new Response(JSON.stringify({ ok: false, error: "invalid_museum_id" }), {
-          status: 400,
-          headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
-        });
-      }
-      const actionMap: Record<typeof actionPath, InternalRealtimeAction> = {
-        "revoke-guest": "revoke_guest",
-        close: "close_room",
-        "guestbook-added": "guestbook_added",
-        "guestbook-deleted": "guestbook_deleted",
-      };
-      const action = actionMap[actionPath];
-      const ok = await verifyInternalRealtimeAuthHeader(
-        env.REALTIME_TICKET_SECRET ?? "",
-        request.headers.get("X-Internal-Auth"),
-        action,
-        parsedId.data,
-      );
-      if (!ok) {
-        return new Response(JSON.stringify({ ok: false, error: "forbidden" }), {
-          status: 403,
-          headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
-        });
-      }
-      const id = env.MUSEUM_ROOMS.idFromName(`museum:${parsedId.data}`);
-      const stub = env.MUSEUM_ROOMS.get(id);
-      const forwardBody =
-        actionPath === "guestbook-added" || actionPath === "guestbook-deleted"
-          ? await request.text()
-          : "{}";
-      return stub.fetch(
-        `https://museum-room.internal/internal/${actionPath}?m=${encodeURIComponent(parsedId.data)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: forwardBody,
-        },
-      );
-    }
-
-    // Phase 6 authenticated private museum WebSocket endpoint (zero credentials in URL!)
-    if (url.pathname === "/ws/museum") {
-      if (!isWebSocketOriginAllowed(origin, allowedOrigins)) {
-        return new Response(JSON.stringify({ ok: false, error: "origin_not_allowed" }), {
-          status: 403,
-          headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
-        });
-      }
-      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-        return new Response(JSON.stringify({ ok: false, error: "expected_websocket" }), {
-          status: 426,
-          headers: { "Content-Type": "application/json", ...corsHeaders },
-        });
-      }
-      const rawMuseumId = url.searchParams.get("m") ?? "";
-      const parsedMuseum = MuseumRoomIdSchema.safeParse(rawMuseumId);
-      if (!parsedMuseum.success) {
-        return new Response(JSON.stringify({ ok: false, error: "invalid_museum_id" }), {
-          status: 400,
-          headers: { "Content-Type": "application/json", ...corsHeaders },
-        });
-      }
-      // Strictly isolated Durable Object namespace prefix `museum:` so Spike B rooms can NEVER collide!
-      const id = env.MUSEUM_ROOMS.idFromName(`museum:${parsedMuseum.data}`);
-      const stub = env.MUSEUM_ROOMS.get(id);
-      return stub.fetch(request);
-    }
-
-    // Legacy Phase 0 Spike B WebSocket endpoint
-    if (url.pathname === "/ws") {
-      if (!isWebSocketOriginAllowed(origin, allowedOrigins)) {
-        return new Response(JSON.stringify({ ok: false, error: "origin_not_allowed" }), {
-          status: 403,
-          headers: { "Content-Type": "application/json", "X-Robots-Tag": "noindex, nofollow" },
-        });
-      }
-
-      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-        return new Response(JSON.stringify({ ok: false, error: "expected_websocket" }), {
-          status: 426,
-          headers: { "Content-Type": "application/json", ...corsHeaders },
-        });
-      }
-
-      const rawRoom = url.searchParams.get("room") ?? "love-1";
-      const parsedRoom = RoomCodeSchema.safeParse(rawRoom);
-      if (!parsedRoom.success) {
-        return new Response(JSON.stringify({ ok: false, error: "invalid_room_code" }), {
-          status: 400,
-          headers: { "Content-Type": "application/json", ...corsHeaders },
-        });
-      }
-
-      const id = env.MUSEUM_ROOMS.idFromName(parsedRoom.data);
-      const stub = env.MUSEUM_ROOMS.get(id);
-      return stub.fetch(request);
-    }
-
-    return new Response(JSON.stringify({ ok: false, error: "not_found" }), {
-      status: 404,
-      headers: { "Content-Type": "application/json", ...corsHeaders },
-    });
+    return handleRealtimeFetch(request, env);
   },
 };

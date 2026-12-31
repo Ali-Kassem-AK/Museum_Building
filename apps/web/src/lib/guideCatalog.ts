@@ -26,7 +26,7 @@ export function getCreatorHintSpec(stepId: CreatorStepId): CreatorHintSpec {
 }
 
 export function getGuideImageSrc(imageStem: string, locale: Locale): string {
-  return `./guide/${imageStem}-${locale === "ar" ? "ar" : "en"}.webp`;
+  return `/guide/${imageStem}-${locale === "ar" ? "ar" : "en"}.webp`;
 }
 
 export interface GuestHintSpec {
