@@ -432,8 +432,8 @@ describe("Session-Authenticated Publish Integrity & Multi-Device Edit Resilience
         return jsonRes(200, {
           ok: true,
           items: [
-            { uploadId: "u1", mediaId: "cm_h1", variant: "thumb", status: "ready", sizeBytes: 100, chunkIndex: 0, totalChunks: 1, totalSizeBytes: 100, sha256: null, r2Multipart: false },
-            { uploadId: "u2", mediaId: "cm_h1", variant: "large", status: "ready", sizeBytes: 200, chunkIndex: 0, totalChunks: 1, totalSizeBytes: 200, sha256: null, r2Multipart: false },
+            { uploadId: "u1", mediaId: "cm_h1", variant: "thumb", status: "ready", sizeBytes: 100, chunkIndex: 0, totalChunks: 1, totalSizeBytes: 100, sha256: null },
+            { uploadId: "u2", mediaId: "cm_h1", variant: "large", status: "ready", sizeBytes: 200, chunkIndex: 0, totalChunks: 1, totalSizeBytes: 200, sha256: null },
           ],
         });
       }

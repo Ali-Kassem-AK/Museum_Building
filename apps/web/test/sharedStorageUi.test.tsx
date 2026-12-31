@@ -1,7 +1,10 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ProjectStorageSummary } from "@our-museum/shared";
-import { PrivateStoragePanel } from "../src/creator/components/PrivateStoragePanel.js";
+import { formatUploadMb } from "@our-museum/shared";
+import {
+  PublishUploadProgressList,
+  StepShare,
+} from "../src/creator/components/StepShare.js";
 import {
   createInitialCreatorDraft,
   validateAndGenerateDraftLayout,
@@ -11,6 +14,11 @@ import type {
   CreatorStorageAdapter,
   MediaBlobVariantKey,
 } from "../src/creator/storageAdapter.js";
+import {
+  MuseumApiError,
+  publishCreatorMuseum,
+  type PublishUploadItemState,
+} from "../src/lib/museumApiClient.js";
 
 function createTestStorage(): CreatorStorageAdapter {
   const drafts = new Map<string, unknown>();
@@ -46,13 +54,10 @@ function createTestStorage(): CreatorStorageAdapter {
     },
   };
 }
-import {
-  MuseumApiError,
-  publishCreatorMuseum,
-} from "../src/lib/museumApiClient.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function makeDraftWithPhoto(mediaId = "med_photo_1"): {
@@ -65,7 +70,7 @@ function makeDraftWithPhoto(mediaId = "med_photo_1"): {
   const slotId = layout.slots.find((s) => s.kind === "image" || s.kind === "any")!.id;
   const draft: CreatorDraft = {
     ...createInitialCreatorDraft(42),
-    title: "Shared Budget Test",
+    title: "Hidden Capacity Test",
     layout,
     artworks: [
       {
@@ -100,83 +105,213 @@ function makeDraftWithPhoto(mediaId = "med_photo_1"): {
   return { draft, storage };
 }
 
-describe("PrivateStoragePanel & Resumable Client Publish", () => {
-  it("renders authoritative backend usage and available capacity with zero 500 MB copy (EN & AR)", () => {
-    const summary: ProjectStorageSummary = {
-      backend: "r2",
-      requestedTargetBytes: 9_500_000_000,
-      accountFreeAllowanceBytes: 10_000_000_000,
-      otherAccountUsageBytes: 0,
-      safetyHeadroomBytes: 500_000_000,
-      safeAvailableFreeBytes: 9_500_000_000,
-      effectiveBudgetBytes: 9_500_000_000,
-      clampedByFreeTier: false,
-      clampedReason: null,
-      projectStoredBytes: 2_400_000_000,
-      projectPendingBytes: 0,
-      projectPendingDeletionBytes: 0,
-      projectUsedBytes: 2_400_000_000,
-      projectRemainingBytes: 7_100_000_000,
-      museumUsedBytes: 620_000_000,
-      otherMuseumsUsedBytes: 1_780_000_000,
-      museumCount: 3,
-    };
+describe("Hidden Storage Capacity & Per-File Real-Byte Upload Progress", () => {
+  it("never renders storage capacity, budget, available space, meter, or backend notes on StepShare (EN & AR)", () => {
+    const { draft } = makeDraftWithPhoto();
+    const forbidden = [
+      "private-storage-panel",
+      "Project budget",
+      "safe free limit",
+      "shared target",
+      "available",
+      "0 B used",
+      "94.73 GB",
+      "private bucket",
+      "hf-bucket",
+      "سعة المشروع",
+      "الحد المجاني الآمن",
+      "تخزين المتحف الخاص",
+      "مستخدم",
+    ];
 
-    const enHtml = renderToStaticMarkup(<PrivateStoragePanel locale="en" summary={summary} />);
-    expect(enHtml).toContain("Private museum storage");
-    expect(enHtml).toContain("2.4 GB used");
-    expect(enHtml).toContain("7.1 GB available");
-    expect(enHtml).toContain("9.5 GB");
-    expect(enHtml).toContain("620 MB");
-    expect(enHtml).not.toContain("500 MB");
+    for (const locale of ["en", "ar"] as const) {
+      const html = renderToStaticMarkup(
+        <StepShare
+          locale={locale}
+          draft={draft}
+          layout={draft.layout!}
+          apiAvailable
+          onWalkIn3D={() => {}}
+          onPublishSave={() => {}}
+        />,
+      );
+      for (const bad of forbidden) {
+        expect(html.toLowerCase(), `${locale} must not contain "${bad}"`).not.toContain(
+          bad.toLowerCase(),
+        );
+      }
+      // Idle state has no upload list or empty storage box
+      expect(html).not.toContain("publish-upload-list");
+    }
+  });
 
-    // Arabic RTL rendering + exhausted state
-    const fullSummary: ProjectStorageSummary = {
-      ...summary,
-      projectStoredBytes: 9_500_000_000,
-      projectUsedBytes: 9_500_000_000,
-      projectRemainingBytes: 0,
-    };
-    const arHtml = renderToStaticMarkup(
-      <PrivateStoragePanel locale="ar" summary={fullSummary} exhausted />,
+  it("renders per-file upload states (uploading with MB + %, processing, done, failed with exact storage-full copy + Retry) in EN & AR", () => {
+    expect(formatUploadMb(12_400_000, 38_000_000)).toBe("12.4 MB");
+    expect(formatUploadMb(38_000_000, 38_000_000)).toBe("38.0 MB");
+
+    const items: PublishUploadItemState[] = [
+      {
+        mediaId: "m_vid",
+        fileName: "anniversary-walk.mp4",
+        kind: "video",
+        bytesSent: 12_400_000,
+        totalBytes: 38_000_000,
+        percent: 33,
+        status: "uploading",
+      },
+      {
+        mediaId: "m_proc",
+        fileName: "paris-sunset.jpg",
+        kind: "image",
+        bytesSent: 2_600_000,
+        totalBytes: 2_600_000,
+        percent: 100,
+        status: "processing",
+      },
+      {
+        mediaId: "m_done",
+        fileName: "kyoto-garden.jpg",
+        kind: "image",
+        bytesSent: 1_800_000,
+        totalBytes: 1_800_000,
+        percent: 100,
+        status: "done",
+      },
+      {
+        mediaId: "m_fail",
+        fileName: "concert-clip.mp4",
+        kind: "video",
+        bytesSent: 0,
+        totalBytes: 24_500_000,
+        percent: 0,
+        status: "failed",
+        errorCode: "PROJECT_STORAGE_EXHAUSTED",
+      },
+    ];
+
+    const enHtml = renderToStaticMarkup(
+      <PublishUploadProgressList locale="en" items={items} onRetry={() => {}} />,
     );
-    expect(arHtml).toContain("تخزين المتحف الخاص");
-    expect(arHtml).toContain("9.5 GB");
-    expect(arHtml).not.toContain("500 MB");
+    expect(enHtml).toContain("anniversary-walk.mp4");
+    expect(enHtml.replace(/<[^>]+>/g, "")).toContain("12.4 MB of 38.0 MB");
+    expect(enHtml).toContain("33%");
+    expect(enHtml).toContain("Uploading");
+    expect(enHtml).toContain("Processing");
+    expect(enHtml).toContain("Done");
+    expect(enHtml).toContain("Failed");
+    expect(enHtml).toContain("This file couldn&#x27;t be uploaded. Storage is full.");
+    expect(enHtml).toContain("Retry");
+    expect(enHtml).not.toContain("Project budget");
+    expect(enHtml).not.toContain("available");
 
-    // 100 GB Hugging Face Storage Buckets backend (94.7 GB safe ceiling after AliiiS other usage + 5 GB headroom)
-    const hfSummary: ProjectStorageSummary = {
-      backend: "hf-bucket",
-      requestedTargetBytes: 100_000_000_000,
-      accountFreeAllowanceBytes: 100_000_000_000,
-      otherAccountUsageBytes: 265_671_163,
-      safetyHeadroomBytes: 5_000_000_000,
-      safeAvailableFreeBytes: 94_734_328_837,
-      effectiveBudgetBytes: 94_734_328_837,
-      clampedByFreeTier: true,
-      clampedReason: "Configured within verified Hugging Face 100 GB free private storage minus existing account usage and safety headroom.",
-      projectStoredBytes: 2_400_000_000,
-      projectPendingBytes: 0,
-      projectPendingDeletionBytes: 0,
-      projectUsedBytes: 2_400_000_000,
-      projectRemainingBytes: 92_334_328_837,
-      museumUsedBytes: 1_200_000_000,
-      otherMuseumsUsedBytes: 1_200_000_000,
-      museumCount: 2,
+    const arHtml = renderToStaticMarkup(
+      <PublishUploadProgressList locale="ar" items={items} onRetry={() => {}} />,
+    );
+    expect(arHtml).toContain("anniversary-walk.mp4");
+    expect(arHtml.replace(/<[^>]+>/g, "")).toContain("12.4 MB من 38.0 MB");
+    expect(arHtml).toContain("33%");
+    expect(arHtml).toContain("جارٍ الرفع");
+    expect(arHtml).toContain("جارٍ المعالجة");
+    expect(arHtml).toContain("تم");
+    expect(arHtml).toContain("فشل الرفع");
+    expect(arHtml).toContain("تعذّر رفع هذا الملف. مساحة التخزين ممتلئة.");
+    expect(arHtml).toContain("إعادة المحاولة");
+  });
+
+  it("reports real incremental bytes sent via XMLHttpRequest upload.progress and transitions uploading -> processing -> done", async () => {
+    const { draft, storage } = makeDraftWithPhoto("med_xhr_1");
+    await storage.putMediaBlob("med_xhr_1", "thumb", new Blob([new Uint8Array(200_000)], { type: "image/jpeg" }));
+    await storage.putMediaBlob("med_xhr_1", "large", new Blob([new Uint8Array(800_000)], { type: "image/jpeg" }));
+
+    // Use a real non-mocked wrapper around fetch so putBinaryWithRealProgress takes the XMLHttpRequest path
+    const rawFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (method === "POST" && url.endsWith("/api/museums")) {
+        return new Response(JSON.stringify({ ok: true, museumId: "mus_xhr" }), { status: 201 });
+      }
+      if (method === "POST" && url.endsWith("/media/upload-url")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { variant: string };
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            uploadId: `upl_${body.variant}`,
+            uploadUrl: `https://api.example/api/media/upload/upl_${body.variant}`,
+            uploadToken: `tok_${body.variant}`,
+          }),
+          { status: 201 },
+        );
+      }
+      if (method === "POST" && url.endsWith("/finalize")) {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      if (method === "PUT" && url.endsWith("/api/museums/mus_xhr")) {
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ok: false }), { status: 404 });
     };
-    const hfEnHtml = renderToStaticMarkup(<PrivateStoragePanel locale="en" summary={hfSummary} />);
-    expect(hfEnHtml).toContain("2.4 GB used");
-    expect(hfEnHtml).toContain("92.33 GB available");
-    expect(hfEnHtml).toContain("94.73 GB");
-    expect(hfEnHtml).toContain("100 GB");
-    expect(hfEnHtml).not.toContain("500 MB");
-    expect(hfEnHtml).not.toContain("950 MB");
+    vi.stubGlobal("fetch", rawFetch);
 
-    const hfArHtml = renderToStaticMarkup(<PrivateStoragePanel locale="ar" summary={hfSummary} />);
-    expect(hfArHtml).toContain("94.73 GB");
-    expect(hfArHtml).toContain("100 GB");
-    expect(hfArHtml).not.toContain("500 MB");
-    expect(hfArHtml).not.toContain("950 MB");
+    class FakeProgressXhr {
+      public withCredentials = false;
+      public status = 200;
+      public responseText = JSON.stringify({ ok: true });
+      private readonly listeners = new Map<string, Array<(ev: unknown) => void>>();
+      private readonly uploadListeners = new Map<string, Array<(ev: unknown) => void>>();
+      public readonly upload = {
+        addEventListener: (type: string, cb: (ev: unknown) => void) => {
+          const list = this.uploadListeners.get(type) ?? [];
+          list.push(cb);
+          this.uploadListeners.set(type, list);
+        },
+      };
+      public addEventListener(type: string, cb: (ev: unknown) => void) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(cb);
+        this.listeners.set(type, list);
+      }
+      public open() {}
+      public setRequestHeader() {}
+      public abort() {}
+      public send(body: Blob) {
+        const total = body.size;
+        const half = Math.round(total * 0.5);
+        for (const cb of this.uploadListeners.get("progress") ?? []) {
+          cb({ lengthComputable: true, loaded: half, total });
+        }
+        for (const cb of this.uploadListeners.get("progress") ?? []) {
+          cb({ lengthComputable: true, loaded: total, total });
+        }
+        for (const cb of this.listeners.get("load") ?? []) {
+          cb({});
+        }
+      }
+    }
+    vi.stubGlobal("XMLHttpRequest", FakeProgressXhr);
+
+    const history: PublishUploadItemState[] = [];
+    await publishCreatorMuseum({
+      apiBaseUrl: "https://api.example",
+      draft,
+      locale: "en",
+      storage,
+      maxConcurrency: 1,
+      onUploadItemsChange: (items) => {
+        if (items[0]) history.push({ ...items[0] });
+      },
+    });
+
+    // Must observe intermediate partial real bytes (e.g. 100 KB of 1,000 KB = 10%, 600 KB = 60%), processing, and done!
+    expect(history.some((h) => h.status === "uploading" && h.bytesSent > 0 && h.bytesSent < h.totalBytes)).toBe(true);
+    expect(history.some((h) => h.status === "processing" && h.percent === 100)).toBe(true);
+    expect(history[history.length - 1]).toMatchObject({
+      mediaId: "med_xhr_1",
+      fileName: "sunny.jpg",
+      bytesSent: 1_000_000,
+      totalBytes: 1_000_000,
+      percent: 100,
+      status: "done",
+    });
   });
 
   it("resumes already-uploaded parts after browser refresh without duplicate PUT uploads", async () => {
@@ -194,7 +329,6 @@ describe("PrivateStoragePanel & Resumable Client Publish", () => {
         return new Response(JSON.stringify({ ok: true }), { status: 200 });
       }
       if (method === "GET" && url.endsWith("/api/museums/mus_existing/media/status")) {
-        // Thumb was already uploaded before refresh; large still needs upload
         return new Response(
           JSON.stringify({
             ok: true,
@@ -209,7 +343,6 @@ describe("PrivateStoragePanel & Resumable Client Publish", () => {
                 totalChunks: 1,
                 totalSizeBytes: 100,
                 sha256: null,
-                r2Multipart: false,
               },
             ],
           }),
@@ -252,34 +385,13 @@ describe("PrivateStoragePanel & Resumable Client Publish", () => {
     });
 
     expect(result.museumId).toBe("mus_existing");
-    // Strictly ONLY `large` was PUT; `thumb` was resumed from remote status without re-uploading!
     expect(putUrls).toEqual(["https://api.example/api/media/upload/upl_new_large"]);
   });
 
-  it("propagates PROJECT_STORAGE_EXHAUSTED with authoritative backend summary and blocks publish", async () => {
+  it("marks failed upload item on PROJECT_STORAGE_EXHAUSTED without exposing capacity details and blocks commit", async () => {
     const { draft, storage } = makeDraftWithPhoto("med_full_1");
     await storage.putMediaBlob("med_full_1", "thumb", new Blob([new Uint8Array(64)], { type: "image/jpeg" }));
     await storage.putMediaBlob("med_full_1", "large", new Blob([new Uint8Array(128)], { type: "image/jpeg" }));
-
-    const exhaustedSummary: ProjectStorageSummary = {
-      backend: "r2",
-      requestedTargetBytes: 9_500_000_000,
-      accountFreeAllowanceBytes: 10_000_000_000,
-      otherAccountUsageBytes: 0,
-      safetyHeadroomBytes: 500_000_000,
-      safeAvailableFreeBytes: 9_500_000_000,
-      effectiveBudgetBytes: 9_500_000_000,
-      clampedByFreeTier: false,
-      clampedReason: null,
-      projectStoredBytes: 9_499_999_950,
-      projectPendingBytes: 0,
-      projectPendingDeletionBytes: 0,
-      projectUsedBytes: 9_499_999_950,
-      projectRemainingBytes: 50,
-      museumUsedBytes: 0,
-      otherMuseumsUsedBytes: 9_499_999_950,
-      museumCount: 4,
-    };
 
     let committedDocument = false;
     vi.stubGlobal(
@@ -288,18 +400,14 @@ describe("PrivateStoragePanel & Resumable Client Publish", () => {
         const url = String(input);
         const method = (init?.method ?? "GET").toUpperCase();
         if (method === "POST" && url.endsWith("/api/museums")) {
-          return new Response(
-            JSON.stringify({ ok: true, museumId: "mus_new_full", ownerToken: "om_own_full" }),
-            { status: 201 },
-          );
+          return new Response(JSON.stringify({ ok: true, museumId: "mus_new_full" }), { status: 201 });
         }
         if (method === "POST" && url.endsWith("/media/upload-url")) {
           return new Response(
             JSON.stringify({
               ok: false,
               code: "PROJECT_STORAGE_EXHAUSTED",
-              message: "Shared project storage budget is full.",
-              storage: exhaustedSummary,
+              message: "This file couldn't be uploaded. Storage is full.",
             }),
             { status: 413 },
           );
@@ -311,6 +419,7 @@ describe("PrivateStoragePanel & Resumable Client Publish", () => {
       }),
     );
 
+    let lastItems: readonly PublishUploadItemState[] = [];
     let caught: unknown;
     try {
       await publishCreatorMuseum({
@@ -318,17 +427,23 @@ describe("PrivateStoragePanel & Resumable Client Publish", () => {
         draft,
         locale: "en",
         storage,
+        onUploadItemsChange: (items) => {
+          lastItems = items;
+        },
       });
     } catch (err) {
       caught = err;
     }
 
     expect(caught).toBeInstanceOf(MuseumApiError);
-    const apiErr = caught as MuseumApiError;
-    expect(apiErr.code).toBe("PROJECT_STORAGE_EXHAUSTED");
-    expect(apiErr.storage?.projectUsedBytes).toBe(9_499_999_950);
-    expect(apiErr.storage?.projectRemainingBytes).toBe(50);
-    // Never allows committing museum document when media upload failed!
+    expect((caught as MuseumApiError).code).toBe("PROJECT_STORAGE_EXHAUSTED");
+    expect((caught as MuseumApiError).message).toBe("This file couldn't be uploaded. Storage is full.");
+    expect(lastItems[0]).toMatchObject({
+      mediaId: "med_full_1",
+      fileName: "sunny.jpg",
+      status: "failed",
+      errorCode: "PROJECT_STORAGE_EXHAUSTED",
+    });
     expect(committedDocument).toBe(false);
   });
 
@@ -346,10 +461,7 @@ describe("PrivateStoragePanel & Resumable Client Publish", () => {
         const url = String(input);
         const method = (init?.method ?? "GET").toUpperCase();
         if (method === "POST" && url.endsWith("/api/museums")) {
-          return new Response(
-            JSON.stringify({ ok: true, museumId: "mus_cancel", ownerToken: "om_own_cancel" }),
-            { status: 201 },
-          );
+          return new Response(JSON.stringify({ ok: true, museumId: "mus_cancel" }), { status: 201 });
         }
         if (method === "POST" && url.endsWith("/media/upload-url")) {
           return new Response(
@@ -394,7 +506,6 @@ describe("PrivateStoragePanel & Resumable Client Publish", () => {
   });
 
   it("allows single museums exceeding 500 MB (no local 500 MB cap) and retries transient upload errors", async () => {
-    // 2 videos of 300 MB each = 600 MB total in ONE museum (> old 500 MB cap!)
     const lres = validateAndGenerateDraftLayout("0", true, "2", "grand-gallery", 99);
     if (!lres.ok) throw new Error("Layout failed");
     const layout = lres.layout;
@@ -462,7 +573,6 @@ describe("PrivateStoragePanel & Resumable Client Publish", () => {
     };
     const storage = createTestStorage();
 
-    // Create lightweight mocked 300 MB video blobs (10-byte backing buffer with virtual size + slice)
     const makeVirtualVideoBlob = (virtualSize: number) => {
       const b = new Blob([new Uint8Array(16)], { type: "video/mp4" });
       Object.defineProperty(b, "size", { value: virtualSize });
@@ -482,10 +592,7 @@ describe("PrivateStoragePanel & Resumable Client Publish", () => {
         const url = String(input);
         const method = (init?.method ?? "GET").toUpperCase();
         if (method === "POST" && url.endsWith("/api/museums")) {
-          return new Response(
-            JSON.stringify({ ok: true, museumId: "mus_600mb", ownerToken: "om_own_600mb" }),
-            { status: 201 },
-          );
+          return new Response(JSON.stringify({ ok: true, museumId: "mus_600mb" }), { status: 201 });
         }
         if (method === "POST" && url.endsWith("/media/upload-url")) {
           const id = `upl_${Math.random().toString(36).slice(2, 8)}`;

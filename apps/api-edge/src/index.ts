@@ -1,7 +1,6 @@
 import {
   SchemaVersionSchema,
   parseOptionalByteEnv,
-  resolveEffectiveStoragePolicy,
   signInternalRealtimeAuthHeader,
   type GuestbookEntry,
   type InternalRealtimeAction,
@@ -450,14 +449,6 @@ export default {
       const aiDisabled = isAiDisabledFlag(env.AI_DISABLED);
       const aiConfigured =
         Boolean(env.GROQ_API_KEY && env.GROQ_API_KEY.trim().length >= 12) && !aiDisabled;
-      const storagePolicy = resolveEffectiveStoragePolicy(buildStoragePolicyFromEnv(env));
-      const { readFallbackKv } = buildObjectStoreFromEnv(env);
-      const storageLabel =
-        storagePolicy.backend === "hf-bucket"
-          ? "cloudflare-d1-hf-bucket-private"
-          : storagePolicy.backend === "r2"
-            ? "cloudflare-d1-r2-private"
-            : "cloudflare-d1-kv-private";
       return jsonResponse(
         200,
         {
@@ -466,11 +457,6 @@ export default {
           version: "0.8.0",
           contractVersion: SchemaVersionSchema.parse("1.0.0"),
           phase: 12,
-          storage: storageLabel,
-          storageBackend: storagePolicy.backend,
-          storageReadFallbackKv: readFallbackKv,
-          storageBudget: storagePolicy,
-          hfBucketConfigured: hasHfBucketCredentials(env),
           authProviders: {
             google: Boolean(env.GOOGLE_CLIENT_ID?.trim() && env.GOOGLE_CLIENT_SECRET?.trim()),
             github: Boolean(env.GITHUB_CLIENT_ID?.trim() && env.GITHUB_CLIENT_SECRET?.trim()),
@@ -784,13 +770,6 @@ export default {
       return respond(res, clear);
     }
 
-    // ── Storage summary (authenticated, strictly per-user) ───────────────────
-    if (method === "GET" && path === "/api/storage/summary") {
-      const auth = await requireAuth(false);
-      if (!auth.ok) return auth.response;
-      return respond(await service.getUserStorageSummary(auth.session, clientIp));
-    }
-
     // ── AI recommendations (authenticated session required) ──────────────────
     if (method === "POST" && path === "/api/ai/recommend") {
       const auth = await requireAuth(true);
@@ -972,13 +951,6 @@ export default {
         if (!auth.ok) return auth.response;
         return respond(await service.deleteMuseum(museumId, auth.session));
       }
-    }
-
-    const museumStorageMatch = /^\/api\/museums\/([^/]+)\/storage$/.exec(path);
-    if (method === "GET" && museumStorageMatch) {
-      const auth = await requireAuth(false);
-      if (!auth.ok) return auth.response;
-      return respond(await service.getOwnerMuseumStorage(decodeURIComponent(museumStorageMatch[1]!), auth.session));
     }
 
     const mediaStatusMatch = /^\/api\/museums\/([^/]+)\/media\/status$/.exec(path);

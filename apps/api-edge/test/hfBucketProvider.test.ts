@@ -10,7 +10,6 @@ import {
   PROJECT_STORAGE_TARGET_BYTES,
   VIDEO_CHUNK_BYTES,
   resolveEffectiveStoragePolicy,
-  type ProjectStorageSummary,
 } from "@our-museum/shared";
 import { MuseumApiService } from "../../api/src/core/service.js";
 import { CompositeMigrationObjectStore } from "../src/compositeStore.js";
@@ -689,16 +688,15 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
     const healthText = await healthRes.text();
     expect(healthText).not.toContain("HFAK_TEST");
     expect(healthText).not.toContain("hfsk_secret_never_exposed");
-    const healthJson = JSON.parse(healthText) as {
-      storageBackend: string;
-      hfBucketConfigured: boolean;
-      storageBudget: { effectiveBudgetBytes: number };
-    };
-    expect(healthJson.storageBackend).toBe("hf-bucket");
-    expect(healthJson.hfBucketConfigured).toBe(true);
-    expect(healthJson.storageBudget.effectiveBudgetBytes).toBe(
-      HF_BUCKET_FREE_ALLOWANCE_BYTES - ALIIIS_OTHER_PRIVATE_BYTES - HF_BUCKET_DEFAULT_SAFETY_HEADROOM_BYTES,
-    );
+    // Public /health must NEVER expose total budget, available space, or storage backend name
+    expect(healthText).not.toContain("hf-bucket");
+    expect(healthText).not.toContain("storageBudget");
+    expect(healthText).not.toContain("effectiveBudgetBytes");
+    expect(healthText).not.toContain("storageBackend");
+    expect(healthText).not.toContain("hfBucketConfigured");
+    const healthJson = JSON.parse(healthText) as { ok: boolean; service: string };
+    expect(healthJson.ok).toBe(true);
+    expect(healthJson.service).toBe("museum-api-edge");
 
     const legacyCreate = await req(
       "/api/museums",
@@ -865,9 +863,11 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
     expect(outageDl.status).toBe(503);
     expect((await outageDl.json() as { code: string }).code).toBe("STORAGE_PROVIDER_UNAVAILABLE");
 
-    const beforeOutageSummary = (await (await req("/api/storage/summary", { headers: user.headers() })).json()) as {
-      storage: ProjectStorageSummary;
-    };
+    // Removed storage summary route returns 404; verify reservation rollback directly in D1
+    expect((await req("/api/storage/summary", { headers: user.headers() })).status).toBe(404);
+    const countPending = () =>
+      (raw.prepare("SELECT COALESCE(SUM(size_bytes), 0) AS s FROM media_objects WHERE status IN ('pending','uploading')").get() as { s: number }).s;
+    const beforeOutagePending = countPending();
     const outageUpReq = await req(`/api/museums/${newId}/media/upload-url`, {
       method: "POST",
       headers: user.headers({ "Content-Type": "application/json" }),
@@ -885,16 +885,14 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
       body: legacyPhoto,
     });
     expect(outagePut.status).toBe(503);
-    await req(`/api/museums/${newId}/media/upload/${outageUp.uploadId}`, {
+    const cancelOutageRes = await req(`/api/museums/${newId}/media/upload/${outageUp.uploadId}`, {
       method: "DELETE",
       headers: user.headers(),
     });
-    const afterOutageSummary = (await (await req("/api/storage/summary", { headers: user.headers() })).json()) as {
-      storage: ProjectStorageSummary;
-    };
-    expect(afterOutageSummary.storage.projectPendingBytes).toBe(
-      beforeOutageSummary.storage.projectPendingBytes,
-    );
+    const cancelOutageText = await cancelOutageRes.text();
+    expect(cancelOutageText).not.toContain("effectiveBudgetBytes");
+    expect(cancelOutageText).not.toContain("hf-bucket");
+    expect(countPending()).toBe(beforeOutagePending);
 
     mockS3.setOutage(false);
 
@@ -909,11 +907,12 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
     });
     expect(revokedDl.status).toBe(404);
 
-    const rollbackHealth = await (
+    const rollbackHealthText = await (
       await req("/health", undefined, { STORAGE_PROVIDER: "kv" })
-    ).json() as { storageBackend: string; storageBudget: { effectiveBudgetBytes: number } };
-    expect(rollbackHealth.storageBackend).toBe("kv");
-    expect(rollbackHealth.storageBudget.effectiveBudgetBytes).toBe(950_000_000);
+    ).text();
+    expect(JSON.parse(rollbackHealthText).ok).toBe(true);
+    expect(rollbackHealthText).not.toContain("storageBudget");
+    expect(rollbackHealthText).not.toContain("storageBackend");
 
     const delRes = await req(`/api/museums/${newId}`, {
       method: "DELETE",

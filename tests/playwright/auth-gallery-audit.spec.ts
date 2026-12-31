@@ -480,16 +480,6 @@ async function setupMockApi(page: Page, initial: MockApiState) {
     });
   });
 
-  await page.route(/\/api\/storage\/summary(\?.*)?$/, async (r) => {
-    await json(r, {
-      ok: true,
-      backend: "hf-bucket",
-      usedBytes: 12_400_000,
-      budgetBytes: 94_700_000_000,
-      museumCount: ownedMuseums.length,
-    });
-  });
-
   await page.route(/\/api\/account\/profile(\?.*)?$/, async (r) => {
     const body = (r.request().postDataJSON() ?? {}) as { name?: string };
     const name = String(body.name ?? "").trim();

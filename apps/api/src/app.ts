@@ -195,13 +195,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     aiModel: aiProvider.model,
   }));
 
-  app.get("/api/storage/summary", async (req, reply) => {
-    const session = await requireSession(req);
-    if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
-    const res = await service.getUserStorageSummary(session, req.ip || "local");
-    return reply.code(res.status).send(res.body);
-  });
-
   app.post("/api/ai/recommend", { bodyLimit: MAX_AI_JSON_BYTES }, async (req, reply) => {
     const session = await requireSession(req);
     if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });

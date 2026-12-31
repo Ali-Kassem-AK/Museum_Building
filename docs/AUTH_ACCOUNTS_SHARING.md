@@ -120,9 +120,9 @@ Every read, write, media, AI, voice, guestbook, and realtime route checks access
 - **Invitations (`/invite#<token>`):** 32 random bytes, stored only as SHA-256 hash, shown once at creation, single-use, 7-day expiry. Token stays in the URL fragment (`#`) and in `sessionStorage` during sign-in so it never enters server logs. Never auto-accepted on page load; the user must tap `"Accept invitation"`.
 - **View-only share links (`/visit#<token>`):** 32 random bytes, stored only as SHA-256 hash, shown once at creation. No sign-in required, no passcodes. Expiry options: `1d`, `7d` (default), `30d`, `never`. Maximum **5 active links** per museum (`409 MAX_SHARE_LINKS_REACHED`).
 - **Immediate revocation:** Revoking a share link or removing a viewer takes effect on the next HTTP request (`404`) and invokes `our-museum-realtime` via `REALTIME_SERVICE` to close matching active WebSockets immediately (`4003 share_revoked` / `viewer_revoked`).
-- **Authenticated-only utility endpoints:**
+- **Authenticated-only utility endpoints & hidden storage capacity:**
   - `POST /api/ai/recommend` requires a signed-in session (`401` when signed out; never sends photos).
-  - `GET /api/storage/summary` requires a signed-in session and reports strictly that user's own usage and museum count.
+  - Storage limits remain enforced atomically on the server in D1, but total budget, available space, and storage backend details are never exposed in UI screens or user-facing API responses/errors (`/api/storage/summary` and `/api/museums/:id/storage` removed -> `404`). Space rejection returns only `"This file couldn't be uploaded. Storage is full."` / `"تعذّر رفع هذا الملف. مساحة التخزين ممتلئة."`.
 
 ---
 

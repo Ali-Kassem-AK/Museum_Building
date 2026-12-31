@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Share2 } from "lucide-react";
-import { formatStorageSize, type Locale, type MuseumLayout, type ProjectStorageSummary } from "@our-museum/shared";
+import { Check, CircleAlert, Share2 } from "lucide-react";
+import { formatUploadMb, type Locale, type MuseumLayout } from "@our-museum/shared";
 import {
   Button,
   Card,
@@ -12,12 +12,15 @@ import {
   formatNumber,
   formatPlural,
   t,
+  type MessageKey,
 } from "@our-museum/ui";
-import type { RemotePublishRecord } from "../../lib/museumApiClient.js";
+import type {
+  PublishUploadItemState,
+  RemotePublishRecord,
+} from "../../lib/museumApiClient.js";
 import type { CreatorDraft } from "../creatorDraft.js";
 import { getThemePackById } from "../themeCatalog.js";
 import { PhotoAiPrivacySection } from "./PhotoAiPrivacySection.js";
-import { PrivateStoragePanel } from "./PrivateStoragePanel.js";
 
 export type PublishPhaseState =
   | { status: "idle" }
@@ -26,8 +29,7 @@ export type PublishPhaseState =
       status: "publishing";
       done: number;
       total: number;
-      bytesUploaded?: number;
-      totalBytes?: number;
+      items?: readonly PublishUploadItemState[];
     }
   | {
       status: "error";
@@ -40,7 +42,7 @@ export type PublishPhaseState =
         | "share.errQuotaExceeded"
         | "share.errCancelled"
         | "share.errNoApi";
-      storageExhausted?: ProjectStorageSummary;
+      items?: readonly PublishUploadItemState[];
     }
   | { status: "deleted" };
 
@@ -56,9 +58,6 @@ export interface StepShareProps {
   remotePublish?: RemotePublishRecord | null;
   publishState?: PublishPhaseState;
   publishCount?: number;
-  storageSummary?: ProjectStorageSummary | null;
-  storageLoading?: boolean;
-  onRefreshStorage?: () => void;
   onPublishSave?: () => void;
   onCancelPublish?: () => void;
   onOpenShareDialog?: () => void;
@@ -70,8 +69,119 @@ export interface StepShareProps {
 
 export type StepPreviewProps = StepShareProps;
 
+function uploadItemErrorKey(errorCode?: string): MessageKey {
+  if (errorCode === "PROJECT_STORAGE_EXHAUSTED" || errorCode === "MUSEUM_QUOTA_EXCEEDED") {
+    return "share.errQuotaExceeded";
+  }
+  if (errorCode === "FILE_TOO_LARGE") {
+    return "share.errFileTooLarge";
+  }
+  if (errorCode === "CANCELLED") {
+    return "share.errCancelled";
+  }
+  return "share.errGeneric";
+}
+
+export function PublishUploadProgressList({
+  locale,
+  items,
+  onRetry,
+}: {
+  locale: Locale;
+  items: readonly PublishUploadItemState[];
+  onRetry?: () => void;
+}) {
+  if (items.length === 0) return null;
+
+  return (
+    <div
+      className="om-upload-list"
+      data-testid="publish-upload-list"
+      role="status"
+      aria-live="polite"
+    >
+      {items.map((item) => {
+        const sentLabel = formatUploadMb(item.bytesSent, item.totalBytes);
+        const totalLabel = formatUploadMb(item.totalBytes, item.totalBytes);
+        const ofLabel = t(locale, "share.uploadOf");
+        const pctText = `${item.percent}%`;
+
+        const statusLabel =
+          item.status === "done"
+            ? t(locale, "share.uploadStatusDone")
+            : item.status === "processing"
+              ? t(locale, "share.uploadStatusProcessing")
+              : item.status === "failed"
+                ? t(locale, "share.uploadStatusFailed")
+                : t(locale, "share.uploadStatusUploading");
+
+        return (
+          <div
+            key={item.mediaId}
+            className="om-upload-item"
+            data-status={item.status}
+            data-testid={`upload-item-${item.mediaId}`}
+          >
+            <div className="om-upload-item-head">
+              <span className="om-upload-item-name" dir="auto" title={item.fileName}>
+                {item.fileName}
+              </span>
+              <span
+                className={`om-upload-item-status om-upload-item-status--${item.status}`}
+                data-testid={`upload-item-status-${item.mediaId}`}
+              >
+                {item.status === "done" && (
+                  <Check size={16} strokeWidth={1.5} aria-hidden="true" />
+                )}
+                {item.status === "failed" && (
+                  <CircleAlert size={16} strokeWidth={1.5} aria-hidden="true" />
+                )}
+                <span>{statusLabel}</span>
+              </span>
+            </div>
+
+            <ProgressBar
+              value={item.status === "processing" ? undefined : item.percent}
+              label={`${item.fileName}: ${statusLabel} ${pctText}`}
+            />
+
+            <div className="om-upload-item-meta om-small om-tabular">
+              <span className="om-upload-item-bytes" data-testid={`upload-item-bytes-${item.mediaId}`}>
+                <bdi dir="ltr">{sentLabel}</bdi> {ofLabel} <bdi dir="ltr">{totalLabel}</bdi>
+              </span>
+              <span dir="ltr" data-testid={`upload-item-pct-${item.mediaId}`}>{pctText}</span>
+            </div>
+
+            {item.status === "failed" && (
+              <div className="om-upload-item-error-row" role="alert">
+                <p
+                  className="om-small om-upload-item-error-text"
+                  data-testid={`upload-item-error-${item.mediaId}`}
+                >
+                  {t(locale, uploadItemErrorKey(item.errorCode))}
+                </p>
+                {onRetry && (
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    data-testid={`retry-upload-item-${item.mediaId}`}
+                    onClick={onRetry}
+                  >
+                    {t(locale, "share.uploadRetryItem")}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /**
  * Step 7: Save & Share (No passcodes; uses account-owned museum persistence + Section 8.4 Share dialog).
+ * Zero storage capacity, budget, available space, or backend details are exposed anywhere.
  */
 export function StepShare({
   locale,
@@ -85,9 +195,6 @@ export function StepShare({
   remotePublish = null,
   publishState = { status: "idle" },
   publishCount = 0,
-  storageSummary = null,
-  storageLoading = false,
-  onRefreshStorage,
   onPublishSave,
   onCancelPublish,
   onOpenShareDialog,
@@ -148,32 +255,13 @@ export function StepShare({
     }),
   ].join(" · ");
 
-  const progressPct =
-    publishState.status === "publishing" && publishState.total > 0
-      ? Math.round((publishState.done / publishState.total) * 100)
-      : undefined;
+  const uploadItems: readonly PublishUploadItemState[] =
+    publishState.status === "publishing" || publishState.status === "error"
+      ? (publishState.items ?? [])
+      : [];
+  const hasFailedUploadItem = uploadItems.some((item) => item.status === "failed");
 
-  const progressStageText =
-    publishState.status === "waking"
-      ? t(locale, "share.waking")
-      : publishState.status === "publishing"
-        ? typeof publishState.totalBytes === "number" && publishState.totalBytes > 0
-          ? t(locale, "share.publishingBytes", {
-              done: formatNumber(locale, publishState.done),
-              total: formatNumber(locale, publishState.total),
-              uploaded: formatStorageSize(publishState.bytesUploaded ?? 0),
-              planned: formatStorageSize(publishState.totalBytes),
-            })
-          : t(locale, "share.publishing", {
-              done: formatNumber(locale, publishState.done),
-              total: formatNumber(locale, publishState.total),
-            })
-        : null;
-
-  const activeStorageSummary =
-    (publishState.status === "error" && publishState.storageExhausted) || storageSummary;
-  const isStorageExhaustedError =
-    publishState.status === "error" && publishState.messageKey === "share.errQuotaExceeded";
+  const wakingText = publishState.status === "waking" ? t(locale, "share.waking") : null;
 
   return (
     <div className="om-share-step" data-testid="step-preview">
@@ -225,17 +313,6 @@ export function StepShare({
         </div>
       </Card>
 
-      {/* 1.5 Per-User Private Storage Summary */}
-      {apiAvailable && (
-        <PrivateStoragePanel
-          locale={locale}
-          summary={activeStorageSummary}
-          loading={storageLoading}
-          exhausted={isStorageExhaustedError}
-          onRefresh={onRefreshStorage}
-        />
-      )}
-
       {/* 2. Save & Share Card */}
       {onPublishSave && (
         <Card className="om-share-card" testId="share-publish-card">
@@ -279,20 +356,29 @@ export function StepShare({
                   )}
                 </div>
 
-                {isBusy && progressStageText && (
+                {wakingText && (
                   <div className="om-share-progress-block" role="status" aria-live="polite">
-                    <ProgressBar value={progressPct} label={progressStageText} />
-                    <p className="om-small om-tabular om-share-muted">{progressStageText}</p>
-                    {publishSlow && (
-                      <p className="om-small om-share-muted" data-testid="share-slow-notice">
-                        {t(locale, "status.takingLonger")}
-                      </p>
-                    )}
+                    <ProgressBar label={wakingText} />
+                    <p className="om-small om-share-muted">{wakingText}</p>
                   </div>
+                )}
+
+                {uploadItems.length > 0 && (
+                  <PublishUploadProgressList
+                    locale={locale}
+                    items={uploadItems}
+                    onRetry={onPublishSave}
+                  />
+                )}
+
+                {isBusy && publishSlow && (
+                  <p className="om-small om-share-muted" data-testid="share-slow-notice">
+                    {t(locale, "status.takingLonger")}
+                  </p>
                 )}
               </div>
 
-              {publishState.status === "error" && (
+              {publishState.status === "error" && !hasFailedUploadItem && (
                 <InlineAlert
                   tone="danger"
                   testId="share-error-banner"
@@ -300,13 +386,7 @@ export function StepShare({
                   actionTestId="share-retry-btn"
                   onAction={onPublishSave}
                 >
-                  {isStorageExhaustedError && activeStorageSummary
-                    ? t(locale, "share.storageFullBody", {
-                        used: formatStorageSize(activeStorageSummary.projectUsedBytes),
-                        budget: formatStorageSize(activeStorageSummary.effectiveBudgetBytes),
-                        available: formatStorageSize(activeStorageSummary.projectRemainingBytes),
-                      })
-                    : t(locale, publishState.messageKey)}
+                  {t(locale, publishState.messageKey)}
                 </InlineAlert>
               )}
 
@@ -316,7 +396,7 @@ export function StepShare({
                 </InlineAlert>
               )}
 
-              {isSavedRemotely && remotePublish && (
+              {isSavedRemotely && remotePublish && !isBusy && publishState.status !== "error" && (
                 <div
                   className="om-share-active om-share-divider om-share-reveal"
                   data-testid="share-active-panel"

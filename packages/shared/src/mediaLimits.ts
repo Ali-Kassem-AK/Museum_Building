@@ -294,6 +294,19 @@ export function formatMiB(bytes: number): string {
 }
 
 /**
+ * Formats transferred or total upload bytes in decimal MB for per-file upload progress
+ * (e.g., `12.4 MB` of `38.0 MB`). Uses 2 decimal places only when the file itself is
+ * smaller than `0.1 MB` so small photos do not display ambiguously as `0.0 MB of 0.0 MB`.
+ */
+export function formatUploadMb(bytes: number, totalBytes?: number): string {
+  const safe = Math.max(0, Number.isFinite(bytes) ? bytes : 0);
+  const mb = safe / MB_DECIMAL;
+  const ref = totalBytes !== undefined && Number.isFinite(totalBytes) ? totalBytes : safe;
+  const decimals = ref > 0 && ref < 100_000 ? 2 : 1;
+  return `${mb.toFixed(decimals)} MB`;
+}
+
+/**
  * Formats byte counts in clean SI units (`B`, `KB`, `MB`, `GB`) so `9,500,000,000` bytes
  * renders accurately as `9.5 GB` and `950,000,000` bytes renders as `950 MB`.
  */

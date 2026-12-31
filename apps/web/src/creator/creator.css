@@ -2283,58 +2283,93 @@ html[data-low-end="true"] .om-step-stage[data-dir="back"] {
   gap: var(--om-sp-3);
 }
 
-/* Live Shared Private Storage Panel (D32 Quiet Private Gallery) */
-.om-storage-card {
+/* Per-file Real-Byte Upload Progress (shown strictly during upload / failed retry) */
+.om-upload-list {
+  width: 100%;
   display: flex;
   flex-direction: column;
-  gap: var(--om-sp-4);
+  gap: 12px;
 }
 
-.om-storage-head {
+.om-upload-item {
+  width: 100%;
+  min-width: 0;
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--om-line);
+  border-radius: var(--om-r-control);
+  background: var(--om-paper);
+}
+
+.om-upload-item[data-status="failed"] {
+  border-color: var(--om-danger);
+}
+
+.om-upload-item-head {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--om-sp-3);
+  gap: 8px;
+  min-width: 0;
 }
 
-.om-storage-head-copy {
-  display: flex;
-  flex-direction: column;
-  gap: var(--om-sp-1);
-}
-
-.om-storage-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--om-sp-3);
-}
-
-.om-storage-metrics {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--om-sp-2);
-}
-
-.om-storage-metric-used {
-  color: var(--om-ink);
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.om-storage-metric-avail {
-  color: var(--om-ink-2);
+.om-upload-item-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.9375rem;
   font-weight: 500;
+  color: var(--om-ink);
 }
 
-.om-storage-meta {
+[dir="rtl"] .om-upload-item-name {
+  text-align: right;
+}
+
+.om-upload-item-status {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--om-ink-2);
+}
+
+.om-upload-item-status--done {
+  color: var(--om-success);
+}
+
+.om-upload-item-status--failed {
+  color: var(--om-danger);
+}
+
+.om-upload-item-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--om-sp-2);
+  gap: 8px;
+  color: var(--om-ink-2);
+}
+
+.om-upload-item-error-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block-start: 4px;
+}
+
+.om-upload-item-error-text {
+  flex: 1 1 180px;
+  margin: 0;
+  color: var(--om-danger);
 }
 
 .om-share-progress-block {

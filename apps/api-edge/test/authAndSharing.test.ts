@@ -529,7 +529,6 @@ describe("Section 11 — Better Auth OAuth, Account Linking, Isolation, Invitati
       ["PUT", `/api/museums/${museumId}`, EMPTY_MUSEUM],
       ["PATCH", `/api/museums/${museumId}`, { name: "Hacked" }],
       ["DELETE", `/api/museums/${museumId}`],
-      ["GET", `/api/museums/${museumId}/storage`],
       ["GET", `/api/museums/${museumId}/media/status`],
       ["POST", `/api/museums/${museumId}/media/upload-url`, { mediaId: "m2", variant: "thumb", mimeType: "image/jpeg", sizeBytes: 128 }],
       ["POST", `/api/museums/${museumId}/media/m_iso/finalize`, { uploadIds: [upData.uploadId] }],
@@ -565,12 +564,13 @@ describe("Section 11 — Better Auth OAuth, Account Linking, Isolation, Invitati
       expect(res.status, `User B ${method} ${path} must return 404`).toBe(404);
     }
 
-    // User B's storage summary shows ONLY User B's own data (0 bytes, 0 museums)
-    const sumB = (await (
-      await worker.fetch(new Request(`${BASE}/api/storage/summary`, { headers: userB.headers() }), env)
-    ).json()) as { storage: { projectUsedBytes: number; museumCount: number } };
-    expect(sumB.storage.projectUsedBytes).toBe(0);
-    expect(sumB.storage.museumCount).toBe(0);
+    // Removed storage capacity routes MUST return 404 even for signed-in users
+    expect(
+      (await worker.fetch(new Request(`${BASE}/api/storage/summary`, { headers: userB.headers() }), env)).status,
+    ).toBe(404);
+    expect(
+      (await worker.fetch(new Request(`${BASE}/api/museums/${museumId}/storage`, { headers: userA.headers() }), env)).status,
+    ).toBe(404);
 
     // ── Legacy ownerToken & removed passcode routes MUST fail! ──
     const legacyOwnerRes = await worker.fetch(
@@ -1096,7 +1096,6 @@ describe("Section 11 — Better Auth OAuth, Account Linking, Isolation, Invitati
       ["PUT", `/api/museums/${museumId}`, { ...EMPTY_MUSEUM, ownerToken: fakeOwnerToken }],
       ["PATCH", `/api/museums/${museumId}`, { name: "Legacy Rename", ownerToken: fakeOwnerToken }],
       ["DELETE", `/api/museums/${museumId}`],
-      ["GET", `/api/museums/${museumId}/storage`],
       ["GET", `/api/museums/${museumId}/media/status`],
       ["POST", `/api/museums/${museumId}/media/upload-url`, { mediaId: "m_new", variant: "thumb", mimeType: "image/jpeg", sizeBytes: 64, ownerToken: fakeOwnerToken }],
       ["DELETE", `/api/museums/${museumId}/media/upload/${up.uploadId}`],
@@ -1117,7 +1116,6 @@ describe("Section 11 — Better Auth OAuth, Account Linking, Isolation, Invitati
       ["DELETE", `/api/museums/${museumId}/guestbook/${gb.entry.id}`],
       ["PUT", `/api/museums/${museumId}/settings`, { allowGuestbook: false, ownerToken: fakeOwnerToken }],
       ["POST", "/api/ai/recommend", { prompt: "Birthday gallery", language: "en", ownerToken: fakeOwnerToken }],
-      ["GET", "/api/storage/summary"],
       ["PATCH", "/api/account/profile", { name: "Hijack", ownerToken: fakeOwnerToken }],
       ["GET", "/api/account/sessions"],
       ["DELETE", "/api/account/sessions/sess_1"],

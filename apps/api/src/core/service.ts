@@ -616,50 +616,8 @@ export class MuseumApiService {
   }
 
   /**
-   * GET /api/storage/summary — Authenticated user's own storage summary (never exposes other users' data).
-   */
-  public async getUserStorageSummary(
-    session: AuthSessionContext,
-    clientIp: string,
-  ): Promise<ServiceResponse> {
-    const rl = await this.repo.consumeRateLimit(
-      `storage_summary:${session.userId}:${clientIp}`,
-      180,
-      5 * 60 * 1000,
-      this.nowFn(),
-    );
-    if (!rl.allowed) {
-      return {
-        status: 429,
-        headers: { "Retry-After": String(rl.retryAfterSec) },
-        body: { ok: false, code: "RATE_LIMITED", message: "Too many storage summary requests." },
-      };
-    }
-    const summary = await this.buildUserStorageSummary(session.userId);
-    return {
-      status: 200,
-      body: { ok: true, storage: summary },
-    };
-  }
-
-  /**
-   * GET /api/museums/:museumId/storage — Owner-authenticated per-user + per-museum storage summary.
-   */
-  public async getOwnerMuseumStorage(
-    museumId: string,
-    session: AuthSessionContext,
-  ): Promise<ServiceResponse> {
-    const auth = await this.verifyMuseumOwner(museumId, session.userId);
-    if (!auth.ok) return auth.response;
-    const summary = await this.buildUserStorageSummary(session.userId, museumId);
-    return {
-      status: 200,
-      body: { ok: true, museumId, storage: summary },
-    };
-  }
-
-  /**
    * GET /api/museums/:museumId/media/status — Owner-authenticated resumable upload status map.
+   * Deliberately omits storage capacity, budget, and backend details.
    */
   public async getOwnerMuseumMediaStatus(
     museumId: string,
@@ -671,14 +629,12 @@ export class MuseumApiService {
     const nowMs = this.nowFn();
     const records = await this.repo.listMediaObjectsForMuseum(museumId);
     const active = records.filter((r) => r.status === "ready" || r.expiresAtMs > nowMs);
-    const summary = await this.buildUserStorageSummary(session.userId, museumId);
 
     return {
       status: 200,
       body: {
         ok: true,
         museumId,
-        storage: summary,
         items: active.map((r) => ({
           uploadId: r.uploadId,
           mediaId: r.mediaId,
@@ -689,7 +645,6 @@ export class MuseumApiService {
           totalChunks: r.totalChunks ?? 1,
           totalSizeBytes: r.totalSizeBytes ?? r.sizeBytes,
           sha256: r.sha256 ?? null,
-          r2Multipart: Boolean(r.r2UploadId),
         })),
       },
     };
@@ -721,14 +676,12 @@ export class MuseumApiService {
       await this.drainObjectKeys(res.enqueuedKeys);
     }
 
-    const summary = await this.buildUserStorageSummary(session.userId, museumId);
     return {
       status: 200,
       body: {
         ok: true,
         cancelled: res.cancelled,
         uploadId,
-        storage: summary,
       },
     };
   }
@@ -1717,7 +1670,6 @@ export class MuseumApiService {
           maxBytes,
           chunkIndex,
           totalChunks,
-          r2Multipart: Boolean(existingPending.r2UploadId),
         },
       };
     }
@@ -1763,7 +1715,7 @@ export class MuseumApiService {
             body: {
               ok: false,
               code: "STORAGE_PROVIDER_UNAVAILABLE",
-              message: "Private media storage is temporarily unreachable. Please try again shortly.",
+              message: "Upload is temporarily unavailable. Try again shortly.",
             },
           };
         }
@@ -1821,15 +1773,12 @@ export class MuseumApiService {
           await this.objects.abortMultipartUpload(objectKey.split("#part_")[0]!, r2UploadId).catch(() => {});
         }
       }
-      const summary = await this.buildProjectStorageSummary(museumId);
       return {
         status: 413,
         body: {
           ok: false,
           code: "PROJECT_STORAGE_EXHAUSTED",
-          message:
-            "The shared private storage budget is full. Delete unused media or an old museum to free space.",
-          storage: summary,
+          message: "This file couldn't be uploaded. Storage is full.",
         },
       };
     }
@@ -1855,7 +1804,6 @@ export class MuseumApiService {
         maxBytes,
         chunkIndex,
         totalChunks,
-        r2Multipart: Boolean(r2UploadId),
       },
     };
   }
@@ -2326,7 +2274,7 @@ export class MuseumApiService {
           body: {
             ok: false,
             code: "STORAGE_PROVIDER_UNAVAILABLE",
-            message: "Private storage provider is temporarily unavailable. Please retry.",
+            message: "Upload is temporarily unavailable. Try again shortly.",
           },
         };
       }
@@ -2414,13 +2362,11 @@ export class MuseumApiService {
         await this.drainObjectKeys(enqueuedKeys);
       }
 
-      const storage = await this.buildProjectStorageSummary(museumId);
       return {
         status: 200,
         body: {
           ok: true,
           mediaId,
-          storage,
           variants: finalized.map((f) => ({
             variant: f.variant,
             chunkIndex: f.chunkIndex ?? 0,
@@ -2449,7 +2395,7 @@ export class MuseumApiService {
           body: {
             ok: false,
             code: "STORAGE_PROVIDER_UNAVAILABLE",
-            message: "Private storage provider is temporarily unavailable. Please retry.",
+            message: "Upload is temporarily unavailable. Try again shortly.",
           },
         };
       }
@@ -2498,13 +2444,11 @@ export class MuseumApiService {
       await this.drainObjectKeys(enqueuedKeys);
     }
 
-    const storage = await this.buildUserStorageSummary(session.userId, museumId);
     return {
       status: 200,
       body: {
         ok: true,
         mediaId,
-        storage,
         variants: finalized.map((f) => ({
           variant: f.variant,
           chunkIndex: f.chunkIndex ?? 0,

@@ -666,6 +666,11 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
   - Hugging Face overrides `/robots.txt` on `*.static.hf.space` (`Allow: /`), though the redirect `index.html` carries `<meta name="robots" content="noindex, nofollow" />`.
 - **Next:** Supervisor physical-phone verification and PR review (branch `feat/auth-accounts-sharing` pushed without merging to `main`).
 
+### Session report — 2026-12-31 (Hide Storage Capacity & Per-File Real-Byte Upload Progress)
+- **Done:** Removed `PrivateStoragePanel`, all storage capacity/budget/available/backend UI strings (EN & AR), `/api/storage/summary`, `/api/museums/:id/storage`, and all storage budget/backend fields from `/health` and media upload/status/cancel/finalize/413 responses while keeping atomic server-side storage enforcement intact. Added per-file real-byte upload progress (`XMLHttpRequest` `xhr.upload.onprogress`) shown strictly during upload / failed retry with filename, progress bar, percentage, MB transferred (`X.X MB of Y.Y MB`), clear `Uploading`/`Processing`/`Done`/`Failed` states, exact storage-full error message in EN & AR, and `Retry` button (`>= 44px` on mobile, zero sideways scroll at 320px, bidi-isolated Arabic RTL).
+- **Measured:** `build`, `validate`, `typecheck`, `411/411` Vitest, `eslint` (`0` errors), Playwright `4/4` (`320px` + `1440px`, EN + AR) & `8/8` `auth-gallery-audit` PASS; all 8 screenshots visually inspected (`320px` + desktop, EN + AR).
+
+
 
 
 

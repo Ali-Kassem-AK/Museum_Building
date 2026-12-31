@@ -911,9 +911,6 @@ export function CreatorWizard({ editMuseumId = null }: CreatorWizardProps) {
                   remotePublish={publish.remotePublish}
                   publishState={publish.publishState}
                   publishCount={publish.publishCount}
-                  storageSummary={publish.storageSummary}
-                  storageLoading={publish.storageLoading}
-                  onRefreshStorage={() => void publish.refreshStorageSummary()}
                   onPublishSave={() => void publish.handlePublishSave()}
                   onCancelPublish={publish.handleCancelPublish}
                   onOpenShareDialog={activeMuseumId ? () => setShareDialogOpen(true) : undefined}

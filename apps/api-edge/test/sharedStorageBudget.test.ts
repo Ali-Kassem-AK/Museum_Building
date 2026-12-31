@@ -9,7 +9,6 @@ import {
   R2_MAX_SAFE_TARGET_BYTES,
   VIDEO_CHUNK_BYTES,
   resolveEffectiveStoragePolicy,
-  type ProjectStorageSummary,
 } from "@our-museum/shared";
 import { MuseumApiService } from "../../api/src/core/service.js";
 import { D1MuseumRepository } from "../src/d1Repo.js";
@@ -450,11 +449,7 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
     const multiGb = await requestImageSlot("m_3gb", 8 * MB);
     expect(multiGb.status).toBe(201);
 
-    const summaryBefore = (
-      (await svc.getOwnerMuseumStorage(museumId, owner)).body as {
-        storage: ProjectStorageSummary;
-      }
-    ).storage;
+    const summaryBefore = await svc.buildProjectStorageSummary(museumId);
     const filler = R2_MAX_SAFE_TARGET_BYTES - summaryBefore.projectUsedBytes - 10 * MB;
     await seedReady("s_fill_95", filler);
 
@@ -462,13 +457,17 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
     expect(exactFit.status).toBe(201);
 
     // Scenario 5: Shared budget exhausted (only 2 MB left, requesting 5 MB) -> 413 PROJECT_STORAGE_EXHAUSTED
+    // Error response MUST NOT expose budget, available space, or backend name!
     const exhausted = await requestImageSlot("m_over_95", 5 * MB);
     expect(exhausted.status).toBe(413);
-    const exBody = exhausted.body as { code: string; storage: ProjectStorageSummary };
+    const exBody = exhausted.body as { code: string; message: string; storage?: unknown };
     expect(exBody.code).toBe("PROJECT_STORAGE_EXHAUSTED");
-    expect(exBody.storage.effectiveBudgetBytes).toBe(9_500_000_000);
-    expect(exBody.storage.projectRemainingBytes).toBe(2 * MB);
-    expect(exBody.storage.projectUsedBytes).toBe(9_498_000_000);
+    expect(exBody.message).toBe("This file couldn't be uploaded. Storage is full.");
+    expect(exBody.storage).toBeUndefined();
+    const internalAfter = await svc.buildProjectStorageSummary(museumId);
+    expect(internalAfter.effectiveBudgetBytes).toBe(9_500_000_000);
+    expect(internalAfter.projectRemainingBytes).toBe(2 * MB);
+    expect(internalAfter.projectUsedBytes).toBe(9_498_000_000);
 
     // User media is NEVER auto-deleted when budget is exhausted
     const remainingObjects = await repo.listMediaObjectsForMuseum(museumId);
@@ -518,9 +517,7 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
     const statuses = [res1.status, res2.status].sort((a, b) => a - b);
     expect(statuses).toEqual([201, 413]);
 
-    const summary = (
-      (await svc.getUserStorageSummary(owner, "127.0.0.1")).body as { storage: ProjectStorageSummary }
-    ).storage;
+    const summary = await svc.buildProjectStorageSummary();
     expect(summary.projectUsedBytes).toBe(10 * MB);
     expect(summary.projectRemainingBytes).toBe(5 * MB);
     expect(summary.projectUsedBytes).toBeLessThanOrEqual(summary.effectiveBudgetBytes);
@@ -598,9 +595,14 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
 
     const statusRes = await svc.getOwnerMuseumMediaStatus(museumId, owner);
     expect(statusRes.status).toBe(200);
-    const items = (statusRes.body as { items: Array<{ chunkIndex: number; status: string; uploadId: string; r2Multipart: boolean }> }).items;
+    const statusBody = statusRes.body as {
+      items: Array<{ chunkIndex: number; status: string; uploadId: string }>;
+      storage?: unknown;
+    };
+    expect(statusBody.storage).toBeUndefined();
+    expect(JSON.stringify(statusBody)).not.toContain("r2Multipart");
+    const items = statusBody.items;
     expect(items.filter((i) => i.status === "uploaded").map((i) => i.chunkIndex).sort()).toEqual([0, 1]);
-    expect(items.every((i) => i.r2Multipart)).toBe(true);
 
     const dupP0 = await svc.requestUploadUrl(
       museumId,
@@ -660,16 +662,13 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
       uploadIds: [p0Meta.uploadId, p1Meta.uploadId, p2Meta.uploadId, posterMeta.uploadId],
     });
     expect(finRes.status).toBe(200);
+    expect((finRes.body as { storage?: unknown }).storage).toBeUndefined();
 
     const readyRecs = await repo.listMediaObjectsForMuseum(museumId);
     const readyVid = readyRecs.find((r) => r.mediaId === "m_r2_vid" && r.variant === "video")!;
     expect(readyVid.sizeBytes).toBe(totalVideoSize);
     expect(r2Map.get(readyVid.objectKey)?.bytes.byteLength).toBe(totalVideoSize);
-    const postFinSummary = (
-      (await svc.getOwnerMuseumStorage(museumId, owner)).body as {
-        storage: ProjectStorageSummary;
-      }
-    ).storage;
+    const postFinSummary = await svc.buildProjectStorageSummary(museumId);
     expect(postFinSummary.projectPendingDeletionBytes).toBe(0);
     expect(postFinSummary.projectUsedBytes).toBe(totalVideoSize + posterBytes.byteLength);
 
@@ -715,11 +714,8 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
     const rollbackRes = await svc.cancelUploadReservation(museumId, badMeta.uploadId, owner);
     expect(rollbackRes.status).toBe(200);
     expect((rollbackRes.body as { cancelled: boolean }).cancelled).toBe(true);
-    const afterBadSummary = (
-      (await svc.getOwnerMuseumStorage(museumId, owner)).body as {
-        storage: ProjectStorageSummary;
-      }
-    ).storage;
+    expect((rollbackRes.body as { storage?: unknown }).storage).toBeUndefined();
+    const afterBadSummary = await svc.buildProjectStorageSummary(museumId);
     expect(afterBadSummary.projectPendingBytes).toBe(0);
     expect(afterBadSummary.projectUsedBytes).toBe(totalVideoSize + posterBytes.byteLength);
 
@@ -742,8 +738,9 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
     const cancelRes = await svc.cancelUploadReservation(museumId, cancelMeta.uploadId, owner);
     expect(cancelRes.status).toBe(200);
     expect((cancelRes.body as { cancelled: boolean }).cancelled).toBe(true);
+    expect((cancelRes.body as { storage?: unknown }).storage).toBeUndefined();
     expect(Array.from(multiparts.values()).some((m) => m.aborted)).toBe(true);
-    expect((cancelRes.body as { storage: ProjectStorageSummary }).storage.projectPendingBytes).toBe(0);
+    expect((await svc.buildProjectStorageSummary(museumId)).projectPendingBytes).toBe(0);
 
     const imgV1 = makeMinimalJpeg(64, 64);
     const imgV2 = new Uint8Array(imgV1.byteLength + 200);
@@ -759,23 +756,23 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
     };
 
     await uploadPhoto("m_photo_rep", imgV1);
-    const afterV1 = ((await svc.getOwnerMuseumStorage(museumId, owner)).body as { storage: ProjectStorageSummary }).storage;
+    const afterV1 = await svc.buildProjectStorageSummary(museumId);
     expect(afterV1.projectUsedBytes).toBe(totalVideoSize + posterBytes.byteLength + imgV1.byteLength * 2);
 
     await uploadPhoto("m_photo_rep", imgV2);
-    const afterV2 = ((await svc.getOwnerMuseumStorage(museumId, owner)).body as { storage: ProjectStorageSummary }).storage;
+    const afterV2 = await svc.buildProjectStorageSummary(museumId);
     expect(afterV2.projectUsedBytes).toBe(totalVideoSize + posterBytes.byteLength + imgV2.byteLength * 2);
 
     failDeleteKeys.add(readyVid.objectKey);
     const delFail = await svc.deleteMedia(museumId, "m_r2_vid", owner);
     expect(delFail.status).toBe(503);
-    const whilePending = ((await svc.getOwnerMuseumStorage(museumId, owner)).body as { storage: ProjectStorageSummary }).storage;
+    const whilePending = await svc.buildProjectStorageSummary(museumId);
     expect(whilePending.projectPendingDeletionBytes).toBe(totalVideoSize);
     expect(whilePending.projectUsedBytes).toBe(totalVideoSize + imgV2.byteLength * 2);
 
     failDeleteKeys.delete(readyVid.objectKey);
     await svc.drainPendingObjectDeletions();
-    const afterDrain = ((await svc.getOwnerMuseumStorage(museumId, owner)).body as { storage: ProjectStorageSummary }).storage;
+    const afterDrain = await svc.buildProjectStorageSummary(museumId);
     expect(afterDrain.projectPendingDeletionBytes).toBe(0);
     expect(afterDrain.projectUsedBytes).toBe(imgV2.byteLength * 2);
   });
@@ -801,27 +798,20 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
 
     const user = await seedBetterAuthSession(raw, env.API_SIGNING_SECRET, { userId: "usr_free_tier" });
 
+    // Public /health MUST NOT expose storage budget, available space, or backend name
     const healthRes = await worker.fetch(new Request("https://api.example/health"), env);
     expect(healthRes.status).toBe(200);
-    const health = (await healthRes.json()) as {
-      storageBackend: string;
-      storageBudget: { effectiveBudgetBytes: number; clampedByFreeTier: boolean };
-    };
-    expect(health.storageBackend).toBe("r2");
-    expect(health.storageBudget.effectiveBudgetBytes).toBe(20 * MB);
-    expect(health.storageBudget.clampedByFreeTier).toBe(true);
+    const healthText = await healthRes.text();
+    expect(JSON.parse(healthText).ok).toBe(true);
+    expect(healthText).not.toContain("storageBudget");
+    expect(healthText).not.toContain("storageBackend");
+    expect(healthText).not.toContain("effectiveBudgetBytes");
 
-    // Anonymous /api/storage/summary returns 401; signed-in user gets their own summary
-    expect((await worker.fetch(new Request("https://api.example/api/storage/summary"), env)).status).toBe(401);
-    const sumRes = await worker.fetch(
-      new Request("https://api.example/api/storage/summary", { headers: user.headers() }),
-      env,
-    );
-    expect(sumRes.status).toBe(200);
-    const sumBody = (await sumRes.json()) as { ok: boolean; storage: ProjectStorageSummary };
-    expect(sumBody.ok).toBe(true);
-    expect(sumBody.storage.effectiveBudgetBytes).toBe(20 * MB);
-    expect(sumBody.storage.projectRemainingBytes).toBe(20 * MB);
+    // Removed storage summary endpoints return 404 (both anonymous and signed-in)
+    expect((await worker.fetch(new Request("https://api.example/api/storage/summary"), env)).status).toBe(404);
+    expect(
+      (await worker.fetch(new Request("https://api.example/api/storage/summary", { headers: user.headers() }), env)).status,
+    ).toBe(404);
 
     const createRes = await worker.fetch(
       new Request("https://api.example/api/museums", {
@@ -832,6 +822,9 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
       env,
     );
     const { museumId } = (await createRes.json()) as { museumId: string };
+    expect(
+      (await worker.fetch(new Request(`https://api.example/api/museums/${museumId}/storage`, { headers: user.headers() }), env)).status,
+    ).toBe(404);
 
     const part0Res = await worker.fetch(
       new Request(`https://api.example/api/museums/${museumId}/media/upload-url`, {
@@ -850,6 +843,9 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
       env,
     );
     expect(part0Res.status).toBe(201);
+    const part0Text = await part0Res.text();
+    expect(part0Text).not.toContain("r2Multipart");
+    expect(part0Text).not.toContain("effectiveBudgetBytes");
     const part1Res = await worker.fetch(
       new Request(`https://api.example/api/museums/${museumId}/media/upload-url`, {
         method: "POST",
@@ -867,7 +863,10 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
       env,
     );
     expect(part1Res.status).toBe(413);
-    expect(((await part1Res.json()) as { code: string }).code).toBe("PROJECT_STORAGE_EXHAUSTED");
+    const part1Body = (await part1Res.json()) as { code: string; message: string; storage?: unknown };
+    expect(part1Body.code).toBe("PROJECT_STORAGE_EXHAUSTED");
+    expect(part1Body.message).toBe("This file couldn't be uploaded. Storage is full.");
+    expect(part1Body.storage).toBeUndefined();
 
     const svc = new MuseumApiService({
       repo: new D1MuseumRepository(db),
