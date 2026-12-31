@@ -150,7 +150,8 @@ export function AppHeader({
               <button
                 type="button"
                 className="gal-lang-btn gal-lang-btn--desktop-only"
-                aria-label={t(locale, "shell.language")}
+                lang={locale === "en" ? "ar" : "en"}
+                title={t(locale, "shell.language")}
                 data-testid="header-lang-toggle"
                 onClick={onToggleLocale}
               >
@@ -191,7 +192,8 @@ export function AppHeader({
               <button
                 type="button"
                 className="gal-lang-btn"
-                aria-label={t(locale, "shell.language")}
+                lang={locale === "en" ? "ar" : "en"}
+                title={t(locale, "shell.language")}
                 data-testid="header-lang-toggle"
                 onClick={onToggleLocale}
               >
