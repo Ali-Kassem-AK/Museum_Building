@@ -5,14 +5,98 @@ import type { MediaVariantName, Museum, StorageBackendKind } from "@our-museum/s
  * resumable multipart/chunked media, reconciliation, and rate-limiting ports.
  */
 
+export interface AuthenticatedUser {
+  id: string;
+  name: string;
+  email: string;
+  image: string | null;
+  emailVerified: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuthSessionContext {
+  sessionId: string;
+  userId: string;
+  createdAtMs: number;
+  expiresAtMs: number;
+  user: AuthenticatedUser;
+}
+
+export interface UserSessionRecord {
+  id: string;
+  userId: string;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+}
+
+export interface UserAccountLinkRecord {
+  id: string;
+  providerId: string;
+  accountId: string;
+  userId: string;
+  createdAt: string;
+}
+
 export interface MuseumRecord {
   id: string;
-  ownerTokenHash: string;
+  ownerId: string;
+  title: string;
+  coverMediaKey: string | null;
   document: Museum;
   revision: number;
   createdAt: string;
   updatedAt: string;
   deletingAt?: string | null;
+}
+
+export interface OwnedMuseumSummary {
+  id: string;
+  title: string;
+  updatedAt: string;
+  coverMediaKey: string | null;
+  themeId: string;
+}
+
+export interface SharedMuseumSummary {
+  id: string;
+  title: string;
+  updatedAt: string;
+  coverMediaKey: string | null;
+  themeId: string;
+  ownerId: string;
+  ownerName: string;
+}
+
+export interface MuseumInvitationRecord {
+  id: string;
+  museumId: string;
+  createdByUserId: string;
+  label: string;
+  tokenHash: string;
+  expiresAt: string;
+  acceptedByUserId: string | null;
+  acceptedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  acceptedUserName?: string | null;
+  acceptedUserEmail?: string | null;
+}
+
+export interface MuseumMembershipRecord {
+  id: string;
+  museumId: string;
+  userId: string;
+  role: "viewer";
+  invitationId: string | null;
+  createdAt: string;
+  userName?: string | null;
+  userEmail?: string | null;
+  userImage?: string | null;
 }
 
 export type MediaObjectStatus = "pending" | "uploading" | "uploaded" | "ready";
@@ -55,8 +139,8 @@ export interface MediaObjectRecord {
 export interface ShareLinkRecord {
   id: string;
   museumId: string;
+  createdByUserId: string;
   shareTokenHash: string;
-  passcodeHash: string | null;
   expiresAt: string | null;
   revokedAt: string | null;
   createdAt: string;
@@ -68,6 +152,7 @@ export type ObjectDeletionReason =
   | "obsolete_media"
   | "delete_media"
   | "delete_museum"
+  | "delete_account"
   | "upload_claim_lost"
   | "superseded_staging"
   | "cancelled_upload";
@@ -164,7 +249,24 @@ export interface MuseumRepository {
   getMuseum(museumId: string): Promise<MuseumRecord | null>;
   /** Returns museum record including a deleting tombstone (used strictly by owner DELETE retry). */
   getMuseumIncludingDeleting(museumId: string): Promise<MuseumRecord | null>;
+  /** Lists active museums owned by `ownerId`, newest updated first. */
+  listOwnedMuseums(ownerId: string): Promise<OwnedMuseumSummary[]>;
+  /** Lists active museum IDs owned by `ownerId` (including deleting tombstones for account deletion). */
+  listOwnedMuseumIds(ownerId: string): Promise<string[]>;
+  /** Lists active museums where `userId` is an accepted viewer, newest updated first. */
+  listSharedMuseums(userId: string): Promise<SharedMuseumSummary[]>;
+  /** Lists museum IDs where `userId` is an accepted viewer. */
+  listSharedMuseumIds(userId: string): Promise<string[]>;
   updateMuseum(record: MuseumRecord): Promise<void>;
+  /** Updates museum title & document title atomically when owner renames. */
+  renameMuseum(
+    museumId: string,
+    ownerId: string,
+    title: string,
+    document: Museum,
+    revision: number,
+    updatedAt: string,
+  ): Promise<boolean>;
   /**
    * Optimistic-concurrency CAS update: updates the museum ONLY when the current stored
    * `revision` equals `expectedRevision` and `deleting_at IS NULL`. Returns `true` iff applied.
@@ -213,6 +315,14 @@ export interface MuseumRepository {
    * active non-expired upload reservations, and undeleted bytes still in `pending_object_deletions`).
    */
   getProjectStorageBreakdown(nowMs: number, museumId?: string): Promise<ProjectStorageBreakdown>;
+  /**
+   * Returns storage accounting strictly scoped to museums owned by `ownerId` (never leaks other users' data).
+   */
+  getUserStorageBreakdown(
+    ownerId: string,
+    nowMs: number,
+    museumId?: string,
+  ): Promise<ProjectStorageBreakdown>;
   /** Lists all object keys currently referenced in `media_objects` or `pending_object_deletions` (for orphan detection). */
   listAllTrackedObjectKeys(): Promise<Set<string>>;
   updateMediaObject(record: MediaObjectRecord): Promise<void>;
@@ -313,10 +423,44 @@ export interface MuseumRepository {
   ): Promise<void>;
   countPendingObjectDeletions(museumId?: string, mediaId?: string): Promise<number>;
 
-  upsertShareLink(record: ShareLinkRecord): Promise<void>;
-  getShareLinkByMuseumId(museumId: string): Promise<ShareLinkRecord | null>;
+  createShareLink(record: ShareLinkRecord): Promise<void>;
+  listShareLinksForMuseum(museumId: string): Promise<ShareLinkRecord[]>;
+  countActiveShareLinksForMuseum(museumId: string, nowIso: string): Promise<number>;
+  getShareLinkById(linkId: string): Promise<ShareLinkRecord | null>;
   getShareLinkByTokenHash(tokenHash: string): Promise<ShareLinkRecord | null>;
-  revokeShareLink(museumId: string, revokedAt: string): Promise<boolean>;
+  revokeShareLinkById(museumId: string, linkId: string, revokedAt: string): Promise<boolean>;
+
+  createInvitation(record: MuseumInvitationRecord): Promise<void>;
+  listInvitationsForMuseum(museumId: string): Promise<MuseumInvitationRecord[]>;
+  getInvitationById(invitationId: string): Promise<MuseumInvitationRecord | null>;
+  getInvitationByTokenHash(tokenHash: string): Promise<MuseumInvitationRecord | null>;
+  /** Atomically claims a single-use unexpired, unrevoked invitation and creates a viewer membership. */
+  acceptInvitationAtomic(
+    invitationId: string,
+    museumId: string,
+    userId: string,
+    membershipId: string,
+    nowIso: string,
+  ): Promise<"accepted" | "already_member" | "unavailable">;
+  revokeInvitation(museumId: string, invitationId: string, revokedAt: string): Promise<boolean>;
+
+  listMembershipsForMuseum(museumId: string): Promise<MuseumMembershipRecord[]>;
+  getMembership(museumId: string, userId: string): Promise<MuseumMembershipRecord | null>;
+  deleteMembership(museumId: string, userId: string): Promise<boolean>;
+  deleteMembershipByInvitationId(museumId: string, invitationId: string): Promise<string | null>;
+
+  getUserById(userId: string): Promise<AuthenticatedUser | null>;
+  updateUserName(userId: string, name: string, updatedAt: string): Promise<boolean>;
+  listUserSessions(userId: string, nowIso: string): Promise<UserSessionRecord[]>;
+  deleteUserSession(userId: string, sessionId: string): Promise<boolean>;
+  deleteOtherUserSessions(userId: string, keepSessionId: string): Promise<number>;
+  listUserAccounts(userId: string): Promise<UserAccountLinkRecord[]>;
+  /**
+   * Atomically enqueues all HF media object keys belonging ONLY to `userId`'s owned museums into
+   * `pending_object_deletions`, then deletes all memberships, invitations, share links, media_objects,
+   * museums, sessions, provider accounts, and the user record in child-before-parent order.
+   */
+  deleteUserAccountCascade(userId: string, nowIso: string): Promise<{ ownedMuseumIds: string[] }>;
 
   consumeRateLimit(
     bucketKey: string,
@@ -490,11 +634,27 @@ export class MemoryPrivateObjectStore implements PrivateObjectStore {
  * In-memory transactional repository for unit/integration tests and local Node Fastify runs.
  */
 export class MemoryMuseumRepository implements MuseumRepository {
+  private readonly users = new Map<string, AuthenticatedUser>();
+  private readonly sessions = new Map<string, UserSessionRecord>();
+  private readonly accounts = new Map<string, UserAccountLinkRecord>();
   private readonly museums = new Map<string, MuseumRecord>();
   private readonly mediaByUploadId = new Map<string, MediaObjectRecord>();
-  private readonly sharesByMuseumId = new Map<string, ShareLinkRecord>();
+  private readonly sharesById = new Map<string, ShareLinkRecord>();
+  private readonly invitationsById = new Map<string, MuseumInvitationRecord>();
+  private readonly membershipsById = new Map<string, MuseumMembershipRecord>();
   private readonly rateLimits = new Map<string, { count: number; resetAtMs: number }>();
   private readonly pendingDeletions = new Map<string, PendingObjectDeletionRecord>();
+
+  /** Helper for unit tests to seed users/sessions/accounts in memory. */
+  public seedUser(user: AuthenticatedUser): void {
+    this.users.set(user.id, { ...user });
+  }
+  public seedSession(session: UserSessionRecord): void {
+    this.sessions.set(session.id, { ...session });
+  }
+  public seedAccount(account: UserAccountLinkRecord): void {
+    this.accounts.set(account.id, { ...account });
+  }
 
   private enqueueKeyInternal(
     objectKey: string,
@@ -534,10 +694,77 @@ export class MemoryMuseumRepository implements MuseumRepository {
     return rec ? structuredClone(rec) : null;
   }
 
+  public async listOwnedMuseums(ownerId: string): Promise<OwnedMuseumSummary[]> {
+    return Array.from(this.museums.values())
+      .filter((m) => m.ownerId === ownerId && !m.deletingAt)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .map((m) => ({
+        id: m.id,
+        title: m.title,
+        updatedAt: m.updatedAt,
+        coverMediaKey: m.coverMediaKey,
+        themeId: m.document.theme.themeId,
+      }));
+  }
+
+  public async listOwnedMuseumIds(ownerId: string): Promise<string[]> {
+    return Array.from(this.museums.values())
+      .filter((m) => m.ownerId === ownerId)
+      .map((m) => m.id);
+  }
+
+  public async listSharedMuseums(userId: string): Promise<SharedMuseumSummary[]> {
+    const out: SharedMuseumSummary[] = [];
+    for (const mem of this.membershipsById.values()) {
+      if (mem.userId !== userId) continue;
+      const m = this.museums.get(mem.museumId);
+      if (!m || m.deletingAt) continue;
+      const owner = this.users.get(m.ownerId);
+      out.push({
+        id: m.id,
+        title: m.title,
+        updatedAt: m.updatedAt,
+        coverMediaKey: m.coverMediaKey,
+        themeId: m.document.theme.themeId,
+        ownerId: m.ownerId,
+        ownerName: owner?.name || "Owner",
+      });
+    }
+    return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  public async listSharedMuseumIds(userId: string): Promise<string[]> {
+    const ids: string[] = [];
+    for (const mem of this.membershipsById.values()) {
+      if (mem.userId === userId) ids.push(mem.museumId);
+    }
+    return ids;
+  }
+
   public async updateMuseum(record: MuseumRecord): Promise<void> {
     const existing = this.museums.get(record.id);
     if (!existing || existing.deletingAt) return;
     this.museums.set(record.id, structuredClone({ ...record, deletingAt: null }));
+  }
+
+  public async renameMuseum(
+    museumId: string,
+    ownerId: string,
+    title: string,
+    document: Museum,
+    revision: number,
+    updatedAt: string,
+  ): Promise<boolean> {
+    const existing = this.museums.get(museumId);
+    if (!existing || existing.deletingAt || existing.ownerId !== ownerId) return false;
+    this.museums.set(museumId, {
+      ...existing,
+      title,
+      document: structuredClone(document),
+      revision,
+      updatedAt,
+    });
+    return true;
   }
 
   public async updateMuseumIfRevisionMatches(
@@ -569,7 +796,15 @@ export class MemoryMuseumRepository implements MuseumRepository {
         this.mediaByUploadId.delete(uploadId);
       }
     }
-    this.sharesByMuseumId.delete(museumId);
+    for (const [id, s] of Array.from(this.sharesById.entries())) {
+      if (s.museumId === museumId) this.sharesById.delete(id);
+    }
+    for (const [id, inv] of Array.from(this.invitationsById.entries())) {
+      if (inv.museumId === museumId) this.invitationsById.delete(id);
+    }
+    for (const [id, mem] of Array.from(this.membershipsById.entries())) {
+      if (mem.museumId === museumId) this.membershipsById.delete(id);
+    }
     const existing = this.museums.get(museumId);
     if (existing) {
       this.museums.set(museumId, {
@@ -1037,28 +1272,315 @@ export class MemoryMuseumRepository implements MuseumRepository {
     return count;
   }
 
-  public async upsertShareLink(record: ShareLinkRecord): Promise<void> {
-    this.sharesByMuseumId.set(record.museumId, { ...record });
+  public async getUserStorageBreakdown(
+    ownerId: string,
+    nowMs: number,
+    museumId?: string,
+  ): Promise<ProjectStorageBreakdown> {
+    const ownedIds = new Set(
+      Array.from(this.museums.values())
+        .filter((m) => m.ownerId === ownerId && !m.deletingAt)
+        .map((m) => m.id),
+    );
+    let projectStoredBytes = 0;
+    let projectPendingBytes = 0;
+    let museumUsedBytes = museumId !== undefined ? 0 : undefined;
+
+    for (const m of this.mediaByUploadId.values()) {
+      if (!ownedIds.has(m.museumId)) continue;
+      if (m.status === "ready") {
+        projectStoredBytes += m.sizeBytes;
+        if (museumId !== undefined && m.museumId === museumId) {
+          museumUsedBytes = (museumUsedBytes ?? 0) + m.sizeBytes;
+        }
+      } else if (m.expiresAtMs > nowMs) {
+        projectPendingBytes += m.sizeBytes;
+        if (museumId !== undefined && m.museumId === museumId) {
+          museumUsedBytes = (museumUsedBytes ?? 0) + m.sizeBytes;
+        }
+      }
+    }
+
+    let projectPendingDeletionBytes = 0;
+    for (const p of this.pendingDeletions.values()) {
+      if (!p.museumId || !ownedIds.has(p.museumId)) continue;
+      projectPendingDeletionBytes += p.sizeBytes;
+      if (museumId !== undefined && p.museumId === museumId) {
+        museumUsedBytes = (museumUsedBytes ?? 0) + p.sizeBytes;
+      }
+    }
+
+    return {
+      projectStoredBytes,
+      projectPendingBytes,
+      projectPendingDeletionBytes,
+      projectUsedBytes: projectStoredBytes + projectPendingBytes + projectPendingDeletionBytes,
+      museumCount: ownedIds.size,
+      ...(museumUsedBytes !== undefined ? { museumUsedBytes } : {}),
+    };
   }
 
-  public async getShareLinkByMuseumId(museumId: string): Promise<ShareLinkRecord | null> {
-    const s = this.sharesByMuseumId.get(museumId);
+  public async createShareLink(record: ShareLinkRecord): Promise<void> {
+    this.sharesById.set(record.id, { ...record });
+  }
+
+  public async listShareLinksForMuseum(museumId: string): Promise<ShareLinkRecord[]> {
+    return Array.from(this.sharesById.values())
+      .filter((s) => s.museumId === museumId && !s.revokedAt)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((s) => ({ ...s }));
+  }
+
+  public async countActiveShareLinksForMuseum(museumId: string, nowIso: string): Promise<number> {
+    const nowMs = Date.parse(nowIso);
+    let count = 0;
+    for (const s of this.sharesById.values()) {
+      if (s.museumId !== museumId || s.revokedAt) continue;
+      if (s.expiresAt && Date.parse(s.expiresAt) <= nowMs) continue;
+      count += 1;
+    }
+    return count;
+  }
+
+  public async getShareLinkById(linkId: string): Promise<ShareLinkRecord | null> {
+    const s = this.sharesById.get(linkId);
     return s ? { ...s } : null;
   }
 
   public async getShareLinkByTokenHash(tokenHash: string): Promise<ShareLinkRecord | null> {
-    for (const s of this.sharesByMuseumId.values()) {
+    for (const s of this.sharesById.values()) {
       if (s.shareTokenHash === tokenHash) return { ...s };
     }
     return null;
   }
 
-  public async revokeShareLink(museumId: string, revokedAt: string): Promise<boolean> {
-    const existing = this.sharesByMuseumId.get(museumId);
-    if (!existing) return false;
+  public async revokeShareLinkById(
+    museumId: string,
+    linkId: string,
+    revokedAt: string,
+  ): Promise<boolean> {
+    const existing = this.sharesById.get(linkId);
+    if (!existing || existing.museumId !== museumId || existing.revokedAt) return false;
     existing.revokedAt = revokedAt;
     existing.updatedAt = revokedAt;
     return true;
+  }
+
+  public async createInvitation(record: MuseumInvitationRecord): Promise<void> {
+    this.invitationsById.set(record.id, { ...record });
+  }
+
+  public async listInvitationsForMuseum(museumId: string): Promise<MuseumInvitationRecord[]> {
+    return Array.from(this.invitationsById.values())
+      .filter((inv) => inv.museumId === museumId && !inv.revokedAt)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((inv) => {
+        const user = inv.acceptedByUserId ? this.users.get(inv.acceptedByUserId) : null;
+        return {
+          ...inv,
+          acceptedUserName: user?.name ?? inv.acceptedUserName ?? null,
+          acceptedUserEmail: user?.email ?? inv.acceptedUserEmail ?? null,
+        };
+      });
+  }
+
+  public async getInvitationById(invitationId: string): Promise<MuseumInvitationRecord | null> {
+    const inv = this.invitationsById.get(invitationId);
+    return inv ? { ...inv } : null;
+  }
+
+  public async getInvitationByTokenHash(tokenHash: string): Promise<MuseumInvitationRecord | null> {
+    for (const inv of this.invitationsById.values()) {
+      if (inv.tokenHash === tokenHash) return { ...inv };
+    }
+    return null;
+  }
+
+  public async acceptInvitationAtomic(
+    invitationId: string,
+    museumId: string,
+    userId: string,
+    membershipId: string,
+    nowIso: string,
+  ): Promise<"accepted" | "already_member" | "unavailable"> {
+    const inv = this.invitationsById.get(invitationId);
+    if (!inv || inv.museumId !== museumId || inv.revokedAt || inv.acceptedAt) {
+      return "unavailable";
+    }
+    if (Date.parse(inv.expiresAt) <= Date.parse(nowIso)) {
+      return "unavailable";
+    }
+    const existingMem = await this.getMembership(museumId, userId);
+    if (existingMem) {
+      return "already_member";
+    }
+    inv.acceptedByUserId = userId;
+    inv.acceptedAt = nowIso;
+    inv.updatedAt = nowIso;
+    this.membershipsById.set(membershipId, {
+      id: membershipId,
+      museumId,
+      userId,
+      role: "viewer",
+      invitationId,
+      createdAt: nowIso,
+    });
+    return "accepted";
+  }
+
+  public async revokeInvitation(
+    museumId: string,
+    invitationId: string,
+    revokedAt: string,
+  ): Promise<boolean> {
+    const inv = this.invitationsById.get(invitationId);
+    if (!inv || inv.museumId !== museumId || inv.revokedAt) return false;
+    inv.revokedAt = revokedAt;
+    inv.updatedAt = revokedAt;
+    return true;
+  }
+
+  public async listMembershipsForMuseum(museumId: string): Promise<MuseumMembershipRecord[]> {
+    return Array.from(this.membershipsById.values())
+      .filter((m) => m.museumId === museumId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((m) => {
+        const user = this.users.get(m.userId);
+        return {
+          ...m,
+          userName: user?.name ?? m.userName ?? null,
+          userEmail: user?.email ?? m.userEmail ?? null,
+          userImage: user?.image ?? m.userImage ?? null,
+        };
+      });
+  }
+
+  public async getMembership(
+    museumId: string,
+    userId: string,
+  ): Promise<MuseumMembershipRecord | null> {
+    for (const m of this.membershipsById.values()) {
+      if (m.museumId === museumId && m.userId === userId) return { ...m };
+    }
+    return null;
+  }
+
+  public async deleteMembership(museumId: string, userId: string): Promise<boolean> {
+    for (const [id, m] of Array.from(this.membershipsById.entries())) {
+      if (m.museumId === museumId && m.userId === userId) {
+        this.membershipsById.delete(id);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public async deleteMembershipByInvitationId(
+    museumId: string,
+    invitationId: string,
+  ): Promise<string | null> {
+    for (const [id, m] of Array.from(this.membershipsById.entries())) {
+      if (m.museumId === museumId && m.invitationId === invitationId) {
+        this.membershipsById.delete(id);
+        return m.userId;
+      }
+    }
+    return null;
+  }
+
+  public async getUserById(userId: string): Promise<AuthenticatedUser | null> {
+    const u = this.users.get(userId);
+    return u ? { ...u } : null;
+  }
+
+  public async updateUserName(userId: string, name: string, updatedAt: string): Promise<boolean> {
+    const u = this.users.get(userId);
+    if (!u) return false;
+    this.users.set(userId, { ...u, name, updatedAt });
+    return true;
+  }
+
+  public async listUserSessions(userId: string, nowIso: string): Promise<UserSessionRecord[]> {
+    const nowMs = Date.parse(nowIso);
+    return Array.from(this.sessions.values())
+      .filter((s) => s.userId === userId && Date.parse(s.expiresAt) > nowMs)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .map((s) => ({ ...s }));
+  }
+
+  public async deleteUserSession(userId: string, sessionId: string): Promise<boolean> {
+    const s = this.sessions.get(sessionId);
+    if (!s || s.userId !== userId) return false;
+    this.sessions.delete(sessionId);
+    return true;
+  }
+
+  public async deleteOtherUserSessions(userId: string, keepSessionId: string): Promise<number> {
+    let deleted = 0;
+    for (const [id, s] of Array.from(this.sessions.entries())) {
+      if (s.userId === userId && id !== keepSessionId) {
+        this.sessions.delete(id);
+        deleted += 1;
+      }
+    }
+    return deleted;
+  }
+
+  public async listUserAccounts(userId: string): Promise<UserAccountLinkRecord[]> {
+    return Array.from(this.accounts.values())
+      .filter((a) => a.userId === userId)
+      .map((a) => ({ ...a }));
+  }
+
+  public async deleteUserAccountCascade(
+    userId: string,
+    nowIso: string,
+  ): Promise<{ ownedMuseumIds: string[] }> {
+    const ownedMuseumIds = Array.from(this.museums.values())
+      .filter((m) => m.ownerId === userId)
+      .map((m) => m.id);
+    const ownedSet = new Set(ownedMuseumIds);
+
+    for (const [uploadId, m] of Array.from(this.mediaByUploadId.entries())) {
+      if (ownedSet.has(m.museumId)) {
+        this.enqueueKeyInternal(m.objectKey, m.museumId, m.mediaId, "delete_account", nowIso, m.sizeBytes);
+        if (m.stagingObjectKey && m.stagingObjectKey !== m.objectKey) {
+          this.enqueueKeyInternal(
+            m.stagingObjectKey,
+            m.museumId,
+            m.mediaId,
+            "delete_account",
+            nowIso,
+            m.sizeBytes,
+          );
+        }
+        this.mediaByUploadId.delete(uploadId);
+      }
+    }
+    for (const [id, mem] of Array.from(this.membershipsById.entries())) {
+      if (mem.userId === userId || ownedSet.has(mem.museumId)) this.membershipsById.delete(id);
+    }
+    for (const [id, inv] of Array.from(this.invitationsById.entries())) {
+      if (inv.createdByUserId === userId || ownedSet.has(inv.museumId)) {
+        this.invitationsById.delete(id);
+      } else if (inv.acceptedByUserId === userId) {
+        inv.acceptedByUserId = null;
+      }
+    }
+    for (const [id, s] of Array.from(this.sharesById.entries())) {
+      if (s.createdByUserId === userId || ownedSet.has(s.museumId)) this.sharesById.delete(id);
+    }
+    for (const museumId of ownedMuseumIds) {
+      this.museums.delete(museumId);
+    }
+    for (const [id, sess] of Array.from(this.sessions.entries())) {
+      if (sess.userId === userId) this.sessions.delete(id);
+    }
+    for (const [id, acc] of Array.from(this.accounts.entries())) {
+      if (acc.userId === userId) this.accounts.delete(id);
+    }
+    this.users.delete(userId);
+    return { ownedMuseumIds };
   }
 
   public async consumeRateLimit(

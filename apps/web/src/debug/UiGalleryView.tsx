@@ -319,7 +319,7 @@ export function UiGalleryView() {
           <div className="om-gallery-stack">
             <MatFrame>
               <img
-                src="./hero/hero-desktop-1200.webp"
+                src="/hero/hero-desktop-1200.webp"
                 width={1200}
                 height={750}
                 alt={isAr ? "غرفة عرض هادئة بإضاءة نهارية دافئة" : "A quiet gallery room in late afternoon light"}

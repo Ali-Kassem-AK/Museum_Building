@@ -49,7 +49,6 @@ function createTestStorage(): CreatorStorageAdapter {
 import {
   MuseumApiError,
   publishCreatorMuseum,
-  type RemotePublishRecord,
 } from "../src/lib/museumApiClient.js";
 
 afterEach(() => {
@@ -240,40 +239,19 @@ describe("PrivateStoragePanel & Resumable Client Publish", () => {
       if (method === "PUT" && url.endsWith("/api/museums/mus_existing")) {
         return new Response(JSON.stringify({ ok: true }), { status: 200 });
       }
-      if (method === "POST" && url.endsWith("/share")) {
-        return new Response(
-          JSON.stringify({
-            ok: true,
-            shareToken: "shr_test_token_1234567890",
-            passcodeRequired: false,
-          }),
-          { status: 200 },
-        );
-      }
       return new Response(JSON.stringify({ ok: false }), { status: 404 });
     });
     vi.stubGlobal("fetch", fetchMock);
-
-    const existingPublish: RemotePublishRecord = {
-      museumId: "mus_existing",
-      ownerToken: "om_own_existing_token",
-      shareUrl: "",
-      passcodeRequired: false,
-      expiresAt: null,
-      active: false,
-      publishedAt: "2026-12-30T09:00:00.000Z",
-    };
 
     const result = await publishCreatorMuseum({
       apiBaseUrl: "https://api.example",
       draft,
       locale: "en",
       storage,
-      existingPublish,
+      existingMuseumId: "mus_existing",
     });
 
     expect(result.museumId).toBe("mus_existing");
-    expect(result.active).toBe(true);
     // Strictly ONLY `large` was PUT; `thumb` was resumed from remote status without re-uploading!
     expect(putUrls).toEqual(["https://api.example/api/media/upload/upl_new_large"]);
   });
@@ -535,12 +513,6 @@ describe("PrivateStoragePanel & Resumable Client Publish", () => {
         if (method === "PUT" && url.endsWith("/api/museums/mus_600mb")) {
           return new Response(JSON.stringify({ ok: true }), { status: 200 });
         }
-        if (method === "POST" && url.endsWith("/share")) {
-          return new Response(
-            JSON.stringify({ ok: true, shareToken: "shr_600mb_token_1234567890", passcodeRequired: false }),
-            { status: 200 },
-          );
-        }
         return new Response(JSON.stringify({ ok: false }), { status: 404 });
       }),
     );
@@ -553,7 +525,6 @@ describe("PrivateStoragePanel & Resumable Client Publish", () => {
       maxConcurrency: 2,
     });
     expect(published.museumId).toBe("mus_600mb");
-    expect(published.active).toBe(true);
     expect(transientTriggered).toBe(true);
   });
 });

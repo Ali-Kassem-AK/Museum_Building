@@ -2,12 +2,36 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildApp } from "../src/app.js";
-import { MemoryMuseumRepository, MemoryPrivateObjectStore } from "../src/core/ports.js";
+import {
+  MemoryMuseumRepository,
+  MemoryPrivateObjectStore,
+  type AuthSessionContext,
+} from "../src/core/ports.js";
 import { validateAndSanitizeMediaBytes } from "../src/core/mediaSanitizer.js";
 
 function loadFixtureMuseum(): Record<string, unknown> {
   const fixturePath = resolve(process.cwd(), "../../packages/shared/examples/museum.example.json");
   return JSON.parse(readFileSync(fixturePath, "utf8")) as Record<string, unknown>;
+}
+
+function makeSession(userId: string): AuthSessionContext {
+  const now = Date.now();
+  const iso = new Date(now).toISOString();
+  return {
+    sessionId: `ses_${userId}`,
+    userId,
+    createdAtMs: now,
+    expiresAtMs: now + 7 * 24 * 60 * 60 * 1000,
+    user: {
+      id: userId,
+      name: "Owner",
+      email: `${userId}@example.test`,
+      image: null,
+      emailVerified: true,
+      createdAt: iso,
+      updatedAt: iso,
+    },
+  };
 }
 
 function makeWebpMasterWithExif(width = 3000, height = 2000): Uint8Array {
@@ -64,7 +88,6 @@ describe("Phase 12 — Private High-Res Master Storage, Auth, Privacy & Complete
       expect(ascii).not.toContain("GPS_MASTER_SECRET");
     }
 
-    // Reject decompression bomb (> 25 MP)
     const bombMaster = makeWebpMasterWithExif(6000, 5000);
     const bombRes = await validateAndSanitizeMediaBytes(bombMaster, "master", "image/webp");
     expect(bombRes.ok).toBe(false);
@@ -72,7 +95,6 @@ describe("Phase 12 — Private High-Res Master Storage, Auth, Privacy & Complete
       expect(bombRes.code).toBe("INVALID_IMAGE_DIMENSIONS");
     }
 
-    // Reject non-image spoofed payload as master
     const spoofed = await validateAndSanitizeMediaBytes(
       new TextEncoder().encode("<html><script>alert(1)</script></html>"),
       "master",
@@ -81,25 +103,27 @@ describe("Phase 12 — Private High-Res Master Storage, Auth, Privacy & Complete
     expect(spoofed.ok).toBe(false);
   });
 
-  it("uploads private thumb+large+master, authorizes master via signed guest token, denies unauthorized/revoked access, and deletes ALL variants on Delete Everything", async () => {
+  it("uploads private thumb+large+master, authorizes master via share token, denies unauthorized/revoked access (404), and deletes ALL variants on Delete Everything", async () => {
     const repo = new MemoryMuseumRepository();
     const objects = new MemoryPrivateObjectStore();
+    const owner = makeSession("usr_owner_p12");
     const app = await buildApp({
       signingSecret: "phase12-test-secret-0123456789abcd",
       repo,
       objects,
+      sessionResolver: (req) => (req.headers["x-test-user"] === "owner" ? owner : null),
     });
 
     const fixture = loadFixtureMuseum();
     const created = await app.inject({
       method: "POST",
       url: "/api/museums",
+      headers: { "x-test-user": "owner" },
       payload: { ...fixture, artworks: [], audioNotes: [] },
     });
     expect(created.statusCode).toBe(201);
-    const { museumId, ownerToken } = created.json() as { museumId: string; ownerToken: string };
+    const { museumId } = created.json() as { museumId: string };
 
-    // Upload thumb (512), large (2048), and master (3000) WebP variants
     const variants: Array<{ key: "thumb" | "large" | "master"; w: number; h: number }> = [
       { key: "thumb", w: 512, h: 341 },
       { key: "large", w: 2048, h: 1365 },
@@ -113,7 +137,7 @@ describe("Phase 12 — Private High-Res Master Storage, Auth, Privacy & Complete
       const urlRes = await app.inject({
         method: "POST",
         url: `/api/museums/${museumId}/media/upload-url`,
-        headers: { Authorization: `Bearer ${ownerToken}` },
+        headers: { "x-test-user": "owner" },
         payload: {
           mediaId: "m_p12_master",
           variant: v.key,
@@ -145,18 +169,17 @@ describe("Phase 12 — Private High-Res Master Storage, Auth, Privacy & Complete
     const finRes = await app.inject({
       method: "POST",
       url: `/api/museums/${museumId}/media/m_p12_master/finalize`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "owner" },
       payload: { uploadIds },
     });
     expect(finRes.statusCode).toBe(200);
 
-    // Attach artwork declaring thumb + large + master to museum
     const slots = (fixture.layout as { slots: Array<{ id: string; kind: string }> }).slots;
     const imgSlot = slots.find((s) => s.kind === "image")!;
     const updated = await app.inject({
       method: "PUT",
       url: `/api/museums/${museumId}`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "owner" },
       payload: {
         ...fixture,
         artworks: [
@@ -188,20 +211,18 @@ describe("Phase 12 — Private High-Res Master Storage, Auth, Privacy & Complete
     });
     expect(updated.statusCode).toBe(200);
 
-    // Create private share link
     const shareRes = await app.inject({
       method: "POST",
-      url: `/api/museums/${museumId}/share`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
-      payload: {},
+      url: `/api/museums/${museumId}/share-links`,
+      headers: { "x-test-user": "owner" },
+      payload: { expiresIn: "7d" },
     });
     expect(shareRes.statusCode).toBe(201);
     const { shareToken } = shareRes.json() as { shareToken: string };
 
-    // Guest unlock returns signed descriptors for thumb, large, AND master
     const guestRes = await app.inject({
       method: "POST",
-      url: "/api/share/unlock",
+      url: "/api/share/open",
       payload: { shareToken },
     });
     expect(guestRes.statusCode).toBe(200);
@@ -212,9 +233,9 @@ describe("Phase 12 — Private High-Res Master Storage, Auth, Privacy & Complete
     expect(masterDesc).toBeDefined();
     const masterPath = new URL(masterDesc!.url).pathname;
 
-    // Unauthenticated request to master MUST be denied (401/403)
+    // Unauthenticated request to master MUST return 404 (never 403)
     const unauth = await app.inject({ method: "GET", url: masterPath });
-    expect([401, 403]).toContain(unauth.statusCode);
+    expect(unauth.statusCode).toBe(404);
 
     // Authorized guest receives sanitized master with strict noindex & private no-store headers
     const okMaster = await app.inject({
@@ -231,7 +252,7 @@ describe("Phase 12 — Private High-Res Master Storage, Auth, Privacy & Complete
     const delRes = await app.inject({
       method: "DELETE",
       url: `/api/museums/${museumId}`,
-      headers: { Authorization: `Bearer ${ownerToken}` },
+      headers: { "x-test-user": "owner" },
     });
     expect(delRes.statusCode).toBe(200);
 
@@ -240,7 +261,7 @@ describe("Phase 12 — Private High-Res Master Storage, Auth, Privacy & Complete
       url: masterPath,
       headers: { "X-Media-Token": masterDesc!.token },
     });
-    expect([401, 403, 404]).toContain(afterDelete.statusCode);
+    expect(afterDelete.statusCode).toBe(404);
     for (const k of uploadedKeys) {
       expect(await objects.getObject(k)).toBeNull();
     }

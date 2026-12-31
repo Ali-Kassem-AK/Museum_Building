@@ -1,11 +1,12 @@
 // Minimal network-first Service Worker enabling PWA installability without trapping stale releases.
-const CACHE_NAME = "our-museum-shell-v1";
+// Strictly bypasses /api/*, /health, and /robots.txt so OAuth callbacks, session cookies, and API calls never touch SW cache.
+const CACHE_NAME = "our-museum-shell-v2";
 const SHELL_ASSETS = [
-  "./",
-  "./index.html",
-  "./manifest.webmanifest",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
+  "/",
+  "/index.html",
+  "/manifest.webmanifest",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -34,21 +35,32 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
-  // Never intercept cross-origin requests (Cloudflare Workers realtime, Google Fonts, etc.)
+  // Never intercept cross-origin requests (realtime Worker, LiveKit, etc.)
   if (url.origin !== self.location.origin) return;
+
+  // Never intercept API endpoints, OAuth callbacks, health checks, or robots.txt
+  if (
+    url.pathname === "/api" ||
+    url.pathname.startsWith("/api/") ||
+    url.pathname === "/health" ||
+    url.pathname === "/robots.txt"
+  ) {
+    return;
+  }
 
   // Network-first for HTML navigations so new deployments load immediately when online
   if (req.mode === "navigate") {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok) {
+          const ct = res.headers.get("content-type") || "";
+          if (res.ok && ct.includes("text/html")) {
             const copy = res.clone();
-            void caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", copy));
+            void caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", copy));
           }
           return res;
         })
-        .catch(() => caches.match("./index.html").then((cached) => cached || Response.error())),
+        .catch(() => caches.match("/index.html").then((cached) => cached || Response.error())),
     );
     return;
   }

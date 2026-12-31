@@ -1,83 +1,15 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { MuseumSchema } from "@our-museum/shared";
 import { validateAndSanitizeMediaBytes } from "../../api/src/core/mediaSanitizer.js";
 import { MuseumApiService } from "../../api/src/core/service.js";
 import { D1MuseumRepository, KvPrivateObjectStore } from "../src/d1Repo.js";
 import worker, { type Env } from "../src/index.js";
+import { createSqliteD1Shim, makeSessionContext, seedD1User } from "./testHelpers.js";
 
-const SCHEMA_SQL = readFileSync(resolve(process.cwd(), "schema.sql"), "utf8");
-const ORIGIN = "https://aliiis-museum-web.static.hf.space";
+const ORIGIN = "https://our-museum-api.our-museum-realtime-edge.workers.dev";
 const SECRET = "phase11-hardening-secret-key-0123456789abcdef";
-
-function createSqliteD1(): { db: D1Database; raw: DatabaseSync } {
-  const raw = new DatabaseSync(":memory:");
-  raw.exec(SCHEMA_SQL);
-  const makeStmt = (sql: string, params: unknown[] = []): D1PreparedStatement =>
-    ({
-      bind(...values: unknown[]) {
-        return makeStmt(sql, values);
-      },
-      async first<T = Record<string, unknown>>(col?: string): Promise<T | null> {
-        const row = raw.prepare(sql).get(...(params as never[])) as Record<string, unknown> | undefined;
-        if (!row) return null;
-        return (col ? (row[col] ?? null) : row) as T;
-      },
-      async all<T = Record<string, unknown>>(): Promise<D1Result<T>> {
-        const rows = raw.prepare(sql).all(...(params as never[])) as T[];
-        return {
-          results: rows,
-          success: true,
-          meta: { duration: 0, size_after: 0, rows_read: rows.length, rows_written: 0, last_row_id: 0, changed_db: false, changes: 0 },
-        };
-      },
-      async run<T = Record<string, unknown>>(): Promise<D1Result<T>> {
-        const info = raw.prepare(sql).run(...(params as never[]));
-        return {
-          results: [] as T[],
-          success: true,
-          meta: {
-            duration: 0,
-            size_after: 0,
-            rows_read: 0,
-            rows_written: Number(info.changes ?? 0),
-            last_row_id: Number(info.lastInsertRowid ?? 0),
-            changed_db: Number(info.changes ?? 0) > 0,
-            changes: Number(info.changes ?? 0),
-          },
-        };
-      },
-      async raw(): Promise<unknown[]> {
-        throw new Error("not implemented");
-      },
-    }) as unknown as D1PreparedStatement;
-
-  const db = {
-    prepare: (sql: string) => makeStmt(sql),
-    async batch<T = unknown>(stmts: D1PreparedStatement[]): Promise<D1Result<T>[]> {
-      const out: D1Result<T>[] = [];
-      raw.exec("BEGIN");
-      try {
-        for (const s of stmts) out.push(await s.run<T>());
-        raw.exec("COMMIT");
-      } catch (e) {
-        raw.exec("ROLLBACK");
-        throw e;
-      }
-      return out;
-    },
-    async exec(sql: string) {
-      raw.exec(sql);
-      return { count: 1, duration: 0 };
-    },
-    async dump() {
-      return new ArrayBuffer(0);
-    },
-  } as unknown as D1Database;
-  return { db, raw };
-}
 
 function createKv() {
   const entries = new Map<string, { value: ArrayBuffer; metadata?: unknown }>();
@@ -113,7 +45,6 @@ function createKv() {
   };
 }
 
-/** Build a valid minimal PNG with custom IHDR width/height and optional tEXt/eXIf chunk. */
 function makePng(width: number, height: number, withExif = false): Uint8Array {
   const sig = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const makeChunk = (type: string, data: Uint8Array) => {
@@ -122,7 +53,6 @@ function makePng(width: number, height: number, withExif = false): Uint8Array {
     dv.setUint32(0, data.length, false);
     for (let i = 0; i < 4; i += 1) out[4 + i] = type.charCodeAt(i);
     out.set(data, 8);
-    // dummy CRC (server validates structure & dimensions)
     dv.setUint32(8 + data.length, 0x12345678, false);
     return out;
   };
@@ -164,7 +94,6 @@ function makeMuseumDoc(title: string) {
   const imgSlots = layout.slots.filter((s) => s.kind === "image" || s.kind === "any");
   const slot1 = imgSlots[0]!;
   const slot2 = imgSlots[1]!;
-  // Ensure there is a guestbook slot
   const gbSlot = layout.slots.find((s) => s.special === "guestbook") ?? {
     id: "slot_guestbook_p11",
     roomId: "lobby",
@@ -217,7 +146,7 @@ function makeMuseumDoc(title: string) {
   });
 }
 
-describe("Phase 11 P0 — Security Hardening, KV Consistency & Delete Everything", () => {
+describe("Phase 11 P0 — Security Hardening, Storage Consistency & Delete Everything", () => {
   it("rejects decompression bomb PNG (8192x8192 = 67 MP) and oversized thumb (> 2048px) while accepting valid images and stripping metadata", async () => {
     const bombPng = makePng(8192, 8192);
     const bombRes = await validateAndSanitizeMediaBytes(bombPng, "large", "image/png");
@@ -240,7 +169,7 @@ describe("Phase 11 P0 — Security Hardening, KV Consistency & Delete Everything
   });
 
   it("enforces complete security headers on API responses, HEAD /health, and strict no-store on private media", async () => {
-    const { db } = createSqliteD1();
+    const { db } = createSqliteD1Shim();
     const { kv } = createKv();
     const env: Env = {
       MUSEUM_DB: db,
@@ -260,7 +189,6 @@ describe("Phase 11 P0 — Security Hardening, KV Consistency & Delete Everything
     expect(headHealth.headers.get("Cache-Control")).toBe("no-store");
     expect(headHealth.headers.get("Access-Control-Allow-Origin")).toBe(ORIGIN);
 
-    // Disallowed origin gets 403 and no ACAO
     const badOrigin = await worker.fetch(
       new Request("https://api.test/health", { method: "GET", headers: { Origin: "https://evil.example" } }),
       env,
@@ -269,11 +197,15 @@ describe("Phase 11 P0 — Security Hardening, KV Consistency & Delete Everything
     expect(badOrigin.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
 
-  it("enforces Delete Everything end-to-end across D1, KV outbox retry, realtime/voice closure, KV eventual consistency, and sibling isolation", async () => {
-    const { db, raw } = createSqliteD1();
+  it("enforces Delete Everything end-to-end across D1, outbox retry, realtime/voice closure, and sibling isolation", async () => {
+    const { db, raw } = createSqliteD1Shim();
     const { kv, entries, setFailDeletes, setStaleCacheMode } = createKv();
     const rtCalls: string[] = [];
     const lkCalls: string[] = [];
+    const userA = makeSessionContext("usr_p11_a");
+    const userB = makeSessionContext("usr_p11_b");
+    seedD1User(raw, userA.userId);
+    seedD1User(raw, userB.userId);
 
     const service = new MuseumApiService({
       repo: new D1MuseumRepository(db),
@@ -283,6 +215,10 @@ describe("Phase 11 P0 — Security Hardening, KV Consistency & Delete Everything
       realtimeAdmin: {
         evictGuest: async (id) => {
           rtCalls.push(`evict:${id}`);
+          return true;
+        },
+        evictGrant: async (id, grantType, grantId) => {
+          rtCalls.push(`evict_grant:${id}:${grantType}:${grantId}`);
           return true;
         },
         closeRoom: async (id) => {
@@ -300,8 +236,8 @@ describe("Phase 11 P0 — Security Hardening, KV Consistency & Delete Everything
           identity: "host",
           expiresAt: new Date(Date.now() + 60_000).toISOString(),
         }),
-        removeParticipant: async (id, role) => {
-          lkCalls.push(`remove:${id}:${role}`);
+        removeParticipant: async (id, identity) => {
+          lkCalls.push(`remove:${id}:${identity}`);
           return true;
         },
         deleteRoom: async (id) => {
@@ -311,17 +247,15 @@ describe("Phase 11 P0 — Security Hardening, KV Consistency & Delete Everything
       },
     });
 
-    // Create two museums (A = disposable target, B = unrelated bystander that must remain untouched)
     const docA = makeMuseumDoc("Target Museum A");
     const docB = { ...makeMuseumDoc("Sibling Museum B"), artworks: [] };
-    const createdA = await service.createMuseum(docA, "10.0.0.1");
-    const createdB = await service.createMuseum(docB, "10.0.0.2");
+    const createdA = await service.createMuseum(docA, userA, "10.0.0.1");
+    const createdB = await service.createMuseum(docB, userB, "10.0.0.2");
     expect(createdA.status).toBe(201);
     expect(createdB.status).toBe(201);
-    const { museumId: idA, ownerToken: tokA } = createdA.body as { museumId: string; ownerToken: string };
-    const { museumId: idB, ownerToken: tokB } = createdB.body as { museumId: string; ownerToken: string };
+    const { museumId: idA } = createdA.body as { museumId: string };
+    const { museumId: idB } = createdB.body as { museumId: string };
 
-    // Upload photo (thumb + large) + 2-chunk video (poster + 2 chunks) to Museum A
     const pngBytes = makePng(800, 600, true);
     const mp4Chunk0 = makeMp4HeaderBytes(1024);
     const mp4Chunk1 = new Uint8Array(512).fill(0x42);
@@ -337,7 +271,7 @@ describe("Phase 11 P0 — Security Hardening, KV Consistency & Delete Everything
     ) => {
       const req = await service.requestUploadUrl(
         idA,
-        `Bearer ${tokA}`,
+        userA,
         {
           mediaId,
           variant,
@@ -357,88 +291,83 @@ describe("Phase 11 P0 — Security Hardening, KV Consistency & Delete Everything
 
     const pThumb = await uploadVariant("med_photo_1", "thumb", pngBytes, "image/png");
     const pLarge = await uploadVariant("med_photo_1", "large", pngBytes, "image/png");
-    expect((await service.finalizeMedia(idA, "med_photo_1", `Bearer ${tokA}`, { uploadIds: [pThumb, pLarge] })).status).toBe(200);
+    expect((await service.finalizeMedia(idA, "med_photo_1", userA, { uploadIds: [pThumb, pLarge] })).status).toBe(200);
 
     const vPoster = await uploadVariant("med_video_1", "poster", pngBytes, "image/png");
     const vC0 = await uploadVariant("med_video_1", "video", mp4Chunk0, "video/mp4", 0, 2, 1536);
     const vC1 = await uploadVariant("med_video_1", "video", mp4Chunk1, "video/mp4", 1, 2, 1536);
-    expect((await service.finalizeMedia(idA, "med_video_1", `Bearer ${tokA}`, { uploadIds: [vPoster, vC0, vC1] })).status).toBe(200);
+    expect((await service.finalizeMedia(idA, "med_video_1", userA, { uploadIds: [vPoster, vC0, vC1] })).status).toBe(200);
 
-    // Commit museum A, create passcode share link, submit guestbook entry, unlock guest signed URL
-    expect((await service.updateMuseum(idA, `Bearer ${tokA}`, docA)).status).toBe(200);
-    const shareRes = await service.upsertShareLink(idA, `Bearer ${tokA}`, { passcode: "2026" }, "10.0.0.1");
+    expect((await service.updateMuseum(idA, userA, docA)).status).toBe(200);
+    const shareRes = await service.createShareLink(idA, userA, { expiresIn: "7d" }, "10.0.0.1", "https://api.test");
     expect(shareRes.status).toBe(201);
     const { shareToken } = shareRes.body as { shareToken: string };
 
     const gbSlot = docA.layout.slots.find((s) => s.special === "guestbook")!;
-    const gbRes = await service.submitGuestGuestbookEntry(
-      { shareToken, passcode: "2026", slotId: gbSlot.id, text: "Hello from guest" },
-      "10.0.0.9",
-    );
-    expect(gbRes.status).toBe(201);
+    expect(
+      (await service.submitShareGuestbookEntry({ shareToken, slotId: gbSlot.id, text: "Hello from guest" }, "10.0.0.9")).status,
+    ).toBe(201);
 
-    const unlockRes = await service.unlockShare({ shareToken, passcode: "2026" }, "10.0.0.9", "https://api.test");
-    expect(unlockRes.status).toBe(200);
-    const mediaUrls = (unlockRes.body as { mediaUrls: Record<string, Record<string, { url: string; token: string }>> }).mediaUrls;
+    const openRes = await service.openShareLink({ shareToken }, "10.0.0.9", "https://api.test");
+    expect(openRes.status).toBe(200);
+    const mediaUrls = (openRes.body as { mediaUrls: Record<string, Record<string, { url: string; token: string }>> }).mediaUrls;
     const photoDesc = mediaUrls.med_photo_1!.large!;
     const photoKey = decodeURIComponent(photoDesc.url.split("/").pop()!);
 
-    // Verify private download uses strict no-store before delete
-    const dlOk = await service.downloadSignedMedia(photoKey, photoDesc.token, "10.0.0.9");
+    const dlOk = await service.downloadMediaObject(photoKey, {
+      session: null,
+      mediaToken: photoDesc.token,
+      clientIp: "10.0.0.9",
+    });
     expect(dlOk.status).toBe(200);
     expect(dlOk.headers?.["Cache-Control"]).toBe("private, no-store, no-transform");
 
-    // Non-owner / guest / wrong-owner DELETE must fail
-    expect((await service.deleteMuseum(idA, null)).status).toBe(401);
-    expect((await service.deleteMuseum(idA, `Bearer ${shareToken}`)).status).toBe(401);
-    expect((await service.deleteMuseum(idA, `Bearer ${tokB}`)).status).toBe(403);
+    // Wrong user DELETE returns 404 (never 403)
+    expect((await service.deleteMuseum(idA, userB)).status).toBe(404);
 
-    // Simulate KV delete failure on first Delete Everything -> must return 503 AND immediately block access!
+    // Simulate delete failure -> 503 AND immediately revokes access
     setFailDeletes(true);
-    const delFail = await service.deleteMuseum(idA, `Bearer ${tokA}`);
+    const delFail = await service.deleteMuseum(idA, userA);
     expect(delFail.status).toBe(503);
     expect((delFail.body as { code: string }).code).toBe("DELETION_INCOMPLETE");
     expect(rtCalls).toContain(`close:${idA}`);
     expect(lkCalls).toContain(`delete:${idA}`);
 
-    // Strongly consistent D1 immediately ends share & signed media access EVEN WHILE KV still holds old bytes!
-    expect((await service.inspectShare({ shareToken }, "10.0.0.9")).status).toBe(404);
-    expect((await service.unlockShare({ shareToken, passcode: "2026" }, "10.0.0.9", "https://api.test")).status).toBe(404);
-    expect((await service.downloadSignedMedia(photoKey, photoDesc.token, "10.0.0.9")).status).toBe(404);
-    expect((await service.getOwnerMuseum(idA, `Bearer ${tokA}`, "https://api.test")).status).toBe(404);
+    expect((await service.openShareLink({ shareToken }, "10.0.0.9", "https://api.test")).status).toBe(404);
+    expect(
+      (await service.downloadMediaObject(photoKey, { session: null, mediaToken: photoDesc.token, clientIp: "10.0.0.9" })).status,
+    ).toBe(404);
+    expect((await service.getMuseumForUser(idA, userA, "https://api.test")).status).toBe(404);
 
-    // Verify pending_object_deletions outbox retained all 5 KV objects
     const pendingRows = raw.prepare("SELECT COUNT(*) AS c FROM pending_object_deletions WHERE museum_id = ?").get(idA) as { c: number };
     expect(pendingRows.c).toBe(5);
 
-    // KV recovers -> retry Delete Everything completes cleanly and removes tombstone + KV keys
     setFailDeletes(false);
-    const delOk = await service.deleteMuseum(idA, `Bearer ${tokA}`);
+    const delOk = await service.deleteMuseum(idA, userA);
     expect(delOk.status).toBe(200);
     expect((delOk.body as { deletedObjectsCount: number }).deletedObjectsCount).toBe(5);
 
-    // Inspect D1 & KV directly: ZERO rows and ZERO KV keys remain for museum A
     expect((raw.prepare("SELECT COUNT(*) AS c FROM museums WHERE id = ?").get(idA) as { c: number }).c).toBe(0);
     expect((raw.prepare("SELECT COUNT(*) AS c FROM media_objects WHERE museum_id = ?").get(idA) as { c: number }).c).toBe(0);
     expect((raw.prepare("SELECT COUNT(*) AS c FROM share_links WHERE museum_id = ?").get(idA) as { c: number }).c).toBe(0);
     expect((raw.prepare("SELECT COUNT(*) AS c FROM pending_object_deletions WHERE museum_id = ?").get(idA) as { c: number }).c).toBe(0);
     expect(entries.size).toBe(0);
 
-    // Repeat DELETE is safe (idempotent 404)
-    expect((await service.deleteMuseum(idA, `Bearer ${tokA}`)).status).toBe(404);
+    expect((await service.deleteMuseum(idA, userA)).status).toBe(404);
 
     // Sibling museum B is completely unaffected!
-    const getB = await service.getOwnerMuseum(idB, `Bearer ${tokB}`, "https://api.test");
+    const getB = await service.getMuseumForUser(idB, userB, "https://api.test");
     expect(getB.status).toBe(200);
     expect((getB.body as { museum: { meta: { title: { en?: string } } } }).museum.meta.title.en).toBe("Sibling Museum B");
 
-    // Extra KV eventual-consistency check on Stop Sharing (revoke): even if KV keeps cached object, guest token is blocked immediately
+    // Revoking link B triggers targeted evictGrant + LiveKit removeParticipant & immediately returns 404
     setStaleCacheMode(true);
-    const shareB = await service.upsertShareLink(idB, `Bearer ${tokB}`, {}, "10.0.0.2");
+    const shareB = await service.createShareLink(idB, userB, { expiresIn: "7d" }, "10.0.0.2", "https://api.test");
     expect(shareB.status).toBe(201);
-    expect((await service.revokeShareLink(idB, `Bearer ${tokB}`)).status).toBe(200);
-    expect(rtCalls).toContain(`evict:${idB}`);
-    expect(lkCalls).toContain(`remove:${idB}:guest`);
-    expect((await service.inspectShare({ shareToken: (shareB.body as { shareToken: string }).shareToken }, "10.0.0.9")).status).toBe(410);
+    const bBody = shareB.body as { shareToken: string; link: { id: string } };
+    expect((await service.revokeShareLinkById(idB, bBody.link.id, userB)).status).toBe(200);
+    expect(rtCalls).toContain(`evict_grant:${idB}:share_link:${bBody.link.id}`);
+    expect(lkCalls).toContain(`remove:${idB}:lnk_${bBody.link.id}`);
+    expect((await service.openShareLink({ shareToken: bBody.shareToken }, "10.0.0.9", "https://api.test")).status).toBe(404);
   });
 });

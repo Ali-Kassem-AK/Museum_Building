@@ -1,10 +1,11 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
-import { SchemaVersionSchema, type StorageBudgetPolicyInput } from "@our-museum/shared";
+import { SchemaVersionSchema } from "@our-museum/shared";
 import { generateId } from "./core/crypto.js";
 import {
   MemoryMuseumRepository,
   MemoryPrivateObjectStore,
+  type AuthSessionContext,
   type MuseumRepository,
   type PrivateObjectStore,
 } from "./core/ports.js";
@@ -18,8 +19,11 @@ import { LiveKitCloudService, type LiveKitServicePort } from "./core/livekit.js"
 import { MuseumApiService, type RealtimeRoomAdminPort } from "./core/service.js";
 
 const DEFAULT_ORIGINS = [
+  "https://our-museum-api.our-museum-realtime-edge.workers.dev",
   "https://aliiis-museum-web.static.hf.space",
   "https://aliiis-museum-web.hf.space",
+  "http://localhost:8788",
+  "http://127.0.0.1:8788",
   "http://localhost:5173",
   "http://localhost:7860",
   "http://127.0.0.1:5173",
@@ -58,7 +62,7 @@ export interface BuildAppOptions {
   livekit?: LiveKitServicePort;
   aiProvider?: AiRecommendationProviderPort;
   aiMetrics?: AiRecommendationMetrics;
-  storagePolicy?: StorageBudgetPolicyInput;
+  sessionResolver?: (req: FastifyRequest) => Promise<AuthSessionContext | null> | AuthSessionContext | null;
   nowFn?: () => number;
   allowedOrigins?: string[];
   publicBaseUrl?: string;
@@ -97,6 +101,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       disabled: isAiDisabledFlag(process.env.AI_DISABLED),
     });
   const aiMetrics = options.aiMetrics ?? new AiRecommendationMetrics();
+  const resolveSession = options.sessionResolver ?? (async () => null);
 
   const service = new MuseumApiService({
     repo,
@@ -107,24 +112,22 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     livekit,
     aiProvider,
     aiMetrics,
-    ...(options.storagePolicy ? { storagePolicy: options.storagePolicy } : {}),
     ...(options.nowFn ? { nowFn: options.nowFn } : {}),
   });
 
   const app = Fastify({
-    // Redact authorization & token headers if logging is enabled; never log bodies or tokens
     logger:
       process.env.NODE_ENV === "test"
         ? false
         : {
             redact: [
-              "req.headers.authorization",
+              "req.headers.cookie",
+              "req.headers['x-csrf-token']",
               "req.headers['x-upload-token']",
               "req.headers['x-media-token']",
-              "req.headers['x-share-token']",
             ],
           },
-    bodyLimit: 25 * 1024 * 1024, // 25 MiB
+    bodyLimit: 25 * 1024 * 1024,
   });
 
   const allowedOrigins = options.allowedOrigins ?? parseAllowedOrigins();
@@ -137,19 +140,19 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       }
       cb(null, false);
     },
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: [
-      "Authorization",
       "Content-Type",
+      "X-CSRF-Token",
+      "X-Requested-With",
       "X-Upload-Token",
       "X-Media-Token",
       "Range",
     ],
     exposedHeaders: ["Retry-After", "Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"],
-    credentials: false,
+    credentials: true,
   });
 
-  // Accept raw binary payloads for signed media upload validation
   for (const ct of BINARY_CONTENT_TYPES) {
     app.addContentTypeParser(ct, { parseAs: "buffer" }, (_req, body, done) => {
       done(null, body);
@@ -161,97 +164,85 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     reply.header("Referrer-Policy", "no-referrer");
     reply.header("X-Content-Type-Options", "nosniff");
     reply.header("X-Frame-Options", "DENY");
-    reply.header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
     if (!reply.getHeader("Cache-Control")) {
       reply.header("Cache-Control", "no-store");
     }
     return payload;
   });
 
+  const requireSession = async (req: FastifyRequest) => {
+    const s = await resolveSession(req);
+    return s;
+  };
+
+  const MAX_AI_JSON_BYTES = 16 * 1024;
+  const MAX_MUSEUM_JSON_BYTES = 2 * 1024 * 1024;
+  const MAX_CONTROL_JSON_BYTES = 64 * 1024;
+
   app.get("/robots.txt", async (_req, reply) => {
     reply.type("text/plain");
     return "User-agent: *\nDisallow: /\n";
   });
 
-  app.get("/health", async () => {
-    return {
-      ok: true,
-      service: "museum-api",
-      version: "0.5.0",
-      contractVersion: SchemaVersionSchema.parse("1.0.0"),
-      uptimeSec: Math.round((Date.now() - startedAt) / 100) / 10,
-      phase: 8,
-      aiConfigured: aiProvider.isConfigured,
-      aiModel: aiProvider.model,
-    };
-  });
+  app.get("/health", async () => ({
+    ok: true,
+    service: "museum-api",
+    version: "0.8.0",
+    contractVersion: SchemaVersionSchema.parse("1.0.0"),
+    uptimeSec: Math.round((Date.now() - startedAt) / 100) / 10,
+    phase: 12,
+    aiConfigured: aiProvider.isConfigured,
+    aiModel: aiProvider.model,
+  }));
 
-  // ── Shared Storage Budget Summary & Resumable Upload Routes ────────────────
   app.get("/api/storage/summary", async (req, reply) => {
-    const res = await service.getPublicStorageSummary(req.ip || "local");
-    if (res.headers) {
-      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-    }
+    const session = await requireSession(req);
+    if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+    const res = await service.getUserStorageSummary(session, req.ip || "local");
     return reply.code(res.status).send(res.body);
   });
 
-  app.get<{ Params: { museumId: string } }>("/api/museums/:museumId/storage", async (req, reply) => {
-    const res = await service.getOwnerMuseumStorage(
-      req.params.museumId,
-      req.headers.authorization,
-    );
-    return reply.code(res.status).send(res.body);
-  });
-
-  app.get<{ Params: { museumId: string } }>(
-    "/api/museums/:museumId/media/status",
-    async (req, reply) => {
-      const res = await service.getOwnerMuseumMediaStatus(
-        req.params.museumId,
-        req.headers.authorization,
-      );
-      return reply.code(res.status).send(res.body);
-    },
-  );
-
-  app.delete<{ Params: { museumId: string; uploadId: string } }>(
-    "/api/museums/:museumId/media/upload/:uploadId",
-    async (req, reply) => {
-      const res = await service.cancelUploadReservation(
-        req.params.museumId,
-        req.params.uploadId,
-        req.headers.authorization,
-      );
-      return reply.code(res.status).send(res.body);
-    },
-  );
-
-  // ── Phase 8 AI Recommendations Route ────────────────────────────────────────
-  const MAX_AI_JSON_BYTES = 16 * 1024;
   app.post("/api/ai/recommend", { bodyLimit: MAX_AI_JSON_BYTES }, async (req, reply) => {
-    const res = await service.recommendMuseum(req.body, req.ip || "local");
-    if (res.headers) {
-      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-    }
+    const session = await requireSession(req);
+    if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+    const res = await service.recommendMuseum(req.body, session, req.ip || "local");
     return reply.code(res.status).send(res.body);
   });
 
-  // ── Creator (Owner) Routes ──────────────────────────────────────────────────
-  const MAX_MUSEUM_JSON_BYTES = 2 * 1024 * 1024;
-  const MAX_CONTROL_JSON_BYTES = 64 * 1024;
+  app.get("/api/museums", async (req, reply) => {
+    const session = await requireSession(req);
+    if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+    const res = await service.listOwnedMuseums(session, getRequestBaseUrl(req, options.publicBaseUrl));
+    return reply.code(res.status).send(res.body);
+  });
 
   app.post("/api/museums", { bodyLimit: MAX_MUSEUM_JSON_BYTES }, async (req, reply) => {
-    const res = await service.createMuseum(req.body, req.ip || "local");
-    if (res.headers) {
-      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-    }
+    const session = await requireSession(req);
+    if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+    const res = await service.createMuseum(req.body, session, req.ip || "local");
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.get("/api/shared-museums", async (req, reply) => {
+    const session = await requireSession(req);
+    if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+    const res = await service.listSharedMuseums(session, getRequestBaseUrl(req, options.publicBaseUrl));
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.delete<{ Params: { museumId: string } }>("/api/shared-museums/:museumId", async (req, reply) => {
+    const session = await requireSession(req);
+    if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+    const res = await service.leaveSharedMuseum(req.params.museumId, session);
     return reply.code(res.status).send(res.body);
   });
 
   app.get<{ Params: { museumId: string } }>("/api/museums/:museumId", async (req, reply) => {
-    const res = await service.getOwnerMuseum(
+    const session = await requireSession(req);
+    if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+    const res = await service.getMuseumForUser(
       req.params.museumId,
-      req.headers.authorization,
+      session,
       getRequestBaseUrl(req, options.publicBaseUrl),
     );
     return reply.code(res.status).send(res.body);
@@ -261,35 +252,44 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     "/api/museums/:museumId",
     { bodyLimit: MAX_MUSEUM_JSON_BYTES },
     async (req, reply) => {
-      const res = await service.updateMuseum(
-        req.params.museumId,
-        req.headers.authorization,
-        req.body,
-      );
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.updateMuseum(req.params.museumId, session, req.body);
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.patch<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId",
+    { bodyLimit: MAX_CONTROL_JSON_BYTES },
+    async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.renameMuseum(req.params.museumId, session, req.body);
       return reply.code(res.status).send(res.body);
     },
   );
 
   app.delete<{ Params: { museumId: string } }>("/api/museums/:museumId", async (req, reply) => {
-    const res = await service.deleteMuseum(req.params.museumId, req.headers.authorization);
+    const session = await requireSession(req);
+    if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+    const res = await service.deleteMuseum(req.params.museumId, session);
     return reply.code(res.status).send(res.body);
   });
 
-  // ── Signed Media Upload & Lifecycle Routes ──────────────────────────────────
   app.post<{ Params: { museumId: string } }>(
     "/api/museums/:museumId/media/upload-url",
     { bodyLimit: MAX_CONTROL_JSON_BYTES },
     async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
       const res = await service.requestUploadUrl(
         req.params.museumId,
-        req.headers.authorization,
+        session,
         req.body,
         req.ip || "local",
         getRequestBaseUrl(req, options.publicBaseUrl),
       );
-      if (res.headers) {
-        for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-      }
       return reply.code(res.status).send(res.body);
     },
   );
@@ -298,8 +298,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     const rawBuf = Buffer.isBuffer(req.body)
       ? new Uint8Array(req.body.buffer, req.body.byteOffset, req.body.byteLength)
       : new Uint8Array(0);
-    const token =
-      (req.headers["x-upload-token"] as string | undefined) ?? undefined;
+    const token = (req.headers["x-upload-token"] as string | undefined) ?? undefined;
     const declaredMime = req.headers["content-type"]?.split(";")[0]?.trim();
     const res = await service.handleSignedUpload(
       req.params.uploadId,
@@ -308,9 +307,6 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       declaredMime,
       req.ip || "local",
     );
-    if (res.headers) {
-      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-    }
     return reply.code(res.status).send(res.body);
   });
 
@@ -318,10 +314,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     "/api/museums/:museumId/media/:mediaId/finalize",
     { bodyLimit: MAX_CONTROL_JSON_BYTES },
     async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
       const res = await service.finalizeMedia(
         req.params.museumId,
         req.params.mediaId,
-        req.headers.authorization,
+        session,
         req.body,
       );
       return reply.code(res.status).send(res.body);
@@ -331,148 +329,183 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.delete<{ Params: { museumId: string; mediaId: string } }>(
     "/api/museums/:museumId/media/:mediaId",
     async (req, reply) => {
-      const res = await service.deleteMedia(
-        req.params.museumId,
-        req.params.mediaId,
-        req.headers.authorization,
-      );
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.deleteMedia(req.params.museumId, req.params.mediaId, session);
       return reply.code(res.status).send(res.body);
     },
   );
 
-  // ── Share Link Management (Owner) ───────────────────────────────────────────
-  app.post<{ Params: { museumId: string } }>(
-    "/api/museums/:museumId/share",
-    { bodyLimit: MAX_CONTROL_JSON_BYTES },
-    async (req, reply) => {
-      const res = await service.upsertShareLink(
-        req.params.museumId,
-        req.headers.authorization,
-        req.body,
-        req.ip || "local",
-      );
-      if (res.headers) {
-        for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-      }
-      return reply.code(res.status).send(res.body);
-    },
-  );
-
-  app.post<{ Params: { museumId: string } }>(
-    "/api/museums/:museumId/share/revoke",
-    async (req, reply) => {
-      const res = await service.revokeShareLink(req.params.museumId, req.headers.authorization);
-      return reply.code(res.status).send(res.body);
-    },
-  );
-
-  // ── Guest Read-Only Share Routes (tokens sent in POST body, never URL/query) ─
-  app.post("/api/share/inspect", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
-    const res = await service.inspectShare(req.body, req.ip || "local");
-    if (res.headers) {
-      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-    }
+  app.get<{ Params: { museumId: string } }>("/api/museums/:museumId/people", async (req, reply) => {
+    const session = await requireSession(req);
+    if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+    const res = await service.listMuseumPeople(req.params.museumId, session);
     return reply.code(res.status).send(res.body);
   });
 
-  app.post("/api/share/unlock", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
-    const res = await service.unlockShare(
+  app.post<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId/invitations",
+    { bodyLimit: MAX_CONTROL_JSON_BYTES },
+    async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.createMuseumInvitation(
+        req.params.museumId,
+        session,
+        req.body,
+        req.ip || "local",
+        getRequestBaseUrl(req, options.publicBaseUrl),
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.delete<{ Params: { museumId: string; invitationId: string } }>(
+    "/api/museums/:museumId/invitations/:invitationId",
+    async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.revokeMuseumInvitation(
+        req.params.museumId,
+        req.params.invitationId,
+        session,
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.post("/api/invitations/inspect", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
+    const res = await service.inspectInvitation(req.body, req.ip || "local");
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.post("/api/invitations/accept", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
+    const session = await requireSession(req);
+    if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+    const res = await service.acceptInvitation(req.body, session, req.ip || "local");
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.get<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId/share-links",
+    async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.listShareLinks(req.params.museumId, session);
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.post<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId/share-links",
+    { bodyLimit: MAX_CONTROL_JSON_BYTES },
+    async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.createShareLink(
+        req.params.museumId,
+        session,
+        req.body,
+        req.ip || "local",
+        getRequestBaseUrl(req, options.publicBaseUrl),
+      );
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.delete<{ Params: { museumId: string; linkId: string } }>(
+    "/api/museums/:museumId/share-links/:linkId",
+    async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.revokeShareLinkById(req.params.museumId, req.params.linkId, session);
+      return reply.code(res.status).send(res.body);
+    },
+  );
+
+  app.post("/api/share/open", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
+    const res = await service.openShareLink(
       req.body,
       req.ip || "local",
       getRequestBaseUrl(req, options.publicBaseUrl),
     );
-    if (res.headers) {
-      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-    }
     return reply.code(res.status).send(res.body);
   });
 
-  // ── Phase 6 Authenticated Realtime & LiveKit Voice Tickets ──────────────────
+  app.post("/api/share/realtime-ticket", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
+    const res = await service.issueShareRealtimeTicket(req.body, req.ip || "local");
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.post("/api/share/voice-ticket", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
+    const res = await service.issueShareVoiceTicket(req.body, req.ip || "local");
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.post("/api/share/guestbook", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
+    const res = await service.submitShareGuestbookEntry(req.body, req.ip || "local");
+    return reply.code(res.status).send(res.body);
+  });
+
+  app.post("/api/share/guestbook/list", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
+    const res = await service.listShareGuestbookEntries(req.body);
+    return reply.code(res.status).send(res.body);
+  });
+
   app.post<{ Params: { museumId: string } }>(
     "/api/museums/:museumId/realtime/ticket",
     { bodyLimit: MAX_CONTROL_JSON_BYTES },
     async (req, reply) => {
-      const res = await service.issueOwnerRealtimeTicket(
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.issueUserRealtimeTicket(
         req.params.museumId,
-        req.headers.authorization,
+        session,
         req.body,
         req.ip || "local",
       );
-      if (res.headers) {
-        for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-      }
       return reply.code(res.status).send(res.body);
     },
   );
-
-  app.post("/api/share/realtime-ticket", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
-    const res = await service.issueGuestRealtimeTicket(req.body, req.ip || "local");
-    if (res.headers) {
-      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-    }
-    return reply.code(res.status).send(res.body);
-  });
 
   app.post<{ Params: { museumId: string } }>(
     "/api/museums/:museumId/voice/ticket",
     { bodyLimit: MAX_CONTROL_JSON_BYTES },
     async (req, reply) => {
-      const res = await service.issueOwnerVoiceTicket(
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.issueUserVoiceTicket(
         req.params.museumId,
-        req.headers.authorization,
+        session,
         req.body,
         req.ip || "local",
       );
-      if (res.headers) {
-        for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-      }
       return reply.code(res.status).send(res.body);
     },
   );
 
-  app.post("/api/share/voice-ticket", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
-    const res = await service.issueGuestVoiceTicket(req.body, req.ip || "local");
-    if (res.headers) {
-      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-    }
-    return reply.code(res.status).send(res.body);
-  });
-
-  // ── Phase 7 Persistent Guestbook & Settings Routes ──────────────────────────
-  app.post("/api/share/guestbook", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
-    const res = await service.submitGuestGuestbookEntry(req.body, req.ip || "local");
-    if (res.headers) {
-      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-    }
-    return reply.code(res.status).send(res.body);
-  });
-
-  app.post("/api/share/guestbook/list", { bodyLimit: MAX_CONTROL_JSON_BYTES }, async (req, reply) => {
-    const res = await service.listGuestGuestbookEntries(req.body, req.ip || "local");
-    if (res.headers) {
-      for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-    }
-    return reply.code(res.status).send(res.body);
-  });
-
-  app.get<{ Params: { museumId: string } }>("/api/museums/:museumId/guestbook", async (req, reply) => {
-    const res = await service.listOwnerGuestbookEntries(req.params.museumId, req.headers.authorization);
-    return reply.code(res.status).send(res.body);
-  });
+  app.get<{ Params: { museumId: string } }>(
+    "/api/museums/:museumId/guestbook",
+    async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.listUserGuestbookEntries(req.params.museumId, session);
+      return reply.code(res.status).send(res.body);
+    },
+  );
 
   app.post<{ Params: { museumId: string } }>(
     "/api/museums/:museumId/guestbook",
     { bodyLimit: MAX_CONTROL_JSON_BYTES },
     async (req, reply) => {
-      const res = await service.submitOwnerGuestbookEntry(
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.submitUserGuestbookEntry(
         req.params.museumId,
-        req.headers.authorization,
+        session,
         req.body,
         req.ip || "local",
       );
-      if (res.headers) {
-        for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
-      }
       return reply.code(res.status).send(res.body);
     },
   );
@@ -480,10 +513,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   app.delete<{ Params: { museumId: string; entryId: string } }>(
     "/api/museums/:museumId/guestbook/:entryId",
     async (req, reply) => {
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
       const res = await service.deleteOwnerGuestbookEntry(
         req.params.museumId,
         req.params.entryId,
-        req.headers.authorization,
+        session,
       );
       return reply.code(res.status).send(res.body);
     },
@@ -493,27 +528,25 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     "/api/museums/:museumId/settings",
     { bodyLimit: MAX_CONTROL_JSON_BYTES },
     async (req, reply) => {
-      const res = await service.updateOwnerMuseumSettings(
-        req.params.museumId,
-        req.headers.authorization,
-        req.body,
-      );
+      const session = await requireSession(req);
+      if (!session) return reply.code(401).send({ ok: false, code: "UNAUTHORIZED" });
+      const res = await service.updateOwnerMuseumSettings(req.params.museumId, session, req.body);
       return reply.code(res.status).send(res.body);
     },
   );
 
-  // ── Private Signed Media Download Route (header-authorized + Range/chunk streaming) ─
   app.get<{ Params: { objectKey: string } }>(
     "/api/media/object/:objectKey",
     async (req, reply) => {
+      const session = await requireSession(req);
       const token = (req.headers["x-media-token"] as string | undefined) ?? undefined;
       const rangeHeader = (req.headers.range as string | undefined) ?? undefined;
-      const res = await service.downloadSignedMedia(
-        req.params.objectKey,
-        token,
-        req.ip || "local",
+      const res = await service.downloadMediaObject(req.params.objectKey, {
+        session,
+        mediaToken: token,
+        clientIp: req.ip || "local",
         rangeHeader,
-      );
+      });
       if (res.headers) {
         for (const [k, v] of Object.entries(res.headers)) reply.header(k, v);
       }

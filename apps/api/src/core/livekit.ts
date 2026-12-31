@@ -26,7 +26,7 @@ export type LiveKitTokenResult =
       livekitUrl: string;
       token: string;
       roomName: string;
-      identity: MuseumRealtimeRole;
+      identity: string;
       expiresAt: string;
     }
   | {
@@ -43,8 +43,9 @@ export interface LiveKitServicePort {
     role: MuseumRealtimeRole,
     displayName: string,
     nowMs?: number,
+    participantIdentity?: string,
   ): Promise<LiveKitTokenResult>;
-  removeParticipant(museumId: string, role: MuseumRealtimeRole): Promise<boolean>;
+  removeParticipant(museumId: string, identity: string): Promise<boolean>;
   deleteRoom(museumId: string): Promise<boolean>;
 }
 
@@ -102,7 +103,7 @@ export function toLiveKitWsUrl(rawUrl: string): string {
 export async function mintLiveKitParticipantJwt(
   config: LiveKitConfig,
   museumId: string,
-  role: MuseumRealtimeRole,
+  identity: string,
   displayName: string,
   nowMs: number = Date.now(),
 ): Promise<{ token: string; roomName: string; expiresAt: string }> {
@@ -115,7 +116,7 @@ export async function mintLiveKitParticipantJwt(
 
   const token = await signHs256Jwt(config.apiSecret, {
     iss: config.apiKey,
-    sub: role,
+    sub: identity,
     name: displayName,
     jti,
     nbf: nowSec - 5,
@@ -237,6 +238,7 @@ export class LiveKitCloudService implements LiveKitServicePort {
     role: MuseumRealtimeRole,
     displayName: string,
     nowMs: number = Date.now(),
+    participantIdentity?: string,
   ): Promise<LiveKitTokenResult> {
     if (!this.config) {
       return {
@@ -276,23 +278,24 @@ export class LiveKitCloudService implements LiveKitServicePort {
       };
     }
 
-    const minted = await mintLiveKitParticipantJwt(this.config, museumId, role, displayName, nowMs);
+    const identity = participantIdentity?.trim() || role;
+    const minted = await mintLiveKitParticipantJwt(this.config, museumId, identity, displayName, nowMs);
     return {
       ok: true,
       livekitUrl: toLiveKitWsUrl(this.config.url),
       token: minted.token,
       roomName: minted.roomName,
-      identity: role,
+      identity,
       expiresAt: minted.expiresAt,
     };
   }
 
-  public async removeParticipant(museumId: string, role: MuseumRealtimeRole): Promise<boolean> {
+  public async removeParticipant(museumId: string, identity: string): Promise<boolean> {
     if (!this.config) return false;
     const roomName = getLiveKitRoomName(museumId);
     const res = await this.callRoomService("RemoveParticipant", roomName, {
       room: roomName,
-      identity: role,
+      identity,
     });
     return res.ok;
   }

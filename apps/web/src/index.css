@@ -2,6 +2,8 @@
 @import "@our-museum/ui/fonts.css";
 @import "@our-museum/ui/tokens.css";
 @import "@our-museum/ui/primitives.css";
+@import "./gallery-ui/tokens.css";
+@import "./gallery-ui/components.css";
 
 html,
 body,

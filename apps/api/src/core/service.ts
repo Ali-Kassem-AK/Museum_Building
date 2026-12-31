@@ -28,6 +28,7 @@ import {
   type MediaVariantName,
   type Museum,
   type MuseumCharacterBase,
+  type MuseumRealtimeGrantType,
   type MuseumRealtimeRole,
   type ProjectStorageSummary,
   type StorageBudgetPolicyInput,
@@ -40,15 +41,12 @@ import {
 } from "./aiRecommendations.js";
 import type { LiveKitServicePort } from "./livekit.js";
 import {
-  constantTimeEqual,
   generateId,
+  generateInvitationToken,
   generateObjectKey,
-  generateOwnerToken,
   generateShareToken,
-  hashPasscode,
   sha256Hex,
   signTokenPayload,
-  verifyPasscode,
   verifyTokenPayload,
 } from "./crypto.js";
 import {
@@ -56,7 +54,10 @@ import {
   validateVideoContinuationChunk,
 } from "./mediaSanitizer.js";
 import type {
+  AuthSessionContext,
   MediaObjectRecord,
+  MuseumInvitationRecord,
+  MuseumMembershipRecord,
   MuseumRecord,
   MuseumRepository,
   PrivateObjectStore,
@@ -81,8 +82,9 @@ import type {
 export const UPLOAD_URL_TTL_MS = 5 * 60 * 1000; // 5 minutes
 export const UPLOAD_CLAIM_LEASE_MS = 60 * 1000; // 60-second active upload claim lease
 export const DOWNLOAD_URL_TTL_MS = 5 * 60 * 1000; // 5 minutes
-export const PASSCODE_MAX_ATTEMPTS = 5;
-export const PASSCODE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+export const MAX_ACTIVE_SHARE_LINKS_PER_MUSEUM = 5;
+export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+export const ACCOUNT_DELETE_FRESH_MS = 10 * 60 * 1000; // 10 minutes
 
 const UploadUrlRequestSchema = z
   .object({
@@ -103,24 +105,45 @@ const FinalizeMediaSchema = z
   })
   .strict();
 
-const ShareConfigSchema = z
+const ShareLinkCreateSchema = z
   .object({
-    passcode: z.string().min(4).max(64).nullable().optional(),
-    expiresInHours: z.number().min(0.01).max(24 * 365).nullable().optional(),
-    rotateToken: z.boolean().optional(),
+    expiresIn: z.enum(["1d", "7d", "30d", "never"]).default("7d"),
   })
   .strict();
 
-const ShareInspectSchema = z
+const ShareTokenBodySchema = z
   .object({
-    shareToken: z.string().min(16).max(128),
+    shareToken: z.string().min(16).max(160),
   })
   .strict();
 
-const ShareUnlockSchema = z
+const InvitationCreateSchema = z
   .object({
-    shareToken: z.string().min(16).max(128),
-    passcode: z.string().max(64).optional(),
+    label: z.string().trim().min(1).max(80),
+  })
+  .strict();
+
+const InvitationTokenBodySchema = z
+  .object({
+    token: z.string().min(16).max(160),
+  })
+  .strict();
+
+const RenameMuseumSchema = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+  })
+  .strict();
+
+const UpdateProfileSchema = z
+  .object({
+    name: z.string().trim().min(1).max(50),
+  })
+  .strict();
+
+const DeleteAccountSchema = z
+  .object({
+    confirm: z.literal("DELETE"),
   })
   .strict();
 
@@ -178,12 +201,12 @@ interface DownloadTokenPayload {
   kind: "download";
   museumId: string;
   objectKey: string;
-  scope: "owner" | "guest";
-  shareId?: string;
+  grantType: MuseumRealtimeGrantType;
+  grantId: string;
   exp: number;
 }
 
-const OwnerRealtimeTicketSchema = z
+const UserRealtimeTicketSchema = z
   .object({
     characterBase: MuseumCharacterBaseSchema.optional(),
     displayName: MuseumDisplayNameSchema.optional(),
@@ -191,10 +214,9 @@ const OwnerRealtimeTicketSchema = z
   .strict()
   .optional();
 
-const GuestRealtimeTicketSchema = z
+const ShareRealtimeTicketSchema = z
   .object({
     shareToken: z.string().min(16).max(160),
-    passcode: z.string().max(64).optional(),
     characterBase: MuseumCharacterBaseSchema.optional(),
     displayName: MuseumDisplayNameSchema.optional(),
   })
@@ -202,6 +224,11 @@ const GuestRealtimeTicketSchema = z
 
 export interface RealtimeRoomAdminPort {
   evictGuest(museumId: string): Promise<boolean>;
+  evictGrant?(
+    museumId: string,
+    grantType: MuseumRealtimeGrantType,
+    grantId: string,
+  ): Promise<boolean>;
   closeRoom(museumId: string): Promise<boolean>;
   broadcastGuestbookAdded?(
     museumId: string,
@@ -242,12 +269,63 @@ export interface StorageReconciliationReport {
   sweptMuseums: number;
 }
 
-export function extractBearerToken(authHeader: string | null | undefined): string | null {
-  if (!authHeader) return null;
-  const trimmed = authHeader.trim();
-  if (!trimmed.toLowerCase().startsWith("bearer ")) return null;
-  const token = trimmed.slice(7).trim();
-  return token.length >= 16 ? token : null;
+function deriveMuseumTitle(doc: Museum): string {
+  const en = doc.meta.title?.en?.trim();
+  const ar = doc.meta.title?.ar?.trim();
+  return (en || ar || "Untitled museum").slice(0, 80);
+}
+
+function deriveCoverMediaKey(
+  doc: Museum,
+  objects: readonly MediaObjectRecord[],
+): string | null {
+  if (doc.artworks.length === 0 || objects.length === 0) return null;
+  const ready = objects.filter((o) => o.status === "ready");
+  if (ready.length === 0) return null;
+  const byPair = new Map<string, MediaObjectRecord[]>();
+  for (const obj of ready) {
+    const k = `${obj.mediaId}\0${obj.variant}`;
+    const list = byPair.get(k);
+    if (list) list.push(obj);
+    else byPair.set(k, [obj]);
+  }
+  const orderedArtworks = [...doc.artworks].sort((a, b) => {
+    const favA = a.isFavorite ? 0 : 1;
+    const favB = b.isFavorite ? 0 : 1;
+    return favA - favB;
+  });
+  for (const art of orderedArtworks) {
+    const prefVariant: MediaVariantName = art.media.kind === "video" ? "poster" : "thumb";
+    const complete = selectNewestCompleteChunkSet(byPair.get(`${art.media.mediaId}\0${prefVariant}`) ?? []);
+    if (complete?.[0]) return complete[0].objectKey;
+    if (art.media.kind === "image") {
+      const largeComplete = selectNewestCompleteChunkSet(byPair.get(`${art.media.mediaId}\0large`) ?? []);
+      if (largeComplete?.[0]) return largeComplete[0].objectKey;
+    }
+  }
+  return null;
+}
+
+function parseUserAgentForSession(userAgent: string | null | undefined): {
+  browser: string;
+  os: string;
+} {
+  const ua = (userAgent ?? "").trim();
+  if (!ua) return { browser: "Unknown browser", os: "Unknown OS" };
+  let browser = "Browser";
+  if (/Edg\//i.test(ua)) browser = "Edge";
+  else if (/OPR\/|Opera/i.test(ua)) browser = "Opera";
+  else if (/Firefox\/|FxiOS\//i.test(ua)) browser = "Firefox";
+  else if (/CriOS\/|Chrome\//i.test(ua) && !/Edg\//i.test(ua)) browser = "Chrome";
+  else if (/Safari\//i.test(ua) && !/Chrome\/|CriOS\/|Android/i.test(ua)) browser = "Safari";
+
+  let os = "Unknown OS";
+  if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS";
+  else if (/Android/i.test(ua)) os = "Android";
+  else if (/Windows/i.test(ua)) os = "Windows";
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = "macOS";
+  else if (/Linux/i.test(ua)) os = "Linux";
+  return { browser, os };
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
@@ -500,12 +578,49 @@ export class MuseumApiService {
   }
 
   /**
-   * GET /api/storage/summary — Privacy-safe aggregate shared storage budget & availability
-   * (zero museum IDs, zero user content). Used by Creator Wizard to display live backend storage.
+   * Computes storage summary strictly scoped to a single authenticated user's own museums.
    */
-  public async getPublicStorageSummary(clientIp: string): Promise<ServiceResponse> {
+  public async buildUserStorageSummary(
+    userId: string,
+    museumId?: string,
+  ): Promise<ProjectStorageSummary> {
+    const nowMs = this.nowFn();
+    const policy = this.getEffectiveStoragePolicy();
+    const userBreakdown = await this.repo.getUserStorageBreakdown(userId, nowMs, museumId);
+    const projectRemainingBytes = Math.max(
+      0,
+      policy.effectiveBudgetBytes - userBreakdown.projectUsedBytes,
+    );
+    const museumUsedBytes = userBreakdown.museumUsedBytes;
+    const otherMuseumsUsedBytes =
+      museumUsedBytes !== undefined
+        ? Math.max(0, userBreakdown.projectUsedBytes - museumUsedBytes)
+        : undefined;
+
+    return {
+      ...policy,
+      projectStoredBytes: userBreakdown.projectStoredBytes,
+      projectPendingBytes: userBreakdown.projectPendingBytes,
+      projectPendingDeletionBytes: userBreakdown.projectPendingDeletionBytes,
+      projectUsedBytes: userBreakdown.projectUsedBytes,
+      projectRemainingBytes,
+      museumCount: userBreakdown.museumCount,
+      ...(museumUsedBytes !== undefined ? { museumUsedBytes } : {}),
+      ...(otherMuseumsUsedBytes !== undefined ? { otherMuseumsUsedBytes } : {}),
+      orphanObjectCount: 0,
+      orphanBytes: 0,
+    };
+  }
+
+  /**
+   * GET /api/storage/summary — Authenticated user's own storage summary (never exposes other users' data).
+   */
+  public async getUserStorageSummary(
+    session: AuthSessionContext,
+    clientIp: string,
+  ): Promise<ServiceResponse> {
     const rl = await this.repo.consumeRateLimit(
-      `storage_summary:${clientIp}`,
+      `storage_summary:${session.userId}:${clientIp}`,
       180,
       5 * 60 * 1000,
       this.nowFn(),
@@ -517,7 +632,7 @@ export class MuseumApiService {
         body: { ok: false, code: "RATE_LIMITED", message: "Too many storage summary requests." },
       };
     }
-    const summary = await this.buildProjectStorageSummary();
+    const summary = await this.buildUserStorageSummary(session.userId);
     return {
       status: 200,
       body: { ok: true, storage: summary },
@@ -525,15 +640,15 @@ export class MuseumApiService {
   }
 
   /**
-   * GET /api/museums/:museumId/storage — Owner-authenticated shared + per-museum storage summary.
+   * GET /api/museums/:museumId/storage — Owner-authenticated per-user + per-museum storage summary.
    */
   public async getOwnerMuseumStorage(
     museumId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
     if (!auth.ok) return auth.response;
-    const summary = await this.buildProjectStorageSummary(museumId);
+    const summary = await this.buildUserStorageSummary(session.userId, museumId);
     return {
       status: 200,
       body: { ok: true, museumId, storage: summary },
@@ -542,20 +657,18 @@ export class MuseumApiService {
 
   /**
    * GET /api/museums/:museumId/media/status — Owner-authenticated resumable upload status map.
-   * Allows clients to recover cleanly after browser refresh or network dropouts by skipping
-   * parts/variants that are already uploaded or finalized remotely.
    */
   public async getOwnerMuseumMediaStatus(
     museumId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
     if (!auth.ok) return auth.response;
 
     const nowMs = this.nowFn();
     const records = await this.repo.listMediaObjectsForMuseum(museumId);
     const active = records.filter((r) => r.status === "ready" || r.expiresAtMs > nowMs);
-    const summary = await this.buildProjectStorageSummary(museumId);
+    const summary = await this.buildUserStorageSummary(session.userId, museumId);
 
     return {
       status: 200,
@@ -580,16 +693,14 @@ export class MuseumApiService {
   }
 
   /**
-   * DELETE /api/museums/:museumId/media/upload/:uploadId — Cancels an unfinalized upload
-   * reservation, aborts any incomplete R2 multipart session, deletes staged bytes if present,
-   * and returns the updated shared storage summary.
+   * DELETE /api/museums/:museumId/media/upload/:uploadId — Owner-only upload reservation cancellation.
    */
   public async cancelUploadReservation(
     museumId: string,
     uploadId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
     if (!auth.ok) return auth.response;
 
     const existing = await this.repo.getMediaObjectByUploadId(uploadId);
@@ -607,7 +718,7 @@ export class MuseumApiService {
       await this.drainObjectKeys(res.enqueuedKeys);
     }
 
-    const summary = await this.buildProjectStorageSummary(museumId);
+    const summary = await this.buildUserStorageSummary(session.userId, museumId);
     return {
       status: 200,
       body: {
@@ -683,10 +794,14 @@ export class MuseumApiService {
    * - Never logs user descriptions, API keys, or personal data.
    * - Always returns `photoAnalysisUsed: false` and a strictly validated recommendation payload.
    */
-  async recommendMuseum(rawBody: unknown, clientIp: string): Promise<ServiceResponse> {
+  async recommendMuseum(
+    rawBody: unknown,
+    session: AuthSessionContext,
+    clientIp: string,
+  ): Promise<ServiceResponse> {
     const now = this.nowFn();
     const rl = await this.repo.consumeRateLimit(
-      `ai_recommend:${clientIp}`,
+      `ai_recommend:${session.userId}:${clientIp}`,
       12,
       5 * 60 * 1000,
       now,
@@ -732,47 +847,73 @@ export class MuseumApiService {
     };
   }
 
-  private async verifyOwner(
+  /**
+   * Authorizes owner-only access strictly from the server-verified session userId.
+   * Always returns HTTP 404 (never 403) when the museum does not exist or belongs to another user.
+   */
+  private async verifyMuseumOwner(
     museumId: string,
-    authHeader: string | null | undefined,
+    userId: string,
     includeDeleting = false,
   ): Promise<
     | { ok: true; record: MuseumRecord }
     | { ok: false; response: ServiceResponse }
   > {
-    const token = extractBearerToken(authHeader);
-    if (!token || !token.startsWith("om_own_")) {
-      return {
-        ok: false,
-        response: {
-          status: 401,
-          body: { ok: false, code: "UNAUTHORIZED", message: "Owner authorization required." },
-        },
-      };
-    }
     const record = includeDeleting
       ? await this.repo.getMuseumIncludingDeleting(museumId)
       : await this.repo.getMuseum(museumId);
+    if (!record || record.ownerId !== userId) {
+      return {
+        ok: false,
+        response: {
+          status: 404,
+          body: { ok: false, code: "NOT_FOUND", message: "Not found." },
+        },
+      };
+    }
+    return { ok: true, record };
+  }
+
+  /**
+   * Authorizes read access for either the museum owner or an accepted invited viewer.
+   * Always returns HTTP 404 (never 403) when unauthorized so museum existence is never revealed.
+   */
+  private async verifyMuseumAccess(
+    museumId: string,
+    userId: string,
+  ): Promise<
+    | {
+        ok: true;
+        role: "owner" | "viewer";
+        record: MuseumRecord;
+        membership?: MuseumMembershipRecord;
+      }
+    | { ok: false; response: ServiceResponse }
+  > {
+    const record = await this.repo.getMuseum(museumId);
     if (!record) {
       return {
         ok: false,
         response: {
           status: 404,
-          body: { ok: false, code: "MUSEUM_NOT_FOUND", message: "Museum not found." },
+          body: { ok: false, code: "NOT_FOUND", message: "Not found." },
         },
       };
     }
-    const providedHash = await sha256Hex(token);
-    if (!constantTimeEqual(providedHash, record.ownerTokenHash)) {
-      return {
-        ok: false,
-        response: {
-          status: 403,
-          body: { ok: false, code: "FORBIDDEN", message: "Invalid owner authorization." },
-        },
-      };
+    if (record.ownerId === userId) {
+      return { ok: true, role: "owner", record };
     }
-    return { ok: true, record };
+    const membership = await this.repo.getMembership(museumId, userId);
+    if (membership) {
+      return { ok: true, role: "viewer", record, membership };
+    }
+    return {
+      ok: false,
+      response: {
+        status: 404,
+        body: { ok: false, code: "NOT_FOUND", message: "Not found." },
+      },
+    };
   }
 
   /**
@@ -870,14 +1011,93 @@ export class MuseumApiService {
   }
 
   /**
-   * POST /api/museums — Create a new remote museum and issue an owner capability token.
+   * GET /api/museums — List museums owned by the authenticated user (newest updated first).
+   */
+  public async listOwnedMuseums(
+    session: AuthSessionContext,
+    baseUrl: string,
+  ): Promise<ServiceResponse> {
+    const cleanBase = normalizeBaseUrl(baseUrl);
+    const rows = await this.repo.listOwnedMuseums(session.userId);
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        museums: rows.map((r) => ({
+          id: r.id,
+          title: r.title,
+          updatedAt: r.updatedAt,
+          themeId: r.themeId,
+          coverUrl: r.coverMediaKey
+            ? `${cleanBase}/api/media/object/${encodeURIComponent(r.coverMediaKey)}`
+            : null,
+        })),
+      },
+    };
+  }
+
+  /**
+   * GET /api/shared-museums — List museums shared with the authenticated user as invited viewer.
+   */
+  public async listSharedMuseums(
+    session: AuthSessionContext,
+    baseUrl: string,
+  ): Promise<ServiceResponse> {
+    const cleanBase = normalizeBaseUrl(baseUrl);
+    const rows = await this.repo.listSharedMuseums(session.userId);
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        museums: rows.map((r) => ({
+          id: r.id,
+          title: r.title,
+          updatedAt: r.updatedAt,
+          themeId: r.themeId,
+          ownerName: r.ownerName,
+          coverUrl: r.coverMediaKey
+            ? `${cleanBase}/api/media/object/${encodeURIComponent(r.coverMediaKey)}`
+            : null,
+        })),
+      },
+    };
+  }
+
+  /**
+   * DELETE /api/shared-museums/:museumId — Invited viewer leaves a shared museum.
+   */
+  public async leaveSharedMuseum(
+    museumId: string,
+    session: AuthSessionContext,
+  ): Promise<ServiceResponse> {
+    const removed = await this.repo.deleteMembership(museumId, session.userId);
+    if (!removed) {
+      return {
+        status: 404,
+        body: { ok: false, code: "NOT_FOUND", message: "Not found." },
+      };
+    }
+    await Promise.allSettled([
+      this.realtimeAdmin?.evictGrant?.(museumId, "viewer", session.userId),
+      this.livekit?.removeParticipant(museumId, `usr_${session.userId}`),
+    ]);
+    return {
+      status: 200,
+      body: { ok: true, museumId, left: true },
+    };
+  }
+
+  /**
+   * POST /api/museums — Create a new museum owned by the authenticated session user.
+   * Owner ID is ALWAYS derived strictly from the server session, never from the request body.
    */
   public async createMuseum(
     rawBody: unknown,
+    session: AuthSessionContext,
     clientIp: string,
   ): Promise<ServiceResponse> {
     const rl = await this.repo.consumeRateLimit(
-      `create:${clientIp}`,
+      `create:${session.userId}:${clientIp}`,
       25,
       60 * 60 * 1000,
       this.nowFn(),
@@ -899,9 +1119,8 @@ export class MuseumApiService {
     }
 
     const museumId = generateId("mus", 12);
-    const ownerToken = generateOwnerToken();
-    const ownerTokenHash = await sha256Hex(ownerToken);
     const nowIso = new Date(this.nowFn()).toISOString();
+    const title = deriveMuseumTitle(validated.museum);
 
     const doc: Museum = {
       ...validated.museum,
@@ -916,7 +1135,9 @@ export class MuseumApiService {
 
     await this.repo.createMuseum({
       id: museumId,
-      ownerTokenHash,
+      ownerId: session.userId,
+      title,
+      coverMediaKey: null,
       document: doc,
       revision: 1,
       createdAt: nowIso,
@@ -928,48 +1149,103 @@ export class MuseumApiService {
       body: {
         ok: true,
         museumId,
-        ownerToken,
+        title,
         revision: 1,
         createdAt: nowIso,
+        updatedAt: nowIso,
       },
     };
   }
 
   /**
-   * GET /api/museums/:museumId — Owner-authenticated museum read with share summary & signed media URLs.
+   * GET /api/museums/:museumId — Authenticated owner OR accepted viewer museum read + signed media URLs.
+   * Returns 404 (never 403) for anyone without access.
    */
-  public async getOwnerMuseum(
+  public async getMuseumForUser(
     museumId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
     baseUrl: string,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumAccess(museumId, session.userId);
     if (!auth.ok) return auth.response;
 
-    const share = await this.repo.getShareLinkByMuseumId(museumId);
-    const mediaUrls = await this.buildSignedMediaMap(museumId, "owner", undefined, baseUrl);
-    const nowMs = this.nowFn();
-    const shareActive = Boolean(
-      share &&
-        !share.revokedAt &&
-        (!share.expiresAt || Date.parse(share.expiresAt) > nowMs),
+    const mediaUrls = await this.buildSignedMediaMap(
+      museumId,
+      auth.role === "owner" ? "owner" : "viewer",
+      session.userId,
+      baseUrl,
     );
 
     return {
       status: 200,
       body: {
         ok: true,
+        role: auth.role,
+        title: auth.record.title,
         museum: auth.record.document,
         revision: auth.record.revision,
+        updatedAt: auth.record.updatedAt,
         mediaUrls,
-        share: share
-          ? {
-              active: shareActive,
-              passcodeRequired: Boolean(share.passcodeHash),
-              expiresAt: share.expiresAt,
-              revokedAt: share.revokedAt,
-            }
-          : null,
+      },
+    };
+  }
+
+  /**
+   * PATCH /api/museums/:museumId — Owner-only rename (required, max 80 chars).
+   */
+  public async renameMuseum(
+    museumId: string,
+    session: AuthSessionContext,
+    rawBody: unknown,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
+    if (!auth.ok) return auth.response;
+
+    const parsed = RenameMuseumSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return {
+        status: 400,
+        body: { ok: false, code: "INVALID_NAME", message: "Enter a name." },
+      };
+    }
+
+    const name = parsed.data.name;
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const nextRevision = auth.record.revision + 1;
+    const nextDoc: Museum = {
+      ...auth.record.document,
+      meta: {
+        ...auth.record.document.meta,
+        title: {
+          ...auth.record.document.meta.title,
+          en: name,
+          ...(auth.record.document.meta.title.ar ? { ar: name } : {}),
+        },
+        updatedAt: nowIso,
+        revision: nextRevision,
+      },
+    };
+
+    const ok = await this.repo.renameMuseum(
+      museumId,
+      session.userId,
+      name,
+      nextDoc,
+      nextRevision,
+      nowIso,
+    );
+    if (!ok) {
+      return { status: 404, body: { ok: false, code: "NOT_FOUND", message: "Not found." } };
+    }
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        museumId,
+        title: name,
+        revision: nextRevision,
+        updatedAt: nowIso,
       },
     };
   }
@@ -1079,10 +1355,10 @@ export class MuseumApiService {
    */
   public async updateMuseum(
     museumId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
     rawBody: unknown,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
     if (!auth.ok) return auth.response;
 
     const validated = validateMuseumDoc(rawBody);
@@ -1153,8 +1429,12 @@ export class MuseumApiService {
         },
       };
 
+      const updatedTitle = deriveMuseumTitle(doc);
+      const coverMediaKey = deriveCoverMediaKey(doc, readiness.objects);
       const updated = await this.repo.updateMuseumIfRevisionMatches(latest.revision, {
         ...latest,
+        title: updatedTitle,
+        coverMediaKey,
         document: doc,
         revision: nextRevision,
         updatedAt: nowIso,
@@ -1224,9 +1504,9 @@ export class MuseumApiService {
    */
   public async deleteMuseum(
     museumId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader, true);
+    const auth = await this.verifyMuseumOwner(museumId, session.userId, true);
     if (!auth.ok) return auth.response;
 
     const nowIso = new Date(this.nowFn()).toISOString();
@@ -1272,12 +1552,12 @@ export class MuseumApiService {
    */
   public async requestUploadUrl(
     museumId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
     rawBody: unknown,
     clientIp: string,
     baseUrl: string,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
     if (!auth.ok) return auth.response;
 
     const rl = await this.repo.consumeRateLimit(
@@ -1910,10 +2190,10 @@ export class MuseumApiService {
   public async finalizeMedia(
     museumId: string,
     mediaId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
     rawBody: unknown,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
     if (!auth.ok) return auth.response;
 
     const parsed = FinalizeMediaSchema.safeParse(rawBody ?? {});
@@ -2209,7 +2489,7 @@ export class MuseumApiService {
       await this.drainObjectKeys(enqueuedKeys);
     }
 
-    const storage = await this.buildProjectStorageSummary(museumId);
+    const storage = await this.buildUserStorageSummary(session.userId, museumId);
     return {
       status: 200,
       body: {
@@ -2238,9 +2518,9 @@ export class MuseumApiService {
   public async deleteMedia(
     museumId: string,
     mediaId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
     if (!auth.ok) return auth.response;
 
     const nowIso = new Date(this.nowFn()).toISOString();
@@ -2275,20 +2555,116 @@ export class MuseumApiService {
     };
   }
 
+  // ── People (Invitations & Accepted Viewers) ─────────────────────────────────
+
   /**
-   * POST /api/museums/:museumId/share — Create or rotate a 160-bit guest share link with optional passcode/expiry.
+   * GET /api/museums/:museumId/people — Owner-only list of invitations and accepted viewers.
    */
-  public async upsertShareLink(
+  public async listMuseumPeople(
     museumId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
+    if (!auth.ok) return auth.response;
+
+    const nowMs = this.nowFn();
+    const [invitations, memberships] = await Promise.all([
+      this.repo.listInvitationsForMuseum(museumId),
+      this.repo.listMembershipsForMuseum(museumId),
+    ]);
+
+    const membershipByInvId = new Map<string, MuseumMembershipRecord>();
+    const coveredUserIds = new Set<string>();
+    for (const mem of memberships) {
+      if (mem.invitationId) membershipByInvId.set(mem.invitationId, mem);
+    }
+
+    const items: Array<{
+      id: string;
+      kind: "invitation" | "member";
+      label: string;
+      name: string | null;
+      email: string | null;
+      status: "pending" | "accepted" | "expired";
+      userId: string | null;
+      createdAt: string;
+      expiresAt: string | null;
+      acceptedAt: string | null;
+    }> = [];
+
+    for (const inv of invitations) {
+      const mem = membershipByInvId.get(inv.id);
+      if (inv.acceptedAt) {
+        // Only show accepted invitation if the user still holds active membership (or show accepted)
+        if (!mem) continue;
+        coveredUserIds.add(mem.userId);
+        items.push({
+          id: inv.id,
+          kind: "invitation",
+          label: inv.label,
+          name: mem.userName ?? inv.acceptedUserName ?? null,
+          email: mem.userEmail ?? inv.acceptedUserEmail ?? null,
+          status: "accepted",
+          userId: mem.userId,
+          createdAt: inv.createdAt,
+          expiresAt: inv.expiresAt,
+          acceptedAt: inv.acceptedAt,
+        });
+      } else {
+        const isExpired = Date.parse(inv.expiresAt) <= nowMs;
+        items.push({
+          id: inv.id,
+          kind: "invitation",
+          label: inv.label,
+          name: null,
+          email: null,
+          status: isExpired ? "expired" : "pending",
+          userId: null,
+          createdAt: inv.createdAt,
+          expiresAt: inv.expiresAt,
+          acceptedAt: null,
+        });
+      }
+    }
+
+    for (const mem of memberships) {
+      if (coveredUserIds.has(mem.userId)) continue;
+      items.push({
+        id: mem.id,
+        kind: "member",
+        label: mem.userName || mem.userEmail || "Viewer",
+        name: mem.userName ?? null,
+        email: mem.userEmail ?? null,
+        status: "accepted",
+        userId: mem.userId,
+        createdAt: mem.createdAt,
+        expiresAt: null,
+        acceptedAt: mem.createdAt,
+      });
+    }
+
+    return {
+      status: 200,
+      body: { ok: true, items },
+    };
+  }
+
+  /**
+   * POST /api/museums/:museumId/invitations — Owner-only single-use 7-day invitation link.
+   * 32 random bytes, stored strictly as SHA-256 hash, shown once at creation.
+   */
+  public async createMuseumInvitation(
+    museumId: string,
+    session: AuthSessionContext,
     rawBody: unknown,
     clientIp: string,
+    baseUrl: string,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
     if (!auth.ok) return auth.response;
 
     const rl = await this.repo.consumeRateLimit(
-      `share_create:${clientIp}`,
+      `invite_create:${session.userId}:${clientIp}`,
       30,
       15 * 60 * 1000,
       this.nowFn(),
@@ -2297,23 +2673,308 @@ export class MuseumApiService {
       return {
         status: 429,
         headers: { "Retry-After": String(rl.retryAfterSec) },
-        body: { ok: false, code: "RATE_LIMITED", message: "Too many share link updates. Please wait." },
+        body: { ok: false, code: "RATE_LIMITED", message: "Too many invitations created. Please wait." },
       };
     }
 
-    const parsed = ShareConfigSchema.safeParse(rawBody ?? {});
+    const parsed = InvitationCreateSchema.safeParse(rawBody);
     if (!parsed.success) {
       return {
         status: 400,
-        body: {
-          ok: false,
-          code: "INVALID_SHARE_CONFIG",
-          message: "Passcode must be 4–64 characters and expiry must be valid.",
-        },
+        body: { ok: false, code: "INVALID_LABEL", message: "Enter a name or note." },
       };
     }
 
-    // Refuse to create/rotate a guest share link while referenced media is missing or unfinalized
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
+    const expiresAt = new Date(nowMs + INVITATION_TTL_MS).toISOString();
+    const token = generateInvitationToken();
+    const tokenHash = await sha256Hex(token);
+
+    const record: MuseumInvitationRecord = {
+      id: generateId("inv", 10),
+      museumId,
+      createdByUserId: session.userId,
+      label: parsed.data.label,
+      tokenHash,
+      expiresAt,
+      acceptedByUserId: null,
+      acceptedAt: null,
+      revokedAt: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    await this.repo.createInvitation(record);
+
+    const cleanBase = normalizeBaseUrl(baseUrl);
+    return {
+      status: 201,
+      body: {
+        ok: true,
+        invitation: {
+          id: record.id,
+          label: record.label,
+          status: "pending",
+          createdAt: record.createdAt,
+          expiresAt: record.expiresAt,
+        },
+        inviteUrl: `${cleanBase}/invite#${token}`,
+        token,
+      },
+    };
+  }
+
+  /**
+   * DELETE /api/museums/:museumId/invitations/:invitationId — Owner revokes a pending invitation
+   * or removes the accepted viewer linked to it, immediately closing their realtime & voice connection.
+   */
+  public async revokeMuseumInvitation(
+    museumId: string,
+    invitationId: string,
+    session: AuthSessionContext,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
+    if (!auth.ok) return auth.response;
+
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const removedUserId = await this.repo.deleteMembershipByInvitationId(museumId, invitationId);
+    const revoked = await this.repo.revokeInvitation(museumId, invitationId, nowIso);
+    if (!revoked && !removedUserId) {
+      return { status: 404, body: { ok: false, code: "NOT_FOUND", message: "Not found." } };
+    }
+
+    if (removedUserId) {
+      await Promise.allSettled([
+        this.realtimeAdmin?.evictGrant?.(museumId, "viewer", removedUserId),
+        this.livekit?.removeParticipant(museumId, `usr_${removedUserId}`),
+      ]);
+    }
+
+    return {
+      status: 200,
+      body: { ok: true, revoked: true, removedUserId },
+    };
+  }
+
+  /**
+   * DELETE /api/museums/:museumId/members/:userId — Owner removes an accepted viewer and closes their realtime session.
+   */
+  public async removeMuseumViewer(
+    museumId: string,
+    viewerUserId: string,
+    session: AuthSessionContext,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
+    if (!auth.ok) return auth.response;
+
+    const membership = await this.repo.getMembership(museumId, viewerUserId);
+    if (!membership) {
+      return { status: 404, body: { ok: false, code: "NOT_FOUND", message: "Not found." } };
+    }
+
+    const nowIso = new Date(this.nowFn()).toISOString();
+    await this.repo.deleteMembership(museumId, viewerUserId);
+    if (membership.invitationId) {
+      await this.repo.revokeInvitation(museumId, membership.invitationId, nowIso);
+    }
+
+    await Promise.allSettled([
+      this.realtimeAdmin?.evictGrant?.(museumId, "viewer", viewerUserId),
+      this.livekit?.removeParticipant(museumId, `usr_${viewerUserId}`),
+    ]);
+
+    return {
+      status: 200,
+      body: { ok: true, removed: true, userId: viewerUserId },
+    };
+  }
+
+  /**
+   * POST /api/invitations/inspect — Inspect an invitation token (sent strictly in POST body, never URL).
+   */
+  public async inspectInvitation(
+    rawBody: unknown,
+    clientIp: string,
+  ): Promise<ServiceResponse> {
+    const rl = await this.repo.consumeRateLimit(
+      `invite_inspect:${clientIp}`,
+      60,
+      15 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: { ok: false, code: "RATE_LIMITED", message: "Too many requests. Please wait." },
+      };
+    }
+
+    const parsed = InvitationTokenBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return { status: 404, body: { ok: false, status: "unavailable", code: "INVITATION_UNAVAILABLE" } };
+    }
+
+    const tokenHash = await sha256Hex(parsed.data.token);
+    const inv = await this.repo.getInvitationByTokenHash(tokenHash);
+    const nowMs = this.nowFn();
+    if (!inv || inv.revokedAt || inv.acceptedAt || Date.parse(inv.expiresAt) <= nowMs) {
+      return { status: 404, body: { ok: false, status: "unavailable", code: "INVITATION_UNAVAILABLE" } };
+    }
+
+    const museum = await this.repo.getMuseum(inv.museumId);
+    if (!museum) {
+      return { status: 404, body: { ok: false, status: "unavailable", code: "INVITATION_UNAVAILABLE" } };
+    }
+    const owner = await this.repo.getUserById(museum.ownerId);
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        status: "valid",
+        museumTitle: museum.title,
+        ownerName: owner?.name || "Someone",
+      },
+    };
+  }
+
+  /**
+   * POST /api/invitations/accept — Signed-in user explicitly accepts a single-use invitation.
+   */
+  public async acceptInvitation(
+    rawBody: unknown,
+    session: AuthSessionContext,
+    clientIp: string,
+  ): Promise<ServiceResponse> {
+    const rl = await this.repo.consumeRateLimit(
+      `invite_accept:${session.userId}:${clientIp}`,
+      30,
+      15 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: { ok: false, code: "RATE_LIMITED", message: "Too many requests. Please wait." },
+      };
+    }
+
+    const parsed = InvitationTokenBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return { status: 404, body: { ok: false, code: "INVITATION_UNAVAILABLE", message: "This invitation isn't available." } };
+    }
+
+    const tokenHash = await sha256Hex(parsed.data.token);
+    const inv = await this.repo.getInvitationByTokenHash(tokenHash);
+    const nowMs = this.nowFn();
+    const nowIso = new Date(nowMs).toISOString();
+    if (!inv || inv.revokedAt || inv.acceptedAt || Date.parse(inv.expiresAt) <= nowMs) {
+      return { status: 404, body: { ok: false, code: "INVITATION_UNAVAILABLE", message: "This invitation isn't available." } };
+    }
+
+    const museum = await this.repo.getMuseum(inv.museumId);
+    if (!museum) {
+      return { status: 404, body: { ok: false, code: "INVITATION_UNAVAILABLE", message: "This invitation isn't available." } };
+    }
+
+    // Owner already owns the museum; do not consume invitation as a viewer membership
+    if (museum.ownerId === session.userId) {
+      return {
+        status: 200,
+        body: { ok: true, museumId: museum.id, alreadyOwner: true },
+      };
+    }
+
+    const outcome = await this.repo.acceptInvitationAtomic(
+      inv.id,
+      inv.museumId,
+      session.userId,
+      generateId("mem", 10),
+      nowIso,
+    );
+    if (outcome === "unavailable") {
+      return { status: 404, body: { ok: false, code: "INVITATION_UNAVAILABLE", message: "This invitation isn't available." } };
+    }
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        museumId: museum.id,
+        alreadyMember: outcome === "already_member",
+      },
+    };
+  }
+
+  // ── Multi-Link View-Only Share Links (max 5 active, no passcodes) ───────────
+
+  /**
+   * GET /api/museums/:museumId/share-links — Owner-only list of non-revoked share links.
+   */
+  public async listShareLinks(
+    museumId: string,
+    session: AuthSessionContext,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
+    if (!auth.ok) return auth.response;
+
+    const nowMs = this.nowFn();
+    const links = await this.repo.listShareLinksForMuseum(museumId);
+    const active = links.filter((l) => !l.revokedAt && (!l.expiresAt || Date.parse(l.expiresAt) > nowMs));
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        maxActive: MAX_ACTIVE_SHARE_LINKS_PER_MUSEUM,
+        links: active.map((l) => ({
+          id: l.id,
+          createdAt: l.createdAt,
+          expiresAt: l.expiresAt,
+        })),
+      },
+    };
+  }
+
+  /**
+   * POST /api/museums/:museumId/share-links — Owner creates a view-only share link (32 random bytes, max 5 active).
+   * Expiry choices: 1d, 7d (default), 30d, never. No passcodes. Full URL returned once.
+   */
+  public async createShareLink(
+    museumId: string,
+    session: AuthSessionContext,
+    rawBody: unknown,
+    clientIp: string,
+    baseUrl: string,
+  ): Promise<ServiceResponse> {
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
+    if (!auth.ok) return auth.response;
+
+    const rl = await this.repo.consumeRateLimit(
+      `share_create:${session.userId}:${clientIp}`,
+      30,
+      15 * 60 * 1000,
+      this.nowFn(),
+    );
+    if (!rl.allowed) {
+      return {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+        body: { ok: false, code: "RATE_LIMITED", message: "Too many share links created. Please wait." },
+      };
+    }
+
+    const parsed = ShareLinkCreateSchema.safeParse(rawBody ?? {});
+    if (!parsed.success) {
+      return {
+        status: 400,
+        body: { ok: false, code: "INVALID_SHARE_CONFIG", message: "Invalid expiry option." },
+      };
+    }
+
     const readiness = await this.checkReferencedMediaReady(museumId, auth.record.document);
     if (!readiness.ok) {
       return {
@@ -2329,204 +2990,138 @@ export class MuseumApiService {
 
     const nowMs = this.nowFn();
     const nowIso = new Date(nowMs).toISOString();
+    const activeCount = await this.repo.countActiveShareLinksForMuseum(museumId, nowIso);
+    if (activeCount >= MAX_ACTIVE_SHARE_LINKS_PER_MUSEUM) {
+      return {
+        status: 409,
+        body: {
+          ok: false,
+          code: "MAX_SHARE_LINKS_REACHED",
+          message: "You can have at most 5 active links per museum.",
+        },
+      };
+    }
+
+    const expiryMap: Record<"1d" | "7d" | "30d" | "never", number | null> = {
+      "1d": 24 * 60 * 60 * 1000,
+      "7d": 7 * 24 * 60 * 60 * 1000,
+      "30d": 30 * 24 * 60 * 60 * 1000,
+      never: null,
+    };
+    const deltaMs = expiryMap[parsed.data.expiresIn];
+    const expiresAt = deltaMs !== null ? new Date(nowMs + deltaMs).toISOString() : null;
+
     const shareToken = generateShareToken();
     const shareTokenHash = await sha256Hex(shareToken);
-    const passcodeHash =
-      parsed.data.passcode && parsed.data.passcode.trim().length > 0
-        ? await hashPasscode(parsed.data.passcode.trim())
-        : null;
-    const expiresAt =
-      typeof parsed.data.expiresInHours === "number"
-        ? new Date(nowMs + parsed.data.expiresInHours * 3600 * 1000).toISOString()
-        : null;
 
     const shareRecord: ShareLinkRecord = {
       id: generateId("shr", 10),
       museumId,
+      createdByUserId: session.userId,
       shareTokenHash,
-      passcodeHash,
       expiresAt,
       revokedAt: null,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
 
-    await this.repo.upsertShareLink(shareRecord);
+    await this.repo.createShareLink(shareRecord);
 
-    // Reflect passcode/expiry metadata on the saved museum access object cleanly
-    const updatedDoc: Museum = {
-      ...auth.record.document,
-      access: {
-        passcodeRequired: Boolean(passcodeHash),
-        ...(expiresAt ? { expiresAt } : {}),
-      },
-      meta: {
-        ...auth.record.document.meta,
-        updatedAt: nowIso,
-      },
-    };
-    await this.repo.updateMuseum({
-      ...auth.record,
-      document: updatedDoc,
-      updatedAt: nowIso,
-    });
-
+    const cleanBase = normalizeBaseUrl(baseUrl);
     return {
       status: 201,
       body: {
         ok: true,
+        link: {
+          id: shareRecord.id,
+          createdAt: shareRecord.createdAt,
+          expiresAt: shareRecord.expiresAt,
+        },
+        shareUrl: `${cleanBase}/visit#${shareToken}`,
         shareToken,
-        passcodeRequired: Boolean(passcodeHash),
-        expiresAt,
-        active: true,
       },
     };
   }
 
   /**
-   * POST /api/museums/:museumId/share/revoke — Stop Sharing immediately.
+   * DELETE /api/museums/:museumId/share-links/:linkId — Owner revokes a specific share link
+   * and immediately evicts its realtime WebSocket and LiveKit participant.
    */
-  public async revokeShareLink(
+  public async revokeShareLinkById(
     museumId: string,
-    authHeader: string | null | undefined,
+    linkId: string,
+    session: AuthSessionContext,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
     if (!auth.ok) return auth.response;
 
     const nowIso = new Date(this.nowFn()).toISOString();
-    const revoked = await this.repo.revokeShareLink(museumId, nowIso);
-    // Immediately disconnect active guest from Durable Object room & LiveKit voice room
+    const revoked = await this.repo.revokeShareLinkById(museumId, linkId, nowIso);
+    if (!revoked) {
+      return { status: 404, body: { ok: false, code: "NOT_FOUND", message: "Not found." } };
+    }
+
     const [rtRes, lkRes] = await Promise.allSettled([
-      this.realtimeAdmin?.evictGuest(museumId),
-      this.livekit?.removeParticipant(museumId, "guest"),
+      this.realtimeAdmin?.evictGrant
+        ? this.realtimeAdmin.evictGrant(museumId, "share_link", linkId)
+        : this.realtimeAdmin?.evictGuest(museumId),
+      this.livekit?.removeParticipant(museumId, `lnk_${linkId}`),
     ]);
     return {
       status: 200,
       body: {
         ok: true,
-        revoked,
-        revokedAt: revoked ? nowIso : null,
-        realtimeGuestEvicted: rtRes.status === "fulfilled" ? Boolean(rtRes.value) : false,
-        voiceGuestRemoved: lkRes.status === "fulfilled" ? Boolean(lkRes.value) : false,
+        revoked: true,
+        linkId,
+        revokedAt: nowIso,
+        realtimeEvicted: rtRes.status === "fulfilled" ? Boolean(rtRes.value) : false,
+        voiceRemoved: lkRes.status === "fulfilled" ? Boolean(lkRes.value) : false,
       },
     };
   }
 
-  private async verifyGuestShareAccess(
+  private async verifyShareLinkAccess(
     shareToken: string,
-    passcode: string | undefined,
-    clientIp: string,
   ): Promise<
     | { ok: true; share: ShareLinkRecord; museumRecord: MuseumRecord }
     | { ok: false; response: ServiceResponse }
   > {
-    const tokenHash = await sha256Hex(shareToken);
-    const share = await this.repo.getShareLinkByTokenHash(tokenHash);
-    if (!share) {
+    if (!shareToken || shareToken.length < 16 || shareToken.length > 160) {
       return {
         ok: false,
-        response: { status: 404, body: { ok: false, code: "SHARE_INVALID", message: "Invalid museum link." } },
+        response: { status: 404, body: { ok: false, code: "NOT_FOUND", message: "Not found." } },
       };
     }
-    if (share.revokedAt) {
+    const tokenHash = await sha256Hex(shareToken);
+    const share = await this.repo.getShareLinkByTokenHash(tokenHash);
+    if (!share || share.revokedAt) {
       return {
         ok: false,
-        response: {
-          status: 410,
-          body: { ok: false, code: "SHARE_REVOKED", message: "Sharing was stopped by the creator." },
-        },
+        response: { status: 404, body: { ok: false, code: "NOT_FOUND", message: "Not found." } },
       };
     }
     if (share.expiresAt && Date.parse(share.expiresAt) <= this.nowFn()) {
       return {
         ok: false,
-        response: {
-          status: 410,
-          body: { ok: false, code: "SHARE_EXPIRED", message: "This museum link has expired." },
-        },
+        response: { status: 404, body: { ok: false, code: "NOT_FOUND", message: "Not found." } },
       };
     }
-
-    if (share.passcodeHash) {
-      const provided = passcode?.trim() ?? "";
-      if (!provided) {
-        return {
-          ok: false,
-          response: {
-            status: 401,
-            body: { ok: false, code: "PASSCODE_REQUIRED", message: "Passcode required." },
-          },
-        };
-      }
-      const passBucket = `passcode:${share.id}:${clientIp}`;
-      const attemptRl = await this.repo.consumeRateLimit(
-        passBucket,
-        PASSCODE_MAX_ATTEMPTS,
-        PASSCODE_WINDOW_MS,
-        this.nowFn(),
-      );
-      if (!attemptRl.allowed) {
-        return {
-          ok: false,
-          response: {
-            status: 429,
-            headers: { "Retry-After": String(attemptRl.retryAfterSec) },
-            body: {
-              ok: false,
-              code: "PASSCODE_RATE_LIMITED",
-              message: "Too many wrong passcode attempts. Please wait before trying again.",
-              retryAfterSec: attemptRl.retryAfterSec,
-            },
-          },
-        };
-      }
-      const passOk = await verifyPasscode(provided, share.passcodeHash);
-      if (!passOk) {
-        if (attemptRl.remaining === 0) {
-          return {
-            ok: false,
-            response: {
-              status: 429,
-              headers: { "Retry-After": String(attemptRl.retryAfterSec) },
-              body: {
-                ok: false,
-                code: "PASSCODE_RATE_LIMITED",
-                message: "Too many wrong passcode attempts. Please wait before trying again.",
-                retryAfterSec: attemptRl.retryAfterSec,
-              },
-            },
-          };
-        }
-        return {
-          ok: false,
-          response: {
-            status: 401,
-            body: {
-              ok: false,
-              code: "WRONG_PASSCODE",
-              message: "That passcode doesn't match.",
-              remainingAttempts: attemptRl.remaining,
-            },
-          },
-        };
-      }
-      await this.repo.resetRateLimit(passBucket);
-    }
-
     const museumRecord = await this.repo.getMuseum(share.museumId);
     if (!museumRecord) {
       return {
         ok: false,
-        response: { status: 404, body: { ok: false, code: "SHARE_INVALID", message: "Museum not found." } },
+        response: { status: 404, body: { ok: false, code: "NOT_FOUND", message: "Not found." } },
       };
     }
-
     return { ok: true, share, museumRecord };
   }
 
   private async mintSignedRealtimeTicketForMuseum(
     museumRecord: MuseumRecord,
     role: MuseumRealtimeRole,
+    grantType: MuseumRealtimeGrantType,
+    grantId: string,
+    participantId: string,
     overrideCharacter?: MuseumCharacterBase,
     overrideDisplayName?: string,
   ): Promise<ServiceResponse> {
@@ -2550,7 +3145,8 @@ export class MuseumApiService {
         ? doc.characters?.host?.displayName || doc.meta.creatorName || "Host"
         : doc.characters?.guest?.displayName || doc.meta.recipientName || "Guest";
 
-    const displayName = (overrideDisplayName ?? defaultName).trim().slice(0, 32) || (role === "host" ? "Host" : "Guest");
+    const displayName =
+      (overrideDisplayName ?? defaultName).trim().slice(0, 32) || (role === "host" ? "Host" : "Guest");
     const characterBase = overrideCharacter ?? defaultChar;
     const bounds = deriveMuseumRealtimeBounds(doc.layout.minimap.bounds);
     const artworkIds = doc.artworks.slice(0, 600).map((a) => a.id);
@@ -2560,6 +3156,9 @@ export class MuseumApiService {
       jti: generateId("rtt", 12),
       museumId: museumRecord.id,
       role,
+      participantId,
+      grantType,
+      grantId,
       displayName,
       characterBase,
       spawn: {
@@ -2579,6 +3178,7 @@ export class MuseumApiService {
         ok: true,
         museumId: museumRecord.id,
         role,
+        participantId,
         displayName,
         characterBase,
         ticket,
@@ -2588,16 +3188,16 @@ export class MuseumApiService {
   }
 
   /**
-   * POST /api/museums/:museumId/realtime/ticket — Short-lived (60 s) signed multiplayer ticket for Owner.
+   * POST /api/museums/:museumId/realtime/ticket — Short-lived (60 s) signed multiplayer ticket for Owner or Viewer.
    */
-  public async issueOwnerRealtimeTicket(
+  public async issueUserRealtimeTicket(
     museumId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
     rawBody: unknown,
     clientIp: string,
   ): Promise<ServiceResponse> {
     const rl = await this.repo.consumeRateLimit(
-      `rt_ticket:${clientIp}`,
+      `rt_ticket:${session.userId}:${clientIp}`,
       60,
       5 * 60 * 1000,
       this.nowFn(),
@@ -2610,26 +3210,32 @@ export class MuseumApiService {
       };
     }
 
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumAccess(museumId, session.userId);
     if (!auth.ok) return auth.response;
 
-    const parsed = OwnerRealtimeTicketSchema.safeParse(rawBody ?? {});
+    const parsed = UserRealtimeTicketSchema.safeParse(rawBody ?? {});
     if (!parsed.success) {
       return { status: 400, body: { ok: false, code: "INVALID_REQUEST", message: "Invalid ticket request." } };
     }
 
+    const role: MuseumRealtimeRole = auth.role === "owner" ? "host" : "guest";
+    const grantType: MuseumRealtimeGrantType = auth.role === "owner" ? "owner" : "viewer";
+    const safeUserPart = session.userId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 48);
     return this.mintSignedRealtimeTicketForMuseum(
       auth.record,
-      "host",
+      role,
+      grantType,
+      session.userId,
+      `usr_${safeUserPart}`,
       parsed.data?.characterBase,
-      parsed.data?.displayName,
+      parsed.data?.displayName ?? session.user.name,
     );
   }
 
   /**
-   * POST /api/share/realtime-ticket — Short-lived (60 s) signed multiplayer ticket for authenticated Guest.
+   * POST /api/share/realtime-ticket — Short-lived (60 s) signed multiplayer ticket for Share Link Visitor.
    */
-  public async issueGuestRealtimeTicket(
+  public async issueShareRealtimeTicket(
     rawBody: unknown,
     clientIp: string,
   ): Promise<ServiceResponse> {
@@ -2647,37 +3253,37 @@ export class MuseumApiService {
       };
     }
 
-    const parsed = GuestRealtimeTicketSchema.safeParse(rawBody);
+    const parsed = ShareRealtimeTicketSchema.safeParse(rawBody);
     if (!parsed.success) {
-      return { status: 404, body: { ok: false, code: "SHARE_INVALID", message: "Invalid museum link." } };
+      return { status: 404, body: { ok: false, code: "NOT_FOUND", message: "Not found." } };
     }
 
-    const verified = await this.verifyGuestShareAccess(
-      parsed.data.shareToken,
-      parsed.data.passcode,
-      clientIp,
-    );
+    const verified = await this.verifyShareLinkAccess(parsed.data.shareToken);
     if (!verified.ok) return verified.response;
 
+    const safeLinkPart = verified.share.id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
     return this.mintSignedRealtimeTicketForMuseum(
       verified.museumRecord,
       "guest",
+      "share_link",
+      verified.share.id,
+      `lnk_${safeLinkPart}`,
       parsed.data.characterBase,
       parsed.data.displayName,
     );
   }
 
   /**
-   * POST /api/museums/:museumId/voice/ticket — LiveKit voice-only participant token for Owner.
+   * POST /api/museums/:museumId/voice/ticket — LiveKit voice-only participant token for Owner or Viewer.
    */
-  public async issueOwnerVoiceTicket(
+  public async issueUserVoiceTicket(
     museumId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
     rawBody: unknown,
     clientIp: string,
   ): Promise<ServiceResponse> {
     const rl = await this.repo.consumeRateLimit(
-      `voice_ticket:${clientIp}`,
+      `voice_ticket:${session.userId}:${clientIp}`,
       30,
       5 * 60 * 1000,
       this.nowFn(),
@@ -2690,10 +3296,10 @@ export class MuseumApiService {
       };
     }
 
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumAccess(museumId, session.userId);
     if (!auth.ok) return auth.response;
 
-    const parsed = OwnerRealtimeTicketSchema.safeParse(rawBody ?? {});
+    const parsed = UserRealtimeTicketSchema.safeParse(rawBody ?? {});
     if (!parsed.success) {
       return { status: 400, body: { ok: false, code: "INVALID_REQUEST", message: "Invalid voice request." } };
     }
@@ -2709,13 +3315,16 @@ export class MuseumApiService {
       };
     }
 
-    const doc = auth.record.document;
-    const displayName =
-      (parsed.data?.displayName ?? doc.characters?.host?.displayName ?? doc.meta.creatorName ?? "Host")
-        .trim()
-        .slice(0, 32) || "Host";
-
-    const res = await this.livekit.issueParticipantToken(museumId, "host", displayName, this.nowFn());
+    const role: MuseumRealtimeRole = auth.role === "owner" ? "host" : "guest";
+    const displayName = (parsed.data?.displayName ?? session.user.name).trim().slice(0, 32) || "Visitor";
+    const identity = `usr_${session.userId}`;
+    const res = await this.livekit.issueParticipantToken(
+      museumId,
+      role,
+      displayName,
+      this.nowFn(),
+      identity,
+    );
     if (!res.ok) {
       return { status: res.status, body: { ok: false, code: res.code, message: res.message } };
     }
@@ -2733,9 +3342,9 @@ export class MuseumApiService {
   }
 
   /**
-   * POST /api/share/voice-ticket — LiveKit voice-only participant token for authenticated Guest.
+   * POST /api/share/voice-ticket — LiveKit voice-only participant token for Share Link Visitor.
    */
-  public async issueGuestVoiceTicket(
+  public async issueShareVoiceTicket(
     rawBody: unknown,
     clientIp: string,
   ): Promise<ServiceResponse> {
@@ -2753,16 +3362,12 @@ export class MuseumApiService {
       };
     }
 
-    const parsed = GuestRealtimeTicketSchema.safeParse(rawBody);
+    const parsed = ShareRealtimeTicketSchema.safeParse(rawBody);
     if (!parsed.success) {
-      return { status: 404, body: { ok: false, code: "SHARE_INVALID", message: "Invalid museum link." } };
+      return { status: 404, body: { ok: false, code: "NOT_FOUND", message: "Not found." } };
     }
 
-    const verified = await this.verifyGuestShareAccess(
-      parsed.data.shareToken,
-      parsed.data.passcode,
-      clientIp,
-    );
+    const verified = await this.verifyShareLinkAccess(parsed.data.shareToken);
     if (!verified.ok) return verified.response;
 
     if (!this.livekit || !this.livekit.isConfigured()) {
@@ -2782,11 +3387,13 @@ export class MuseumApiService {
         .trim()
         .slice(0, 32) || "Guest";
 
+    const identity = `lnk_${verified.share.id}`;
     const res = await this.livekit.issueParticipantToken(
       verified.museumRecord.id,
       "guest",
       displayName,
       this.nowFn(),
+      identity,
     );
     if (!res.ok) {
       return { status: res.status, body: { ok: false, code: res.code, message: res.message } };
@@ -2805,72 +3412,15 @@ export class MuseumApiService {
   }
 
   /**
-   * POST /api/share/inspect — Guest token inspection (never leaks artworks/media before passcode unlock).
+   * POST /api/share/open — View-only share link load + short-lived signed media descriptors (no passcodes).
    */
-  public async inspectShare(rawBody: unknown, clientIp: string): Promise<ServiceResponse> {
-    const rl = await this.repo.consumeRateLimit(
-      `share_inspect:${clientIp}`,
-      90,
-      15 * 60 * 1000,
-      this.nowFn(),
-    );
-    if (!rl.allowed) {
-      return {
-        status: 429,
-        headers: { "Retry-After": String(rl.retryAfterSec) },
-        body: { ok: false, code: "RATE_LIMITED", message: "Too many requests. Please wait." },
-      };
-    }
-
-    const parsed = ShareInspectSchema.safeParse(rawBody);
-    if (!parsed.success) {
-      return { status: 404, body: { ok: false, status: "invalid", code: "SHARE_INVALID" } };
-    }
-
-    const tokenHash = await sha256Hex(parsed.data.shareToken);
-    const share = await this.repo.getShareLinkByTokenHash(tokenHash);
-    if (!share) {
-      return { status: 404, body: { ok: false, status: "invalid", code: "SHARE_INVALID" } };
-    }
-    if (share.revokedAt) {
-      return { status: 410, body: { ok: false, status: "revoked", code: "SHARE_REVOKED" } };
-    }
-    if (share.expiresAt && Date.parse(share.expiresAt) <= this.nowFn()) {
-      return { status: 410, body: { ok: false, status: "expired", code: "SHARE_EXPIRED" } };
-    }
-
-    const museumRec = await this.repo.getMuseum(share.museumId);
-    if (!museumRec) {
-      return { status: 404, body: { ok: false, status: "invalid", code: "SHARE_INVALID" } };
-    }
-
-    return {
-      status: 200,
-      body: {
-        ok: true,
-        status: share.passcodeHash ? "passcode_required" : "ok",
-        passcodeRequired: Boolean(share.passcodeHash),
-        expiresAt: share.expiresAt,
-        preview: {
-          title: museumRec.document.meta.title,
-          themeId: museumRec.document.theme.themeId,
-          language: museumRec.document.meta.language,
-          recipientName: museumRec.document.meta.recipientName,
-        },
-      },
-    };
-  }
-
-  /**
-   * POST /api/share/unlock — Guest museum load + short-lived signed media descriptors.
-   */
-  public async unlockShare(
+  public async openShareLink(
     rawBody: unknown,
     clientIp: string,
     baseUrl: string,
   ): Promise<ServiceResponse> {
     const rl = await this.repo.consumeRateLimit(
-      `share_unlock:${clientIp}`,
+      `share_open:${clientIp}`,
       60,
       15 * 60 * 1000,
       this.nowFn(),
@@ -2883,109 +3433,50 @@ export class MuseumApiService {
       };
     }
 
-    const parsed = ShareUnlockSchema.safeParse(rawBody);
+    const parsed = ShareTokenBodySchema.safeParse(rawBody);
     if (!parsed.success) {
-      return { status: 404, body: { ok: false, code: "SHARE_INVALID", message: "Invalid museum link." } };
+      return { status: 404, body: { ok: false, code: "NOT_FOUND", message: "Not found." } };
     }
 
-    const tokenHash = await sha256Hex(parsed.data.shareToken);
-    const share = await this.repo.getShareLinkByTokenHash(tokenHash);
-    if (!share) {
-      return { status: 404, body: { ok: false, code: "SHARE_INVALID", message: "Invalid museum link." } };
-    }
-    if (share.revokedAt) {
-      return { status: 410, body: { ok: false, code: "SHARE_REVOKED", message: "Sharing was stopped by the creator." } };
-    }
-    if (share.expiresAt && Date.parse(share.expiresAt) <= this.nowFn()) {
-      return { status: 410, body: { ok: false, code: "SHARE_EXPIRED", message: "This museum link has expired." } };
-    }
+    const verified = await this.verifyShareLinkAccess(parsed.data.shareToken);
+    if (!verified.ok) return verified.response;
 
-    if (share.passcodeHash) {
-      const provided = parsed.data.passcode?.trim() ?? "";
-      if (!provided) {
-        return {
-          status: 401,
-          body: { ok: false, code: "PASSCODE_REQUIRED", message: "Passcode required." },
-        };
-      }
-      // Atomically consume an attempt BEFORE verifying the passcode so parallel brute-force
-      // bursts can never exceed PASSCODE_MAX_ATTEMPTS even under simultaneous requests.
-      const passBucket = `passcode:${share.id}:${clientIp}`;
-      const attemptRl = await this.repo.consumeRateLimit(
-        passBucket,
-        PASSCODE_MAX_ATTEMPTS,
-        PASSCODE_WINDOW_MS,
-        this.nowFn(),
-      );
-      if (!attemptRl.allowed) {
-        return {
-          status: 429,
-          headers: { "Retry-After": String(attemptRl.retryAfterSec) },
-          body: {
-            ok: false,
-            code: "PASSCODE_RATE_LIMITED",
-            message: "Too many wrong passcode attempts. Please wait before trying again.",
-            retryAfterSec: attemptRl.retryAfterSec,
-          },
-        };
-      }
-      const passOk = await verifyPasscode(provided, share.passcodeHash);
-      if (!passOk) {
-        if (attemptRl.remaining === 0) {
-          return {
-            status: 429,
-            headers: { "Retry-After": String(attemptRl.retryAfterSec) },
-            body: {
-              ok: false,
-              code: "PASSCODE_RATE_LIMITED",
-              message: "Too many wrong passcode attempts. Please wait before trying again.",
-              retryAfterSec: attemptRl.retryAfterSec,
-            },
-          };
-        }
-        return {
-          status: 401,
-          body: {
-            ok: false,
-            code: "WRONG_PASSCODE",
-            message: "That passcode doesn't match.",
-            remainingAttempts: attemptRl.remaining,
-          },
-        };
-      }
-      await this.repo.resetRateLimit(passBucket);
-    }
-
-    const museumRec = await this.repo.getMuseum(share.museumId);
-    if (!museumRec) {
-      return { status: 404, body: { ok: false, code: "SHARE_INVALID", message: "Museum not found." } };
-    }
-
-    const mediaUrls = await this.buildSignedMediaMap(share.museumId, "guest", share.id, baseUrl);
+    const mediaUrls = await this.buildSignedMediaMap(
+      verified.share.museumId,
+      "share_link",
+      verified.share.id,
+      baseUrl,
+    );
     return {
       status: 200,
       body: {
         ok: true,
-        museum: museumRec.document,
+        role: "share_link",
+        title: verified.museumRecord.title,
+        museum: verified.museumRecord.document,
         mediaUrls,
-        expiresAt: share.expiresAt,
+        expiresAt: verified.share.expiresAt,
       },
     };
   }
 
   /**
-   * GET /api/media/object/:objectKey — Private signed media download (header-first authorization).
-   * Always checks HMAC signature, expiry, AND that the museum/share is still active!
-   * Supports both single-object AND multi-chunk private video streaming + HTTP `Range` (`206`).
+   * GET /api/media/object/:objectKey — Server-checked private media streaming (HF bucket stays strictly server-side).
+   * Authorizes via EITHER (1) active signed-in session (owner or viewer membership) OR (2) live-checked
+   * short-lived HMAC `X-Media-Token` bound to a user or active share link.
+   * Always returns HTTP 404 (never 403) when unauthorized so object existence is never leaked.
    */
-  public async downloadSignedMedia(
+  public async downloadMediaObject(
     objectKey: string,
-    mediaToken: string | null | undefined,
-    clientIp: string,
-    rangeHeader?: string | null,
+    options: {
+      session: AuthSessionContext | null;
+      mediaToken: string | null | undefined;
+      clientIp: string;
+      rangeHeader?: string | null;
+    },
   ): Promise<BinaryDownloadResponse> {
     const rl = await this.repo.consumeRateLimit(
-      `media_dl:${clientIp}`,
+      `media_dl:${options.clientIp}`,
       600,
       5 * 60 * 1000,
       this.nowFn(),
@@ -2998,70 +3489,78 @@ export class MuseumApiService {
       };
     }
 
-    if (!mediaToken) {
+    const meta = await this.repo.getMediaObjectByKey(objectKey);
+    if (!meta || meta.status !== "ready") {
       return {
-        status: 401,
-        errorBody: { ok: false, code: "UNAUTHORIZED", message: "Signed media token required." },
+        status: 404,
+        errorBody: { ok: false, code: "NOT_FOUND", message: "Not found." },
       };
     }
 
-    const verified = await verifyTokenPayload<DownloadTokenPayload>(
-      this.signingSecret,
-      mediaToken,
-      this.nowFn(),
-    );
-    if (!verified.ok) {
-      return {
-        status: verified.reason === "expired" ? 410 : 403,
-        errorBody: {
-          ok: false,
-          code: verified.reason === "expired" ? "MEDIA_URL_EXPIRED" : "INVALID_MEDIA_TOKEN",
-          message:
-            verified.reason === "expired"
-              ? "Signed media URL has expired."
-              : "Invalid signed media token.",
-        },
-      };
-    }
-
-    const payload = verified.payload;
-    if (payload.kind !== "download" || payload.objectKey !== objectKey) {
-      return {
-        status: 403,
-        errorBody: { ok: false, code: "INVALID_MEDIA_TOKEN", message: "Signed media key mismatch." },
-      };
-    }
-
-    // Re-verify museum exists AND (for guest scope) share link has not been revoked or expired
-    const museum = await this.repo.getMuseum(payload.museumId);
+    const museum = await this.repo.getMuseum(meta.museumId);
     if (!museum) {
       return {
         status: 404,
-        errorBody: { ok: false, code: "MEDIA_NOT_FOUND", message: "Media not found." },
+        errorBody: { ok: false, code: "NOT_FOUND", message: "Not found." },
       };
     }
-    if (payload.scope === "guest") {
-      const share = await this.repo.getShareLinkByMuseumId(payload.museumId);
+
+    let authorized = false;
+    const nowMs = this.nowFn();
+
+    if (options.mediaToken) {
+      const verified = await verifyTokenPayload<DownloadTokenPayload>(
+        this.signingSecret,
+        options.mediaToken,
+        nowMs,
+      );
       if (
-        !share ||
-        share.id !== payload.shareId ||
-        share.revokedAt ||
-        (share.expiresAt && Date.parse(share.expiresAt) <= this.nowFn())
+        verified.ok &&
+        verified.payload.kind === "download" &&
+        verified.payload.objectKey === objectKey &&
+        verified.payload.museumId === museum.id
       ) {
-        return {
-          status: 410,
-          errorBody: { ok: false, code: "SHARE_REVOKED", message: "Museum access is no longer active." },
-        };
+        if (verified.payload.grantType === "owner" || verified.payload.grantType === "viewer") {
+          // Require an active matching session so sign-out / session revocation takes effect immediately
+          if (options.session && options.session.userId === verified.payload.grantId) {
+            if (museum.ownerId === verified.payload.grantId) {
+              authorized = true;
+            } else {
+              const mem = await this.repo.getMembership(museum.id, verified.payload.grantId);
+              if (mem) authorized = true;
+            }
+          }
+        } else if (verified.payload.grantType === "share_link") {
+          const share = await this.repo.getShareLinkById(verified.payload.grantId);
+          if (
+            share &&
+            share.museumId === museum.id &&
+            !share.revokedAt &&
+            (!share.expiresAt || Date.parse(share.expiresAt) > nowMs)
+          ) {
+            authorized = true;
+          }
+        }
       }
     }
 
-    const meta = await this.repo.getMediaObjectByKey(objectKey);
-    if (!meta || meta.museumId !== payload.museumId || meta.status !== "ready") {
+    if (!authorized && options.session) {
+      if (museum.ownerId === options.session.userId) {
+        authorized = true;
+      } else {
+        const mem = await this.repo.getMembership(museum.id, options.session.userId);
+        if (mem) authorized = true;
+      }
+    }
+
+    if (!authorized) {
       return {
         status: 404,
-        errorBody: { ok: false, code: "MEDIA_NOT_FOUND", message: "Media not found." },
+        errorBody: { ok: false, code: "NOT_FOUND", message: "Not found." },
       };
     }
+
+    const rangeHeader = options.rangeHeader;
 
     // Single-object path (images, voice notes, multipart-assembled videos, and single-chunk videos)
     if ((meta.totalChunks ?? 1) <= 1) {
@@ -3480,11 +3979,9 @@ export class MuseumApiService {
   }
 
   /**
-   * POST /api/share/guestbook — Narrowly scoped authenticated guest submission endpoint.
-   * Validates share token, expiry, revocation, passcode unlock, `allowGuestbook`, slot,
-   * text limits, and rate limits. Derives `authorRole: "guest"` strictly server-side.
+   * POST /api/share/guestbook — Share-link visitor guestbook submission (rate-limited, no passcode).
    */
-  public async submitGuestGuestbookEntry(
+  public async submitShareGuestbookEntry(
     rawBody: unknown,
     clientIp: string,
   ): Promise<ServiceResponse> {
@@ -3496,11 +3993,7 @@ export class MuseumApiService {
       };
     }
 
-    const access = await this.verifyGuestShareAccess(
-      parsed.data.shareToken,
-      parsed.data.passcode,
-      clientIp,
-    );
+    const access = await this.verifyShareLinkAccess(parsed.data.shareToken);
     if (!access.ok) return access.response;
 
     const rl = await this.repo.consumeRateLimit(
@@ -3536,24 +4029,19 @@ export class MuseumApiService {
   }
 
   /**
-   * POST /api/share/guestbook/list — Guest read of confirmed persistent guestbook entries.
+   * POST /api/share/guestbook/list — Share-link visitor read of confirmed persistent guestbook entries.
    */
-  public async listGuestGuestbookEntries(
+  public async listShareGuestbookEntries(
     rawBody: unknown,
-    clientIp: string,
   ): Promise<ServiceResponse> {
     const parsed = GuestShareGuestbookListSchema.safeParse(rawBody);
     if (!parsed.success) {
       return {
-        status: 400,
-        body: { ok: false, code: "SHARE_INVALID", message: "Invalid share token." },
+        status: 404,
+        body: { ok: false, code: "NOT_FOUND", message: "Not found." },
       };
     }
-    const access = await this.verifyGuestShareAccess(
-      parsed.data.shareToken,
-      parsed.data.passcode,
-      clientIp,
-    );
+    const access = await this.verifyShareLinkAccess(parsed.data.shareToken);
     if (!access.ok) return access.response;
 
     return {
@@ -3569,20 +4057,20 @@ export class MuseumApiService {
   }
 
   /**
-   * POST /api/museums/:museumId/guestbook — Owner-authenticated guestbook submission (`authorRole: "host"`).
+   * POST /api/museums/:museumId/guestbook — Owner OR accepted viewer guestbook submission (rate-limited).
    */
-  public async submitOwnerGuestbookEntry(
+  public async submitUserGuestbookEntry(
     museumId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
     rawBody: unknown,
     clientIp: string,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumAccess(museumId, session.userId);
     if (!auth.ok) return auth.response;
 
     const rl = await this.repo.consumeRateLimit(
-      `guestbook_owner:${museumId}:${clientIp}`,
-      20,
+      `guestbook_user:${museumId}:${session.userId}:${clientIp}`,
+      auth.role === "owner" ? 20 : 10,
       5 * 60 * 1000,
       this.nowFn(),
     );
@@ -3609,25 +4097,25 @@ export class MuseumApiService {
 
     return this.appendGuestbookEntryAtomic(
       museumId,
-      "host",
+      auth.role === "owner" ? "host" : "guest",
       {
         slotId: parsed.data.slotId,
         text: parsed.data.text,
         color: parsed.data.color,
         clientRequestId: parsed.data.clientRequestId,
       },
-      false,
+      auth.role !== "owner",
     );
   }
 
   /**
-   * GET /api/museums/:museumId/guestbook — Owner-authenticated read of confirmed guestbook entries.
+   * GET /api/museums/:museumId/guestbook — Owner OR accepted viewer read of confirmed guestbook entries.
    */
-  public async listOwnerGuestbookEntries(
+  public async listUserGuestbookEntries(
     museumId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumAccess(museumId, session.userId);
     if (!auth.ok) return auth.response;
     return {
       status: 200,
@@ -3642,15 +4130,14 @@ export class MuseumApiService {
   }
 
   /**
-   * DELETE /api/museums/:museumId/guestbook/:entryId — Owner-only guestbook moderation delete.
-   * Atomically removes the entry with CAS retry and broadcasts `guestbook_deleted` after commit.
+   * DELETE /api/museums/:museumId/guestbook/:entryId — Owner-only guestbook moderation delete (404 for viewers/others).
    */
   public async deleteOwnerGuestbookEntry(
     museumId: string,
     entryId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
     if (!auth.ok) return auth.response;
 
     if (!IdSchema.safeParse(entryId).success) {
@@ -3735,10 +4222,10 @@ export class MuseumApiService {
    */
   public async updateOwnerMuseumSettings(
     museumId: string,
-    authHeader: string | null | undefined,
+    session: AuthSessionContext,
     rawBody: unknown,
   ): Promise<ServiceResponse> {
-    const auth = await this.verifyOwner(museumId, authHeader);
+    const auth = await this.verifyMuseumOwner(museumId, session.userId);
     if (!auth.ok) return auth.response;
 
     const parsed = OwnerMuseumSettingsPatchSchema.safeParse(rawBody);
@@ -3797,10 +4284,160 @@ export class MuseumApiService {
     };
   }
 
+  // ── Account Settings & Account Deletion (Section 3 & 8.7) ───────────────────
+
+  public async updateAccountProfile(
+    session: AuthSessionContext,
+    rawBody: unknown,
+  ): Promise<ServiceResponse> {
+    const parsed = UpdateProfileSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return {
+        status: 400,
+        body: { ok: false, code: "INVALID_NAME", message: "Display name is required (max 50 characters)." },
+      };
+    }
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const ok = await this.repo.updateUserName(session.userId, parsed.data.name, nowIso);
+    if (!ok) {
+      return { status: 404, body: { ok: false, code: "NOT_FOUND", message: "Not found." } };
+    }
+    return {
+      status: 200,
+      body: { ok: true, name: parsed.data.name, updatedAt: nowIso },
+    };
+  }
+
+  public async listAccountSessions(session: AuthSessionContext): Promise<ServiceResponse> {
+    const nowIso = new Date(this.nowFn()).toISOString();
+    const rows = await this.repo.listUserSessions(session.userId, nowIso);
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        sessions: rows.map((s) => {
+          const parsedUa = parseUserAgentForSession(s.userAgent);
+          return {
+            id: s.id,
+            isCurrent: s.id === session.sessionId,
+            browser: parsedUa.browser,
+            os: parsedUa.os,
+            lastActiveAt: s.updatedAt,
+            createdAt: s.createdAt,
+            expiresAt: s.expiresAt,
+          };
+        }),
+      },
+    };
+  }
+
+  public async revokeAccountSession(
+    session: AuthSessionContext,
+    targetSessionId: string,
+  ): Promise<ServiceResponse> {
+    const deleted = await this.repo.deleteUserSession(session.userId, targetSessionId);
+    if (!deleted) {
+      return { status: 404, body: { ok: false, code: "NOT_FOUND", message: "Not found." } };
+    }
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        revoked: true,
+        revokedCurrent: targetSessionId === session.sessionId,
+      },
+    };
+  }
+
+  public async revokeOtherAccountSessions(session: AuthSessionContext): Promise<ServiceResponse> {
+    const count = await this.repo.deleteOtherUserSessions(session.userId, session.sessionId);
+    return {
+      status: 200,
+      body: { ok: true, revokedCount: count },
+    };
+  }
+
+  /**
+   * DELETE /api/account — Requires a sign-in within the last 10 minutes.
+   * Permanently deletes ONLY this user's sessions, provider links, museums, invitations,
+   * share links, memberships, and HF bucket media files belonging to this user's museums.
+   * Failed file deletions are recorded in `pending_object_deletions` for safe retry while
+   * the user and all museum data are already permanently inaccessible.
+   */
+  public async deleteUserAccount(
+    session: AuthSessionContext,
+    rawBody: unknown,
+  ): Promise<ServiceResponse> {
+    const nowMs = this.nowFn();
+    if (nowMs - session.createdAtMs > ACCOUNT_DELETE_FRESH_MS) {
+      return {
+        status: 409,
+        body: {
+          ok: false,
+          code: "REAUTH_REQUIRED",
+          message: "Sign in again to continue.",
+        },
+      };
+    }
+
+    const parsed = DeleteAccountSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return {
+        status: 400,
+        body: { ok: false, code: "CONFIRMATION_REQUIRED", message: "Type DELETE to confirm." },
+      };
+    }
+
+    const [ownedMuseumIds, sharedMuseumIds] = await Promise.all([
+      this.repo.listOwnedMuseumIds(session.userId),
+      this.repo.listSharedMuseumIds(session.userId),
+    ]);
+
+    // Immediately disconnect realtime & LiveKit for every owned and visited museum
+    const roomTasks: Array<Promise<unknown>> = [];
+    for (const mId of ownedMuseumIds) {
+      if (this.realtimeAdmin) roomTasks.push(this.realtimeAdmin.closeRoom(mId));
+      if (this.livekit) roomTasks.push(this.livekit.deleteRoom(mId));
+    }
+    for (const mId of sharedMuseumIds) {
+      if (this.realtimeAdmin?.evictGrant) {
+        roomTasks.push(this.realtimeAdmin.evictGrant(mId, "viewer", session.userId));
+      }
+      if (this.livekit) {
+        roomTasks.push(this.livekit.removeParticipant(mId, `usr_${session.userId}`));
+      }
+    }
+    await Promise.allSettled(roomTasks);
+
+    const nowIso = new Date(nowMs).toISOString();
+    await this.repo.deleteUserAccountCascade(session.userId, nowIso);
+
+    // Drain queued HF bucket file deletions ONLY for this user's owned museums;
+    // any failed object stays recorded in `pending_object_deletions` for safe retry while data stays inaccessible!
+    let deletedObjectsCount = 0;
+    let pendingDeletionCount = 0;
+    for (const mId of ownedMuseumIds) {
+      const res = await this.drainScopedPendingDeletions({ museumId: mId });
+      deletedObjectsCount += res.deletedCount;
+      pendingDeletionCount += res.remainingCount;
+    }
+
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        deleted: true,
+        deletedMuseumsCount: ownedMuseumIds.length,
+        deletedObjectsCount,
+        pendingDeletionCount,
+      },
+    };
+  }
+
   private async buildSignedMediaMap(
     museumId: string,
-    scope: "owner" | "guest",
-    shareId: string | undefined,
+    grantType: MuseumRealtimeGrantType,
+    grantId: string,
     baseUrl: string,
   ): Promise<Record<string, Partial<Record<MediaVariantName, SignedDownloadDescriptor>>>> {
     const items = await this.repo.listMediaObjectsForMuseum(museumId);
@@ -3832,8 +4469,8 @@ export class MuseumApiService {
         kind: "download",
         museumId,
         objectKey: primary.objectKey,
-        scope,
-        ...(shareId ? { shareId } : {}),
+        grantType,
+        grantId,
         exp,
       } satisfies DownloadTokenPayload);
 

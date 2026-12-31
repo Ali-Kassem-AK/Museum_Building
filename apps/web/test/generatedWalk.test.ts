@@ -475,7 +475,7 @@ describe("Phase 2 Step C — Generated 3D Walking, Spawn Orientation & Real Coll
       useAppStore.getState().enterGeneratedWalk(layout, { x: spawn.x, z: spawn.z, yawRad: spawn.yawRad });
       expect(useAppStore.getState().view).toBe("walk");
       expect(useAppStore.getState().walkSession?.layout).toBe(layout);
-      expect(useAppStore.getState().walkReturnView).toBe("layout-debug");
+      expect(useAppStore.getState().walkReturnPath).toBe("/#layout-debug");
 
       // Asynchronous hashchange to #walk must NOT wipe walkSession
       useAppStore.getState().syncViewFromHash("#walk");
@@ -489,7 +489,7 @@ describe("Phase 2 Step C — Generated 3D Walking, Spawn Orientation & Real Coll
       // Ordinary #walk clears any session and exits back to home
       useAppStore.getState().setView("walk");
       expect(useAppStore.getState().walkSession).toBeNull();
-      expect(useAppStore.getState().walkReturnView).toBe("home");
+      expect(useAppStore.getState().walkReturnPath).toBe("/");
       useAppStore.getState().exitWalk();
       expect(useAppStore.getState().view).toBe("home");
     });

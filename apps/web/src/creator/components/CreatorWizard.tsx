@@ -10,17 +10,15 @@ import {
   Card,
   Dialog,
   Hint,
-  IconButton,
   InlineAlert,
   Placard,
   ProgressBar,
+  Sheet,
   StatusLine,
-  Stepper,
   formatNumber,
   t,
   useLowEndMode,
   type MessageKey,
-  type StepperStep,
 } from "@our-museum/ui";
 import {
   disposeFeedbackAudio,
@@ -40,13 +38,16 @@ import {
 import { useAppStore } from "../../store.js";
 import { ensureOriginPreconnect, getApiBaseUrl, getRealtimeEndpoints } from "../../lib/endpoints.js";
 import {
-  requestOwnerRealtimeTicket,
-  requestOwnerVoiceTicket,
+  createRemoteMuseumMediaResolver,
+  getMuseumForUser,
+  requestUserRealtimeTicket,
+  requestUserVoiceTicket,
 } from "../../lib/museumApiClient.js";
+import { NotFoundPage, ServerErrorPage } from "../../pages/ErrorPages.js";
+import { DeleteMuseumDialog, ShareMuseumDialog } from "../../pages/MuseumDialogs.js";
 import { resolveHostSpawn } from "../../walk/generatedLayoutMeshData.js";
 import { reconcileArtworksWithLayout } from "../arrangeEngine.js";
 import {
-  ACTIVE_CREATOR_DRAFT_ID,
   CREATOR_STEP_ORDER,
   buildMuseumArtworksFromDraft,
   buildMuseumWallTextsFromDraft,
@@ -55,7 +56,10 @@ import {
   type CreatorStepId,
 } from "../creatorDraft.js";
 import { saveDraftBeforePreview } from "../creatorPersistence.js";
-import { createLocalDraftMediaResolver } from "../localMediaResolver.js";
+import {
+  createHybridMediaResolver,
+  createLocalDraftMediaResolver,
+} from "../localMediaResolver.js";
 import { getThemePackById } from "../themeCatalog.js";
 import { defaultThemeRegistry } from "../../themes/runtime/registry.js";
 import { useAiSuggestions } from "../hooks/useAiSuggestions.js";
@@ -64,7 +68,6 @@ import { useOwnerGuestbook } from "../hooks/useOwnerGuestbook.js";
 import { usePublish } from "../hooks/usePublish.js";
 import "../creator.css";
 
-// Step-level dynamic loaders (Section 2A.6, R-053, R-060, R-221)
 const STEP_LOADERS: Record<CreatorStepId, () => Promise<unknown>> = {
   purpose: () => import("./StepStory.js"),
   size: () => import("./StepSize.js"),
@@ -102,7 +105,6 @@ const STEP_HEADING_KEYS: Record<CreatorStepId, MessageKey> = {
   preview: "creator.previewHeading",
 };
 
-const UNDO_VISIBLE_STEPS = new Set<CreatorStepId>(["theme", "arrange", "walls"]);
 const WIDE_STEPS = new Set<CreatorStepId>(["size", "theme", "upload", "arrange", "walls"]);
 
 function StepLoadingFallback({ label }: { label: string }) {
@@ -116,8 +118,14 @@ function StepLoadingFallback({ label }: { label: string }) {
   );
 }
 
-export function CreatorWizard() {
+export interface CreatorWizardProps {
+  /** Present when editing an existing owned museum at `/museums/:id/edit`. */
+  editMuseumId?: string | null;
+}
+
+export function CreatorWizard({ editMuseumId = null }: CreatorWizardProps) {
   const locale = useAppStore((s) => s.locale);
+  const navigate = useAppStore((s) => s.navigate);
   const enterCreatorPreview = useAppStore((s) => s.enterCreatorPreview);
   const consumeCreatorDraftFallback = useAppStore((s) => s.consumeCreatorDraftFallback);
   const { isLowEnd } = useLowEndMode();
@@ -127,12 +135,14 @@ export function CreatorWizard() {
   const [themePreviewOpen, setThemePreviewOpen] = useState(false);
   const [characterModalOpen, setCharacterModalOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [stepsSheetOpen, setStepsSheetOpen] = useState(false);
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [guideState, setGuideState] = useState<GuideState>(() => loadGuideState());
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const statusTimerRef = useRef<number | null>(null);
   const [transitionDir, setTransitionDir] = useState<"fwd" | "back">("fwd");
   const [stepAnnouncement, setStepAnnouncement] = useState("");
-  const [topbarTarget, setTopbarTarget] = useState<HTMLElement | null>(null);
   const scrollByStepRef = useRef<Partial<Record<CreatorStepId, number>>>({});
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const prevStepRef = useRef<CreatorStepId>("purpose");
@@ -163,6 +173,8 @@ export function CreatorWizard() {
 
   const creator = useCreatorDraft({
     locale,
+    editMuseumId,
+    apiBaseUrl,
     consumeCreatorDraftFallback,
     onDidUndo: () => flashStatus(t(locale, "status.undone")),
     onDidRedo: () => flashStatus(t(locale, "status.redone")),
@@ -178,6 +190,7 @@ export function CreatorWizard() {
     getLatestDraft,
     activeLayout,
     hydratedRemotePublish: creator.hydratedRemotePublish,
+    editMuseumId,
   });
 
   const ai = useAiSuggestions({
@@ -196,7 +209,6 @@ export function CreatorWizard() {
   });
 
   useEffect(() => {
-    setTopbarTarget(document.getElementById("om-topbar-context"));
     ensureOriginPreconnect(apiBaseUrl);
     ensureOriginPreconnect(getRealtimeEndpoints()?.healthUrl);
   }, [apiBaseUrl]);
@@ -205,7 +217,6 @@ export function CreatorWizard() {
   const nextStepId: CreatorStepId | null = CREATOR_STEP_ORDER[stepIndex + 1] ?? null;
   const prevStepId: CreatorStepId | null = CREATOR_STEP_ORDER[stepIndex - 1] ?? null;
 
-  // Preload next wizard step chunk on idle (skipped on low-end / saveData — R-060, R-221)
   const preloadNextStep = useCallback(() => {
     if (isLowEnd || !nextStepId) return;
     void STEP_LOADERS[nextStepId]();
@@ -252,7 +263,6 @@ export function CreatorWizard() {
     [creator, draft.currentStep, isLowEnd],
   );
 
-  // Dynamic page title, H1 focus, polite live announcement, and scroll restoration (R-131, R-132)
   useEffect(() => {
     const stepName = t(locale, `creator.step.${draft.currentStep}` as MessageKey);
     const title = `${stepName} · ${t(locale, "app.name")}`;
@@ -288,6 +298,27 @@ export function CreatorWizard() {
     [ai, creator, publish],
   );
 
+  const buildHybridResolverForDraft = useCallback(
+    (voiceMediaByNoteId: Record<string, string>) => {
+      const localResolver = createLocalDraftMediaResolver(creator.storage, voiceMediaByNoteId);
+      if (!creator.remoteMediaUrls) return localResolver;
+      const mId = editMuseumId || publish.remotePublish?.museumId || null;
+      const remoteResolver = createRemoteMuseumMediaResolver({
+        initialMediaUrls: creator.remoteMediaUrls,
+        voiceMediaByNoteId,
+        refreshMediaUrls:
+          apiBaseUrl && mId
+            ? async () => {
+                const res = await getMuseumForUser(apiBaseUrl, mId);
+                return res.ok ? res.mediaUrls : null;
+              }
+            : undefined,
+      });
+      return createHybridMediaResolver(localResolver, remoteResolver);
+    },
+    [apiBaseUrl, creator.remoteMediaUrls, creator.storage, editMuseumId, publish.remotePublish?.museumId],
+  );
+
   const handleWalkIn3D = useCallback(
     async (allowUnsaved = false) => {
       const latestDraft = getLatestDraft();
@@ -298,7 +329,7 @@ export function CreatorWizard() {
       if (!allowUnsaved) {
         const saveOutcome = await saveDraftBeforePreview(
           creator.storage,
-          ACTIVE_CREATOR_DRAFT_ID,
+          creator.draftStorageKey,
           latestDraft,
         );
         if (saveOutcome.ok) {
@@ -328,7 +359,7 @@ export function CreatorWizard() {
       for (const [noteId, rec] of Object.entries(latestDraft.voiceNotes)) {
         voiceMediaByNoteId[noteId] = rec.mediaId;
       }
-      const mediaResolver = createLocalDraftMediaResolver(creator.storage, voiceMediaByNoteId);
+      const mediaResolver = buildHybridResolverForDraft(voiceMediaByNoteId);
       const rtEndpoints = getRealtimeEndpoints();
       const hostAvatar = resolveAvatarAppearance(
         latestDraft.hostCharacter ?? { base: "male" },
@@ -338,20 +369,20 @@ export function CreatorWizard() {
         hostAvatar.displayName ||
         latestDraft.title.trim().slice(0, 24) ||
         t(locale, "guest.characterHim");
-      const remotePub = publish.remotePublish;
+      const savedMuseumId = editMuseumId || publish.remotePublish?.museumId || null;
       const multiplayer =
-        apiBaseUrl && rtEndpoints && remotePub && remotePub.active
+        apiBaseUrl && rtEndpoints && savedMuseumId
           ? {
-              museumId: remotePub.museumId,
+              museumId: savedMuseumId,
               realtimeWsBaseUrl: rtEndpoints.wsUrl.replace(/\/ws$/, ""),
               selfRole: "host" as const,
               displayName: hostDisplayName,
               characterBase: hostAvatar.base,
               avatar: hostAvatar,
               fetchTicket: (prefs?: { characterBase?: "female" | "male"; displayName?: string }) =>
-                requestOwnerRealtimeTicket(apiBaseUrl, remotePub.museumId, remotePub.ownerToken, prefs),
+                requestUserRealtimeTicket(apiBaseUrl, savedMuseumId, prefs),
               fetchVoiceTicket: (displayName?: string) =>
-                requestOwnerVoiceTicket(apiBaseUrl, remotePub.museumId, remotePub.ownerToken, displayName),
+                requestUserVoiceTicket(apiBaseUrl, savedMuseumId, displayName),
             }
           : undefined;
 
@@ -362,6 +393,8 @@ export function CreatorWizard() {
         layout,
         { x: spawn.x, z: spawn.z, yawRad: spawn.yawRad },
         {
+          ...(savedMuseumId ? { museumId: savedMuseumId } : {}),
+          returnPath: editMuseumId ? `/museums/${encodeURIComponent(editMuseumId)}/edit` : "/create",
           artworks: museumArtworks,
           wallTexts: museumWallTexts,
           guestbookEntries: initialGuestbookEntries,
@@ -386,13 +419,23 @@ export function CreatorWizard() {
         },
       );
     },
-    [activeLayout, apiBaseUrl, creator, enterCreatorPreview, getLatestDraft, loadOwnerGuestbook, locale, publish.remotePublish],
+    [
+      activeLayout,
+      apiBaseUrl,
+      buildHybridResolverForDraft,
+      creator,
+      editMuseumId,
+      enterCreatorPreview,
+      getLatestDraft,
+      loadOwnerGuestbook,
+      locale,
+      publish.remotePublish?.museumId,
+    ],
   );
 
   const isUploading = creator.uploadQueue.some((q) => q.status === "processing");
   const uploadErrorCount = creator.uploadQueue.filter((q) => q.status === "error").length;
 
-  // Quiet feedback sounds & haptics on batch upload complete or upload failure (Section 3.1/3.2)
   useEffect(() => {
     if (prevUploadingRef.current && !isUploading && uploadErrorCount === 0 && draft.artworks.length > 0) {
       playFeedbackSound("uploads_complete");
@@ -445,6 +488,16 @@ export function CreatorWizard() {
     [creator],
   );
 
+  if (creator.editLoadStatus === "loading") {
+    return <StepLoadingFallback label={t(locale, "status.waking")} />;
+  }
+  if (creator.editLoadStatus === "not-found") {
+    return <NotFoundPage />;
+  }
+  if (creator.editLoadStatus === "error") {
+    return <ServerErrorPage />;
+  }
+
   const canGoNext =
     draft.currentStep === "size"
       ? sizeValidation.ok
@@ -471,54 +524,14 @@ export function CreatorWizard() {
             ? t(locale, "creator.savedMemoryOnly")
             : t(locale, "creator.savedLocal");
 
-  const stepperSteps: StepperStep<CreatorStepId>[] = CREATOR_STEP_ORDER.map((stepId, idx) => ({
-    id: stepId,
-    numeral: String(idx + 1).padStart(2, "0"),
-    label: t(locale, `creator.step.${stepId}` as MessageKey),
-    done: idx < stepIndex,
-    accessible: !(idx > 1 && !sizeValidation.ok),
-    testId: `wizard-step-tab-${stepId}`,
-  }));
-
   const currentStepName = t(locale, `creator.step.${draft.currentStep}` as MessageKey);
   const currentNumeral = String(stepIndex + 1).padStart(2, "0");
   const isNarrow = !WIDE_STEPS.has(draft.currentStep);
-  const showUndoRedo = UNDO_VISIBLE_STEPS.has(draft.currentStep);
-
-  const undoRedoButtons = (
-    <>
-      <IconButton
-        icon={<Undo2 size={20} strokeWidth={1.5} className="om-icon-mirror" aria-hidden="true" />}
-        label={t(locale, "creator.undo")}
-        tooltip={t(locale, "creator.undoTooltip")}
-        disabled={!editorState.canUndo}
-        data-testid="topbar-undo-btn"
-        onClick={handleUndoWithStatus}
-      />
-      <IconButton
-        icon={<Redo2 size={20} strokeWidth={1.5} className="om-icon-mirror" aria-hidden="true" />}
-        label={t(locale, "creator.redo")}
-        tooltip={t(locale, "creator.redoTooltip")}
-        disabled={!editorState.canRedo}
-        data-testid="topbar-redo-btn"
-        onClick={handleRedoWithStatus}
-      />
-    </>
-  );
-
-  const guideButton = (
-    <IconButton
-      icon={<CircleHelp size={20} strokeWidth={1.5} aria-hidden="true" />}
-      label={t(locale, "guide.title")}
-      tooltip={t(locale, "guide.title")}
-      data-testid="creator-guide-btn"
-      onClick={() => setGuideOpen(true)}
-    />
-  );
-
   const currentHintSpec = getCreatorHintSpec(draft.currentStep);
   const showCurrentHint = shouldShowHint(guideState, "host", currentHintSpec.id);
   const showHideAllOnHint = isFirstHostHint(guideState);
+  const activeMuseumId = editMuseumId || publish.remotePublish?.museumId || null;
+  const activeMuseumName = draft.title.trim() || publish.remotePublish?.title || t(locale, "app.name");
 
   return (
     <div
@@ -531,38 +544,90 @@ export function CreatorWizard() {
         {stepAnnouncement}
       </div>
 
-      {/* Top bar Guide button (all widths & steps) + Undo/Redo (>= 480px on Look, Arrange, Words) */}
-      {topbarTarget &&
-        createPortal(
-          <div className="om-topbar-undo-group">
-            {showUndoRedo ? <span className="om-topbar-undo-only">{undoRedoButtons}</span> : null}
-            {guideButton}
-          </div>,
-          topbarTarget,
-        )}
-
-      {/* Horizontal Desktop Hairline Stepper / Mobile Collapsed ProgressBar + Sheet */}
-      <div className="om-wizard-stepper-bar">
-        <div className="om-wizard-stepper-inner">
-          <Stepper
-            steps={stepperSteps}
-            currentStepId={draft.currentStep}
-            onSelectStep={navigateStep}
-            navLabel={t(locale, "creator.wizardTitle")}
-            mobileSummary={t(locale, "creator.mobileStepSummary", {
+      {/* 48px Creator Sub-bar directly under Global Header (Ruling #4 + Phone Addendum) */}
+      <div className="gal-creator-subbar" data-testid="creator-subbar">
+        <div className="gal-creator-subbar-inner">
+          {/* Mobile/Tablet single-row real numbers e.g. "2/7" */}
+          <button
+            type="button"
+            className="gal-creator-subbar-steps-mobile"
+            aria-label={t(locale, "creator.wizardTitle")}
+            onClick={() => setStepsSheetOpen(true)}
+            data-testid="creator-subbar-step-mobile"
+          >
+            {t(locale, "creator.subbarStepShort", {
               current: formatNumber(locale, stepIndex + 1),
               total: formatNumber(locale, CREATOR_STEP_ORDER.length),
-              name: currentStepName,
             })}
-            sheetTitle={t(locale, "creator.stepsSheetTitle")}
-            closeLabel={t(locale, "artwork.close")}
-          />
+          </button>
+
+          {/* Desktop 7-step inline navigation */}
+          <nav
+            className="gal-creator-subbar-steps-desktop"
+            aria-label={t(locale, "creator.wizardTitle")}
+          >
+            {CREATOR_STEP_ORDER.map((stepId, idx) => {
+              const accessible = !(idx > 1 && !sizeValidation.ok);
+              const isCurrent = stepId === draft.currentStep;
+              return (
+                <button
+                  key={stepId}
+                  type="button"
+                  disabled={!accessible}
+                  aria-current={isCurrent ? "step" : undefined}
+                  data-state={isCurrent ? "current" : idx < stepIndex ? "done" : "upcoming"}
+                  data-testid={`wizard-step-tab-${stepId}`}
+                  className="gal-creator-step-btn"
+                  onClick={() => navigateStep(stepId)}
+                >
+                  <span>{formatNumber(locale, idx + 1)}</span>
+                  <span>{t(locale, `creator.step.${stepId}` as MessageKey)}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Undo, Redo and Guide as icons (>= 44x44px touch targets, 8px gap) */}
+          <div className="gal-creator-subbar-actions">
+            <button
+              type="button"
+              className="gal-creator-subbar-icon-btn"
+              aria-label={t(locale, "creator.undo")}
+              title={t(locale, "creator.undoTooltip")}
+              disabled={!editorState.canUndo}
+              data-testid="topbar-undo-btn"
+              onClick={handleUndoWithStatus}
+            >
+              <Undo2 size={20} strokeWidth={1.5} className="om-icon-mirror" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="gal-creator-subbar-icon-btn"
+              aria-label={t(locale, "creator.redo")}
+              title={t(locale, "creator.redoTooltip")}
+              disabled={!editorState.canRedo}
+              data-testid="topbar-redo-btn"
+              onClick={handleRedoWithStatus}
+            >
+              <Redo2 size={20} strokeWidth={1.5} className="om-icon-mirror" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="gal-creator-subbar-icon-btn"
+              aria-label={t(locale, "guide.title")}
+              title={t(locale, "guide.title")}
+              data-testid="creator-guide-btn"
+              onClick={() => setGuideOpen(true)}
+            >
+              <CircleHelp size={20} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Main Content */}
       <div className="om-wizard-body">
-        {(creator.usingMemoryFallback || creator.previewSaveWarning || creator.resumableDraft) && (
+        {(creator.usingMemoryFallback || creator.previewSaveWarning || (!editMuseumId && creator.resumableDraft)) && (
           <div className="om-wizard-alerts">
             {creator.usingMemoryFallback && (
               <InlineAlert tone="warning" testId="storage-fallback-banner">
@@ -582,7 +647,7 @@ export function CreatorWizard() {
               </InlineAlert>
             )}
 
-            {creator.resumableDraft && (
+            {!editMuseumId && creator.resumableDraft && (
               <Card className="om-resume-card" testId="creator-resume-banner">
                 <div className="om-resume-copy">
                   <p className="om-h3">{t(locale, "creator.resumeTitle")}</p>
@@ -617,7 +682,6 @@ export function CreatorWizard() {
             className="om-wizard-col om-step-stage"
             data-dir={transitionDir}
           >
-            {/* Canonical Step Header: Placard + Quiet Save Status + H1 + 1-line Hint */}
             <header className="om-step-header">
               <div className="om-step-header-meta">
                 <Placard
@@ -670,8 +734,6 @@ export function CreatorWizard() {
                   testId={`creator-hint-${currentHintSpec.id}`}
                 />
               )}
-
-              {showUndoRedo && <div className="om-wizard-mobile-undo">{undoRedoButtons}</div>}
             </header>
 
             <Suspense fallback={<StepLoadingFallback label={t(locale, "creator.saving")} />}>
@@ -852,10 +914,11 @@ export function CreatorWizard() {
                   storageSummary={publish.storageSummary}
                   storageLoading={publish.storageLoading}
                   onRefreshStorage={() => void publish.refreshStorageSummary()}
-                  onPublishShare={(opts) => void publish.handlePublishShare(opts)}
+                  onPublishSave={() => void publish.handlePublishSave()}
                   onCancelPublish={publish.handleCancelPublish}
-                  onStopSharing={() => void publish.handleStopSharing()}
-                  onDeleteEverything={() => void publish.handleDeleteEverything()}
+                  onOpenShareDialog={activeMuseumId ? () => setShareDialogOpen(true) : undefined}
+                  onOpenViewer={(id) => navigate(`/museums/${encodeURIComponent(id)}`)}
+                  onOpenDeleteDialog={activeMuseumId ? () => setDeleteDialogOpen(true) : undefined}
                   photoAiConsent={draft.photoAiConsent}
                   onChangePhotoAiConsent={(enabled: boolean) => {
                     creator.commitUndoableDraft("photo-ai-consent", (prev) => ({
@@ -871,7 +934,7 @@ export function CreatorWizard() {
         </div>
       </div>
 
-      {/* Sticky Bottom Action Bar (Back hidden on Step 1; Look step shows Theme · Preview in 3D · Continue) */}
+      {/* Sticky Bottom Action Bar */}
       <div className="om-wizard-actionbar">
         <div
           className={
@@ -976,7 +1039,40 @@ export function CreatorWizard() {
         </div>
       </div>
 
-      {/* Live 3D Theme Preview Modal (Section 5.2 — single lazy WebGL context) */}
+      {/* Mobile Step Selector Sheet */}
+      <Sheet
+        open={stepsSheetOpen}
+        onClose={() => setStepsSheetOpen(false)}
+        title={t(locale, "creator.stepsSheetTitle")}
+        closeLabel={t(locale, "artwork.close")}
+        testId="creator-steps-sheet"
+      >
+        <div className="gal-list">
+          {CREATOR_STEP_ORDER.map((stepId, idx) => {
+            const accessible = !(idx > 1 && !sizeValidation.ok);
+            const isCurrent = stepId === draft.currentStep;
+            return (
+              <button
+                key={stepId}
+                type="button"
+                disabled={!accessible}
+                className={isCurrent ? "gal-menu-item gal-menu-item--active" : "gal-menu-item"}
+                onClick={() => {
+                  setStepsSheetOpen(false);
+                  navigateStep(stepId);
+                }}
+              >
+                <span>
+                  {formatNumber(locale, idx + 1)}/{formatNumber(locale, CREATOR_STEP_ORDER.length)} ·{" "}
+                  {t(locale, `creator.step.${stepId}` as MessageKey)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </Sheet>
+
+      {/* Live 3D Theme Preview Modal */}
       {themePreviewOpen && activeLayout && (
         <Suspense fallback={null}>
           <ThemePreviewModal
@@ -990,7 +1086,7 @@ export function CreatorWizard() {
               layout: activeLayout,
               artworks: reconcileArtworksWithLayout(draft.artworks, activeLayout),
             })}
-            mediaResolver={createLocalDraftMediaResolver(creator.storage, {})}
+            mediaResolver={buildHybridResolverForDraft({})}
             onUseTheme={(nextId) => {
               creator.commitUndoableDraft("select-theme", (prev) =>
                 prev.themeId === nextId
@@ -1003,7 +1099,7 @@ export function CreatorWizard() {
         </Suspense>
       )}
 
-      {/* Creator Character Customizer Modal (Section 7.4 — single lazy WebGL context, portaled above app header) */}
+      {/* Creator Character Customizer Modal */}
       {characterModalOpen &&
         typeof document !== "undefined" &&
         createPortal(
@@ -1036,7 +1132,7 @@ export function CreatorWizard() {
           document.body,
         )}
 
-      {/* Creator Guide Sheet (Phase 10, Sections 2.5 & 3.3 — lazy loaded) */}
+      {/* Creator Guide Sheet */}
       {guideOpen && (
         <Suspense fallback={null}>
           <CreatorGuideModal
@@ -1047,7 +1143,28 @@ export function CreatorWizard() {
         </Suspense>
       )}
 
-      {/* Confirmation Dialog before discarding local recovery credentials for a published cloud museum */}
+      {/* Section 8.4 Share Museum Dialog */}
+      <ShareMuseumDialog
+        open={shareDialogOpen}
+        locale={locale}
+        museumId={activeMuseumId}
+        onClose={() => setShareDialogOpen(false)}
+      />
+
+      {/* Section 8.3 Delete Museum Dialog */}
+      <DeleteMuseumDialog
+        open={deleteDialogOpen}
+        locale={locale}
+        museumId={activeMuseumId}
+        museumName={activeMuseumName}
+        onClose={() => setDeleteDialogOpen(false)}
+        onDeleted={() => {
+          void publish.clearPublishedRecord();
+          navigate("/museums");
+        }}
+      />
+
+      {/* Start Fresh confirmation dialog */}
       <Dialog
         open={confirmStartFreshRemote}
         onClose={() => setConfirmStartFreshRemote(false)}

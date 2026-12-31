@@ -7,7 +7,9 @@ import {
 } from "@our-museum/shared";
 import {
   REMOTE_PUBLISH_STATE_ID,
+  getMuseumForUser,
   type RemotePublishRecord,
+  type SignedMediaMap,
 } from "../../lib/museumApiClient.js";
 import {
   applyAutoArrangePreview,
@@ -19,6 +21,7 @@ import {
 import {
   ACTIVE_CREATOR_DRAFT_ID,
   createInitialCreatorDraft,
+  museumToCreatorDraft,
   sanitizeLoadedDraft,
   validateAndGenerateDraftLayout,
   type CreatorDraft,
@@ -60,6 +63,8 @@ export function errorCodeToSaveStatus(code: StorageErrorCode): SaveStatus {
 
 export interface UseCreatorDraftArgs {
   locale: "en" | "ar";
+  editMuseumId?: string | null;
+  apiBaseUrl?: string | null;
   consumeCreatorDraftFallback: () => CreatorDraft | null;
   onDidUndo?: () => void;
   onDidRedo?: () => void;
@@ -67,11 +72,14 @@ export interface UseCreatorDraftArgs {
 
 export function useCreatorDraft({
   locale,
+  editMuseumId = null,
+  apiBaseUrl = null,
   consumeCreatorDraftFallback,
   onDidUndo,
   onDidRedo,
 }: UseCreatorDraftArgs) {
   const storage = useMemo(() => getCreatorStorage(), []);
+  const draftStorageKey = editMuseumId ? `edit-creator-draft-${editMuseumId}` : ACTIVE_CREATOR_DRAFT_ID;
 
   const controllerRef = useRef<CreatorDraftController | null>(null);
   if (controllerRef.current === null) {
@@ -86,6 +94,10 @@ export function useCreatorDraft({
 
   const [resumableDraft, setResumableDraft] = useState<CreatorDraft | null>(null);
   const [hydratedRemotePublish, setHydratedRemotePublish] = useState<RemotePublishRecord | null>(null);
+  const [remoteMediaUrls, setRemoteMediaUrls] = useState<SignedMediaMap | null>(null);
+  const [editLoadStatus, setEditLoadStatus] = useState<"idle" | "loading" | "ready" | "not-found" | "error">(
+    editMuseumId ? "loading" : "ready",
+  );
   const [hydrated, setHydrated] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>(() =>
     storage.persistenceMode === "memory-fallback" ? "memory-only" : "idle",
@@ -129,7 +141,7 @@ export function useCreatorDraft({
     [getController, storage],
   );
 
-  // Hydrate unfinished draft & remote publish recovery record on mount
+  // Hydrate either an existing cloud museum (edit mode) OR local new-museum draft
   useEffect(() => {
     let cancelled = false;
     if (didHydrateFallbackRef.current) return;
@@ -142,10 +154,54 @@ export function useCreatorDraft({
       setPreviewSaveWarning(true);
       setUsingMemoryFallback(storage.persistenceMode === "memory-fallback");
       setSaveStatus("error");
+      setEditLoadStatus("ready");
       setHydrated(true);
       return;
     }
 
+    if (editMuseumId) {
+      if (!apiBaseUrl) {
+        setEditLoadStatus("error");
+        setHydrated(true);
+        return;
+      }
+      setEditLoadStatus("loading");
+      void getMuseumForUser(apiBaseUrl, editMuseumId).then((res) => {
+        if (cancelled) return;
+        if (!res.ok) {
+          setEditLoadStatus(res.code === "NOT_FOUND" ? "not-found" : "error");
+          setHydrated(true);
+          return;
+        }
+        // Only the owner may edit a museum; invited viewers receive 404
+        if (res.role !== "owner") {
+          setEditLoadStatus("not-found");
+          setHydrated(true);
+          return;
+        }
+        const loadedDraft = museumToCreatorDraft(res.museum, locale);
+        const nextState = getController().replaceDraft(loadedDraft, {
+          clearHistory: true,
+          resetTrackedMedia: true,
+        });
+        setEditorState(nextState);
+        setRemoteMediaUrls(res.mediaUrls);
+        setHydratedRemotePublish({
+          museumId: res.museum.id,
+          title: res.title || loadedDraft.title,
+          publishedAt: res.museum.meta.createdAt,
+          updatedAt: res.updatedAt,
+        });
+        setEditLoadStatus("ready");
+        syncPersistenceIndicator(true);
+        setHydrated(true);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setEditLoadStatus("ready");
     void storage
       .loadDraft<unknown>(ACTIVE_CREATOR_DRAFT_ID)
       .then((raw) => {
@@ -157,7 +213,7 @@ export function useCreatorDraft({
           setEditorState(nextState);
         }
         return storage.loadDraft<RemotePublishRecord>(REMOTE_PUBLISH_STATE_ID).then((pub) => {
-          if (!cancelled && pub && typeof pub.museumId === "string" && typeof pub.ownerToken === "string") {
+          if (!cancelled && pub && typeof pub.museumId === "string" && pub.museumId.length > 0) {
             setHydratedRemotePublish(pub);
           }
           if (!cancelled) {
@@ -176,18 +232,23 @@ export function useCreatorDraft({
       cancelled = true;
     };
   }, [
+    apiBaseUrl,
     consumeCreatorDraftFallback,
+    editMuseumId,
     getController,
+    locale,
     reportStorageError,
     storage,
     syncPersistenceIndicator,
   ]);
 
-  const { thumbUrls, voiceUrls } = useDraftMediaUrls(draft.artworks, draft.voiceNotes, storage);
+  const { thumbUrls, voiceUrls } = useDraftMediaUrls(
+    draft.artworks,
+    draft.voiceNotes,
+    storage,
+    remoteMediaUrls,
+  );
 
-  // Phase 9 Section 4 rule: changing ONLY the visual theme NEVER regenerates an existing
-  // layout or moves artworks! Theme layout preferences apply only when size/seed changes
-  // (new generation) or on explicit regeneration.
   const layoutThemeIdRef = useRef(draft.themeId);
   const lastSizeInputsKeyRef = useRef(
     `${draft.photoCountInput}|${draft.videosEnabled ? "1" : "0"}|${draft.videoCountInput}|${draft.seed}`,
@@ -219,7 +280,6 @@ export function useCreatorDraft({
 
   useEffect(() => {
     if (!sizeValidation.ok) return;
-    // Never overwrite an already-valid layout when only draft.themeId changed
     const existing = getController().draft.layout;
     if (
       existing &&
@@ -239,7 +299,7 @@ export function useCreatorDraft({
   const persistNow = useCallback(() => {
     setSaveStatus("saving");
     void storage
-      .saveDraft(ACTIVE_CREATOR_DRAFT_ID, getController().draft)
+      .saveDraft(draftStorageKey, getController().draft)
       .then(() => {
         setPreviewSaveWarning(false);
         syncPersistenceIndicator(true);
@@ -248,23 +308,21 @@ export function useCreatorDraft({
         const classified = classifyStorageError(err, "WRITE_FAILED");
         reportStorageError(classified.code);
       });
-  }, [getController, reportStorageError, storage, syncPersistenceIndicator]);
+  }, [draftStorageKey, getController, reportStorageError, storage, syncPersistenceIndicator]);
 
-  // Debounced autosave
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || editLoadStatus !== "ready") return;
     setSaveStatus("saving");
     const timer = window.setTimeout(() => {
       persistNow();
     }, AUTOSAVE_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [draft, hydrated, persistNow]);
+  }, [draft, hydrated, editLoadStatus, persistNow]);
 
-  // Flush autosave on pagehide / visibilitychange hidden (Section 2A.4, R-048)
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || editLoadStatus !== "ready") return;
     const flush = () => {
-      void storage.saveDraft(ACTIVE_CREATOR_DRAFT_ID, getController().draft).catch(() => {});
+      void storage.saveDraft(draftStorageKey, getController().draft).catch(() => {});
     };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") flush();
@@ -275,14 +333,12 @@ export function useCreatorDraft({
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [getController, hydrated, storage]);
+  }, [draftStorageKey, editLoadStatus, getController, hydrated, storage]);
 
   const applyNonUndoableDraft = useCallback(
     (updater: (prev: CreatorDraft) => CreatorDraft) => {
       const res = getController().updateNonUndoable(updater);
-      if (res.changed) {
-        setEditorState(res.state);
-      }
+      if (res.changed) setEditorState(res.state);
     },
     [getController],
   );
@@ -314,7 +370,6 @@ export function useCreatorDraft({
     onDidRedo?.();
   }, [getController, onDidRedo, scheduleMediaGc]);
 
-  // Keyboard shortcuts for Undo / Redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
@@ -399,9 +454,7 @@ export function useCreatorDraft({
         return { ok: true };
       }
       if (outcome.status === "error") {
-        if (outcome.isStorageError) {
-          reportStorageError(outcome.code as StorageErrorCode);
-        }
+        if (outcome.isStorageError) reportStorageError(outcome.code as StorageErrorCode);
         return { ok: false, errorCode: outcome.code };
       }
       return { ok: false };
@@ -697,6 +750,9 @@ export function useCreatorDraft({
 
   return {
     storage,
+    draftStorageKey,
+    editLoadStatus,
+    remoteMediaUrls,
     getController,
     editorState,
     draft,

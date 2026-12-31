@@ -15,6 +15,7 @@ import { MuseumApiService } from "../../api/src/core/service.js";
 import { D1MuseumRepository } from "../src/d1Repo.js";
 import { R2PrivateObjectStore } from "../src/r2Store.js";
 import worker, { type Env } from "../src/index.js";
+import { makeSessionContext, seedBetterAuthSession, seedD1User } from "./testHelpers.js";
 
 const SCHEMA_SQL = readFileSync(resolve(process.cwd(), "schema.sql"), "utf8");
 const FIXTURE_MUSEUM = JSON.parse(
@@ -82,23 +83,32 @@ function createSqliteD1(): { db: D1Database; raw: DatabaseSync } {
     return stmt as unknown as D1PreparedStatement;
   };
 
+  let txChain = Promise.resolve();
   const db = {
     prepare(sql: string) {
       return makeStmt(sql);
     },
     async batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
-      const results: D1Result<T>[] = [];
-      raw.exec("BEGIN");
-      try {
-        for (const s of statements) {
-          results.push(await s.run<T>());
+      const runBatch = async () => {
+        const results: D1Result<T>[] = [];
+        raw.exec("BEGIN");
+        try {
+          for (const s of statements) {
+            results.push(await s.run<T>());
+          }
+          raw.exec("COMMIT");
+        } catch (err) {
+          raw.exec("ROLLBACK");
+          throw err;
         }
-        raw.exec("COMMIT");
-      } catch (err) {
-        raw.exec("ROLLBACK");
-        throw err;
-      }
-      return results;
+        return results;
+      };
+      const p = txChain.then(runBatch, runBatch);
+      txChain = p.then(
+        () => undefined,
+        () => undefined,
+      );
+      return p;
     },
     async exec(sql: string) {
       raw.exec(sql);
@@ -383,7 +393,7 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
   });
 
   it("removes the 500 MB per-museum cap: supports <500 MB, >500 MB, 1-5 GB, approaching 9.5 GB, and rejects exhaustion", async () => {
-    const { db } = createSqliteD1();
+    const { db, raw } = createSqliteD1();
     const { bucket } = createMockR2Bucket();
     const repo = new D1MuseumRepository(db);
     const objects = new R2PrivateObjectStore(bucket);
@@ -396,11 +406,12 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
       storagePolicy: { backend: "r2", requestedTargetBytes: R2_MAX_SAFE_TARGET_BYTES },
     });
 
-    const created = await svc.createMuseum(EMPTY_MUSEUM, "127.0.0.1");
+    const owner = makeSessionContext("usr_budget_1", { createdAtMs: nowMs });
+    seedD1User(raw, owner.userId);
+    const created = await svc.createMuseum(EMPTY_MUSEUM, owner, "127.0.0.1");
     expect(created.status).toBe(201);
-    const { museumId, ownerToken } = created.body as { museumId: string; ownerToken: string };
+    const { museumId } = created.body as { museumId: string };
 
-    // Helper to seed committed ready media metadata (simulating large stored gigabytes without 9.5 GB RAM)
     const seedReady = async (id: string, bytes: number) => {
       await repo.createMediaObject({
         uploadId: `upl_${id}`,
@@ -421,30 +432,26 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
     const requestImageSlot = (mediaId: string, sizeBytes: number) =>
       svc.requestUploadUrl(
         museumId,
-        `Bearer ${ownerToken}`,
+        owner,
         { mediaId, variant: "large", mimeType: "image/jpeg", sizeBytes },
         "127.0.0.1",
         "https://our-museum-api.workers.dev",
       );
 
-    // Scenario 1: Museum below 500 MB (300 MB) -> succeeds
     await seedReady("s300m", 300 * MB);
     const below500 = await requestImageSlot("m_below500", 5 * MB);
     expect(below500.status).toBe(201);
 
-    // Scenario 2: Museum above 500 MB (750 MB in a single museum) -> succeeds! (Old 500 MB cap is gone!)
     await seedReady("s450m", 450 * MB);
     const above500 = await requestImageSlot("m_above500", 5 * MB);
     expect(above500.status).toBe(201);
 
-    // Scenario 3: Museum between 1-5 GB (3.2 GB in a single museum) -> succeeds!
     await seedReady("s2450m", 2_450 * MB);
     const multiGb = await requestImageSlot("m_3gb", 8 * MB);
     expect(multiGb.status).toBe(201);
 
-    // Scenario 4: Museum approaching 9.5 GB (9.48 GB used, 10 MB left) -> fits within 9.5 GB!
     const summaryBefore = (
-      (await svc.getOwnerMuseumStorage(museumId, `Bearer ${ownerToken}`)).body as {
+      (await svc.getOwnerMuseumStorage(museumId, owner)).body as {
         storage: ProjectStorageSummary;
       }
     ).storage;
@@ -470,7 +477,7 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
   });
 
   it("enforces atomic shared reservations across multiple museums with zero over-allocation", async () => {
-    const { db } = createSqliteD1();
+    const { db, raw } = createSqliteD1();
     const { bucket } = createMockR2Bucket();
     const repo = new D1MuseumRepository(db);
     const objects = new R2PrivateObjectStore(bucket);
@@ -486,27 +493,22 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
       },
     });
 
-    const m1 = (await svc.createMuseum(EMPTY_MUSEUM, "127.0.0.1")).body as {
-      museumId: string;
-      ownerToken: string;
-    };
-    const m2 = (await svc.createMuseum(EMPTY_MUSEUM, "127.0.0.1")).body as {
-      museumId: string;
-      ownerToken: string;
-    };
+    const owner = makeSessionContext("usr_budget_race", { createdAtMs: nowMs });
+    seedD1User(raw, owner.userId);
+    const m1 = (await svc.createMuseum(EMPTY_MUSEUM, owner, "127.0.0.1")).body as { museumId: string };
+    const m2 = (await svc.createMuseum(EMPTY_MUSEUM, owner, "127.0.0.1")).body as { museumId: string };
 
-    // Two different museums simultaneously request 10 MB each when only 15 MB is available
     const [res1, res2] = await Promise.all([
       svc.requestUploadUrl(
         m1.museumId,
-        `Bearer ${m1.ownerToken}`,
+        owner,
         { mediaId: "m_race_1", variant: "large", mimeType: "image/jpeg", sizeBytes: 10 * MB },
         "127.0.0.1",
         "https://our-museum-api.workers.dev",
       ),
       svc.requestUploadUrl(
         m2.museumId,
-        `Bearer ${m2.ownerToken}`,
+        owner,
         { mediaId: "m_race_2", variant: "large", mimeType: "image/jpeg", sizeBytes: 10 * MB },
         "127.0.0.1",
         "https://our-museum-api.workers.dev",
@@ -517,7 +519,7 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
     expect(statuses).toEqual([201, 413]);
 
     const summary = (
-      (await svc.getPublicStorageSummary("127.0.0.1")).body as { storage: ProjectStorageSummary }
+      (await svc.getUserStorageSummary(owner, "127.0.0.1")).body as { storage: ProjectStorageSummary }
     ).storage;
     expect(summary.projectUsedBytes).toBe(10 * MB);
     expect(summary.projectRemainingBytes).toBe(5 * MB);
@@ -525,7 +527,7 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
   });
 
   it("supports interrupted R2 multipart upload resume, Range 206 streaming, cancellation rollback, deletion accounting, photo replacement, duplicate prevention, and private access", async () => {
-    const { db } = createSqliteD1();
+    const { db, raw } = createSqliteD1();
     const { bucket, objects: r2Map, multiparts, failDeleteKeys } = createMockR2Bucket();
     const repo = new D1MuseumRepository(db);
     const objects = new R2PrivateObjectStore(bucket);
@@ -538,22 +540,21 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
       storagePolicy: { backend: "r2", requestedTargetBytes: R2_MAX_SAFE_TARGET_BYTES },
     });
 
-    const { museumId, ownerToken } = (await svc.createMuseum(EMPTY_MUSEUM, "127.0.0.1")).body as {
+    const owner = makeSessionContext("usr_r2_mp", { createdAtMs: nowMs });
+    seedD1User(raw, owner.userId);
+    const { museumId } = (await svc.createMuseum(EMPTY_MUSEUM, owner, "127.0.0.1")).body as {
       museumId: string;
-      ownerToken: string;
     };
 
-    // 1. Native R2 Multipart upload (>= 5 MiB non-final part sizes) with interruption & resume
-    const partSize = 5 * 1024 * 1024; // 5 MiB exact R2 non-final minimum
+    const partSize = 5 * 1024 * 1024;
     const part0 = makeMp4HeaderBytes(partSize);
     const part1 = new Uint8Array(partSize).fill(0x5a);
-    const part2 = new Uint8Array(64 * 1024).fill(0x3c); // Final part can be < 5 MiB
+    const part2 = new Uint8Array(64 * 1024).fill(0x3c);
     const totalVideoSize = part0.byteLength + part1.byteLength + part2.byteLength;
 
-    // Upload part 0 and part 1, then simulate network drop BEFORE part 2
     const reqP0 = await svc.requestUploadUrl(
       museumId,
-      `Bearer ${ownerToken}`,
+      owner,
       {
         mediaId: "m_r2_vid",
         variant: "video",
@@ -575,7 +576,7 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
 
     const reqP1 = await svc.requestUploadUrl(
       museumId,
-      `Bearer ${ownerToken}`,
+      owner,
       {
         mediaId: "m_r2_vid",
         variant: "video",
@@ -595,17 +596,15 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
         .status,
     ).toBe(200);
 
-    // Simulate browser refresh: inspect GET /media/status -> parts 0 and 1 are already `uploaded`!
-    const statusRes = await svc.getOwnerMuseumMediaStatus(museumId, `Bearer ${ownerToken}`);
+    const statusRes = await svc.getOwnerMuseumMediaStatus(museumId, owner);
     expect(statusRes.status).toBe(200);
     const items = (statusRes.body as { items: Array<{ chunkIndex: number; status: string; uploadId: string; r2Multipart: boolean }> }).items;
     expect(items.filter((i) => i.status === "uploaded").map((i) => i.chunkIndex).sort()).toEqual([0, 1]);
     expect(items.every((i) => i.r2Multipart)).toBe(true);
 
-    // Duplicate-upload prevention: re-requesting part 0 returns `alreadyUploaded: true` with zero duplicate!
     const dupP0 = await svc.requestUploadUrl(
       museumId,
-      `Bearer ${ownerToken}`,
+      owner,
       {
         mediaId: "m_r2_vid",
         variant: "video",
@@ -622,10 +621,9 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
     expect((dupP0.body as { alreadyUploaded?: boolean; uploadId: string }).alreadyUploaded).toBe(true);
     expect((dupP0.body as { uploadId: string }).uploadId).toBe(p0Meta.uploadId);
 
-    // Resume part 2 + poster and finalize native R2 multipart upload
     const reqP2 = await svc.requestUploadUrl(
       museumId,
-      `Bearer ${ownerToken}`,
+      owner,
       {
         mediaId: "m_r2_vid",
         variant: "video",
@@ -647,7 +645,7 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
     const posterBytes = makeMinimalJpeg(64, 64);
     const reqPoster = await svc.requestUploadUrl(
       museumId,
-      `Bearer ${ownerToken}`,
+      owner,
       { mediaId: "m_r2_vid", variant: "poster", mimeType: "image/jpeg", sizeBytes: posterBytes.byteLength },
       "127.0.0.1",
       "https://our-museum-api.workers.dev",
@@ -658,41 +656,49 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
         .status,
     ).toBe(200);
 
-    const finRes = await svc.finalizeMedia(museumId, "m_r2_vid", `Bearer ${ownerToken}`, {
+    const finRes = await svc.finalizeMedia(museumId, "m_r2_vid", owner, {
       uploadIds: [p0Meta.uploadId, p1Meta.uploadId, p2Meta.uploadId, posterMeta.uploadId],
     });
     expect(finRes.status).toBe(200);
 
-    // R2 assembled a SINGLE object of exact totalVideoSize with zero phantom pending deletion bytes
     const readyRecs = await repo.listMediaObjectsForMuseum(museumId);
     const readyVid = readyRecs.find((r) => r.mediaId === "m_r2_vid" && r.variant === "video")!;
     expect(readyVid.sizeBytes).toBe(totalVideoSize);
     expect(r2Map.get(readyVid.objectKey)?.bytes.byteLength).toBe(totalVideoSize);
     const postFinSummary = (
-      (await svc.getOwnerMuseumStorage(museumId, `Bearer ${ownerToken}`)).body as {
+      (await svc.getOwnerMuseumStorage(museumId, owner)).body as {
         storage: ProjectStorageSummary;
       }
     ).storage;
     expect(postFinSummary.projectPendingDeletionBytes).toBe(0);
     expect(postFinSummary.projectUsedBytes).toBe(totalVideoSize + posterBytes.byteLength);
 
-    // Private signed download & HTTP Range 206 streaming over R2
-    const unauthDl = await svc.downloadSignedMedia(readyVid.objectKey, null, "127.0.0.1", "bytes=0-23");
-    expect(unauthDl.status).toBe(401);
+    // Unauthenticated download returns 404 (never reveals existence)
+    const unauthDl = await svc.downloadMediaObject(readyVid.objectKey, {
+      session: null,
+      mediaToken: null,
+      clientIp: "127.0.0.1",
+      rangeHeader: "bytes=0-23",
+    });
+    expect(unauthDl.status).toBe(404);
 
-    const ownerDoc = (await svc.getOwnerMuseum(museumId, `Bearer ${ownerToken}`, "https://our-museum-api.workers.dev")).body as {
+    const ownerDoc = (await svc.getMuseumForUser(museumId, owner, "https://our-museum-api.workers.dev")).body as {
       mediaUrls: Record<string, Record<string, { token: string }>>;
     };
     const vidToken = ownerDoc.mediaUrls["m_r2_vid"]!["video"]!.token;
-    const rangeDl = await svc.downloadSignedMedia(readyVid.objectKey, vidToken, "127.0.0.1", "bytes=0-23");
+    const rangeDl = await svc.downloadMediaObject(readyVid.objectKey, {
+      session: owner,
+      mediaToken: vidToken,
+      clientIp: "127.0.0.1",
+      rangeHeader: "bytes=0-23",
+    });
     expect(rangeDl.status).toBe(206);
     expect(rangeDl.headers?.["Content-Range"]).toBe(`bytes 0-23/${totalVideoSize}`);
     expect(rangeDl.headers?.["Cache-Control"]).toBe("private, no-store, no-transform");
 
-    // 2. Failed upload -> client cancels reservation (rolling back reserved bytes immediately)
     const badReq = await svc.requestUploadUrl(
       museumId,
-      `Bearer ${ownerToken}`,
+      owner,
       { mediaId: "m_corrupt", variant: "large", mimeType: "image/jpeg", sizeBytes: 128 },
       "127.0.0.1",
       "https://our-museum-api.workers.dev",
@@ -701,31 +707,25 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
     const badPut = await svc.handleSignedUpload(
       badMeta.uploadId,
       badMeta.uploadToken,
-      new Uint8Array(128).fill(0x00), // Invalid JPEG magic bytes
+      new Uint8Array(128).fill(0x00),
       "image/jpeg",
       "127.0.0.1",
     );
     expect(badPut.status).toBe(400);
-    // Cancel rolls back reservation immediately (same call made automatically by publishCreatorMuseum on permanent 4xx)
-    const rollbackRes = await svc.cancelUploadReservation(
-      museumId,
-      badMeta.uploadId,
-      `Bearer ${ownerToken}`,
-    );
+    const rollbackRes = await svc.cancelUploadReservation(museumId, badMeta.uploadId, owner);
     expect(rollbackRes.status).toBe(200);
     expect((rollbackRes.body as { cancelled: boolean }).cancelled).toBe(true);
     const afterBadSummary = (
-      (await svc.getOwnerMuseumStorage(museumId, `Bearer ${ownerToken}`)).body as {
+      (await svc.getOwnerMuseumStorage(museumId, owner)).body as {
         storage: ProjectStorageSummary;
       }
     ).storage;
     expect(afterBadSummary.projectPendingBytes).toBe(0);
     expect(afterBadSummary.projectUsedBytes).toBe(totalVideoSize + posterBytes.byteLength);
 
-    // 3. Explicit cancel reservation aborts R2 multipart & frees reserved capacity immediately
     const cancelReq = await svc.requestUploadUrl(
       museumId,
-      `Bearer ${ownerToken}`,
+      owner,
       {
         mediaId: "m_cancel_mpu",
         variant: "video",
@@ -739,60 +739,52 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
       "https://our-museum-api.workers.dev",
     );
     const cancelMeta = cancelReq.body as { uploadId: string };
-    const cancelRes = await svc.cancelUploadReservation(
-      museumId,
-      cancelMeta.uploadId,
-      `Bearer ${ownerToken}`,
-    );
+    const cancelRes = await svc.cancelUploadReservation(museumId, cancelMeta.uploadId, owner);
     expect(cancelRes.status).toBe(200);
     expect((cancelRes.body as { cancelled: boolean }).cancelled).toBe(true);
     expect(Array.from(multiparts.values()).some((m) => m.aborted)).toBe(true);
     expect((cancelRes.body as { storage: ProjectStorageSummary }).storage.projectPendingBytes).toBe(0);
 
-    // 4. Photo replacement accounting (upload v1 -> replace with larger v2 -> finalize prunes v1 cleanly)
     const imgV1 = makeMinimalJpeg(64, 64);
     const imgV2 = new Uint8Array(imgV1.byteLength + 200);
     imgV2.set(imgV1.subarray(0, imgV1.byteLength - 2), 0);
     imgV2.set(new Uint8Array([0xff, 0xd9]), imgV2.byteLength - 2);
 
     const uploadPhoto = async (mediaId: string, bytes: Uint8Array) => {
-      const rT = (await svc.requestUploadUrl(museumId, `Bearer ${ownerToken}`, { mediaId, variant: "thumb", mimeType: "image/jpeg", sizeBytes: bytes.byteLength }, "127.0.0.1", "https://our-museum-api.workers.dev")).body as { uploadId: string; uploadToken: string };
-      const rL = (await svc.requestUploadUrl(museumId, `Bearer ${ownerToken}`, { mediaId, variant: "large", mimeType: "image/jpeg", sizeBytes: bytes.byteLength }, "127.0.0.1", "https://our-museum-api.workers.dev")).body as { uploadId: string; uploadToken: string };
+      const rT = (await svc.requestUploadUrl(museumId, owner, { mediaId, variant: "thumb", mimeType: "image/jpeg", sizeBytes: bytes.byteLength }, "127.0.0.1", "https://our-museum-api.workers.dev")).body as { uploadId: string; uploadToken: string };
+      const rL = (await svc.requestUploadUrl(museumId, owner, { mediaId, variant: "large", mimeType: "image/jpeg", sizeBytes: bytes.byteLength }, "127.0.0.1", "https://our-museum-api.workers.dev")).body as { uploadId: string; uploadToken: string };
       expect((await svc.handleSignedUpload(rT.uploadId, rT.uploadToken, bytes, "image/jpeg", "127.0.0.1")).status).toBe(200);
       expect((await svc.handleSignedUpload(rL.uploadId, rL.uploadToken, bytes, "image/jpeg", "127.0.0.1")).status).toBe(200);
-      expect((await svc.finalizeMedia(museumId, mediaId, `Bearer ${ownerToken}`, { uploadIds: [rT.uploadId, rL.uploadId] })).status).toBe(200);
+      expect((await svc.finalizeMedia(museumId, mediaId, owner, { uploadIds: [rT.uploadId, rL.uploadId] })).status).toBe(200);
     };
 
     await uploadPhoto("m_photo_rep", imgV1);
-    const afterV1 = ((await svc.getOwnerMuseumStorage(museumId, `Bearer ${ownerToken}`)).body as { storage: ProjectStorageSummary }).storage;
+    const afterV1 = ((await svc.getOwnerMuseumStorage(museumId, owner)).body as { storage: ProjectStorageSummary }).storage;
     expect(afterV1.projectUsedBytes).toBe(totalVideoSize + posterBytes.byteLength + imgV1.byteLength * 2);
 
     await uploadPhoto("m_photo_rep", imgV2);
-    const afterV2 = ((await svc.getOwnerMuseumStorage(museumId, `Bearer ${ownerToken}`)).body as { storage: ProjectStorageSummary }).storage;
+    const afterV2 = ((await svc.getOwnerMuseumStorage(museumId, owner)).body as { storage: ProjectStorageSummary }).storage;
     expect(afterV2.projectUsedBytes).toBe(totalVideoSize + posterBytes.byteLength + imgV2.byteLength * 2);
 
-    // 5. Deletion NEVER reports capacity as freed until physical R2 object deletion succeeds!
     failDeleteKeys.add(readyVid.objectKey);
-    const delFail = await svc.deleteMedia(museumId, "m_r2_vid", `Bearer ${ownerToken}`);
+    const delFail = await svc.deleteMedia(museumId, "m_r2_vid", owner);
     expect(delFail.status).toBe(503);
-    const whilePending = ((await svc.getOwnerMuseumStorage(museumId, `Bearer ${ownerToken}`)).body as { storage: ProjectStorageSummary }).storage;
+    const whilePending = ((await svc.getOwnerMuseumStorage(museumId, owner)).body as { storage: ProjectStorageSummary }).storage;
     expect(whilePending.projectPendingDeletionBytes).toBe(totalVideoSize);
     expect(whilePending.projectUsedBytes).toBe(totalVideoSize + imgV2.byteLength * 2);
 
-    // Once R2 delete recovers and pending deletions drain, capacity is genuinely freed!
     failDeleteKeys.delete(readyVid.objectKey);
     await svc.drainPendingObjectDeletions();
-    const afterDrain = ((await svc.getOwnerMuseumStorage(museumId, `Bearer ${ownerToken}`)).body as { storage: ProjectStorageSummary }).storage;
+    const afterDrain = ((await svc.getOwnerMuseumStorage(museumId, owner)).body as { storage: ProjectStorageSummary }).storage;
     expect(afterDrain.projectPendingDeletionBytes).toBe(0);
     expect(afterDrain.projectUsedBytes).toBe(imgV2.byteLength * 2);
   });
 
   it("clamps safely when account free allowance is nearly exhausted and detects orphans during reconciliation without auto-deleting user media", async () => {
-    const { db } = createSqliteD1();
+    const { db, raw } = createSqliteD1();
     const { kv } = createMockKv();
     const { bucket, objects: r2Map } = createMockR2Bucket();
 
-    // Put an untracked orphaned object directly in R2 outside D1 tracking
     r2Map.set("orphan_untracked_blob", { bytes: new Uint8Array(1024) });
 
     const env: Env = {
@@ -800,14 +792,15 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
       MUSEUM_MEDIA_KV: kv,
       MUSEUM_MEDIA_R2: bucket,
       API_SIGNING_SECRET: "worker_env_free_tier_safety_secret",
+      BETTER_AUTH_SECRET: "worker_env_free_tier_safety_secret",
       PROJECT_STORAGE_BUDGET_BYTES: "9500000000",
       STORAGE_BACKEND_FREE_ALLOWANCE_BYTES: "10000000000",
-      // Simulate 9.48 GB used by another bucket on the same Cloudflare account (+ 0.5 GB safety headroom = only 20 MB safe!)
       STORAGE_ACCOUNT_OTHER_USAGE_BYTES: "9480000000",
       STORAGE_SAFETY_HEADROOM_BYTES: "500000000",
     };
 
-    // GET /health exposes exact clamped policy cleanly
+    const user = await seedBetterAuthSession(raw, env.API_SIGNING_SECRET, { userId: "usr_free_tier" });
+
     const healthRes = await worker.fetch(new Request("https://api.example/health"), env);
     expect(healthRes.status).toBe(200);
     const health = (await healthRes.json()) as {
@@ -818,35 +811,32 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
     expect(health.storageBudget.effectiveBudgetBytes).toBe(20 * MB);
     expect(health.storageBudget.clampedByFreeTier).toBe(true);
 
-    // GET /api/storage/summary returns exact clamped 20 MB effective ceiling
-    const sumRes = await worker.fetch(new Request("https://api.example/api/storage/summary"), env);
+    // Anonymous /api/storage/summary returns 401; signed-in user gets their own summary
+    expect((await worker.fetch(new Request("https://api.example/api/storage/summary"), env)).status).toBe(401);
+    const sumRes = await worker.fetch(
+      new Request("https://api.example/api/storage/summary", { headers: user.headers() }),
+      env,
+    );
     expect(sumRes.status).toBe(200);
     const sumBody = (await sumRes.json()) as { ok: boolean; storage: ProjectStorageSummary };
     expect(sumBody.ok).toBe(true);
     expect(sumBody.storage.effectiveBudgetBytes).toBe(20 * MB);
     expect(sumBody.storage.projectRemainingBytes).toBe(20 * MB);
 
-    // Attempting to reserve 2 × 10 MiB = 20.97 MB (> 20 MB free ceiling) is cleanly rejected with 413
     const createRes = await worker.fetch(
       new Request("https://api.example/api/museums", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: user.headers({ "Content-Type": "application/json" }),
         body: JSON.stringify(EMPTY_MUSEUM),
       }),
       env,
     );
-    const { museumId, ownerToken } = (await createRes.json()) as {
-      museumId: string;
-      ownerToken: string;
-    };
+    const { museumId } = (await createRes.json()) as { museumId: string };
 
     const part0Res = await worker.fetch(
       new Request(`https://api.example/api/museums/${museumId}/media/upload-url`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${ownerToken}`,
-        },
+        headers: user.headers({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           mediaId: "m_too_big_for_free",
           variant: "video",
@@ -863,10 +853,7 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
     const part1Res = await worker.fetch(
       new Request(`https://api.example/api/museums/${museumId}/media/upload-url`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${ownerToken}`,
-        },
+        headers: user.headers({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           mediaId: "m_too_big_for_free",
           variant: "video",
@@ -879,11 +866,9 @@ describe("Shared 9.5 GB Storage Budget, R2 Multipart & Free-Tier Safety", () => 
       }),
       env,
     );
-    // 2 × 10 MiB = 20,971,520 B > 20,000,000 B safe ceiling -> rejected cleanly to guarantee $0 paid usage!
     expect(part1Res.status).toBe(413);
     expect(((await part1Res.json()) as { code: string }).code).toBe("PROJECT_STORAGE_EXHAUSTED");
 
-    // Reconciliation detects the untracked orphan WITHOUT auto-deleting any bucket objects
     const svc = new MuseumApiService({
       repo: new D1MuseumRepository(db),
       objects: new R2PrivateObjectStore(bucket),

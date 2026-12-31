@@ -4,7 +4,9 @@ import {
   OCCASION_TEMPLATE_IDS,
   WallTextSchema,
   type AvatarAppearance,
+  type Locale,
   type LocalizedText,
+  type Museum,
   type MuseumArtwork,
   type MuseumLayout,
   type MuseumSlot,
@@ -535,4 +537,116 @@ export function buildMuseumWallTextsFromDraft(draft: CreatorDraft): MuseumWallTe
     }
   }
   return out;
+}
+
+/**
+ * Hydrates an editable `CreatorDraft` from a saved cloud `Museum` document
+ * so the existing Creator Wizard can edit an owned museum at `/museums/:id/edit`.
+ */
+export function museumToCreatorDraft(museum: Museum, locale: Locale): CreatorDraft {
+  const inputs = museum.layout.generation.inputs;
+  const seed =
+    typeof museum.layout.generation.seed === "number" &&
+    Number.isSafeInteger(museum.layout.generation.seed)
+      ? museum.layout.generation.seed
+      : 202640;
+
+  const title =
+    (locale === "ar"
+      ? museum.meta.title.ar ?? museum.meta.title.en
+      : museum.meta.title.en ?? museum.meta.title.ar) ?? "";
+
+  const voiceNotes: Record<string, CreatorVoiceNoteRecord> = {};
+  for (const note of museum.audioNotes ?? []) {
+    voiceNotes[note.id] = {
+      id: note.id,
+      artworkId: note.artworkId,
+      mediaId: note.mediaId,
+      durationSec: note.durationSec,
+      mimeType: "audio/webm",
+      createdAt: museum.meta.updatedAt,
+    };
+  }
+
+  const artworks: CreatorArtworkRecord[] = museum.artworks.map((art, idx) => {
+    const thumbVar = art.media.variants?.find((v) => v.key === "thumb" || v.key === "poster");
+    const largeVar = art.media.variants?.find((v) => v.key === "large" || v.key === "video720");
+    const masterVar = art.media.variants?.find((v) => v.key === "master");
+    return {
+      id: art.id,
+      slotId: art.slotId,
+      mediaId: art.media.mediaId,
+      kind: art.media.kind,
+      fileName: art.caption?.en ?? art.caption?.ar ?? `exhibit-${idx + 1}`,
+      fingerprint: `remote_${art.media.mediaId}`,
+      width: art.media.width,
+      height: art.media.height,
+      thumbWidth: thumbVar?.width ?? Math.min(512, art.media.width),
+      thumbHeight: thumbVar?.height ?? Math.min(512, art.media.height),
+      largeWidth: largeVar?.width ?? art.media.width,
+      largeHeight: largeVar?.height ?? art.media.height,
+      ...(art.media.masterWidth || masterVar?.width
+        ? {
+            masterWidth: art.media.masterWidth ?? masterVar?.width,
+            masterHeight: art.media.masterHeight ?? masterVar?.height,
+          }
+        : {}),
+      ...(thumbVar?.mimeType ? { thumbMimeType: thumbVar.mimeType } : {}),
+      ...(largeVar?.mimeType ? { largeMimeType: largeVar.mimeType } : {}),
+      ...(masterVar?.mimeType ? { masterMimeType: masterVar.mimeType } : {}),
+      ...(thumbVar?.sizeBytes ? { thumbBytes: thumbVar.sizeBytes } : {}),
+      ...(largeVar?.sizeBytes ? { largeBytes: largeVar.sizeBytes } : {}),
+      ...(masterVar?.sizeBytes ? { masterBytes: masterVar.sizeBytes } : {}),
+      ...(art.media.hasAlpha ? { hasAlpha: true } : {}),
+      ...(art.media.pipelineVersion ? { pipelineVersion: art.media.pipelineVersion } : {}),
+      blurhash: art.media.blurhash ?? "",
+      dominantHex: "#D9DCD8",
+      dominantHue: 0,
+      dominantLightness: 60,
+      ...(art.media.durationSec !== undefined ? { durationSec: art.media.durationSec } : {}),
+      exifStripped: true,
+      ...(art.frameStyleId ? { frameStyleId: art.frameStyleId } : {}),
+      ...(art.matColor ? { matColor: art.matColor } : {}),
+      ...(art.caption ? { caption: art.caption } : {}),
+      ...(art.takenAt ? { takenAt: art.takenAt } : {}),
+      ...(art.isFavorite ? { isFavorite: true } : {}),
+      ...(art.audioNoteId ? { audioNoteId: art.audioNoteId } : {}),
+      order: art.order ?? idx,
+    };
+  });
+
+  const matchedOccasion = OCCASION_TEMPLATE_IDS.includes(
+    museum.meta.occasion as OccasionTemplateId,
+  )
+    ? (museum.meta.occasion as OccasionTemplateId)
+    : "custom";
+
+  return {
+    id: `edit-${museum.id}`,
+    draftVersion: CREATOR_DRAFT_SCHEMA_VERSION,
+    updatedAt: museum.meta.updatedAt,
+    currentStep: "purpose",
+    purposeText: museum.meta.purposeText ?? "",
+    title,
+    photoCountInput: String(inputs.photoCount),
+    videosEnabled: Boolean(inputs.videosEnabled),
+    videoCountInput: String(inputs.videoCount),
+    themeId: museum.theme.themeId,
+    seed,
+    artworks,
+    voiceNotes,
+    hasManualArrangement: artworks.length > 0,
+    shuffleCount: 0,
+    layout: museum.layout,
+    occasionTemplateId: matchedOccasion,
+    recipientName: museum.meta.recipientName ?? "",
+    wallTexts: museum.wallTexts ?? [],
+    allowGuestbook: museum.settings?.allowGuestbook !== false,
+    photoAiConsent: false,
+    ...(() => {
+      if (!museum.characters?.host) return {};
+      const parsed = AvatarAppearanceSchema.safeParse(museum.characters.host);
+      return parsed.success ? { hostCharacter: parsed.data } : {};
+    })(),
+  };
 }

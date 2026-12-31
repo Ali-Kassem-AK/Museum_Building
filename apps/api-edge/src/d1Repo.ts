@@ -1,18 +1,25 @@
 import type { MediaVariantName, Museum, StorageBackendKind } from "@our-museum/shared";
 import type {
+  AuthenticatedUser,
   ListedPrivateObject,
   MediaObjectRecord,
   MediaObjectStatus,
+  MuseumInvitationRecord,
+  MuseumMembershipRecord,
   MuseumRecord,
   MuseumRepository,
   ObjectDeletionBatchResult,
   ObjectDeletionReason,
+  OwnedMuseumSummary,
   PendingObjectDeletionRecord,
   PrivateObjectStore,
   ProjectStorageBreakdown,
   ReserveUploadSlotResult,
   ShareLinkRecord,
+  SharedMuseumSummary,
   StoredPrivateObject,
+  UserAccountLinkRecord,
+  UserSessionRecord,
 } from "../../api/src/core/ports.js";
 
 /**
@@ -27,7 +34,9 @@ import type {
 
 interface MuseumRow {
   id: string;
-  owner_token_hash: string;
+  owner_id: string;
+  title: string;
+  cover_media_key: string | null;
   document_json: string;
   revision: number;
   created_at: string;
@@ -65,12 +74,68 @@ interface MediaRow {
 interface ShareRow {
   id: string;
   museum_id: string;
+  created_by_user_id: string;
   share_token_hash: string;
-  passcode_hash: string | null;
   expires_at: string | null;
   revoked_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+interface InvitationRow {
+  id: string;
+  museum_id: string;
+  created_by_user_id: string;
+  label: string;
+  token_hash: string;
+  expires_at: string;
+  accepted_by_user_id: string | null;
+  accepted_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+  updated_at: string;
+  accepted_user_name?: string | null;
+  accepted_user_email?: string | null;
+}
+
+interface MembershipRow {
+  id: string;
+  museum_id: string;
+  user_id: string;
+  role: string;
+  invitation_id: string | null;
+  created_at: string;
+  user_name?: string | null;
+  user_email?: string | null;
+  user_image?: string | null;
+}
+
+interface UserRow {
+  id: string;
+  name: string;
+  email: string;
+  emailVerified: number;
+  image: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface SessionRow {
+  id: string;
+  userId: string;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+}
+
+interface AccountRow {
+  id: string;
+  providerId: string;
+  accountId: string;
+  userId: string;
+  createdAt: string;
 }
 
 interface PendingDeletionRow {
@@ -94,7 +159,9 @@ interface RateLimitRow {
 function rowToMuseum(row: MuseumRow): MuseumRecord {
   return {
     id: row.id,
-    ownerTokenHash: row.owner_token_hash,
+    ownerId: row.owner_id,
+    title: row.title,
+    coverMediaKey: row.cover_media_key ?? null,
     document: JSON.parse(row.document_json) as Museum,
     revision: row.revision,
     createdAt: row.created_at,
@@ -136,12 +203,56 @@ function rowToShare(row: ShareRow): ShareLinkRecord {
   return {
     id: row.id,
     museumId: row.museum_id,
+    createdByUserId: row.created_by_user_id,
     shareTokenHash: row.share_token_hash,
-    passcodeHash: row.passcode_hash,
     expiresAt: row.expires_at,
     revokedAt: row.revoked_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+function rowToInvitation(row: InvitationRow): MuseumInvitationRecord {
+  return {
+    id: row.id,
+    museumId: row.museum_id,
+    createdByUserId: row.created_by_user_id,
+    label: row.label,
+    tokenHash: row.token_hash,
+    expiresAt: row.expires_at,
+    acceptedByUserId: row.accepted_by_user_id,
+    acceptedAt: row.accepted_at,
+    revokedAt: row.revoked_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    acceptedUserName: row.accepted_user_name ?? null,
+    acceptedUserEmail: row.accepted_user_email ?? null,
+  };
+}
+
+function rowToMembership(row: MembershipRow): MuseumMembershipRecord {
+  return {
+    id: row.id,
+    museumId: row.museum_id,
+    userId: row.user_id,
+    role: "viewer",
+    invitationId: row.invitation_id,
+    createdAt: row.created_at,
+    userName: row.user_name ?? null,
+    userEmail: row.user_email ?? null,
+    userImage: row.user_image ?? null,
+  };
+}
+
+function rowToUser(row: UserRow): AuthenticatedUser {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    image: row.image ?? null,
+    emailVerified: Boolean(row.emailVerified),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }
 
@@ -252,12 +363,14 @@ export class D1MuseumRepository implements MuseumRepository {
   public async createMuseum(record: MuseumRecord): Promise<void> {
     await this.db
       .prepare(
-        `INSERT INTO museums (id, owner_token_hash, document_json, revision, created_at, updated_at, deleting_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL)`,
+        `INSERT INTO museums (id, owner_id, title, cover_media_key, document_json, revision, created_at, updated_at, deleting_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL)`,
       )
       .bind(
         record.id,
-        record.ownerTokenHash,
+        record.ownerId,
+        record.title,
+        record.coverMediaKey ?? null,
         JSON.stringify(record.document),
         record.revision,
         record.createdAt,
@@ -282,20 +395,116 @@ export class D1MuseumRepository implements MuseumRepository {
     return row ? rowToMuseum(row) : null;
   }
 
+  public async listOwnedMuseums(ownerId: string): Promise<OwnedMuseumSummary[]> {
+    const res = await this.db
+      .prepare(
+        `SELECT id, title, updated_at, cover_media_key,
+                json_extract(document_json, '$.theme.themeId') AS theme_id
+         FROM museums
+         WHERE owner_id = ?1 AND deleting_at IS NULL
+         ORDER BY updated_at DESC`,
+      )
+      .bind(ownerId)
+      .all<{
+        id: string;
+        title: string;
+        updated_at: string;
+        cover_media_key: string | null;
+        theme_id: string | null;
+      }>();
+    return (res.results ?? []).map((r) => ({
+      id: r.id,
+      title: r.title,
+      updatedAt: r.updated_at,
+      coverMediaKey: r.cover_media_key ?? null,
+      themeId: r.theme_id ?? "white-cube",
+    }));
+  }
+
+  public async listOwnedMuseumIds(ownerId: string): Promise<string[]> {
+    const res = await this.db
+      .prepare(`SELECT id FROM museums WHERE owner_id = ?1`)
+      .bind(ownerId)
+      .all<{ id: string }>();
+    return (res.results ?? []).map((r) => r.id);
+  }
+
+  public async listSharedMuseums(userId: string): Promise<SharedMuseumSummary[]> {
+    const res = await this.db
+      .prepare(
+        `SELECT m.id, m.title, m.updated_at, m.cover_media_key, m.owner_id,
+                json_extract(m.document_json, '$.theme.themeId') AS theme_id,
+                u.name AS owner_name
+         FROM museum_memberships mem
+         INNER JOIN museums m ON m.id = mem.museum_id
+         INNER JOIN user u ON u.id = m.owner_id
+         WHERE mem.user_id = ?1 AND m.deleting_at IS NULL
+         ORDER BY m.updated_at DESC`,
+      )
+      .bind(userId)
+      .all<{
+        id: string;
+        title: string;
+        updated_at: string;
+        cover_media_key: string | null;
+        owner_id: string;
+        theme_id: string | null;
+        owner_name: string | null;
+      }>();
+    return (res.results ?? []).map((r) => ({
+      id: r.id,
+      title: r.title,
+      updatedAt: r.updated_at,
+      coverMediaKey: r.cover_media_key ?? null,
+      themeId: r.theme_id ?? "white-cube",
+      ownerId: r.owner_id,
+      ownerName: r.owner_name ?? "Owner",
+    }));
+  }
+
+  public async listSharedMuseumIds(userId: string): Promise<string[]> {
+    const res = await this.db
+      .prepare(`SELECT museum_id FROM museum_memberships WHERE user_id = ?1`)
+      .bind(userId)
+      .all<{ museum_id: string }>();
+    return (res.results ?? []).map((r) => r.museum_id);
+  }
+
   public async updateMuseum(record: MuseumRecord): Promise<void> {
     await this.db
       .prepare(
         `UPDATE museums
-         SET document_json = ?2, revision = ?3, updated_at = ?4
+         SET title = ?2, cover_media_key = ?3, document_json = ?4, revision = ?5, updated_at = ?6
          WHERE id = ?1 AND deleting_at IS NULL`,
       )
       .bind(
         record.id,
+        record.title,
+        record.coverMediaKey ?? null,
         JSON.stringify(record.document),
         record.revision,
         record.updatedAt,
       )
       .run();
+  }
+
+  public async renameMuseum(
+    museumId: string,
+    ownerId: string,
+    title: string,
+    document: Museum,
+    revision: number,
+    updatedAt: string,
+  ): Promise<boolean> {
+    const res = await this.db
+      .prepare(
+        `UPDATE museums
+         SET title = ?3, document_json = ?4, revision = ?5, updated_at = ?6
+         WHERE id = ?1 AND owner_id = ?2 AND deleting_at IS NULL`,
+      )
+      .bind(museumId, ownerId, title, JSON.stringify(document), revision, updatedAt)
+      .run();
+    return (res.meta?.changes ?? 0) > 0;
   }
 
   public async updateMuseumIfRevisionMatches(
@@ -305,11 +514,13 @@ export class D1MuseumRepository implements MuseumRepository {
     const res = await this.db
       .prepare(
         `UPDATE museums
-         SET document_json = ?2, revision = ?3, updated_at = ?4
-         WHERE id = ?1 AND revision = ?5 AND deleting_at IS NULL`,
+         SET title = ?2, cover_media_key = ?3, document_json = ?4, revision = ?5, updated_at = ?6
+         WHERE id = ?1 AND revision = ?7 AND deleting_at IS NULL`,
       )
       .bind(
         record.id,
+        record.title,
+        record.coverMediaKey ?? null,
         JSON.stringify(record.document),
         record.revision,
         record.updatedAt,
@@ -346,8 +557,10 @@ export class D1MuseumRepository implements MuseumRepository {
              AND staging_object_key != object_key`,
         )
         .bind(museumId, nowIso),
-      this.db.prepare(`DELETE FROM media_objects WHERE museum_id = ?1`).bind(museumId),
+      this.db.prepare(`DELETE FROM museum_memberships WHERE museum_id = ?1`).bind(museumId),
+      this.db.prepare(`DELETE FROM museum_invitations WHERE museum_id = ?1`).bind(museumId),
       this.db.prepare(`DELETE FROM share_links WHERE museum_id = ?1`).bind(museumId),
+      this.db.prepare(`DELETE FROM media_objects WHERE museum_id = ?1`).bind(museumId),
       this.db
         .prepare(
           `UPDATE museums
@@ -607,6 +820,72 @@ export class D1MuseumRepository implements MuseumRepository {
     const projectUsedBytes =
       projectStoredBytes + projectPendingBytes + projectPendingDeletionBytes;
     const museumCount = Number(projRow?.museum_count ?? 0);
+
+    if (museumId !== undefined) {
+      const museumUsedBytes = await this.sumActiveMuseumMediaBytes(museumId, nowMs);
+      return {
+        projectStoredBytes,
+        projectPendingBytes,
+        projectPendingDeletionBytes,
+        projectUsedBytes,
+        museumCount,
+        museumUsedBytes,
+      };
+    }
+
+    return {
+      projectStoredBytes,
+      projectPendingBytes,
+      projectPendingDeletionBytes,
+      projectUsedBytes,
+      museumCount,
+    };
+  }
+
+  public async getUserStorageBreakdown(
+    ownerId: string,
+    nowMs: number,
+    museumId?: string,
+  ): Promise<ProjectStorageBreakdown> {
+    const row = await this.db
+      .prepare(
+        `SELECT
+           COALESCE((
+             SELECT SUM(mo.size_bytes)
+             FROM media_objects mo
+             INNER JOIN museums m ON m.id = mo.museum_id
+             WHERE m.owner_id = ?1 AND m.deleting_at IS NULL AND mo.status = 'ready'
+           ), 0) AS stored_bytes,
+           COALESCE((
+             SELECT SUM(mo.size_bytes)
+             FROM media_objects mo
+             INNER JOIN museums m ON m.id = mo.museum_id
+             WHERE m.owner_id = ?1 AND m.deleting_at IS NULL AND mo.status != 'ready' AND mo.expires_at_ms > ?2
+           ), 0) AS pending_bytes,
+           COALESCE((
+             SELECT SUM(pd.size_bytes)
+             FROM pending_object_deletions pd
+             INNER JOIN museums m ON m.id = pd.museum_id
+             WHERE m.owner_id = ?1
+           ), 0) AS pending_del_bytes,
+           COALESCE((
+             SELECT COUNT(*) FROM museums WHERE owner_id = ?1 AND deleting_at IS NULL
+           ), 0) AS museum_count`,
+      )
+      .bind(ownerId, nowMs)
+      .first<{
+        stored_bytes: number;
+        pending_bytes: number;
+        pending_del_bytes: number;
+        museum_count: number;
+      }>();
+
+    const projectStoredBytes = Number(row?.stored_bytes ?? 0);
+    const projectPendingBytes = Number(row?.pending_bytes ?? 0);
+    const projectPendingDeletionBytes = Number(row?.pending_del_bytes ?? 0);
+    const projectUsedBytes =
+      projectStoredBytes + projectPendingBytes + projectPendingDeletionBytes;
+    const museumCount = Number(row?.museum_count ?? 0);
 
     if (museumId !== undefined) {
       const museumUsedBytes = await this.sumActiveMuseumMediaBytes(museumId, nowMs);
@@ -1156,25 +1435,18 @@ export class D1MuseumRepository implements MuseumRepository {
     return Number(row?.c ?? 0);
   }
 
-  public async upsertShareLink(record: ShareLinkRecord): Promise<void> {
+  public async createShareLink(record: ShareLinkRecord): Promise<void> {
     await this.db
       .prepare(
         `INSERT INTO share_links
-          (id, museum_id, share_token_hash, passcode_hash, expires_at, revoked_at, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-         ON CONFLICT(museum_id) DO UPDATE SET
-          id = excluded.id,
-          share_token_hash = excluded.share_token_hash,
-          passcode_hash = excluded.passcode_hash,
-          expires_at = excluded.expires_at,
-          revoked_at = excluded.revoked_at,
-          updated_at = excluded.updated_at`,
+          (id, museum_id, created_by_user_id, share_token_hash, expires_at, revoked_at, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
       )
       .bind(
         record.id,
         record.museumId,
+        record.createdByUserId,
         record.shareTokenHash,
-        record.passcodeHash,
         record.expiresAt,
         record.revokedAt,
         record.createdAt,
@@ -1183,10 +1455,33 @@ export class D1MuseumRepository implements MuseumRepository {
       .run();
   }
 
-  public async getShareLinkByMuseumId(museumId: string): Promise<ShareLinkRecord | null> {
-    const row = await this.db
-      .prepare(`SELECT * FROM share_links WHERE museum_id = ?1`)
+  public async listShareLinksForMuseum(museumId: string): Promise<ShareLinkRecord[]> {
+    const res = await this.db
+      .prepare(
+        `SELECT * FROM share_links
+         WHERE museum_id = ?1 AND revoked_at IS NULL
+         ORDER BY created_at DESC`,
+      )
       .bind(museumId)
+      .all<ShareRow>();
+    return (res.results ?? []).map(rowToShare);
+  }
+
+  public async countActiveShareLinksForMuseum(museumId: string, nowIso: string): Promise<number> {
+    const row = await this.db
+      .prepare(
+        `SELECT COUNT(*) as c FROM share_links
+         WHERE museum_id = ?1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?2)`,
+      )
+      .bind(museumId, nowIso)
+      .first<{ c: number }>();
+    return Number(row?.c ?? 0);
+  }
+
+  public async getShareLinkById(linkId: string): Promise<ShareLinkRecord | null> {
+    const row = await this.db
+      .prepare(`SELECT * FROM share_links WHERE id = ?1`)
+      .bind(linkId)
       .first<ShareRow>();
     return row ? rowToShare(row) : null;
   }
@@ -1199,12 +1494,317 @@ export class D1MuseumRepository implements MuseumRepository {
     return row ? rowToShare(row) : null;
   }
 
-  public async revokeShareLink(museumId: string, revokedAt: string): Promise<boolean> {
+  public async revokeShareLinkById(
+    museumId: string,
+    linkId: string,
+    revokedAt: string,
+  ): Promise<boolean> {
     const res = await this.db
-      .prepare(`UPDATE share_links SET revoked_at = ?2, updated_at = ?2 WHERE museum_id = ?1`)
-      .bind(museumId, revokedAt)
+      .prepare(
+        `UPDATE share_links SET revoked_at = ?3, updated_at = ?3
+         WHERE id = ?1 AND museum_id = ?2 AND revoked_at IS NULL`,
+      )
+      .bind(linkId, museumId, revokedAt)
       .run();
     return (res.meta?.changes ?? 0) > 0;
+  }
+
+  public async createInvitation(record: MuseumInvitationRecord): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO museum_invitations
+          (id, museum_id, created_by_user_id, label, token_hash, expires_at,
+           accepted_by_user_id, accepted_at, revoked_at, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
+      )
+      .bind(
+        record.id,
+        record.museumId,
+        record.createdByUserId,
+        record.label,
+        record.tokenHash,
+        record.expiresAt,
+        record.acceptedByUserId,
+        record.acceptedAt,
+        record.revokedAt,
+        record.createdAt,
+        record.updatedAt,
+      )
+      .run();
+  }
+
+  public async listInvitationsForMuseum(museumId: string): Promise<MuseumInvitationRecord[]> {
+    const res = await this.db
+      .prepare(
+        `SELECT i.*, u.name AS accepted_user_name, u.email AS accepted_user_email
+         FROM museum_invitations i
+         LEFT JOIN user u ON u.id = i.accepted_by_user_id
+         WHERE i.museum_id = ?1 AND i.revoked_at IS NULL
+         ORDER BY i.created_at DESC`,
+      )
+      .bind(museumId)
+      .all<InvitationRow>();
+    return (res.results ?? []).map(rowToInvitation);
+  }
+
+  public async getInvitationById(invitationId: string): Promise<MuseumInvitationRecord | null> {
+    const row = await this.db
+      .prepare(`SELECT * FROM museum_invitations WHERE id = ?1`)
+      .bind(invitationId)
+      .first<InvitationRow>();
+    return row ? rowToInvitation(row) : null;
+  }
+
+  public async getInvitationByTokenHash(tokenHash: string): Promise<MuseumInvitationRecord | null> {
+    const row = await this.db
+      .prepare(`SELECT * FROM museum_invitations WHERE token_hash = ?1`)
+      .bind(tokenHash)
+      .first<InvitationRow>();
+    return row ? rowToInvitation(row) : null;
+  }
+
+  public async acceptInvitationAtomic(
+    invitationId: string,
+    museumId: string,
+    userId: string,
+    membershipId: string,
+    nowIso: string,
+  ): Promise<"accepted" | "already_member" | "unavailable"> {
+    const existing = await this.getMembership(museumId, userId);
+    if (existing) {
+      return "already_member";
+    }
+    const claimRes = await this.db
+      .prepare(
+        `UPDATE museum_invitations
+         SET accepted_by_user_id = ?3, accepted_at = ?4, updated_at = ?4
+         WHERE id = ?1
+           AND museum_id = ?2
+           AND accepted_at IS NULL
+           AND revoked_at IS NULL
+           AND expires_at > ?4
+           AND EXISTS (SELECT 1 FROM museums WHERE id = ?2 AND deleting_at IS NULL)`,
+      )
+      .bind(invitationId, museumId, userId, nowIso)
+      .run();
+    if ((claimRes.meta?.changes ?? 0) === 0) {
+      return "unavailable";
+    }
+    await this.db
+      .prepare(
+        `INSERT OR IGNORE INTO museum_memberships (id, museum_id, user_id, role, invitation_id, created_at)
+         VALUES (?1, ?2, ?3, 'viewer', ?4, ?5)`,
+      )
+      .bind(membershipId, museumId, userId, invitationId, nowIso)
+      .run();
+    return "accepted";
+  }
+
+  public async revokeInvitation(
+    museumId: string,
+    invitationId: string,
+    revokedAt: string,
+  ): Promise<boolean> {
+    const res = await this.db
+      .prepare(
+        `UPDATE museum_invitations SET revoked_at = ?3, updated_at = ?3
+         WHERE id = ?1 AND museum_id = ?2 AND revoked_at IS NULL`,
+      )
+      .bind(invitationId, museumId, revokedAt)
+      .run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  public async listMembershipsForMuseum(museumId: string): Promise<MuseumMembershipRecord[]> {
+    const res = await this.db
+      .prepare(
+        `SELECT m.*, u.name AS user_name, u.email AS user_email, u.image AS user_image
+         FROM museum_memberships m
+         INNER JOIN user u ON u.id = m.user_id
+         WHERE m.museum_id = ?1
+         ORDER BY m.created_at DESC`,
+      )
+      .bind(museumId)
+      .all<MembershipRow>();
+    return (res.results ?? []).map(rowToMembership);
+  }
+
+  public async getMembership(
+    museumId: string,
+    userId: string,
+  ): Promise<MuseumMembershipRecord | null> {
+    const row = await this.db
+      .prepare(`SELECT * FROM museum_memberships WHERE museum_id = ?1 AND user_id = ?2`)
+      .bind(museumId, userId)
+      .first<MembershipRow>();
+    return row ? rowToMembership(row) : null;
+  }
+
+  public async deleteMembership(museumId: string, userId: string): Promise<boolean> {
+    const res = await this.db
+      .prepare(`DELETE FROM museum_memberships WHERE museum_id = ?1 AND user_id = ?2`)
+      .bind(museumId, userId)
+      .run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  public async deleteMembershipByInvitationId(
+    museumId: string,
+    invitationId: string,
+  ): Promise<string | null> {
+    const row = await this.db
+      .prepare(
+        `SELECT user_id FROM museum_memberships WHERE museum_id = ?1 AND invitation_id = ?2`,
+      )
+      .bind(museumId, invitationId)
+      .first<{ user_id: string }>();
+    if (!row) return null;
+    await this.db
+      .prepare(`DELETE FROM museum_memberships WHERE museum_id = ?1 AND invitation_id = ?2`)
+      .bind(museumId, invitationId)
+      .run();
+    return row.user_id;
+  }
+
+  public async getUserById(userId: string): Promise<AuthenticatedUser | null> {
+    const row = await this.db
+      .prepare(`SELECT id, name, email, emailVerified, image, createdAt, updatedAt FROM user WHERE id = ?1`)
+      .bind(userId)
+      .first<UserRow>();
+    return row ? rowToUser(row) : null;
+  }
+
+  public async updateUserName(userId: string, name: string, updatedAt: string): Promise<boolean> {
+    const res = await this.db
+      .prepare(`UPDATE user SET name = ?2, updatedAt = ?3 WHERE id = ?1`)
+      .bind(userId, name, updatedAt)
+      .run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  public async listUserSessions(userId: string, nowIso: string): Promise<UserSessionRecord[]> {
+    const res = await this.db
+      .prepare(
+        `SELECT id, userId, expiresAt, createdAt, updatedAt, ipAddress, userAgent
+         FROM session
+         WHERE userId = ?1 AND expiresAt > ?2
+         ORDER BY updatedAt DESC`,
+      )
+      .bind(userId, nowIso)
+      .all<SessionRow>();
+    return (res.results ?? []).map((r) => ({
+      id: r.id,
+      userId: r.userId,
+      expiresAt: r.expiresAt,
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+      ipAddress: r.ipAddress ?? null,
+      userAgent: r.userAgent ?? null,
+    }));
+  }
+
+  public async deleteUserSession(userId: string, sessionId: string): Promise<boolean> {
+    const res = await this.db
+      .prepare(`DELETE FROM session WHERE id = ?1 AND userId = ?2`)
+      .bind(sessionId, userId)
+      .run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
+
+  public async deleteOtherUserSessions(userId: string, keepSessionId: string): Promise<number> {
+    const res = await this.db
+      .prepare(`DELETE FROM session WHERE userId = ?1 AND id != ?2`)
+      .bind(userId, keepSessionId)
+      .run();
+    return res.meta?.changes ?? 0;
+  }
+
+  public async listUserAccounts(userId: string): Promise<UserAccountLinkRecord[]> {
+    const res = await this.db
+      .prepare(
+        `SELECT id, providerId, accountId, userId, createdAt
+         FROM account
+         WHERE userId = ?1
+         ORDER BY createdAt ASC`,
+      )
+      .bind(userId)
+      .all<AccountRow>();
+    return (res.results ?? []).map((r) => ({
+      id: r.id,
+      providerId: r.providerId,
+      accountId: r.accountId,
+      userId: r.userId,
+      createdAt: r.createdAt,
+    }));
+  }
+
+  /**
+   * Atomically enqueues ONLY this user's owned museums' private media files into `pending_object_deletions`,
+   * then removes all child rows before parent rows in ONE D1 batch transaction so no other user's data
+   * or media is ever touched and the deleted user's data becomes immediately inaccessible.
+   */
+  public async deleteUserAccountCascade(
+    userId: string,
+    nowIso: string,
+  ): Promise<{ ownedMuseumIds: string[] }> {
+    const ownedMuseumIds = await this.listOwnedMuseumIds(userId);
+    await this.db.batch([
+      this.db
+        .prepare(
+          `INSERT OR IGNORE INTO pending_object_deletions
+            (object_key, museum_id, media_id, reason, size_bytes, attempts, last_error, created_at, updated_at)
+           SELECT mo.object_key, mo.museum_id, mo.media_id, 'delete_account', mo.size_bytes, 0, NULL, ?2, ?2
+           FROM media_objects mo
+           INNER JOIN museums m ON m.id = mo.museum_id
+           WHERE m.owner_id = ?1`,
+        )
+        .bind(userId, nowIso),
+      this.db
+        .prepare(
+          `INSERT OR IGNORE INTO pending_object_deletions
+            (object_key, museum_id, media_id, reason, size_bytes, attempts, last_error, created_at, updated_at)
+           SELECT mo.staging_object_key, mo.museum_id, mo.media_id, 'delete_account', mo.size_bytes, 0, NULL, ?2, ?2
+           FROM media_objects mo
+           INNER JOIN museums m ON m.id = mo.museum_id
+           WHERE m.owner_id = ?1
+             AND mo.staging_object_key IS NOT NULL
+             AND mo.staging_object_key != mo.object_key`,
+        )
+        .bind(userId, nowIso),
+      this.db
+        .prepare(
+          `DELETE FROM museum_memberships
+           WHERE user_id = ?1 OR museum_id IN (SELECT id FROM museums WHERE owner_id = ?1)`,
+        )
+        .bind(userId),
+      this.db
+        .prepare(
+          `UPDATE museum_invitations SET accepted_by_user_id = NULL WHERE accepted_by_user_id = ?1`,
+        )
+        .bind(userId),
+      this.db
+        .prepare(
+          `DELETE FROM museum_invitations
+           WHERE created_by_user_id = ?1 OR museum_id IN (SELECT id FROM museums WHERE owner_id = ?1)`,
+        )
+        .bind(userId),
+      this.db
+        .prepare(
+          `DELETE FROM share_links
+           WHERE created_by_user_id = ?1 OR museum_id IN (SELECT id FROM museums WHERE owner_id = ?1)`,
+        )
+        .bind(userId),
+      this.db
+        .prepare(
+          `DELETE FROM media_objects WHERE museum_id IN (SELECT id FROM museums WHERE owner_id = ?1)`,
+        )
+        .bind(userId),
+      this.db.prepare(`DELETE FROM museums WHERE owner_id = ?1`).bind(userId),
+      this.db.prepare(`DELETE FROM session WHERE userId = ?1`).bind(userId),
+      this.db.prepare(`DELETE FROM account WHERE userId = ?1`).bind(userId),
+      this.db.prepare(`DELETE FROM user WHERE id = ?1`).bind(userId),
+    ]);
+    return { ownedMuseumIds };
   }
 
   public async consumeRateLimit(

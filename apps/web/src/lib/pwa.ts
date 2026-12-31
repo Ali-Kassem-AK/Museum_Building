@@ -75,7 +75,7 @@ export function registerPwaServiceWorker(): void {
   if (!isSecureContext) return;
 
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
       // Graceful fallback — ordinary browser mode remains 100% functional
     });
   });

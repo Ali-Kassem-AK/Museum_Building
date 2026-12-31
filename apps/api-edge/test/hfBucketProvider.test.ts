@@ -18,6 +18,7 @@ import { D1MuseumRepository, KvPrivateObjectStore } from "../src/d1Repo.js";
 import { HfBucketPrivateObjectStore } from "../src/hfBucketStore.js";
 import { assertValidHfObjectKey, signS3Request } from "../src/s3SigV4.js";
 import worker, { type Env } from "../src/index.js";
+import { makeSessionContext, seedBetterAuthSession, seedD1User } from "./testHelpers.js";
 
 const SCHEMA_SQL = readFileSync(resolve(process.cwd(), "schema.sql"), "utf8");
 const FIXTURE_MUSEUM = JSON.parse(
@@ -83,23 +84,32 @@ function createSqliteD1(): { db: D1Database; raw: DatabaseSync } {
     return stmt as unknown as D1PreparedStatement;
   };
 
+  let txChain = Promise.resolve();
   const db = {
     prepare(sql: string) {
       return makeStmt(sql);
     },
     async batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
-      const results: D1Result<T>[] = [];
-      raw.exec("BEGIN");
-      try {
-        for (const s of statements) {
-          results.push(await s.run<T>());
+      const runBatch = async () => {
+        const results: D1Result<T>[] = [];
+        raw.exec("BEGIN");
+        try {
+          for (const s of statements) {
+            results.push(await s.run<T>());
+          }
+          raw.exec("COMMIT");
+        } catch (err) {
+          raw.exec("ROLLBACK");
+          throw err;
         }
-        raw.exec("COMMIT");
-      } catch (err) {
-        raw.exec("ROLLBACK");
-        throw err;
-      }
-      return results;
+        return results;
+      };
+      const p = txChain.then(runBatch, runBatch);
+      txChain = p.then(
+        () => undefined,
+        () => undefined,
+      );
+      return p;
     },
     async exec(sql: string) {
       raw.exec(sql);
@@ -547,17 +557,17 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
       },
     });
 
+    const owner = makeSessionContext("usr_hf_100gb");
+    seedD1User(raw, owner.userId);
     const createM = async (ip: string) => {
-      const r = await service.createMuseum(EMPTY_MUSEUM, ip);
+      const r = await service.createMuseum(EMPTY_MUSEUM, owner, ip);
       expect(r.status).toBe(201);
-      const b = r.body as { museumId: string; ownerToken: string };
-      return b;
+      return r.body as { museumId: string };
     };
 
     const m1 = await createM("198.51.100.1");
     const m2 = await createM("198.51.100.2");
 
-    // Helper to seed simulated ready bytes in D1 without writing dummy gigabytes
     let seedIdx = 0;
     const seedSimulatedBytes = (museumId: string, sizeBytes: number) => {
       seedIdx += 1;
@@ -575,7 +585,7 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
       expect(summary.projectUsedBytes).toBe(expectedUsedGb * GB);
       const probe = await service.requestUploadUrl(
         m1.museumId,
-        `Bearer ${m1.ownerToken}`,
+        owner,
         {
           mediaId: `med_probe_${expectedUsedGb}`,
           variant: "large",
@@ -588,41 +598,37 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
       if (shouldAllowUpload) {
         expect(probe.status).toBe(201);
         const up = probe.body as { uploadId: string };
-        await service.cancelUploadReservation(m1.museumId, up.uploadId, `Bearer ${m1.ownerToken}`);
+        await service.cancelUploadReservation(m1.museumId, up.uploadId, owner);
       } else {
         expect(probe.status).toBe(413);
         expect((probe.body as { code: string }).code).toBe("PROJECT_STORAGE_EXHAUSTED");
       }
     };
 
-    // Simulated tiers requested in Section 13: 1 GB, 10 GB (>9.5 GB!), 25 GB, 50 GB, 75 GB, 95 GB, 99 GB, 100 GB
-    seedSimulatedBytes(m1.museumId, 1 * GB); // 1 GB (> old 950 MB ceiling!)
+    seedSimulatedBytes(m1.museumId, 1 * GB);
     await checkThreshold(1, true);
 
-    seedSimulatedBytes(m1.museumId, 9 * GB); // 10 GB (> old 9.5 GB R2 ceiling!)
+    seedSimulatedBytes(m1.museumId, 9 * GB);
     await checkThreshold(10, true);
 
-    seedSimulatedBytes(m1.museumId, 15 * GB); // 25 GB
+    seedSimulatedBytes(m1.museumId, 15 * GB);
     await checkThreshold(25, true);
 
-    seedSimulatedBytes(m2.museumId, 25 * GB); // 50 GB shared across m1 + m2
+    seedSimulatedBytes(m2.museumId, 25 * GB);
     await checkThreshold(50, true);
 
-    seedSimulatedBytes(m2.museumId, 25 * GB); // 75 GB
+    seedSimulatedBytes(m2.museumId, 25 * GB);
     await checkThreshold(75, true);
 
-    // At 94.73 GB effective ceiling: 95 GB, 99 GB, and 100 GB MUST safely block new uploads!
-    seedSimulatedBytes(m2.museumId, 20 * GB); // 95 GB > 94.73 GB safe ceiling
+    seedSimulatedBytes(m2.museumId, 20 * GB);
     await checkThreshold(95, false);
 
-    seedSimulatedBytes(m2.museumId, 4 * GB); // 99 GB
+    seedSimulatedBytes(m2.museumId, 4 * GB);
     await checkThreshold(99, false);
 
-    seedSimulatedBytes(m2.museumId, 1 * GB); // 100 GB
+    seedSimulatedBytes(m2.museumId, 1 * GB);
     await checkThreshold(100, false);
 
-    // Verify exact multi-museum race safety near the 94.73 GB ceiling:
-    // Clear back to 12 MB remaining, launch two concurrent 10 MB uploads from m1 & m2 -> strictly ONE wins!
     raw.exec("DELETE FROM media_objects");
     const effective =
       HF_BUCKET_FREE_ALLOWANCE_BYTES - ALIIIS_OTHER_PRIVATE_BYTES - HF_BUCKET_DEFAULT_SAFETY_HEADROOM_BYTES;
@@ -631,14 +637,14 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
     const [r1, r2] = await Promise.all([
       service.requestUploadUrl(
         m1.museumId,
-        `Bearer ${m1.ownerToken}`,
+        owner,
         { mediaId: "race_1", variant: "large", mimeType: "image/jpeg", sizeBytes: 10 * MB },
         "198.51.100.1",
         "https://api.test",
       ),
       service.requestUploadUrl(
         m2.museumId,
-        `Bearer ${m2.ownerToken}`,
+        owner,
         { mediaId: "race_2", variant: "large", mimeType: "image/jpeg", sizeBytes: 10 * MB },
         "198.51.100.2",
         "https://api.test",
@@ -648,8 +654,8 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
     expect(statuses).toEqual([201, 413]);
   });
 
-  it("verifies full Worker E2E: privacy (401/403/410), multipart video Range 206, outage 503, Delete Everything, and seamless KV rollback", async () => {
-    const { db } = createSqliteD1();
+  it("verifies full Worker E2E: privacy (404), multipart video Range 206, outage 503, Delete Everything, and seamless KV rollback", async () => {
+    const { db, raw } = createSqliteD1();
     const { kv, entries: kvEntries } = createMockKv();
     const mockS3 = createMockHfS3Gateway("our-museum-media");
 
@@ -666,8 +672,11 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
       STORAGE_ACCOUNT_OTHER_USAGE_BYTES: "0",
       PROJECT_STORAGE_BUDGET_BYTES: String(PROJECT_STORAGE_TARGET_BYTES),
       API_SIGNING_SECRET: "worker_hf_signing_secret_32_bytes_long!",
+      BETTER_AUTH_SECRET: "worker_hf_signing_secret_32_bytes_long!",
       __TEST_HF_S3_FETCH__: mockS3.fetchImpl,
     };
+
+    const user = await seedBetterAuthSession(raw, baseEnv.API_SIGNING_SECRET, { userId: "usr_hf_e2e" });
 
     const req = (path: string, init?: RequestInit, envOverride?: Partial<Env>) =>
       worker.fetch(
@@ -675,7 +684,6 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
         { ...baseEnv, ...(envOverride ?? {}) },
       );
 
-    // 1) /health confirms hf-bucket active + ZERO secrets leaked in response!
     const healthRes = await req("/health");
     expect(healthRes.status).toBe(200);
     const healthText = await healthRes.text();
@@ -692,22 +700,22 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
       HF_BUCKET_FREE_ALLOWANCE_BYTES - ALIIIS_OTHER_PRIVATE_BYTES - HF_BUCKET_DEFAULT_SAFETY_HEADROOM_BYTES,
     );
 
-    // 2) Create legacy museum while on KV, then read it seamlessly when HF bucket + KV fallback is active!
     const legacyCreate = await req(
       "/api/museums",
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(EMPTY_MUSEUM) },
+      {
+        method: "POST",
+        headers: user.headers({ "Content-Type": "application/json" }),
+        body: JSON.stringify(EMPTY_MUSEUM),
+      },
       { STORAGE_PROVIDER: "kv" },
     );
-    const { museumId: legacyId, ownerToken: legacyOwner } = (await legacyCreate.json()) as {
-      museumId: string;
-      ownerToken: string;
-    };
+    const { museumId: legacyId } = (await legacyCreate.json()) as { museumId: string };
     const legacyPhoto = makeMinimalJpeg(1024, 768);
     const legacyUpReq = await req(
       `/api/museums/${legacyId}/media/upload-url`,
       {
         method: "POST",
-        headers: { Authorization: `Bearer ${legacyOwner}`, "Content-Type": "application/json" },
+        headers: user.headers({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           mediaId: "med_legacy",
           variant: "large",
@@ -731,52 +739,46 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
       `/api/museums/${legacyId}/media/med_legacy/finalize`,
       {
         method: "POST",
-        headers: { Authorization: `Bearer ${legacyOwner}`, "Content-Type": "application/json" },
+        headers: user.headers({ "Content-Type": "application/json" }),
         body: JSON.stringify({ uploadIds: [legacyUp.uploadId] }),
       },
       { STORAGE_PROVIDER: "kv" },
     );
     expect(kvEntries.size).toBe(1);
 
-    // Create share link & unlock under HF-bucket mode -> legacy KV photo still downloads seamlessly!
-    const shareRes = await req(`/api/museums/${legacyId}/share`, {
+    const shareRes = await req(`/api/museums/${legacyId}/share-links`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${legacyOwner}`, "Content-Type": "application/json" },
-      body: JSON.stringify({}),
+      headers: user.headers({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ expiresIn: "7d" }),
     });
-    const { shareToken } = (await shareRes.json()) as { shareToken: string };
-    const unlockRes = await req("/api/share/unlock", {
+    const { shareToken, link } = (await shareRes.json()) as { shareToken: string; link: { id: string } };
+    const openRes = await req("/api/share/open", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Requested-With": "our-museum" },
       body: JSON.stringify({ shareToken }),
     });
-    const unlockJson = (await unlockRes.json()) as {
+    const openJson = (await openRes.json()) as {
       mediaUrls: Record<string, { large?: { url: string; token: string } }>;
     };
-    const legacyMediaDesc = unlockJson.mediaUrls["med_legacy"]!.large!;
+    const legacyMediaDesc = openJson.mediaUrls["med_legacy"]!.large!;
     const legacyPath = new URL(legacyMediaDesc.url).pathname;
 
-    // Unauthorized request rejected (401)
+    // Unauthorized request returns 404 (never reveals object existence)
     const unauthRes = await req(legacyPath);
-    expect(unauthRes.status).toBe(401);
+    expect(unauthRes.status).toBe(404);
 
-    // Authorized guest reads legacy KV photo seamlessly through CompositeMigrationObjectStore!
     const guestDl = await req(legacyPath, {
       headers: { "X-Media-Token": legacyMediaDesc.token },
     });
     expect(guestDl.status).toBe(200);
     expect((await guestDl.arrayBuffer()).byteLength).toBe(legacyPhoto.byteLength);
 
-    // 3) Upload NEW high-res photo + 2-part multipart MP4 video directly to HF bucket!
     const newCreate = await req("/api/museums", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: user.headers({ "Content-Type": "application/json" }),
       body: JSON.stringify(EMPTY_MUSEUM),
     });
-    const { museumId: newId, ownerToken: newOwner } = (await newCreate.json()) as {
-      museumId: string;
-      ownerToken: string;
-    };
+    const { museumId: newId } = (await newCreate.json()) as { museumId: string };
 
     const part0Size = VIDEO_CHUNK_BYTES;
     const part1Size = 512 * 1024;
@@ -786,7 +788,7 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
 
     const up0Res = await req(`/api/museums/${newId}/media/upload-url`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${newOwner}`, "Content-Type": "application/json" },
+      headers: user.headers({ "Content-Type": "application/json" }),
       body: JSON.stringify({
         mediaId: "med_vid",
         variant: "video",
@@ -808,7 +810,7 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
 
     const up1Res = await req(`/api/museums/${newId}/media/upload-url`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${newOwner}`, "Content-Type": "application/json" },
+      headers: user.headers({ "Content-Type": "application/json" }),
       body: JSON.stringify({
         mediaId: "med_vid",
         variant: "video",
@@ -830,15 +832,14 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
 
     const finVid = await req(`/api/museums/${newId}/media/med_vid/finalize`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${newOwner}`, "Content-Type": "application/json" },
+      headers: user.headers({ "Content-Type": "application/json" }),
       body: JSON.stringify({ uploadIds: [up0.uploadId, up1.uploadId] }),
     });
     expect(finVid.status).toBe(200);
-    expect(mockS3.objects.size).toBe(1); // Assembled into ONE native HF bucket object!
+    expect(mockS3.objects.size).toBe(1);
 
-    // Signed video Range 206 streaming across the 2nd part boundary
     const ownerGet = await req(`/api/museums/${newId}`, {
-      headers: { Authorization: `Bearer ${newOwner}` },
+      headers: user.headers(),
     });
     const ownerJson = (await ownerGet.json()) as {
       mediaUrls: Record<string, { video?: { url: string; token: string } }>;
@@ -847,31 +848,29 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
     const vidPath = new URL(vidDesc.url).pathname;
 
     const rangeRes = await req(vidPath, {
-      headers: {
+      headers: user.headers({
         "X-Media-Token": vidDesc.token,
         Range: `bytes=${part0Size}-${part0Size + 15}`,
-      },
+      }),
     });
     expect(rangeRes.status).toBe(206);
     const rangeBytes = new Uint8Array(await rangeRes.arrayBuffer());
     expect(rangeBytes.byteLength).toBe(16);
     expect(rangeBytes[0]).toBe(0x7a);
 
-    // 4) Storage provider outage -> graceful 503 STORAGE_PROVIDER_UNAVAILABLE without data loss!
     mockS3.setOutage(true);
     const outageDl = await req(vidPath, {
-      headers: { "X-Media-Token": vidDesc.token },
+      headers: user.headers({ "X-Media-Token": vidDesc.token }),
     });
     expect(outageDl.status).toBe(503);
     expect((await outageDl.json() as { code: string }).code).toBe("STORAGE_PROVIDER_UNAVAILABLE");
 
-    // Failed upload during outage rolls back reservation cleanly (zero leaked bytes!)
-    const beforeOutageSummary = (await (await req("/api/storage/summary")).json()) as {
+    const beforeOutageSummary = (await (await req("/api/storage/summary", { headers: user.headers() })).json()) as {
       storage: ProjectStorageSummary;
     };
     const outageUpReq = await req(`/api/museums/${newId}/media/upload-url`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${newOwner}`, "Content-Type": "application/json" },
+      headers: user.headers({ "Content-Type": "application/json" }),
       body: JSON.stringify({
         mediaId: "med_outage_photo",
         variant: "large",
@@ -888,9 +887,9 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
     expect(outagePut.status).toBe(503);
     await req(`/api/museums/${newId}/media/upload/${outageUp.uploadId}`, {
       method: "DELETE",
-      headers: { Authorization: `Bearer ${newOwner}` },
+      headers: user.headers(),
     });
-    const afterOutageSummary = (await (await req("/api/storage/summary")).json()) as {
+    const afterOutageSummary = (await (await req("/api/storage/summary", { headers: user.headers() })).json()) as {
       storage: ProjectStorageSummary;
     };
     expect(afterOutageSummary.storage.projectPendingBytes).toBe(
@@ -899,34 +898,31 @@ describe("Hugging Face Storage Buckets Provider — 100 GB Target, SigV4, Securi
 
     mockS3.setOutage(false);
 
-    // 5) Revoking legacy share rejects guest media download (410 SHARE_REVOKED)
-    const revRes = await req(`/api/museums/${legacyId}/share/revoke`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${legacyOwner}` },
+    // Revoking legacy share immediately rejects guest media download with 404
+    const revRes = await req(`/api/museums/${legacyId}/share-links/${link.id}`, {
+      method: "DELETE",
+      headers: user.headers(),
     });
     expect(revRes.status).toBe(200);
     const revokedDl = await req(legacyPath, {
       headers: { "X-Media-Token": legacyMediaDesc.token },
     });
-    expect(revokedDl.status).toBe(410);
+    expect(revokedDl.status).toBe(404);
 
-    // 6) Provider rollback (`STORAGE_PROVIDER = "kv"`) keeps legacy KV museum accessible
-    // AND enforces exact 950 MB KV ceiling (without subtracting HF other usage!)
     const rollbackHealth = await (
       await req("/health", undefined, { STORAGE_PROVIDER: "kv" })
     ).json() as { storageBackend: string; storageBudget: { effectiveBudgetBytes: number } };
     expect(rollbackHealth.storageBackend).toBe("kv");
     expect(rollbackHealth.storageBudget.effectiveBudgetBytes).toBe(950_000_000);
 
-    // 7) Delete Everything removes HF objects + revokes access + zeroes museum bytes!
     const delRes = await req(`/api/museums/${newId}`, {
       method: "DELETE",
-      headers: { Authorization: `Bearer ${newOwner}` },
+      headers: user.headers(),
     });
     expect(delRes.status).toBe(200);
     expect(mockS3.objects.size).toBe(0);
     const postDelDl = await req(vidPath, {
-      headers: { "X-Media-Token": vidDesc.token },
+      headers: user.headers({ "X-Media-Token": vidDesc.token }),
     });
     expect(postDelDl.status).toBe(404);
   });

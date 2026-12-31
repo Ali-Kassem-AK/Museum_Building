@@ -1,27 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, Share2 } from "lucide-react";
+import { Share2 } from "lucide-react";
 import { formatStorageSize, type Locale, type MuseumLayout, type ProjectStorageSummary } from "@our-museum/shared";
 import {
   Button,
   Card,
-  Dialog,
   InlineAlert,
   InvitationSeal,
   MatFrame,
   Placard,
   ProgressBar,
-  Select,
-  StatusLine,
-  Switch,
-  TextField,
   formatNumber,
   formatPlural,
   t,
-  useToast,
-  type SelectOption,
 } from "@our-museum/ui";
-import { copyText } from "../../lib/clipboard.js";
-import { playFeedbackSound, triggerHaptic } from "../../lib/feedback.js";
 import type { RemotePublishRecord } from "../../lib/museumApiClient.js";
 import type { CreatorDraft } from "../creatorDraft.js";
 import { getThemePackById } from "../themeCatalog.js";
@@ -48,11 +39,9 @@ export type PublishPhaseState =
         | "share.errFileTooLarge"
         | "share.errQuotaExceeded"
         | "share.errCancelled"
-        | "share.errNoApi"
-        | "share.errPasscodeShort";
+        | "share.errNoApi";
       storageExhausted?: ProjectStorageSummary;
     }
-  | { status: "stopped" }
   | { status: "deleted" };
 
 export interface StepShareProps {
@@ -66,15 +55,15 @@ export interface StepShareProps {
   apiAvailable?: boolean;
   remotePublish?: RemotePublishRecord | null;
   publishState?: PublishPhaseState;
-  /** Incremented strictly on fresh in-session publications so InvitationSeal animates once per publish, never on refresh. */
   publishCount?: number;
   storageSummary?: ProjectStorageSummary | null;
   storageLoading?: boolean;
   onRefreshStorage?: () => void;
-  onPublishShare?: (options: { passcode: string | null; expiresInHours: number | null }) => void;
+  onPublishSave?: () => void;
   onCancelPublish?: () => void;
-  onStopSharing?: () => void;
-  onDeleteEverything?: () => void;
+  onOpenShareDialog?: () => void;
+  onOpenViewer?: (museumId: string) => void;
+  onOpenDeleteDialog?: () => void;
   photoAiConsent?: boolean;
   onChangePhotoAiConsent?: (enabled: boolean) => void;
 }
@@ -82,9 +71,7 @@ export interface StepShareProps {
 export type StepPreviewProps = StepShareProps;
 
 /**
- * Step 7: Share (Sections 7.9, 2B.4, R-086, R-144, R-152, R-153, R-217).
- * Summary Card (mat cover + placard counts) -> Publish / Share Card (240ms cross-fade) ->
- * Privacy section (with Photo-AI opt-in) -> Danger Zone (64px separation + danger hairline).
+ * Step 7: Save & Share (No passcodes; uses account-owned museum persistence + Section 8.4 Share dialog).
  */
 export function StepShare({
   locale,
@@ -101,14 +88,14 @@ export function StepShare({
   storageSummary = null,
   storageLoading = false,
   onRefreshStorage,
-  onPublishShare,
+  onPublishSave,
   onCancelPublish,
-  onStopSharing,
-  onDeleteEverything,
+  onOpenShareDialog,
+  onOpenViewer,
+  onOpenDeleteDialog,
   photoAiConsent = false,
   onChangePhotoAiConsent,
 }: StepShareProps) {
-  const { showToast } = useToast();
   const theme = getThemePackById(draft.themeId);
   const themeName = locale === "ar" ? theme.name.ar ?? theme.name.en : theme.name.en;
 
@@ -118,36 +105,24 @@ export function StepShare({
 
   const firstPlaced = draft.artworks.find((a) => a.slotId !== null) ?? draft.artworks[0] ?? null;
   const coverThumb = firstPlaced && thumbUrls ? thumbUrls[firstPlaced.mediaId] : undefined;
-  const coverSrc = coverThumb ?? `./themes/${draft.themeId}/preview.webp`;
+  const coverSrc = coverThumb ?? `/themes/${draft.themeId}/preview.webp`;
 
-  const [requirePasscode, setRequirePasscode] = useState(Boolean(remotePublish?.passcodeRequired));
-  const [passcodeInput, setPasscodeInput] = useState("");
-  const [enableExpiry, setEnableExpiry] = useState(Boolean(remotePublish?.expiresAt));
-  const [expiryChoice, setExpiryChoice] = useState<"24" | "168" | "720">("168");
-  const [copied, setCopied] = useState(false);
-  const [copyError, setCopyError] = useState(false);
-  const [shareStatusMsg, setShareStatusMsg] = useState<string | null>(null);
-  const [sharingInFlight, setSharingInFlight] = useState(false);
   const [publishSlow, setPublishSlow] = useState(false);
-  const [confirmStopOpen, setConfirmStopOpen] = useState(false);
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const animatedPublishRef = useRef<number>(0);
 
   const isBusy = publishState.status === "waking" || publishState.status === "publishing";
-  const hasActiveShare = Boolean(remotePublish?.active);
-  const canNativeShare =
-    typeof navigator !== "undefined" && typeof navigator.share === "function";
+  const isSavedRemotely = Boolean(remotePublish?.museumId);
   const shouldAnimateSeal = publishCount > 0 && publishCount !== animatedPublishRef.current;
 
   useEffect(() => {
-    if (publishCount > 0 && hasActiveShare) {
+    if (publishCount > 0 && isSavedRemotely) {
       const id = window.setTimeout(() => {
         animatedPublishRef.current = publishCount;
       }, 720);
       return () => window.clearTimeout(id);
     }
     return undefined;
-  }, [publishCount, hasActiveShare]);
+  }, [publishCount, isSavedRemotely]);
 
   useEffect(() => {
     if (!isBusy) {
@@ -157,86 +132,6 @@ export function StepShare({
     const timer = window.setTimeout(() => setPublishSlow(true), 10_000);
     return () => window.clearTimeout(timer);
   }, [isBusy]);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 2400);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-
-  const handlePublishClick = () => {
-    if (!onPublishShare || isBusy) return;
-    const trimmed = requirePasscode ? passcodeInput.trim() : "";
-    const expiresInHours = enableExpiry ? Number(expiryChoice) : null;
-    setCopyError(false);
-    setShareStatusMsg(null);
-    onPublishShare({
-      passcode: trimmed.length > 0 ? trimmed : null,
-      expiresInHours,
-    });
-  };
-
-  const handleCopyLink = async () => {
-    if (!remotePublish?.shareUrl) return;
-    setCopyError(false);
-    const ok = await copyText(remotePublish.shareUrl);
-    if (ok) {
-      setCopied(true);
-      setShareStatusMsg(t(locale, "share.copiedToast"));
-      showToast({ message: t(locale, "share.copiedToast") });
-      playFeedbackSound("link_shared", { fromGesture: true });
-      triggerHaptic("success");
-    } else {
-      setCopyError(true);
-      setShareStatusMsg(t(locale, "share.copyFailedMsg"));
-      playFeedbackSound("action_failed", { fromGesture: true });
-      triggerHaptic("error");
-    }
-  };
-
-  const handleNativeShare = async () => {
-    if (!remotePublish?.shareUrl || sharingInFlight) return;
-    if (typeof navigator === "undefined" || typeof navigator.share !== "function") {
-      await handleCopyLink();
-      return;
-    }
-    const museumTitle = draft.title.trim() || t(locale, "app.name");
-    const payload: ShareData = {
-      title: museumTitle,
-      text: t(locale, "share.nativeShareText"),
-      url: remotePublish.shareUrl,
-    };
-    if (typeof navigator.canShare === "function") {
-      try {
-        if (!navigator.canShare(payload)) {
-          await handleCopyLink();
-          return;
-        }
-      } catch {
-        // Proceed to navigator.share directly if canShare rejects
-      }
-    }
-    setSharingInFlight(true);
-    setCopyError(false);
-    try {
-      await navigator.share(payload);
-      const msg = t(locale, "share.sharedDeviceToast");
-      setShareStatusMsg(msg);
-      showToast({ message: msg });
-      playFeedbackSound("link_shared", { fromGesture: true });
-      triggerHaptic("success");
-    } catch (err) {
-      const name = err instanceof Error ? err.name : "";
-      if (name !== "AbortError") {
-        setCopyError(true);
-        setShareStatusMsg(t(locale, "share.copyFailedMsg"));
-        playFeedbackSound("action_failed", { fromGesture: true });
-        triggerHaptic("error");
-      }
-    } finally {
-      setSharingInFlight(false);
-    }
-  };
 
   const summaryCounts = [
     formatPlural(locale, photoCount, {
@@ -252,12 +147,6 @@ export function StepShare({
       other: t(locale, "share.summaryRoomsOther", { count: formatNumber(locale, roomCount) }),
     }),
   ].join(" · ");
-
-  const expiryOptions: SelectOption[] = [
-    { value: "24", label: t(locale, "share.expiry24h") },
-    { value: "168", label: t(locale, "share.expiry7d") },
-    { value: "720", label: t(locale, "share.expiry30d") },
-  ];
 
   const progressPct =
     publishState.status === "publishing" && publishState.total > 0
@@ -336,7 +225,7 @@ export function StepShare({
         </div>
       </Card>
 
-      {/* 1.5 Live Shared Private Storage Balance (Authoritative Backend Metrics) */}
+      {/* 1.5 Per-User Private Storage Summary */}
       {apiAvailable && (
         <PrivateStoragePanel
           locale={locale}
@@ -347,8 +236,8 @@ export function StepShare({
         />
       )}
 
-      {/* 2. Publish & Active Share Card */}
-      {onPublishShare && (
+      {/* 2. Save & Share Card */}
+      {onPublishSave && (
         <Card className="om-share-card" testId="share-publish-card">
           <div className="om-share-card-head">
             <h3 className="om-h3">{t(locale, "share.cardTitle")}</h3>
@@ -363,69 +252,19 @@ export function StepShare({
 
           {apiAvailable && (
             <div className="om-share-controls">
-              {/* Passcode disclosure Switch */}
-              <div className="om-share-toggle-group">
-                <Switch
-                  checked={requirePasscode}
-                  disabled={isBusy}
-                  onChange={(next) => {
-                    setRequirePasscode(next);
-                    if (!next) setPasscodeInput("");
-                  }}
-                  label={t(locale, "share.requirePasscodeLabel")}
-                  hint={t(locale, "share.requirePasscodeHint")}
-                  testId="share-passcode-switch"
-                />
-                {requirePasscode && (
-                  <TextField
-                    label={t(locale, "share.passcodeLabel")}
-                    placeholder={t(locale, "share.passcodePlaceholder")}
-                    value={passcodeInput}
-                    onChange={(e) => setPasscodeInput(e.target.value)}
-                    disabled={isBusy}
-                    maxLength={64}
-                    autoComplete="off"
-                    inputMode="text"
-                    enterKeyHint="done"
-                    data-testid="share-passcode-input"
-                  />
-                )}
-              </div>
-
-              {/* Expiry disclosure Switch */}
-              <div className="om-share-toggle-group om-share-divider">
-                <Switch
-                  checked={enableExpiry}
-                  disabled={isBusy}
-                  onChange={setEnableExpiry}
-                  label={t(locale, "share.setExpiryLabel")}
-                  hint={t(locale, "share.setExpiryHint")}
-                  testId="share-expiry-switch"
-                />
-                {enableExpiry && (
-                  <Select
-                    label={t(locale, "share.expiryLabel")}
-                    value={expiryChoice}
-                    onChange={(e) => setExpiryChoice(e.target.value as "24" | "168" | "720")}
-                    disabled={isBusy}
-                    options={expiryOptions}
-                    data-testid="share-expiry-select"
-                  />
-                )}
-              </div>
-
-              {/* Publish action + progress stage */}
-              <div className="om-share-publish-row om-share-divider">
+              <div className="om-share-publish-row">
                 <div className="om-share-publish-actions">
                   <Button
-                    variant={hasActiveShare ? "secondary" : "primary"}
+                    variant={isSavedRemotely ? "secondary" : "primary"}
                     size="lg"
                     loading={isBusy}
                     disabled={isBusy}
                     data-testid="share-publish-btn"
-                    onClick={handlePublishClick}
+                    onClick={onPublishSave}
                   >
-                    {hasActiveShare ? t(locale, "share.updateBtn") : t(locale, "share.publishBtn")}
+                    {isSavedRemotely
+                      ? t(locale, "creator.updateMuseumBtn")
+                      : t(locale, "creator.saveMuseumBtn")}
                   </Button>
 
                   {isBusy && onCancelPublish && (
@@ -459,7 +298,7 @@ export function StepShare({
                   testId="share-error-banner"
                   actionLabel={t(locale, "share.retryBtn")}
                   actionTestId="share-retry-btn"
-                  onAction={handlePublishClick}
+                  onAction={onPublishSave}
                 >
                   {isStorageExhaustedError && activeStorageSummary
                     ? t(locale, "share.storageFullBody", {
@@ -471,20 +310,13 @@ export function StepShare({
                 </InlineAlert>
               )}
 
-              {publishState.status === "stopped" && (
-                <InlineAlert tone="warning" testId="share-stopped-banner">
-                  {t(locale, "share.stoppedMsg")}
-                </InlineAlert>
-              )}
-
               {publishState.status === "deleted" && (
                 <InlineAlert tone="success" testId="share-deleted-banner">
                   {t(locale, "share.deletedMsg")}
                 </InlineAlert>
               )}
 
-              {/* Active Private Link Panel (Phase 10 Section 5.1 & 5.2: InvitationSeal -> AN INVITATION -> Title -> Share/Copy -> Link) */}
-              {remotePublish && remotePublish.active && (
+              {isSavedRemotely && remotePublish && (
                 <div
                   className="om-share-active om-share-divider om-share-reveal"
                   data-testid="share-active-panel"
@@ -493,78 +325,35 @@ export function StepShare({
                     <InvitationSeal animate={shouldAnimateSeal} testId="share-invitation-seal" />
                     <Placard label={t(locale, "guest.invitationPlacard")} />
                     <h3 className="om-h2">
-                      {draft.title.trim() || t(locale, "landing.draftUntitled")}
+                      {draft.title.trim() || remotePublish.title || t(locale, "landing.draftUntitled")}
                     </h3>
+                    <p className="om-small om-share-muted">{t(locale, "creator.savedToAccountMsg")}</p>
                   </div>
 
                   <div className="om-share-active-actions">
-                    {canNativeShare && (
+                    {onOpenShareDialog && (
                       <Button
                         variant="primary"
                         size="lg"
-                        disabled={sharingInFlight}
-                        loading={sharingInFlight}
                         leadingIcon={<Share2 size={16} strokeWidth={1.5} aria-hidden="true" />}
-                        data-testid="share-native-btn"
-                        onClick={() => void handleNativeShare()}
+                        data-testid="share-open-dialog-btn"
+                        onClick={onOpenShareDialog}
                       >
-                        {t(locale, "share.nativeShareBtn")}
+                        {t(locale, "creator.openShareDialog")}
                       </Button>
                     )}
 
-                    <Button
-                      variant={canNativeShare ? "secondary" : "primary"}
-                      size={canNativeShare ? "md" : "lg"}
-                      leadingIcon={
-                        copied ? (
-                          <Check size={16} strokeWidth={1.5} aria-hidden="true" />
-                        ) : (
-                          <Copy size={16} strokeWidth={1.5} aria-hidden="true" />
-                        )
-                      }
-                      data-testid="share-copy-btn"
-                      onClick={() => void handleCopyLink()}
-                    >
-                      {copied ? t(locale, "share.copiedBtn") : t(locale, "share.copyBtn")}
-                    </Button>
-
-                    <Button
-                      variant="secondary"
-                      size="md"
-                      data-testid="share-walk-together-btn"
-                      onClick={onWalkIn3D}
-                    >
-                      {t(locale, "mp.walkTogetherBtn")}
-                    </Button>
-
-                    <a
-                      href={remotePublish.shareUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-testid="share-open-guest-link"
-                      className="om-share-guest-link"
-                    >
-                      <span>{t(locale, "share.openGuestBtn")}</span>
-                      <ExternalLink size={14} strokeWidth={1.5} aria-hidden="true" />
-                    </a>
+                    {onOpenViewer && (
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        data-testid="share-open-viewer-btn"
+                        onClick={() => onOpenViewer(remotePublish.museumId)}
+                      >
+                        {t(locale, "creator.openViewerBtn")}
+                      </Button>
+                    )}
                   </div>
-
-                  <StatusLine message={shareStatusMsg} testId="share-status-line" />
-
-                  {copyError && (
-                    <InlineAlert tone="warning" testId="share-copy-error">
-                      {t(locale, "share.copyFailedMsg")}
-                    </InlineAlert>
-                  )}
-
-                  <TextField
-                    label={t(locale, "share.readyTitle")}
-                    hint={t(locale, "share.readyHint")}
-                    readOnly
-                    value={remotePublish.shareUrl}
-                    data-testid="share-link-url"
-                    onFocus={(e) => e.currentTarget.select()}
-                  />
                 </div>
               )}
             </div>
@@ -572,7 +361,7 @@ export function StepShare({
         </Card>
       )}
 
-      {/* 3. Privacy Section (hairline above, hosts Photo-AI opt-in moved from Step 1 — R-144, R-153) */}
+      {/* 3. Privacy Section */}
       <section className="om-share-privacy" aria-labelledby="share-privacy-heading">
         <Placard label={t(locale, "share.privacyPlacard")} />
         <h3 id="share-privacy-heading" className="om-h3">
@@ -591,8 +380,8 @@ export function StepShare({
         )}
       </section>
 
-      {/* 4. Danger Zone (64px top margin + danger-colored hairline — R-153) */}
-      {remotePublish && (onStopSharing || onDeleteEverything) && (
+      {/* 4. Danger Zone */}
+      {isSavedRemotely && onOpenDeleteDialog && (
         <section className="om-share-danger" aria-labelledby="share-danger-heading">
           <Placard label={t(locale, "share.dangerPlacard")} />
           <h3 id="share-danger-heading" className="om-h3">
@@ -601,69 +390,18 @@ export function StepShare({
           <p className="om-small om-share-muted">{t(locale, "share.dangerBody")}</p>
 
           <div className="om-share-danger-actions">
-            {remotePublish.active && onStopSharing && (
-              <Button
-                variant="danger-secondary"
-                size="md"
-                disabled={isBusy}
-                data-testid="share-stop-btn"
-                onClick={() => setConfirmStopOpen(true)}
-              >
-                {t(locale, "share.stopBtn")}
-              </Button>
-            )}
-            {onDeleteEverything && (
-              <Button
-                variant="danger-secondary"
-                size="md"
-                disabled={isBusy}
-                data-testid="share-delete-btn"
-                onClick={() => setConfirmDeleteOpen(true)}
-              >
-                {t(locale, "share.deleteBtn")}
-              </Button>
-            )}
+            <Button
+              variant="danger-secondary"
+              size="md"
+              disabled={isBusy}
+              data-testid="share-delete-btn"
+              onClick={onOpenDeleteDialog}
+            >
+              {t(locale, "museums.deleteAction")}
+            </Button>
           </div>
         </section>
       )}
-
-      {/* Stop sharing confirmation Dialog (destructive: focuses Cancel by default) */}
-      <Dialog
-        open={confirmStopOpen}
-        onClose={() => setConfirmStopOpen(false)}
-        title={t(locale, "share.stopConfirmTitle")}
-        confirmLabel={t(locale, "share.stopConfirmYes")}
-        cancelLabel={t(locale, "share.stopConfirmCancel")}
-        confirmTestId="share-stop-confirm-yes"
-        cancelTestId="share-stop-confirm-cancel"
-        testId="share-stop-confirm"
-        destructive
-        onConfirm={() => {
-          setConfirmStopOpen(false);
-          onStopSharing?.();
-        }}
-      >
-        {t(locale, "share.stopConfirmBody")}
-      </Dialog>
-
-      {/* Delete everything confirmation Dialog (destructive: focuses Cancel by default) */}
-      <Dialog
-        open={confirmDeleteOpen}
-        onClose={() => setConfirmDeleteOpen(false)}
-        title={t(locale, "share.deleteConfirmTitle")}
-        confirmLabel={t(locale, "share.deleteConfirmYes")}
-        cancelLabel={t(locale, "share.deleteConfirmCancel")}
-        confirmTestId="share-delete-confirm-yes"
-        cancelTestId="share-delete-confirm-cancel"
-        testId="share-delete-confirm"
-        destructive
-        onConfirm={() => {
-          setConfirmDeleteOpen(false);
-          onDeleteEverything?.();
-        }}
-      >
-        {t(locale, "share.deleteConfirmBody")}
-      </Dialog>
     </div>
   );
 }

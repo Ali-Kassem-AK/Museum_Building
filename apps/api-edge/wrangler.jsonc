@@ -3,12 +3,20 @@
   "name": "our-museum-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-01-01",
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/health", "/robots.txt"]
+  },
   "d1_databases": [
     {
       "binding": "MUSEUM_DB",
       "database_name": "our-museum-db",
-      "database_id": "805df0fc-6ea4-4963-967e-a2b068cd744d"
+      "database_id": "805df0fc-6ea4-4963-967e-a2b068cd744d",
+      "migrations_dir": "migrations"
     }
   ],
   "kv_namespaces": [
@@ -37,7 +45,8 @@
     "crons": ["0 */6 * * *"]
   },
   "vars": {
-    "CORS_ORIGINS": "https://aliiis-museum-web.static.hf.space,https://aliiis-museum-web.hf.space,http://localhost:5173,http://localhost:7860,http://127.0.0.1:5173,http://127.0.0.1:7860",
+    "CORS_ORIGINS": "https://our-museum-api.our-museum-realtime-edge.workers.dev,https://aliiis-museum-web.static.hf.space,https://aliiis-museum-web.hf.space,http://localhost:8788,http://127.0.0.1:8788,http://localhost:5173,http://localhost:7860,http://127.0.0.1:5173,http://127.0.0.1:7860",
+    "BETTER_AUTH_URL": "https://our-museum-api.our-museum-realtime-edge.workers.dev",
     "GROQ_MODEL": "qwen/qwen3.8-27b",
     // Pluggable storage provider: "hf-bucket" | "kv" | "r2".
     // Auto-selects "hf-bucket" (~94.7 GB safe ceiling within 100 GB HF Free) once

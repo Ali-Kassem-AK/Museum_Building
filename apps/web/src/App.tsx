@@ -2,7 +2,6 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import {
   InlineAlert,
   ProgressBar,
-  SegmentedControl,
   ToastProvider,
   applyLocaleToDocument,
   t,
@@ -10,29 +9,42 @@ import {
   useToast,
   useVisualViewport,
 } from "@our-museum/ui";
+import {
+  registerSessionExpiredNavigator,
+  sanitizeReturnPath,
+  useAuthStore,
+} from "./auth/authStore.js";
+import { AppHeader } from "./gallery-ui/AppHeader.js";
+import { GalToastProvider } from "./gallery-ui/primitives.js";
 import { LandingView } from "./landing/LandingView.js";
+import { AccountSettingsPage } from "./pages/AccountSettingsPage.js";
+import { AcceptInvitePage } from "./pages/AcceptInvitePage.js";
+import { NotFoundPage } from "./pages/ErrorPages.js";
+import { MuseumsDashboardPage } from "./pages/MuseumsDashboardPage.js";
+import { SharedWithMePage } from "./pages/SharedWithMePage.js";
+import { SignInPage } from "./pages/SignInPage.js";
 import { useAppStore, type ViewMode } from "./store.js";
 import "./shell.css";
 
-// Strict route-level code splitting: Landing never loads Three.js, Creator, Guest, or debug routes
+// Strict route-level code splitting: heavy 3D / Creator / Guest chunks load only when visited
 const CreatorWizard = lazy(() =>
   import("./creator/components/CreatorWizard.js").then((m) => ({ default: m.CreatorWizard })),
 );
 const GuestVisitView = lazy(() =>
   import("./guest/GuestVisitView.js").then((m) => ({ default: m.GuestVisitView })),
 );
+const MuseumViewerPage = lazy(() =>
+  import("./pages/MuseumViewerPage.js").then((m) => ({ default: m.MuseumViewerPage })),
+);
 const WalkDemo = lazy(() =>
   import("./walk/WalkDemo.js").then((m) => ({ default: m.WalkDemo })),
 );
-const SpikeA = lazy(() =>
-  import("./spikes/SpikeA.js").then((m) => ({ default: m.SpikeA })),
-);
-const SpikeB = lazy(() =>
-  import("./spikes/SpikeB.js").then((m) => ({ default: m.SpikeB })),
-);
-const UiGalleryView = lazy(() =>
-  import("./debug/UiGalleryView.js").then((m) => ({ default: m.UiGalleryView })),
-);
+const SpikeA = import.meta.env.DEV
+  ? lazy(() => import("./spikes/SpikeA.js").then((m) => ({ default: m.SpikeA })))
+  : null;
+const UiGalleryView = import.meta.env.DEV
+  ? lazy(() => import("./debug/UiGalleryView.js").then((m) => ({ default: m.UiGalleryView })))
+  : null;
 const LayoutDebugView = import.meta.env.DEV
   ? lazy(() => import("./debug/LayoutDebugView.js").then((m) => ({ default: m.LayoutDebugView })))
   : null;
@@ -50,23 +62,54 @@ function RouteLoadingFallback({ label }: { label: string }) {
 
 function getTitleForView(view: ViewMode, locale: "en" | "ar"): string {
   switch (view) {
+    case "sign-in":
+      return t(locale, "shell.pageTitleSignIn");
+    case "museums":
+      return t(locale, "shell.pageTitleMuseums");
+    case "shared":
+      return t(locale, "shell.pageTitleShared");
+    case "settings":
+      return t(locale, "shell.pageTitleSettings");
+    case "invite":
+      return t(locale, "shell.pageTitleInvite");
     case "create":
       return t(locale, "shell.pageTitleCreate");
+    case "museum-edit":
+      return t(locale, "shell.pageTitleEdit");
     case "visit":
       return t(locale, "shell.pageTitleVisit");
     case "walk":
+    case "museum-view":
       return t(locale, "shell.pageTitleWalk");
+    case "not-found":
+      return t(locale, "shell.pageTitleNotFound");
     default:
       return t(locale, "app.name");
   }
 }
 
+const PROTECTED_VIEWS = new Set<ViewMode>([
+  "museums",
+  "shared",
+  "settings",
+  "create",
+  "museum-edit",
+  "museum-view",
+]);
+
 function AppShell() {
   const locale = useAppStore((s) => s.locale);
+  const route = useAppStore((s) => s.route);
   const view = useAppStore((s) => s.view);
-  const setLocale = useAppStore((s) => s.setLocale);
-  const setView = useAppStore((s) => s.setView);
-  const syncViewFromHash = useAppStore((s) => s.syncViewFromHash);
+  const walkSession = useAppStore((s) => s.walkSession);
+  const toggleLocale = useAppStore((s) => s.toggleLocale);
+  const navigate = useAppStore((s) => s.navigate);
+  const syncFromLocation = useAppStore((s) => s.syncFromLocation);
+
+  const authInitialized = useAuthStore((s) => s.initialized);
+  const user = useAuthStore((s) => s.user);
+  const refreshSession = useAuthStore((s) => s.refreshSession);
+  const signOut = useAuthStore((s) => s.signOut);
 
   useLowEndMode();
   useVisualViewport();
@@ -82,15 +125,51 @@ function AppShell() {
     applyLocaleToDocument(locale);
   }, [locale]);
 
+  // Bootstrap server-verified session on load
   useEffect(() => {
-    const onHash = () => {
-      syncViewFromHash(window.location.hash);
-    };
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, [syncViewFromHash]);
+    void refreshSession();
+  }, [refreshSession]);
 
-  // Network lifecycle: offline top alert & reconnected toast (Section 2A.4 & Section 9)
+  // Wire global 401 session-expired navigation
+  useEffect(() => {
+    registerSessionExpiredNavigator((signInUrl) => {
+      navigate(signInUrl, { replace: true });
+    });
+  }, [navigate]);
+
+  // History API + hash routing listeners
+  useEffect(() => {
+    const onLocationChange = () => syncFromLocation();
+    window.addEventListener("popstate", onLocationChange);
+    window.addEventListener("hashchange", onLocationChange);
+    return () => {
+      window.removeEventListener("popstate", onLocationChange);
+      window.removeEventListener("hashchange", onLocationChange);
+    };
+  }, [syncFromLocation]);
+
+  // Auth route guards & Ruling #4 signed-in `/` -> `/museums` redirect
+  useEffect(() => {
+    if (!authInitialized) return;
+    if (view === "home" && user) {
+      navigate("/museums", { replace: true });
+      return;
+    }
+    if (route.kind === "sign-in" && user && !route.expired) {
+      navigate(sanitizeReturnPath(route.next, "/museums"), { replace: true });
+      return;
+    }
+    if (PROTECTED_VIEWS.has(view) && !user) {
+      const currentPath =
+        typeof window !== "undefined"
+          ? `${window.location.pathname}${window.location.search}`
+          : "/museums";
+      const safeNext = sanitizeReturnPath(currentPath, "/museums");
+      navigate(`/sign-in?next=${encodeURIComponent(safeNext)}`, { replace: true });
+    }
+  }, [authInitialized, navigate, route, user, view]);
+
+  // Network lifecycle
   useEffect(() => {
     const onOffline = () => setIsOffline(true);
     const onOnline = () => {
@@ -105,7 +184,7 @@ function AppShell() {
     };
   }, [locale, showToast]);
 
-  // Dynamic page title, polite route announcement, scroll reset, and H1 focus on route transitions
+  // Dynamic page title, polite route announcement, scroll reset, and H1 focus
   useEffect(() => {
     const title = getTitleForView(view, locale);
     document.title = title;
@@ -113,7 +192,7 @@ function AppShell() {
     if (prevViewRef.current !== view) {
       prevViewRef.current = view;
       setRouteAnnouncement(t(locale, "shell.routeAnnounced", { title }));
-      if (view !== "walk") {
+      if (view !== "walk" && view !== "museum-view") {
         window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
         window.requestAnimationFrame(() => {
           const h1 = document.querySelector<HTMLElement>("main h1");
@@ -126,8 +205,18 @@ function AppShell() {
     }
   }, [view, locale]);
 
-  const isImmersiveWalk = view === "walk";
-  const isGalleryDebug = view === "ui-gallery";
+  const handleSignOut = async () => {
+    await signOut();
+    navigate("/");
+  };
+
+  const isImmersiveWalk = view === "walk" || (view === "museum-view" && Boolean(walkSession));
+  const isGalleryDebug = import.meta.env.DEV && view === "ui-gallery";
+  const activePathname =
+    typeof window !== "undefined" ? window.location.pathname : "/";
+
+  const waitingForAuth =
+    !authInitialized && (PROTECTED_VIEWS.has(view) || view === "home" || view === "sign-in");
 
   return (
     <div className={isImmersiveWalk ? "om-shell om-shell--immersive" : "om-shell"}>
@@ -142,31 +231,14 @@ function AppShell() {
       </div>
 
       {!isImmersiveWalk && !isGalleryDebug && (
-        <header className="om-topbar">
-          <div className="om-topbar-inner">
-            <button
-              type="button"
-              onClick={() => setView("home")}
-              className="om-wordmark-btn"
-              data-testid="topbar-wordmark"
-            >
-              <span className="om-wordmark">Our Museum</span>
-            </button>
-
-            <div className="om-topbar-end">
-              <div id="om-topbar-context" className="om-topbar-context" />
-              <SegmentedControl
-                ariaLabel={t(locale, "shell.language")}
-                value={locale}
-                onChange={setLocale}
-                options={[
-                  { value: "en", label: "EN", testId: "lang-btn-en" },
-                  { value: "ar", label: "العربية", testId: "lang-btn-ar" },
-                ]}
-              />
-            </div>
-          </div>
-        </header>
+        <AppHeader
+          locale={locale}
+          onToggleLocale={toggleLocale}
+          user={user}
+          activePath={activePathname}
+          onNavigate={(path) => navigate(path)}
+          onSignOut={() => void handleSignOut()}
+        />
       )}
 
       {!isImmersiveWalk && isOffline && (
@@ -179,43 +251,84 @@ function AppShell() {
 
       <main
         id="main-content"
-        className={isImmersiveWalk ? "om-main om-main--immersive" : "om-main om-route-fade"}
+        className={isImmersiveWalk ? "om-main om-main--immersive" : "om-main"}
       >
-        {view === "home" && <LandingView />}
-        {view === "create" && (
-          <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
-            <CreatorWizard />
-          </Suspense>
-        )}
-        {view === "visit" && (
-          <Suspense fallback={<RouteLoadingFallback label={t(locale, "guest.wakingTitle")} />}>
-            <GuestVisitView />
-          </Suspense>
-        )}
-        {view === "walk" && (
-          <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
-            <WalkDemo />
-          </Suspense>
-        )}
-        {view === "spike-a" && (
-          <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
-            <SpikeA />
-          </Suspense>
-        )}
-        {view === "spike-b" && (
-          <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
-            <SpikeB />
-          </Suspense>
-        )}
-        {view === "ui-gallery" && (
-          <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
-            <UiGalleryView />
-          </Suspense>
-        )}
-        {import.meta.env.DEV && view === "layout-debug" && LayoutDebugView && (
-          <Suspense fallback={<RouteLoadingFallback label="Loading layout debugger" />}>
-            <LayoutDebugView />
-          </Suspense>
+        {waitingForAuth ? (
+          <RouteLoadingFallback label={t(locale, "status.waking")} />
+        ) : (
+          <>
+            {route.kind === "home" && !user && <LandingView />}
+
+            {route.kind === "sign-in" && (
+              <SignInPage
+                nextPath={route.next}
+                expired={route.expired}
+                hasAuthError={route.error}
+              />
+            )}
+
+            {route.kind === "museums" && user && <MuseumsDashboardPage />}
+
+            {route.kind === "shared" && user && <SharedWithMePage />}
+
+            {route.kind === "settings" && user && (
+              <AccountSettingsPage hasLinkError={route.linkError} />
+            )}
+
+            {route.kind === "invite" && (
+              <AcceptInvitePage tokenFromUrl={route.token} />
+            )}
+
+            {route.kind === "create" && user && (
+              <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
+                <CreatorWizard />
+              </Suspense>
+            )}
+
+            {route.kind === "museum-edit" && user && (
+              <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
+                <CreatorWizard key={route.museumId} editMuseumId={route.museumId} />
+              </Suspense>
+            )}
+
+            {route.kind === "museum-view" && user && (
+              <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
+                <MuseumViewerPage key={route.museumId} museumId={route.museumId} />
+              </Suspense>
+            )}
+
+            {route.kind === "visit" && (
+              <Suspense fallback={<RouteLoadingFallback label={t(locale, "guest.wakingTitle")} />}>
+                <GuestVisitView />
+              </Suspense>
+            )}
+
+            {route.kind === "walk" && (
+              <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
+                <WalkDemo />
+              </Suspense>
+            )}
+
+            {route.kind === "not-found" && <NotFoundPage />}
+
+            {import.meta.env.DEV && route.kind === "spike-a" && SpikeA && (
+              <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
+                <SpikeA />
+              </Suspense>
+            )}
+
+            {import.meta.env.DEV && route.kind === "ui-gallery" && UiGalleryView && (
+              <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
+                <UiGalleryView />
+              </Suspense>
+            )}
+
+            {import.meta.env.DEV && route.kind === "layout-debug" && LayoutDebugView && (
+              <Suspense fallback={<RouteLoadingFallback label="Loading layout debugger" />}>
+                <LayoutDebugView />
+              </Suspense>
+            )}
+          </>
         )}
       </main>
     </div>
@@ -223,9 +336,12 @@ function AppShell() {
 }
 
 export function App() {
+  const locale = useAppStore((s) => s.locale);
   return (
-    <ToastProvider>
-      <AppShell />
-    </ToastProvider>
+    <GalToastProvider closeLabel={t(locale, "shareDlg.close")}>
+      <ToastProvider>
+        <AppShell />
+      </ToastProvider>
+    </GalToastProvider>
   );
 }

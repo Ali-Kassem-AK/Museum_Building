@@ -151,6 +151,9 @@ export type MuseumRealtimeBounds = z.infer<typeof MuseumBoundsSchema>;
  * Signed short-lived ticket payload minted by `our-museum-api` and verified by `our-museum-realtime`.
  * Never sent in URLs; transmitted only in the initial WebSocket `auth` frame.
  */
+export const MuseumRealtimeGrantTypeSchema = z.enum(["owner", "viewer", "share_link"]);
+export type MuseumRealtimeGrantType = z.infer<typeof MuseumRealtimeGrantTypeSchema>;
+
 export const MuseumRealtimeTicketPayloadSchema = z
   .object({
     kind: z.literal("rt_ticket"),
@@ -159,6 +162,9 @@ export const MuseumRealtimeTicketPayloadSchema = z
     role: MuseumRealtimeRoleSchema,
     /** Optional unique per-visitor identity for scalable >2-player rooms (defaults to `role`). */
     participantId: MuseumParticipantIdSchema.optional(),
+    /** Scoped access grant metadata for targeted revocation when a share link or viewer is removed. */
+    grantType: MuseumRealtimeGrantTypeSchema.optional(),
+    grantId: z.string().min(1).max(128).optional(),
     /** Optional server-authoritative room capacity (defaults to 2; scalable up to 32). */
     maxPlayers: z.number().int().min(2).max(MUSEUM_RT_MAX_PLAYERS_LIMIT).optional(),
     displayName: z.string().min(1).max(MUSEUM_RT_DISPLAY_NAME_MAX),

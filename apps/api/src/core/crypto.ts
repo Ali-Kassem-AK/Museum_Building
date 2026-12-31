@@ -1,18 +1,14 @@
 /**
- * Web-Standard cryptographic utilities for Phase 5 (works identically in Node 22+ and Cloudflare Workers).
+ * Web-Standard cryptographic utilities (works identically in Node 22+ and Cloudflare Workers).
  *
  * Security invariants:
- * - Owner tokens: 256-bit cryptographically random (`om_own_<64 hex>`), stored only as SHA-256 hash.
- * - Guest share tokens: 160-bit cryptographically random (`om_sh_<40 hex>`, >= 128 bits), stored only as SHA-256 hash.
+ * - Share tokens & invitation tokens: 32 random bytes (256 bits entropy), stored only as SHA-256 hash.
  * - Object keys: unpredictable 96-bit random suffix (`obj_<museumId>_<variant>_<24 hex>`).
- * - Passcodes: PBKDF2-SHA256 with random 16-byte salt + constant-time verification.
- * - Signed URLs / upload & download tokens: HMAC-SHA256 with mandatory expiry timestamp.
+ * - Signed upload/download/CSRF tokens: HMAC-SHA256 with constant-time verification.
  */
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
-
-export const PBKDF2_ITERATIONS = 10_000;
 
 export function randomBytes(length: number): Uint8Array {
   const out = new Uint8Array(length);
@@ -60,14 +56,14 @@ export function base64UrlDecode(str: string): Uint8Array | null {
   }
 }
 
-export function generateOwnerToken(): string {
-  // 32 random bytes = 256 bits entropy
-  return `om_own_${bytesToHex(randomBytes(32))}`;
+/** Generates a 32-byte (256-bit) cryptographically random share link token (base64url). */
+export function generateShareToken(): string {
+  return base64UrlEncode(randomBytes(32));
 }
 
-export function generateShareToken(): string {
-  // 20 random bytes = 160 bits entropy (strictly >= 128 bits)
-  return `om_sh_${bytesToHex(randomBytes(20))}`;
+/** Generates a 32-byte (256-bit) cryptographically random invitation token (base64url). */
+export function generateInvitationToken(): string {
+  return base64UrlEncode(randomBytes(32));
 }
 
 export function generateId(prefix: string, byteLen = 12): string {
@@ -103,59 +99,6 @@ export function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function hashPasscode(passcode: string): Promise<string> {
-  const salt = randomBytes(16);
-  const key = await crypto.subtle.importKey(
-    "raw",
-    toArrayBuffer(textEncoder.encode(passcode)),
-    "PBKDF2",
-    false,
-    ["deriveBits"],
-  );
-  const bits = await crypto.subtle.deriveBits(
-    {
-      name: "PBKDF2",
-      hash: "SHA-256",
-      salt: toArrayBuffer(salt),
-      iterations: PBKDF2_ITERATIONS,
-    },
-    key,
-    256,
-  );
-  return `pbkdf2$${PBKDF2_ITERATIONS}$${bytesToHex(salt)}$${bytesToHex(new Uint8Array(bits))}`;
-}
-
-export async function verifyPasscode(passcode: string, storedHash: string): Promise<boolean> {
-  const parts = storedHash.split("$");
-  if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
-  const iterations = Number(parts[1]);
-  const saltHex = parts[2]!;
-  const expectedHex = parts[3]!;
-  if (!Number.isInteger(iterations) || iterations < 1000 || iterations > 500_000) return false;
-  const salt = hexToBytes(saltHex);
-  if (!salt || salt.length < 8) return false;
-
-  const key = await crypto.subtle.importKey(
-    "raw",
-    toArrayBuffer(textEncoder.encode(passcode)),
-    "PBKDF2",
-    false,
-    ["deriveBits"],
-  );
-  const bits = await crypto.subtle.deriveBits(
-    {
-      name: "PBKDF2",
-      hash: "SHA-256",
-      salt: toArrayBuffer(salt),
-      iterations,
-    },
-    key,
-    256,
-  );
-  const actualHex = bytesToHex(new Uint8Array(bits));
-  return constantTimeEqual(actualHex, expectedHex);
-}
-
 async function importHmacKey(secret: string) {
   return crypto.subtle.importKey(
     "raw",
@@ -164,6 +107,28 @@ async function importHmacKey(secret: string) {
     false,
     ["sign", "verify"],
   );
+}
+
+export async function signCsrfToken(secret: string, sessionId: string): Promise<string> {
+  const key = await importHmacKey(secret);
+  const sig = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    toArrayBuffer(textEncoder.encode(`om_csrf_v1:${sessionId}`)),
+  );
+  return base64UrlEncode(new Uint8Array(sig));
+}
+
+export async function verifyCsrfToken(
+  secret: string,
+  sessionId: string,
+  provided: string | null | undefined,
+): Promise<boolean> {
+  if (!provided || typeof provided !== "string" || provided.length < 16 || provided.length > 128) {
+    return false;
+  }
+  const expected = await signCsrfToken(secret, sessionId);
+  return constantTimeEqual(provided.trim(), expected);
 }
 
 export async function signTokenPayload(
@@ -186,7 +151,9 @@ export async function verifyTokenPayload<T extends { exp: number }>(
   secret: string,
   token: string,
   nowMs = Date.now(),
-): Promise<{ ok: true; payload: T } | { ok: false; reason: "malformed" | "invalid_sig" | "expired" }> {
+): Promise<
+  { ok: true; payload: T } | { ok: false; reason: "malformed" | "invalid_sig" | "expired" }
+> {
   const dot = token.indexOf(".");
   if (dot <= 0 || dot !== token.lastIndexOf(".")) {
     return { ok: false, reason: "malformed" };
@@ -216,7 +183,11 @@ export async function verifyTokenPayload<T extends { exp: number }>(
   } catch {
     return { ok: false, reason: "malformed" };
   }
-  if (!parsed || typeof parsed !== "object" || typeof (parsed as { exp?: unknown }).exp !== "number") {
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    typeof (parsed as { exp?: unknown }).exp !== "number"
+  ) {
     return { ok: false, reason: "malformed" };
   }
   if ((parsed as { exp: number }).exp <= nowMs) {

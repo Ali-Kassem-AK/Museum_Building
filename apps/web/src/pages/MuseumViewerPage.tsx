@@ -1,0 +1,220 @@
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { resolveAvatarAppearance, type Museum } from "@our-museum/shared";
+import { ProgressBar, t } from "@our-museum/ui";
+import { useAuthStore } from "../auth/authStore.js";
+import { loadGuestVisitAvatar, saveGuestVisitAvatar } from "../avatar/guestAvatarStorage.js";
+import { getThemePackById } from "../creator/themeCatalog.js";
+import { ensureOriginPreconnect, getApiBaseUrl, getRealtimeEndpoints } from "../lib/endpoints.js";
+import {
+  createRemoteMuseumMediaResolver,
+  deleteOwnerGuestbookEntry,
+  fetchUserGuestbookEntries,
+  getMuseumForUser,
+  requestUserRealtimeTicket,
+  requestUserVoiceTicket,
+  submitUserGuestbookEntry,
+  updateOwnerAllowGuestbook,
+} from "../lib/museumApiClient.js";
+import { useAppStore } from "../store.js";
+import { resolveHostSpawn } from "../walk/generatedLayoutMeshData.js";
+import { NotFoundPage, ServerErrorPage } from "./ErrorPages.js";
+
+const WalkDemo = lazy(() =>
+  import("../walk/WalkDemo.js").then((m) => ({ default: m.WalkDemo })),
+);
+
+function resolveSpawnForRole(
+  museum: Museum,
+  role: "owner" | "viewer",
+): { x: number; z: number; yawRad: number } {
+  if (role === "viewer") {
+    const guest = museum.layout.spawnPoints.find((s) => s.role === "guest");
+    if (guest) {
+      const rad = (guest.rotationY * Math.PI) / 180 - Math.PI;
+      return { x: guest.position[0], z: guest.position[2], yawRad: rad };
+    }
+  }
+  const host = resolveHostSpawn(museum.layout);
+  return { x: host.x, z: host.z, yawRad: host.yawRad };
+}
+
+/**
+ * Authenticated Museum Viewer (`/museums/:id`) for Owners and Invited Viewers.
+ * - Unauthorized or unknown museumId renders the 404 screen (never 403).
+ * - Launches the existing 3D WalkDemo unchanged except for Section 9 top-left back & owner Share controls.
+ */
+export function MuseumViewerPage({ museumId }: { museumId: string }) {
+  const locale = useAppStore((s) => s.locale);
+  const enterAccountMuseum = useAppStore((s) => s.enterAccountMuseum);
+  const walkSession = useAppStore((s) => s.walkSession);
+  const user = useAuthStore((s) => s.user);
+
+  const [status, setStatus] = useState<"loading" | "ready" | "not-found" | "error">("loading");
+  const abortRef = useRef<AbortController | null>(null);
+
+  const loadMuseum = useCallback(async () => {
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+
+    const apiBase = getApiBaseUrl();
+    if (!apiBase) {
+      setStatus("error");
+      return;
+    }
+
+    setStatus("loading");
+    ensureOriginPreconnect(apiBase);
+    ensureOriginPreconnect(getRealtimeEndpoints()?.healthUrl);
+
+    const res = await getMuseumForUser(apiBase, museumId, ac.signal);
+    if (ac.signal.aborted) return;
+
+    if (!res.ok) {
+      if (res.code === "NOT_FOUND") {
+        setStatus("not-found");
+      } else if (res.code !== "UNAUTHORIZED") {
+        setStatus("error");
+      }
+      return;
+    }
+
+    const { museum, role, mediaUrls } = res;
+    const theme = getThemePackById(museum.theme.themeId);
+    const spawn = resolveSpawnForRole(museum, role);
+
+    const voiceMediaByNoteId: Record<string, string> = {};
+    for (const note of museum.audioNotes ?? []) {
+      voiceMediaByNoteId[note.id] = note.mediaId;
+    }
+
+    const mediaResolver = createRemoteMuseumMediaResolver({
+      initialMediaUrls: mediaUrls,
+      voiceMediaByNoteId,
+      refreshMediaUrls: async () => {
+        const refreshed = await getMuseumForUser(apiBase, museumId);
+        return refreshed.ok ? refreshed.mediaUrls : null;
+      },
+    });
+
+    const defaultBase = role === "owner" ? "male" : "female";
+    const resolvedAvatar = loadGuestVisitAvatar(
+      `${museum.id}:${role}`,
+      resolveAvatarAppearance(
+        role === "owner"
+          ? (museum.characters?.host ?? { base: "male" })
+          : (museum.characters?.guest ?? { base: "female" }),
+        defaultBase,
+      ),
+    );
+    const displayName =
+      user?.name?.trim().slice(0, 24) ||
+      resolvedAvatar.displayName ||
+      (role === "owner" ? t(locale, "guest.characterHim") : t(locale, "guest.characterHer"));
+
+    const titleText =
+      res.title ||
+      (locale === "ar"
+        ? museum.meta.title.ar ?? museum.meta.title.en
+        : museum.meta.title.en ?? museum.meta.title.ar) ||
+      t(locale, "app.name");
+
+    const rtEndpoints = getRealtimeEndpoints();
+    const multiplayer = rtEndpoints
+      ? {
+          museumId: museum.id,
+          realtimeWsBaseUrl: rtEndpoints.wsUrl.replace(/\/ws$/, ""),
+          selfRole: role === "owner" ? ("host" as const) : ("guest" as const),
+          displayName,
+          characterBase: resolvedAvatar.base,
+          avatar: resolvedAvatar,
+          fetchTicket: (prefs?: { characterBase?: "female" | "male"; displayName?: string }) =>
+            requestUserRealtimeTicket(apiBase, museum.id, prefs),
+          fetchVoiceTicket: (name?: string) =>
+            requestUserVoiceTicket(apiBase, museum.id, name),
+        }
+      : undefined;
+
+    const guestbookActions =
+      role === "owner"
+        ? {
+            viewerRole: "host" as const,
+            submitEntry: (slotId: string, text: string, color?: string) =>
+              submitUserGuestbookEntry(apiBase, museum.id, slotId, text, color),
+            deleteEntry: (entryId: string) =>
+              deleteOwnerGuestbookEntry(apiBase, museum.id, entryId),
+            refreshEntries: () => fetchUserGuestbookEntries(apiBase, museum.id),
+            toggleAllowGuestbook: (allow: boolean) =>
+              updateOwnerAllowGuestbook(apiBase, museum.id, allow),
+          }
+        : {
+            viewerRole: "guest" as const,
+            submitEntry: (slotId: string, text: string, color?: string) =>
+              submitUserGuestbookEntry(apiBase, museum.id, slotId, text, color),
+            refreshEntries: () => fetchUserGuestbookEntries(apiBase, museum.id),
+          };
+
+    enterAccountMuseum(museum.layout, spawn, {
+      museumId: museum.id,
+      role,
+      artworks: museum.artworks,
+      themeId: museum.theme.themeId,
+      themeFrames: theme.frames,
+      spotlightColor: theme.lighting.artworkSpot.color,
+      mediaResolver,
+      initialCharacter: resolvedAvatar.base,
+      initialAvatar: resolvedAvatar,
+      onSaveLocalAvatar: (next) => {
+        saveGuestVisitAvatar(`${museum.id}:${role}`, next);
+      },
+      museumTitle: titleText,
+      wallTexts: museum.wallTexts,
+      guestbookEntries: museum.guestbookEntries ?? [],
+      allowGuestbook: museum.settings?.allowGuestbook === true,
+      guestbookActions,
+      ...(multiplayer ? { multiplayer } : {}),
+    });
+    setStatus("ready");
+  }, [enterAccountMuseum, locale, museumId, user?.name]);
+
+  useEffect(() => {
+    void loadMuseum();
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [loadMuseum]);
+
+  if (status === "not-found") {
+    return <NotFoundPage />;
+  }
+
+  if (status === "error") {
+    return <ServerErrorPage onRetry={() => void loadMuseum()} />;
+  }
+
+  if (status === "loading" || !walkSession || walkSession.museumId !== museumId) {
+    return (
+      <div className="om-route-fallback">
+        <p className="om-small">{t(locale, "status.waking")}</p>
+        <div className="om-route-fallback-bar">
+          <ProgressBar label={t(locale, "status.waking")} />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <Suspense
+      fallback={
+        <div className="om-route-fallback">
+          <p className="om-small">{t(locale, "status.waking")}</p>
+          <div className="om-route-fallback-bar">
+            <ProgressBar label={t(locale, "status.waking")} />
+          </div>
+        </div>
+      }
+    >
+      <WalkDemo />
+    </Suspense>
+  );
+}

@@ -67,7 +67,7 @@ export interface MultiplayerSessionConfig {
         livekitUrl: string;
         token: string;
         roomName: string;
-        identity: MuseumRealtimeRole;
+        identity: string;
         expiresAt: string;
       }
     | { ok: false; code: string; status: number }

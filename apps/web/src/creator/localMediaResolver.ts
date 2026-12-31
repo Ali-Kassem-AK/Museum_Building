@@ -210,3 +210,53 @@ export function createLocalDraftMediaResolver(
     },
   };
 }
+
+/**
+ * Combines a local IndexedDB media resolver with a remote signed-URL fallback so editing an
+ * existing cloud museum works seamlessly even when older artworks are not cached locally.
+ */
+export function createHybridMediaResolver(
+  local: ArtworkMediaResolver,
+  remote: ArtworkMediaResolver | null,
+): ArtworkMediaResolver {
+  if (!remote) return local;
+  return {
+    hasVariant(artwork, variant) {
+      return Boolean(local.hasVariant?.(artwork, variant) || remote.hasVariant?.(artwork, variant));
+    },
+    async fetchImageBlob(artwork, variant, signal) {
+      const hit = await local.fetchImageBlob?.(artwork, variant, signal);
+      if (hit) return hit;
+      return (await remote.fetchImageBlob?.(artwork, variant, signal)) ?? null;
+    },
+    async loadImageCanvas(artwork, tier, signal) {
+      const hit = await local.loadImageCanvas(artwork, tier, signal);
+      if (hit) return hit;
+      return remote.loadImageCanvas(artwork, tier, signal);
+    },
+    async loadPreviewUrl(artwork, signal) {
+      const hit = await local.loadPreviewUrl(artwork, signal);
+      if (hit) return hit;
+      return remote.loadPreviewUrl(artwork, signal);
+    },
+    async loadMasterUrl(artwork, signal) {
+      const hit = await local.loadMasterUrl?.(artwork, signal);
+      if (hit) return hit;
+      return (await remote.loadMasterUrl?.(artwork, signal)) ?? null;
+    },
+    async loadVideoUrl(artwork, signal) {
+      const hit = await local.loadVideoUrl(artwork, signal);
+      if (hit) return hit;
+      return remote.loadVideoUrl(artwork, signal);
+    },
+    async loadVoiceNoteUrl(artwork) {
+      const hit = await local.loadVoiceNoteUrl?.(artwork);
+      if (hit) return hit;
+      return (await remote.loadVoiceNoteUrl?.(artwork)) ?? null;
+    },
+    clearVolatileCache() {
+      local.clearVolatileCache?.();
+      remote.clearVolatileCache?.();
+    },
+  };
+}

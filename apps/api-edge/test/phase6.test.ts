@@ -5,6 +5,7 @@ import { verifyMuseumRealtimeTicket } from "@our-museum/shared";
 import { LiveKitCloudService, mintLiveKitParticipantJwt } from "../../api/src/core/livekit.js";
 import { MemoryMuseumRepository, MemoryPrivateObjectStore } from "../../api/src/core/ports.js";
 import { MuseumApiService, type RealtimeRoomAdminPort } from "../../api/src/core/service.js";
+import { makeSessionContext } from "./testHelpers.js";
 
 function loadEmptyFixture(): Record<string, unknown> {
   const raw = JSON.parse(
@@ -19,17 +20,24 @@ function decodeJwtPayload(jwt: string): Record<string, unknown> {
   return JSON.parse(Buffer.from(padded, "base64").toString("utf8")) as Record<string, unknown>;
 }
 
-describe("Phase 6 — Backend Realtime Tickets, LiveKit Voice Tokens & Revocation Integration", () => {
-  it("mints verified owner & guest realtime tickets, enforces passcode/revocation/deletion, and triggers room & voice eviction", async () => {
+describe("Phase 6 — Backend Realtime Tickets, LiveKit Voice Tokens & Scoped Revocation Integration", () => {
+  it("mints verified owner, viewer & share-link realtime/voice tickets, isolates unauthorized users (404), and triggers scoped eviction", async () => {
     const repo = new MemoryMuseumRepository();
     const objects = new MemoryPrivateObjectStore();
     const rtSecret = "phase6-rt-secret-0123456789abcdef";
     const nowMs = 1_765_000_000_000;
 
+    const owner = makeSessionContext("usr_owner_p6", { name: "Ahmed", createdAtMs: nowMs });
+    const outsider = makeSessionContext("usr_outsider_p6", { name: "Mallory", createdAtMs: nowMs });
+
     const adminCalls: string[] = [];
     const realtimeAdmin: RealtimeRoomAdminPort = {
       async evictGuest(museumId) {
         adminCalls.push(`rt:evict:${museumId}`);
+        return true;
+      },
+      async evictGrant(museumId, grantType, grantId) {
+        adminCalls.push(`rt:evict_grant:${museumId}:${grantType}:${grantId}`);
         return true;
       },
       async closeRoom(museumId) {
@@ -68,14 +76,14 @@ describe("Phase 6 — Backend Realtime Tickets, LiveKit Voice Tokens & Revocatio
       nowFn: () => nowMs,
     });
 
-    const created = await svc.createMuseum(loadEmptyFixture(), "127.0.0.1");
+    const created = await svc.createMuseum(loadEmptyFixture(), owner, "127.0.0.1");
     expect(created.status).toBe(201);
-    const { museumId, ownerToken } = created.body as { museumId: string; ownerToken: string };
+    const { museumId } = created.body as { museumId: string };
 
     // 1. Owner ticket mints cleanly with role="host" and verifies with shared secret
-    const ownerRt = await svc.issueOwnerRealtimeTicket(
+    const ownerRt = await svc.issueUserRealtimeTicket(
       museumId,
-      `Bearer ${ownerToken}`,
+      owner,
       { characterBase: "male", displayName: "Ahmed" },
       "127.0.0.1",
     );
@@ -86,29 +94,27 @@ describe("Phase 6 — Backend Realtime Tickets, LiveKit Voice Tokens & Revocatio
     if (verifiedOwner.ok) {
       expect(verifiedOwner.payload.role).toBe("host");
       expect(verifiedOwner.payload.museumId).toBe(museumId);
+      expect(verifiedOwner.payload.grantType).toBe("owner");
       expect(verifiedOwner.payload.displayName).toBe("Ahmed");
     }
 
-    // Wrong owner token rejected
-    expect(
-      (await svc.issueOwnerRealtimeTicket(museumId, "Bearer om_own_wrong0000000000", {}, "127.0.0.1")).status,
-    ).toBe(403);
+    // Unauthorized user gets 404 (never 403)
+    expect((await svc.issueUserRealtimeTicket(museumId, outsider, {}, "127.0.0.1")).status).toBe(404);
+    expect((await svc.issueUserVoiceTicket(museumId, outsider, {}, "127.0.0.1")).status).toBe(404);
 
-    // 2. Passcode-protected share requires valid passcode for guest realtime & voice tickets
-    const shareRes = await svc.upsertShareLink(
+    // 2. Share link grants view-only guest realtime & voice tickets scoped to linkId
+    const shareRes = await svc.createShareLink(
       museumId,
-      `Bearer ${ownerToken}`,
-      { passcode: "secret-heart", expiresInHours: 2 },
+      owner,
+      { expiresIn: "7d" },
       "127.0.0.1",
+      "https://our-museum-api.workers.dev",
     );
     expect(shareRes.status).toBe(201);
-    const { shareToken } = shareRes.body as { shareToken: string };
+    const { shareToken, link } = shareRes.body as { shareToken: string; link: { id: string } };
 
-    expect((await svc.issueGuestRealtimeTicket({ shareToken }, "127.0.0.1")).status).toBe(401);
-    expect((await svc.issueGuestRealtimeTicket({ shareToken, passcode: "wrong" }, "127.0.0.1")).status).toBe(401);
-
-    const guestRt = await svc.issueGuestRealtimeTicket(
-      { shareToken, passcode: "secret-heart", characterBase: "female", displayName: "Sara" },
+    const guestRt = await svc.issueShareRealtimeTicket(
+      { shareToken, characterBase: "female", displayName: "Sara" },
       "127.0.0.1",
     );
     expect(guestRt.status).toBe(200);
@@ -120,13 +126,14 @@ describe("Phase 6 — Backend Realtime Tickets, LiveKit Voice Tokens & Revocatio
     expect(verifiedGuest.ok).toBe(true);
     if (verifiedGuest.ok) {
       expect(verifiedGuest.payload.role).toBe("guest");
-      expect(verifiedGuest.payload.museumId).toBe(museumId);
+      expect(verifiedGuest.payload.grantType).toBe("share_link");
+      expect(verifiedGuest.payload.grantId).toBe(link.id);
     }
 
     // 3. LiveKit voice ticket enforces CreateRoom(max_participants: 2) and minimal audio-only JWT claims
-    const voiceRes = await svc.issueOwnerVoiceTicket(
+    const voiceRes = await svc.issueUserVoiceTicket(
       museumId,
-      `Bearer ${ownerToken}`,
+      owner,
       { displayName: "Ahmed" },
       "127.0.0.1",
     );
@@ -137,7 +144,7 @@ describe("Phase 6 — Backend Realtime Tickets, LiveKit Voice Tokens & Revocatio
     expect(lkRequests[0]?.body).toMatchObject({ name: `museum_${museumId}`, max_participants: 2 });
 
     const jwtPayload = decodeJwtPayload(voiceBody.token);
-    expect(jwtPayload.sub).toBe("host");
+    expect(jwtPayload.sub).toBe(`usr_${owner.userId}`);
     expect(jwtPayload.iss).toBe("APIkeyTest123");
     expect(jwtPayload.video).toMatchObject({
       room: `museum_${museumId}`,
@@ -151,37 +158,34 @@ describe("Phase 6 — Backend Realtime Tickets, LiveKit Voice Tokens & Revocatio
 
     // LiveKit free-plan quota exhaustion returns honest 429 VOICE_QUOTA_EXCEEDED
     lkStatus = 429;
-    const quotaVoice = await svc.issueGuestVoiceTicket(
-      { shareToken, passcode: "secret-heart" },
-      "127.0.0.1",
-    );
+    const quotaVoice = await svc.issueShareVoiceTicket({ shareToken }, "127.0.0.1");
     expect(quotaVoice.status).toBe(429);
     expect((quotaVoice.body as { code: string }).code).toBe("VOICE_QUOTA_EXCEEDED");
     lkStatus = 200;
 
-    // 4. Stop Sharing triggers BOTH realtime guest eviction AND LiveKit RemoveParticipant, and blocks future guest tickets
-    const rev = await svc.revokeShareLink(museumId, `Bearer ${ownerToken}`);
+    // 4. Revoking link triggers BOTH targeted realtime evictGrant AND LiveKit RemoveParticipant, and returns 404 thereafter
+    const rev = await svc.revokeShareLinkById(museumId, link.id, owner);
     expect(rev.status).toBe(200);
-    expect(adminCalls).toContain(`rt:evict:${museumId}`);
+    expect(adminCalls).toContain(`rt:evict_grant:${museumId}:share_link:${link.id}`);
     expect(
       lkRequests.some(
         (r) =>
           r.url.includes("/RemoveParticipant") &&
           r.body.room === `museum_${museumId}` &&
-          r.body.identity === "guest",
+          r.body.identity === `lnk_${link.id}`,
       ),
     ).toBe(true);
-    expect((await svc.issueGuestRealtimeTicket({ shareToken, passcode: "secret-heart" }, "127.0.0.1")).status).toBe(410);
-    expect((await svc.issueGuestVoiceTicket({ shareToken, passcode: "secret-heart" }, "127.0.0.1")).status).toBe(410);
+    expect((await svc.issueShareRealtimeTicket({ shareToken }, "127.0.0.1")).status).toBe(404);
+    expect((await svc.issueShareVoiceTicket({ shareToken }, "127.0.0.1")).status).toBe(404);
 
     // 5. Delete Everything triggers BOTH realtime closeRoom AND LiveKit DeleteRoom
-    const del = await svc.deleteMuseum(museumId, `Bearer ${ownerToken}`);
+    const del = await svc.deleteMuseum(museumId, owner);
     expect(del.status).toBe(200);
     expect(adminCalls).toContain(`rt:close:${museumId}`);
     expect(
       lkRequests.some((r) => r.url.includes("/DeleteRoom") && r.body.room === `museum_${museumId}`),
     ).toBe(true);
-    expect((await svc.issueOwnerRealtimeTicket(museumId, `Bearer ${ownerToken}`, {}, "127.0.0.1")).status).toBe(404);
+    expect((await svc.issueUserRealtimeTicket(museumId, owner, {}, "127.0.0.1")).status).toBe(404);
 
     // 6. Unconfigured LiveKit returns honest 503 VOICE_NOT_CONFIGURED (never crashes)
     const noLkSvc = new MuseumApiService({
@@ -191,9 +195,9 @@ describe("Phase 6 — Backend Realtime Tickets, LiveKit Voice Tokens & Revocatio
       livekit: new LiveKitCloudService(null),
       nowFn: () => nowMs,
     });
-    const c2 = await noLkSvc.createMuseum(loadEmptyFixture(), "127.0.0.1");
-    const m2 = c2.body as { museumId: string; ownerToken: string };
-    const noVoice = await noLkSvc.issueOwnerVoiceTicket(m2.museumId, `Bearer ${m2.ownerToken}`, {}, "127.0.0.1");
+    const c2 = await noLkSvc.createMuseum(loadEmptyFixture(), owner, "127.0.0.1");
+    const m2 = c2.body as { museumId: string };
+    const noVoice = await noLkSvc.issueUserVoiceTicket(m2.museumId, owner, {}, "127.0.0.1");
     expect(noVoice.status).toBe(503);
     expect((noVoice.body as { code: string }).code).toBe("VOICE_NOT_CONFIGURED");
 

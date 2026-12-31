@@ -11,7 +11,7 @@ import {
   t,
   type MessageKey,
 } from "@our-museum/ui";
-import { parseVisitTokenFromHash } from "../lib/viewport.js";
+import { extractFragmentToken } from "../router.js";
 import { useAppStore } from "../store.js";
 import "./landing.css";
 
@@ -19,7 +19,6 @@ interface SavedDraftSummary {
   title: string;
   currentStep: string;
   updatedAt: string;
-  hasRemotePublish: boolean;
 }
 
 const STEP_INDEX_MAP: Record<string, { num: number; key: MessageKey }> = {
@@ -32,22 +31,26 @@ const STEP_INDEX_MAP: Record<string, { num: number; key: MessageKey }> = {
   preview: { num: 7, key: "creator.step.preview" },
 };
 
-function extractInviteToken(raw: string): string | null {
+function extractEnteredLinkTarget(raw: string): { kind: "invite" | "visit"; token: string } | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
+  const isInvite = /\/invite(?:#|\/|$)/i.test(trimmed);
   const hashIdx = trimmed.indexOf("#");
   if (hashIdx >= 0) {
-    const parsed = parseVisitTokenFromHash(trimmed.slice(hashIdx));
-    if (parsed) return parsed;
+    const token = extractFragmentToken(trimmed.slice(hashIdx));
+    if (token) return { kind: isInvite ? "invite" : "visit", token };
+  }
+  const invitePathMatch = /\/invite\/([A-Za-z0-9_-]{16,160})/i.exec(trimmed);
+  if (invitePathMatch?.[1]) {
+    return { kind: "invite", token: invitePathMatch[1] };
   }
   const visitIdx = trimmed.indexOf("visit/");
   if (visitIdx >= 0) {
-    const parsed = parseVisitTokenFromHash(`#${trimmed.slice(visitIdx)}`);
-    if (parsed) return parsed;
+    const token = extractFragmentToken(`#${trimmed.slice(visitIdx)}`);
+    if (token) return { kind: "visit", token };
   }
-  // Allow pasting bare share token (>= 16 URL-safe chars)
-  if (/^[A-Za-z0-9_-]{16,128}$/.test(trimmed)) {
-    return trimmed;
+  if (/^[A-Za-z0-9_-]{16,160}$/.test(trimmed)) {
+    return { kind: "visit", token: trimmed };
   }
   return null;
 }
@@ -64,10 +67,10 @@ function FadeInShot({
   localized?: boolean;
 }) {
   const base = localized ? `${stem}-${locale === "ar" ? "ar" : "en"}` : stem;
-  const src = `./landing/${base}-1600.webp`;
-  const webpSrcSet = `./landing/${base}-800.webp 800w, ./landing/${base}-1600.webp 1600w`;
+  const src = `/landing/${base}-1600.webp`;
+  const webpSrcSet = `/landing/${base}-800.webp 800w, /landing/${base}-1600.webp 1600w`;
   const avifSrcSet = localized
-    ? `./landing/${base}-800.avif 800w, ./landing/${base}-1600.avif 1600w`
+    ? `/landing/${base}-800.avif 800w, /landing/${base}-1600.avif 1600w`
     : null;
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -107,11 +110,12 @@ function FadeInShot({
   );
 }
 
+/**
+ * Signed-out Landing page (Ruling #4: existing landing page WITHOUT its footer).
+ */
 export function LandingView() {
   const locale = useAppStore((s) => s.locale);
-  const toggleLocale = useAppStore((s) => s.toggleLocale);
-  const setView = useAppStore((s) => s.setView);
-  const syncViewFromHash = useAppStore((s) => s.syncViewFromHash);
+  const navigate = useAppStore((s) => s.navigate);
 
   const [draftSummary, setDraftSummary] = useState<SavedDraftSummary | null>(null);
   const [startOverOpen, setStartOverOpen] = useState(false);
@@ -119,9 +123,7 @@ export function LandingView() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteInput, setInviteInput] = useState("");
   const [inviteError, setInviteError] = useState<string | undefined>(undefined);
-  const [contactOpen, setContactOpen] = useState(false);
 
-  // Check IndexedDB draft asynchronously after mount so Landing never blocks or pulls creator chunks eagerly
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -142,15 +144,10 @@ export function LandingView() {
           (Array.isArray(rawDraft.artworks) && rawDraft.artworks.length > 0) ||
           (rawDraft.currentStep && rawDraft.currentStep !== "purpose");
         if (!hasProgress) return;
-        const remote = await storage.loadDraft<{ museumId?: string; ownerToken?: string }>(
-          "creator-remote-publish-v1",
-        );
-        if (!active) return;
         setDraftSummary({
           title: rawDraft.title?.trim() || "",
           currentStep: rawDraft.currentStep || "purpose",
           updatedAt: rawDraft.updatedAt || new Date().toISOString(),
-          hasRemotePublish: Boolean(remote?.museumId && remote?.ownerToken),
         });
       } catch {
         // Ignore storage read failures on Landing
@@ -169,23 +166,25 @@ export function LandingView() {
       await storage.clearAll();
       setDraftSummary(null);
       setStartOverOpen(false);
-      setView("create");
+      navigate("/create");
     } finally {
       setClearingDraft(false);
     }
   };
 
   const submitInvite = () => {
-    const token = extractInviteToken(inviteInput);
-    if (!token) {
+    const parsed = extractEnteredLinkTarget(inviteInput);
+    if (!parsed) {
       setInviteError(t(locale, "landing.inviteDialogError"));
       return;
     }
     setInviteError(undefined);
     setInviteOpen(false);
-    const nextHash = `#visit/${encodeURIComponent(token)}`;
-    window.location.hash = nextHash;
-    syncViewFromHash(nextHash);
+    const dest =
+      parsed.kind === "invite"
+        ? `/invite#${encodeURIComponent(parsed.token)}`
+        : `/visit#${encodeURIComponent(parsed.token)}`;
+    navigate(dest);
   };
 
   const handleInviteSubmit = (e: FormEvent) => {
@@ -199,7 +198,7 @@ export function LandingView() {
 
   return (
     <div className="om-landing">
-      {/* Hero (12-col asymmetric desktop, single-col phone) */}
+      {/* Hero */}
       <section className="om-hero" aria-labelledby="landing-hero-h1">
         <div className="om-hero-copy">
           <Placard label={t(locale, "landing.placard")} />
@@ -239,7 +238,7 @@ export function LandingView() {
                   variant="primary"
                   size="lg"
                   data-testid="home-create-card"
-                  onClick={() => setView("create")}
+                  onClick={() => navigate("/create")}
                 >
                   {t(locale, "landing.draftContinue")}
                 </Button>
@@ -260,7 +259,7 @@ export function LandingView() {
                 size="lg"
                 className="om-hero-cta"
                 data-testid="home-create-card"
-                onClick={() => setView("create")}
+                onClick={() => navigate("/create")}
               >
                 {t(locale, "landing.ctaCreate")}
               </Button>
@@ -285,35 +284,35 @@ export function LandingView() {
               <source
                 media="(max-width: 640px)"
                 type="image/avif"
-                srcSet="./hero/hero-phone-540.avif 540w, ./hero/hero-phone-720.avif 720w"
+                srcSet="/hero/hero-phone-540.avif 540w, /hero/hero-phone-720.avif 720w"
                 sizes="(max-width: 640px) calc(100vw - 64px), 720px"
               />
               <source
                 media="(max-width: 640px)"
                 type="image/webp"
-                srcSet="./hero/hero-phone-540.webp 540w, ./hero/hero-phone-720.webp 720w"
+                srcSet="/hero/hero-phone-540.webp 540w, /hero/hero-phone-720.webp 720w"
                 sizes="(max-width: 640px) calc(100vw - 64px), 720px"
               />
               <source
                 media="(max-width: 1023px)"
                 type="image/avif"
-                srcSet="./hero/hero-tablet-1200.avif 1200w"
+                srcSet="/hero/hero-tablet-1200.avif 1200w"
                 sizes="(max-width: 1023px) calc(100vw - 88px), 1200px"
               />
               <source
                 media="(max-width: 1023px)"
                 type="image/webp"
-                srcSet="./hero/hero-tablet-1200.webp 1200w"
+                srcSet="/hero/hero-tablet-1200.webp 1200w"
                 sizes="(max-width: 1023px) calc(100vw - 88px), 1200px"
               />
               <source
                 type="image/avif"
-                srcSet="./hero/hero-desktop-1200.avif 1200w, ./hero/hero-desktop-1600.avif 1600w"
+                srcSet="/hero/hero-desktop-1200.avif 1200w, /hero/hero-desktop-1600.avif 1600w"
                 sizes="(min-width: 1024px) 50vw, 100vw"
               />
               <img
-                src="./hero/hero-desktop-1600.webp"
-                srcSet="./hero/hero-desktop-1200.webp 1200w, ./hero/hero-desktop-1600.webp 1600w"
+                src="/hero/hero-desktop-1600.webp"
+                srcSet="/hero/hero-desktop-1200.webp 1200w, /hero/hero-desktop-1600.webp 1600w"
                 sizes="(min-width: 1024px) 50vw, 100vw"
                 width={1600}
                 height={1000}
@@ -331,7 +330,7 @@ export function LandingView() {
         </figure>
       </section>
 
-      {/* How it works — 3 alternating real product screenshot rows */}
+      {/* How it works */}
       <section className="om-section" aria-labelledby="landing-how-h2">
         <h2 id="landing-how-h2" className="om-h2">
           {t(locale, "landing.howTitle")}
@@ -397,7 +396,7 @@ export function LandingView() {
         </div>
       </section>
 
-      {/* Privacy strip */}
+      {/* Privacy strip (No footer per Section 7 & Ruling #4) */}
       <section id="privacy-section" className="om-section" aria-labelledby="landing-privacy-h2">
         <div className="om-privacy-grid">
           <h2 id="landing-privacy-h2" className="om-h2 om-privacy-heading">
@@ -408,29 +407,6 @@ export function LandingView() {
           </p>
         </div>
       </section>
-
-      {/* Quiet Landing Footer */}
-      <footer className="om-footer">
-        <nav className="om-footer-nav" aria-label="Footer">
-          <a href="#privacy-section" className="om-footer-link">
-            {t(locale, "landing.footerPrivacy")}
-          </a>
-          <button
-            type="button"
-            className="om-footer-link"
-            onClick={() => setContactOpen(true)}
-          >
-            {t(locale, "landing.footerContact")}
-          </button>
-          <button
-            type="button"
-            className="om-footer-link"
-            onClick={toggleLocale}
-          >
-            {t(locale, "landing.footerLanguage")}
-          </button>
-        </nav>
-      </footer>
 
       {/* Invitation Link Dialog */}
       <Dialog
@@ -466,35 +442,15 @@ export function LandingView() {
       <Dialog
         open={startOverOpen}
         onClose={() => setStartOverOpen(false)}
-        title={
-          draftSummary?.hasRemotePublish
-            ? t(locale, "creator.startFreshRemoteTitle")
-            : t(locale, "landing.draftStartOver")
-        }
-        confirmLabel={
-          draftSummary?.hasRemotePublish
-            ? t(locale, "creator.startFreshRemoteConfirm")
-            : t(locale, "landing.draftStartOver")
-        }
+        title={t(locale, "landing.draftStartOver")}
+        confirmLabel={t(locale, "landing.draftStartOver")}
         cancelLabel={t(locale, "creator.startFreshRemoteCancel")}
         onConfirm={() => void handleStartOver()}
         confirmLoading={clearingDraft}
         destructive
         testId="landing-start-over-dialog"
       >
-        {draftSummary?.hasRemotePublish
-          ? t(locale, "creator.startFreshRemoteBody")
-          : t(locale, "creator.resumeSubtitle")}
-      </Dialog>
-
-      {/* Contact Dialog */}
-      <Dialog
-        open={contactOpen}
-        onClose={() => setContactOpen(false)}
-        title={t(locale, "landing.contactTitle")}
-        cancelLabel={t(locale, "artwork.close")}
-      >
-        {t(locale, "landing.contactBody")}
+        {t(locale, "creator.resumeSubtitle")}
       </Dialog>
     </div>
   );

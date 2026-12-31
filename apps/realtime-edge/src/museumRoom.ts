@@ -36,6 +36,7 @@ import {
   type MuseumCharacterBase,
   type MuseumEmoteId,
   type MuseumRealtimeBounds,
+  type MuseumRealtimeGrantType,
   type MuseumRealtimeRole,
   type MuseumRtErrorCode,
   type MuseumRtFollowState,
@@ -97,6 +98,8 @@ export interface AuthenticatedPlayerAttachment {
   museumId: string;
   participantId: string;
   role: MuseumRealtimeRole;
+  grantType?: MuseumRealtimeGrantType;
+  grantId?: string;
   protocolVersion: 1 | 2;
   displayName: string;
   characterBase: MuseumCharacterBase;
@@ -454,6 +457,12 @@ export class MuseumMultiplayerController {
     } catch {
       // Column already exists
     }
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS rt_revoked_grants (
+        grant_key TEXT PRIMARY KEY,
+        revoked_at_ms INTEGER NOT NULL
+      )
+    `);
     this.tablesReady = true;
   }
 
@@ -1687,6 +1696,25 @@ export class MuseumMultiplayerController {
       return;
     }
 
+    if (payload.grantType && payload.grantId) {
+      const grantKey = `${payload.grantType}:${payload.grantId}`;
+      const revokedRow = this.sql
+        .exec<{ revoked_at_ms: number }>(
+          "SELECT revoked_at_ms FROM rt_revoked_grants WHERE grant_key = ?",
+          grantKey,
+        )
+        .toArray()[0];
+      if (revokedRow && payload.iat <= revokedRow.revoked_at_ms) {
+        sendError(ws, "share_revoked", "Access was revoked.");
+        try {
+          ws.close(4003, "share_revoked");
+        } catch {
+          // Ignore
+        }
+        return;
+      }
+    }
+
     // Single-use ticket replay check (prunes expired jtis first)
     this.sql.exec("DELETE FROM rt_used_tickets WHERE exp_ms <= ?", now);
     const existingTicket = this.sql
@@ -1865,6 +1893,8 @@ export class MuseumMultiplayerController {
       museumId: pending.museumId,
       participantId,
       role: payload.role,
+      ...(payload.grantType ? { grantType: payload.grantType } : {}),
+      ...(payload.grantId ? { grantId: payload.grantId } : {}),
       protocolVersion: msg.protocolVersion === 2 ? 2 : 1,
       displayName,
       characterBase,
@@ -2155,6 +2185,49 @@ export class MuseumMultiplayerController {
       this.handleClose(guestWs, 4003, "share_revoked");
     }
     return { evicted: guestSockets.length > 0, evictedCount: guestSockets.length };
+  }
+
+  /**
+   * Targeted internal admin eviction when a specific share link is revoked or a specific viewer is removed.
+   * Immediately disconnects ONLY matching sockets and rejects any already-minted tickets for that grant.
+   */
+  public revokeGrant(
+    museumId: string,
+    grantType: MuseumRealtimeGrantType,
+    grantId: string,
+  ): { evicted: boolean; evictedCount: number } {
+    const now = this.nowFn();
+    this.ensureTables();
+    this.getHydratedMeta(museumId);
+    const grantKey = `${grantType}:${grantId}`;
+    this.sql.exec(
+      `INSERT OR REPLACE INTO rt_revoked_grants (grant_key, revoked_at_ms) VALUES (?, ?)`,
+      grantKey,
+      now + 1,
+    );
+
+    const activeMap = this.getActiveMap(true);
+    const matchingSockets: Array<{ ws: WebSocket; participantId: string }> = [];
+    for (const [ws, att] of activeMap.entries()) {
+      if (att.grantType === grantType && att.grantId === grantId) {
+        matchingSockets.push({ ws, participantId: att.participantId });
+      }
+    }
+
+    for (const { ws, participantId } of matchingSockets) {
+      this.sql.exec(
+        "DELETE FROM rt_disconnected_participants WHERE participant_id = ?",
+        participantId,
+      );
+      sendError(ws, "share_revoked", "Access was revoked.");
+      try {
+        ws.close(4003, "share_revoked");
+      } catch {
+        // Ignore
+      }
+      this.handleClose(ws, 4003, "share_revoked");
+    }
+    return { evicted: matchingSockets.length > 0, evictedCount: matchingSockets.length };
   }
 
   /**

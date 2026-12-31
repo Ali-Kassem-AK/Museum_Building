@@ -13,6 +13,7 @@ import {
   MicOff,
   Music,
   PhoneOff,
+  Share2,
   Smile,
 } from "lucide-react";
 import { FeedbackPreferencesSection } from "../components/FeedbackPreferencesSection.js";
@@ -72,6 +73,8 @@ export interface HudMenuSheetProps {
   onSetPtt?: (active: boolean) => void;
   onDisconnectVoice?: () => void;
   onToggleVoiceMute?: () => void;
+  onOpenShare?: () => void;
+  shareCompactFallbackOnly?: boolean;
 }
 
 const REACTION_ITEMS = [
@@ -125,6 +128,8 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
     onSetPtt,
     onDisconnectVoice,
     onToggleVoiceMute,
+    onOpenShare,
+    shareCompactFallbackOnly = false,
   } = props;
 
   const partner = mpState?.partner ?? null;
@@ -140,6 +145,32 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
       testId="hud-menu-sheet"
     >
       <div className="om-hud-menu-sections">
+        {/* Owner Share item (first item when compact 320px viewport moves Share into Menu per Ruling #3) */}
+        {onOpenShare && (
+          <section
+            className={
+              shareCompactFallbackOnly
+                ? "om-hud-menu-section gal-viewer-share-menu-item gal-viewer-share-menu-item--compact-fallback"
+                : "om-hud-menu-section"
+            }
+          >
+            <div className="om-hud-menu-row">
+              <Button
+                variant="secondary"
+                size="md"
+                data-testid="hud-menu-share-btn"
+                leadingIcon={<Share2 size={16} strokeWidth={1.5} aria-hidden="true" />}
+                onClick={() => {
+                  onClose();
+                  onOpenShare();
+                }}
+              >
+                {t(locale, "viewer.share")}
+              </Button>
+            </div>
+          </section>
+        )}
+
         {/* Language */}
         <section className="om-hud-menu-section">
           <p className="om-caption om-hud-menu-label">{t(locale, "walk.menuSectionLanguage")}</p>

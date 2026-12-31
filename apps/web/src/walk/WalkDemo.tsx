@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ArrowLeft, Compass, Eye, Hand, Image as ImageIcon, Menu, MessageSquare, Mic, MicOff, Volume2 } from "lucide-react";
+import { ArrowLeft, Compass, Eye, Hand, Image as ImageIcon, Menu, MessageSquare, Mic, MicOff, Share2, Volume2 } from "lucide-react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import {
@@ -141,6 +141,12 @@ const WalkGuideModal = lazy(() =>
 const CharacterCustomizer = lazy(() =>
   import("../avatar/CharacterCustomizer.js").then((m) => ({
     default: m.CharacterCustomizer,
+  })),
+);
+
+const ShareMuseumDialog = lazy(() =>
+  import("../pages/MuseumDialogs.js").then((m) => ({
+    default: m.ShareMuseumDialog,
   })),
 );
 import { copyText } from "../lib/clipboard.js";
@@ -837,6 +843,7 @@ export function WalkDemo() {
   const exitWalk = useAppStore((s) => s.exitWalk);
   const storeWalkSession = useAppStore((s) => s.walkSession);
   const [captureOverrideTheme, setCaptureOverrideTheme] = useState<string | null>(null);
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const captureParams = useMemo(() => parseCaptureParams(), []);
   const captureSession = useMemo<GeneratedWalkSession | null>(() => {
     if (storeWalkSession || !captureParams) return null;
@@ -1631,6 +1638,7 @@ export function WalkDemo() {
   // HUD Auto-Hide after 4s idle while walking; paused when any overlay/sheet/modal is open (R-164, R-242)
   const overlayBlocksAutoHide =
     menuOpen ||
+    shareDialogOpen ||
     walkGuideOpen ||
     reactionsOpen ||
     chatOpen ||
@@ -3208,22 +3216,64 @@ export function WalkDemo() {
             </div>
           </div>
         )}
-        {/* Persistent Top HUD Row (max 4 phone controls: Exit, Mic, Menu, Chat; R-075, R-160) */}
+        {/* Persistent Top HUD Row — Section 9 & Ruling #3 Back + Owner Share controls */}
         <div data-walk-hud="topbar" className="om-hud-top">
           <div className="om-hud-cluster">
             <button
               type="button"
               data-testid="walk-exit-btn"
               onClick={handleExit}
-              aria-label={t(locale, "walk.exit")}
-              className="om-hud-btn om-hud-surface om-hud-exit om-hud-btn--labeled"
+              aria-label={
+                walkSession?.viewerAccessRole === "owner"
+                  ? t(locale, "viewer.backToMyMuseums")
+                  : walkSession?.viewerAccessRole === "viewer"
+                    ? t(locale, "viewer.backToShared")
+                    : walkSession?.viewerAccessRole === "share_link"
+                      ? t(locale, "viewer.exit")
+                      : t(locale, "walk.exit")
+              }
+              title={
+                walkSession?.viewerAccessRole === "owner"
+                  ? t(locale, "viewer.backToMyMuseums")
+                  : walkSession?.viewerAccessRole === "viewer"
+                    ? t(locale, "viewer.backToShared")
+                    : walkSession?.viewerAccessRole === "share_link"
+                      ? t(locale, "viewer.exit")
+                      : t(locale, "walk.exit")
+              }
+              className="gal-viewer-btn om-hud-exit"
             >
               <ArrowLeft size={20} strokeWidth={1.5} className="om-icon-mirror" aria-hidden="true" />
-              <span className="om-hud-desktop-label">{t(locale, "walk.exit")}</span>
             </button>
           </div>
 
           <div className="om-hud-cluster om-hud-autohide">
+            {/* Owner-only Share button (left of top-right cluster, 8px gap; icon-only on phones; compact <=340px moves into Menu) */}
+            {walkSession?.viewerAccessRole === "owner" && walkSession.museumId && (
+              <button
+                type="button"
+                data-testid="viewer-share-btn"
+                aria-label={t(locale, "viewer.share")}
+                title={t(locale, "viewer.share")}
+                onClick={() => {
+                  inputRef.current.clearAll();
+                  if (document.pointerLockElement) document.exitPointerLock?.();
+                  setShareDialogOpen(true);
+                }}
+                className={[
+                  "gal-viewer-btn",
+                  "gal-viewer-btn--share",
+                  "gal-viewer-share-desktop",
+                  walkSession.multiplayer && mpState ? "gal-viewer-share-desktop--compact-fallback" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                <Share2 size={20} strokeWidth={1.5} aria-hidden="true" />
+                <span className="gal-viewer-share-label">{t(locale, "viewer.share")}</span>
+              </button>
+            )}
+
             {/* Voice Mic toggle (multiplayer sessions only) */}
             {walkSession?.multiplayer && mpState && (
               voiceState.status !== "connected" ? (
@@ -3591,7 +3641,29 @@ export function WalkDemo() {
           ensureAudioUnlocked();
           void voiceClientRef.current?.toggleMute();
         }}
+        onOpenShare={
+          walkSession?.viewerAccessRole === "owner" && walkSession.museumId
+            ? () => {
+                inputRef.current.clearAll();
+                if (document.pointerLockElement) document.exitPointerLock?.();
+                setShareDialogOpen(true);
+              }
+            : undefined
+        }
+        shareCompactFallbackOnly={Boolean(walkSession?.multiplayer && mpState)}
       />
+
+      {/* Owner Share Dialog inside Museum Viewer (Section 9) */}
+      {walkSession?.viewerAccessRole === "owner" && walkSession.museumId && shareDialogOpen && (
+        <Suspense fallback={null}>
+          <ShareMuseumDialog
+            open={shareDialogOpen}
+            locale={locale}
+            museumId={walkSession.museumId}
+            onClose={() => setShareDialogOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Phase 10 Reopenable Walk Guide Sheet (Sections 2.5 & 3.3 — lazy loaded) */}
       {walkGuideOpen && (
