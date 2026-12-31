@@ -56,6 +56,8 @@ export interface Env {
   HF_S3_ENDPOINT?: string;
   HF_S3_ACCESS_KEY_ID?: string;
   HF_S3_SECRET_ACCESS_KEY?: string;
+  /** Temporary pre-cutover freeze (`"true"`) blocking all D1/media writes on the old ad3c444 schema. */
+  MUSEUM_CREATION_BLOCKED?: string;
   /** Test-only injectable fetch for deterministic Hugging Face S3 gateway tests. */
   __TEST_HF_S3_FETCH__?: typeof fetch;
   API_SIGNING_SECRET: string;
@@ -396,6 +398,7 @@ export default {
           aiDisabled,
           aiModel: resolveGroqModel(env.GROQ_MODEL),
           aiMetrics: workerAiMetrics.snapshot(),
+          maintenanceReadOnly: (env.MUSEUM_CREATION_BLOCKED ?? "").trim().toLowerCase() === "true",
         },
         baseHeaders,
       );
@@ -406,6 +409,22 @@ export default {
         503,
         { ok: false, code: "SERVICE_MISCONFIGURED", message: "Service signing secret not configured." },
         baseHeaders,
+      );
+    }
+
+    // Pre-cutover read-only freeze on the old ad3c444 schema: blocks ALL D1/media write routes
+    // so counts (11 museums, 10 share links) stay strictly frozen before D1 deletion & migration.
+    const maintenanceReadOnly = (env.MUSEUM_CREATION_BLOCKED ?? "").trim().toLowerCase() === "true";
+    if (maintenanceReadOnly && isMaintenanceWriteBlocked(method, path)) {
+      return jsonResponse(
+        503,
+        {
+          ok: false,
+          code: "MAINTENANCE_READ_ONLY",
+          message: "Our Museum is undergoing brief scheduled maintenance. Please try again in a few minutes.",
+        },
+        baseHeaders,
+        { "Retry-After": "300" },
       );
     }
 
@@ -791,7 +810,29 @@ export default {
 
   async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
     if (!env.API_SIGNING_SECRET) return;
+    if ((env.MUSEUM_CREATION_BLOCKED ?? "").trim().toLowerCase() === "true") return;
     const service = buildService(env);
     await service.reconcileStorage();
   },
 };
+
+function isMaintenanceWriteBlocked(method: string, path: string): boolean {
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return false;
+  if (method === "PUT" || method === "DELETE" || method === "PATCH") return true;
+  if (method === "POST") {
+    // Allow strictly read-only POST lookup/ticket routes while blocking ALL DB/media mutations
+    if (
+      path === "/api/share/inspect" ||
+      path === "/api/share/unlock" ||
+      path === "/api/share/guestbook/list" ||
+      path === "/api/share/realtime-ticket" ||
+      path === "/api/share/voice-ticket" ||
+      path === "/api/ai/recommend" ||
+      /^\/api\/museums\/[^/]+\/(realtime|voice)\/ticket$/.test(path)
+    ) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}

@@ -51,6 +51,7 @@
     // Accounts for existing unrelated private bucket AliiiS/ttm-persistent-backups (265,671,163 B verified 2026-12-30) on HF only;
     // keeps KV Free at its exact 950 MB ceiling (0 B other KV usage) whenever KV fallback is active.
     "HF_ACCOUNT_OTHER_USAGE_BYTES": "265671163",
-    "STORAGE_ACCOUNT_OTHER_USAGE_BYTES": "0"
+    "STORAGE_ACCOUNT_OTHER_USAGE_BYTES": "0",
+    "MUSEUM_CREATION_BLOCKED": "true"
   }
 }
