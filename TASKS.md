@@ -641,6 +641,32 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
 - **Needs supervisor action:** Generate fine-grained S3 credentials for `bucket:AliiiS/our-museum-media` (1-click prefilled URL in `docs/storage/migration.md`), run `wrangler secret put HF_S3_ACCESS_KEY_ID` & `HF_S3_SECRET_ACCESS_KEY` in `apps/api-edge`, then run `node scripts/migrate-kv-to-hf-bucket.mjs --execute --remote` to activate the live `~94.73 GB` shared pool and copy existing `361.39 MB` KV objects safely.
 - **Next:** Review PR on `phase12/hf-bucket-storage` -> `phase12/shared-storage-budget`.
 
+### Follow-up backlog (parking lot)
+- [ ] Strip location/device metadata from uploaded video and audio files (requires a `$0`-compatible media remuxing/ffmpeg runtime; currently disclosed beneath video/audio upload controls and on `/privacy`).
+
+### Session report — 2026-12-31 (Accounts, Better Auth + D1, Sharing, Public `/privacy`, Worker CPU Optimization, Production Cutover & Live Two-Account Verification — `D44`)
+- **Done:**
+  1. **Accounts, Auth, Ownership, Sharing & Quiet-Gallery UI (`feat/auth-accounts-sharing`, branched from `phase12/hf-bucket-storage` @ `ad3c444`):** Implemented Better Auth (`1.7.32`) + D1 (`kysely-d1@0.4.0`) with Google & GitHub OAuth only, zero OAuth token persistence, `disableImplicitLinking: true`, versioned D1 migration `0001_auth_and_sharing.sql`, strict `404` multi-user isolation across all routes, single-use 7-day `/invite#<token>`, up to 5 view-only `/visit#<token>` links with instant DO WebSocket eviction, removal of legacy `ownerToken`/passcodes/`/ws?room=`, bounded-batch 6-hour cron cleanup of expired `session`/`verification`/`rate_limits`, public `/privacy` (EN/AR, light/dark), video/audio metadata disclosure, and all specified gallery screens (`/sign-in`, `/museums`, `/shared`, `/invite`, `/settings`, `/privacy`, 404, header, Creator 48px sub-bar, viewer Exit/Back & Share buttons) with Arabic proofreading and 204 responsive screenshots audited.
+  2. **OAuth Apps & Production Cutover:** Created Google Cloud project `Our Museum` (`our-museum-519412`, `In production`, `/privacy` linked on Branding) under `johan.liebert.the.monster.anywhere@gmail.com` and GitHub OAuth App `Our Museum` under `@Ali-Kassem-AK`; uploaded all 5 secrets silently to `our-museum-api` and `C:\Users\alika\Desktop\OurMuseum-accounts-map.md`. Ran full cutover sequence: deployed `chore/cutover-maintenance-block` (`6bf9a33`, `9a1cd989`), recorded D1 Time Travel bookmark (`00000085-00000000-00005152-3c797959b4df022373bf23a26e914811`), deleted authorized 11 museums & 10 share links (zero HF bucket deletes, `PRAGMA foreign_key_check = []`), applied `0001_auth_and_sharing.sql`, and deployed `our-museum-realtime` (`7a23ee20`) + `our-museum-api` (`569e6bc4`).
+  3. **Worker CPU Optimization (`apps/api-edge/src/auth.ts`, `index.ts`, `authAndSharing.test.ts`):** Added per-isolate Better Auth caching via `AsyncLocalStorage<D1Database>` proxy (`e715914b`), then direct WebCrypto HMAC-SHA256 + D1 session lookup strictly for session reads (`2494171a-a0dd-45d6-9253-c2b4139152ba`, zero cookie cache, immediate expiry/revocation enforcement, full unit test coverage for forged/altered/downgraded/expired/revoked/sliding-refresh cookies).
+  4. **Live Production Two-Account E2E & Legacy HF Space Redirect:** Verified live on production with real Google (`johan.liebert.the.monster.anywhere@gmail.com`) and GitHub (`@Ali-Kassem-AK`) accounts: both OAuth sign-ins & avatars (`lh3.googleusercontent.com`, `avatars.githubusercontent.com`), zero OAuth tokens in production D1 (`noAccess=1, noRefresh=1, noIdTok=1` for both providers), museum creation + real JPEG upload/download via private HF bucket (`exifStripped: true`), Groq AI `qwen/qwen3.8-27b` (`source: "ai"`, `photoAnalysisUsed: false`), LiveKit voice ticket, DO realtime WebSocket (`welcome`), guestbook, view-only share link + live WS eviction on revoke (`4003 share_revoked` + `404` next open), rename, 18/18 two-account `404` isolation, `/invite#<token>` manual accept + reuse `404`, 10/10 viewer write blocks (`404`), viewer UI (`hasShareBtn: false`), Account B deletion preserving Account A's museum & HF photo, and clean teardown back to `0` test users/sessions/accounts/museums/media/share-links/invitations/memberships/pending-deletions and `0` HF bucket test objects. Published `deploy/hf-space-redirect/` to `AliiiS/museum-web` (`6f4cb1a876183b2fac7e23ead8d7aa529405353f`) and verified both ordinary auto-redirect and `#visit/...` retired-link token scrubbing live.
+- **Measured (Live Production Cloudflare Workers `2494171a-a0dd-45d6-9253-c2b4139152ba`):**
+  - `GET /api/session` (16 cold & warm requests, auth & unauth): **`0–3 ms` CPU** (median `1 ms`)
+  - `GET /api/museums` (4 auth requests): **`1–2 ms` CPU**
+  - `DELETE /api/account`: **`5 ms` CPU**
+  - `POST /api/auth/sign-in/social`: **`4–6 ms` warm** (`36 ms` cold isolate)
+  - `POST /api/auth/sign-out`: **`10 ms` CPU**
+  - `GET /api/auth/callback/github`: **`12 ms` CPU** (`302`, `outcome: ok`, `1,256 ms` wall)
+  - `GET /api/auth/callback/google`: **`17 ms` warm / `32 ms` cold first-registration** (`302`, `outcome: ok`, `276–458 ms` wall)
+  - Zero `exceededCpu` errors across all live runs.
+- **Unverified / Remaining:**
+  - Real physical iPhone (iOS Safari) and physical Android (Chrome) testing (safe areas, notch/home indicator, keyboard avoidance in full-screen dialogs, in-app browser detection from WhatsApp/Instagram, real touch targets, 3D portrait/landscape HUD clearance, real microphone voice call, and 2-phone realtime walk) remains **unverified** until supervisor confirmation.
+  - Explicit multi-provider account linking/disconnecting in `/settings` was verified in automated tests (`authAndSharing.test.ts`), not executed live on production (because our two test accounts had different emails/were tested as separate users for isolation).
+  - Google Branding shows `our-museum-realtime-edge.workers.dev` on the OAuth chooser rather than custom app branding (no custom domain purchased); does not block any Google Account.
+  - Hugging Face overrides `/robots.txt` on `*.static.hf.space` (`Allow: /`), though the redirect `index.html` carries `<meta name="robots" content="noindex, nofollow" />`.
+- **Next:** Supervisor physical-phone verification and PR review (branch `feat/auth-accounts-sharing` pushed without merging to `main`).
+
+
 
 
 

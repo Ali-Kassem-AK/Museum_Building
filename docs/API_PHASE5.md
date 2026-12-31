@@ -1,6 +1,8 @@
-# Phase 5 — Museum API, Private Media & Guest Share Guide
+# Phase 5 — Museum API, Private Media & Guest Share Guide (Historical Reference)
 
-## Live Zero-Cost Deployment
+> **Superseded by [AUTH_ACCOUNTS_SHARING.md](./AUTH_ACCOUNTS_SHARING.md) (2026-12-31):** Production now runs on single-origin Cloudflare Workers + Static Assets (`https://our-museum-api.our-museum-realtime-edge.workers.dev`) with Better Auth (Google & GitHub OAuth), private Hugging Face Storage Bucket (`AliiiS/our-museum-media`), multi-link view-only sharing (`/visit#<token>`), and single-use invitations (`/invite#<token>`). Legacy `ownerToken` headers and share passcodes have been permanently removed.
+
+## Historical Phase 5 Deployment Notes
 - **Frontend (HF Static Space `AliiiS/museum-web`):** `https://aliiis-museum-web.static.hf.space`
 - **Phase 5 API & Private Media (`our-museum-api`, Cloudflare Workers Free + D1 + Private KV):** `https://our-museum-api.our-museum-realtime-edge.workers.dev`
 - **Health endpoint:** `GET https://our-museum-api.our-museum-realtime-edge.workers.dev/health`

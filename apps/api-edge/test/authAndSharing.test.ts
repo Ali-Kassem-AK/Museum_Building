@@ -1361,4 +1361,128 @@ describe("Section 11 — Better Auth OAuth, Account Linking, Isolation, Invitati
     expect(remainingVerifications).toEqual([{ id: "ver_live_1" }]);
     expect(remainingRateLimits).toEqual([{ bucket_key: "auth_signin:198.51.100.99", count: 4 }]);
   });
+
+  it("direct D1 session lookup strictly rejects forged, altered, downgraded, expired, and revoked cookies while honoring sliding daily refresh", async () => {
+    const { env, raw } = createTestEnv();
+    const seeded = await seedBetterAuthSession(raw, SECRET, {
+      userId: "usr_sig_check",
+      name: "Sig Tester",
+      email: "sig@example.com",
+    });
+
+    // Baseline: genuine cookie succeeds
+    const validRes = await worker.fetch(
+      new Request(`${BASE}/api/session`, { headers: { Cookie: seeded.cookieHeader } }),
+      env,
+    );
+    expect(validRes.status).toBe(200);
+    expect(((await validRes.json()) as { authenticated: boolean }).authenticated).toBe(true);
+
+    // 1. Forged cookie signed with wrong secret MUST be rejected
+    const forged = await seedBetterAuthSession(raw, "completely-wrong-secret-0123456789abcdef", {
+      userId: "usr_sig_check",
+      name: "Sig Tester",
+      email: "sig@example.com",
+    });
+    // Use genuine token in D1 but wrong secret signature
+    const forgedSigOnly = forged.cookieHeader;
+    const forgedRes = await worker.fetch(
+      new Request(`${BASE}/api/session`, { headers: { Cookie: forgedSigOnly } }),
+      env,
+    );
+    expect(forgedRes.status).toBe(200);
+    const forgedBody = (await forgedRes.json()) as { authenticated: boolean; sessionExpired: boolean };
+    expect(forgedBody.authenticated).toBe(false);
+    expect(forgedBody.sessionExpired).toBe(true);
+
+    // 2. Altered cookie (1 char flipped in token payload, 1 char flipped in signature, truncated, malformed)
+    const rawVal = decodeURIComponent(seeded.cookieHeader.split("=")[1]!);
+    const dot = rawVal.lastIndexOf(".");
+    const origTok = rawVal.slice(0, dot);
+    const origSig = rawVal.slice(dot + 1);
+    const flippedTok = (origTok[0] === "A" ? "B" : "A") + origTok.slice(1);
+    const flippedSig = (origSig[0] === "A" ? "B" : "A") + origSig.slice(1);
+
+    const badCookies = [
+      `__Secure-better-auth.session_token=${encodeURIComponent(`${flippedTok}.${origSig}`)}`,
+      `__Secure-better-auth.session_token=${encodeURIComponent(`${origTok}.${flippedSig}`)}`,
+      `__Secure-better-auth.session_token=${encodeURIComponent(`${origTok}.${origSig.slice(0, 20)}`)}`,
+      `__Secure-better-auth.session_token=${encodeURIComponent(origTok)}`,
+      `__Secure-better-auth.session_token=%E0%A4%A`,
+      // Non-__Secure- cookie presented over HTTPS MUST be rejected
+      `better-auth.session_token=${seeded.cookieHeader.split("=")[1]!}`,
+    ];
+
+    for (const badCookie of badCookies) {
+      const sRes = await worker.fetch(
+        new Request(`${BASE}/api/session`, { headers: { Cookie: badCookie } }),
+        env,
+      );
+      const sBody = (await sRes.json()) as { authenticated: boolean; sessionExpired: boolean };
+      expect(sBody.authenticated, `Must reject bad cookie: ${badCookie}`).toBe(false);
+      expect(sBody.sessionExpired, `Must flag expired on bad cookie: ${badCookie}`).toBe(true);
+
+      const mRes = await worker.fetch(
+        new Request(`${BASE}/api/museums`, { headers: { Cookie: badCookie } }),
+        env,
+      );
+      expect(mRes.status, `Protected route must 401 on bad cookie: ${badCookie}`).toBe(401);
+    }
+
+    // 3. Sliding daily refresh: backdate session.updatedAt by 25 hours -> extends expiresAt and returns Set-Cookie
+    const staleUpdated = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+    raw
+      .prepare(`UPDATE session SET updatedAt = ? WHERE id = ?`)
+      .run(staleUpdated, seeded.sessionId);
+
+    const refreshRes = await worker.fetch(
+      new Request(`${BASE}/api/session`, { headers: { Cookie: seeded.cookieHeader } }),
+      env,
+    );
+    expect(refreshRes.status).toBe(200);
+    expect(((await refreshRes.json()) as { authenticated: boolean }).authenticated).toBe(true);
+    const refreshedCookies = extractSetCookies(refreshRes);
+    const refreshedCookie = refreshedCookies.find((c) => c.includes("__Secure-better-auth.session_token=")) ?? "";
+    expect(refreshedCookie).toContain("HttpOnly");
+    expect(refreshedCookie).toContain("Secure");
+    expect(refreshedCookie).toMatch(/SameSite=Lax/i);
+
+    // 4. Expired session row in D1 -> immediately rejected (zero cache delay)
+    raw
+      .prepare(`UPDATE session SET expiresAt = ? WHERE id = ?`)
+      .run(new Date(Date.now() - 1000).toISOString(), seeded.sessionId);
+    const expRes = await worker.fetch(
+      new Request(`${BASE}/api/session`, { headers: { Cookie: seeded.cookieHeader } }),
+      env,
+    );
+    expect(((await expRes.json()) as { authenticated: boolean; sessionExpired: boolean })).toMatchObject({
+      authenticated: false,
+      sessionExpired: true,
+    });
+
+    // 5. Restore expiry, then revoke (DELETE row) -> immediately rejected on the very next request
+    raw
+      .prepare(`UPDATE session SET expiresAt = ? WHERE id = ?`)
+      .run(new Date(Date.now() + 86_400_000).toISOString(), seeded.sessionId);
+    const okAgain = await worker.fetch(
+      new Request(`${BASE}/api/session`, { headers: { Cookie: seeded.cookieHeader } }),
+      env,
+    );
+    expect(((await okAgain.json()) as { authenticated: boolean }).authenticated).toBe(true);
+
+    raw.prepare(`DELETE FROM session WHERE id = ?`).run(seeded.sessionId);
+    const revokedRes = await worker.fetch(
+      new Request(`${BASE}/api/session`, { headers: { Cookie: seeded.cookieHeader } }),
+      env,
+    );
+    expect(((await revokedRes.json()) as { authenticated: boolean; sessionExpired: boolean })).toMatchObject({
+      authenticated: false,
+      sessionExpired: true,
+    });
+    const revokedMuseums = await worker.fetch(
+      new Request(`${BASE}/api/museums`, { headers: { Cookie: seeded.cookieHeader } }),
+      env,
+    );
+    expect(revokedMuseums.status).toBe(401);
+  });
 });

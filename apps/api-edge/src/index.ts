@@ -26,10 +26,10 @@ import {
 } from "../../api/src/core/service.js";
 import {
   buildClearSessionCookies,
-  createBetterAuth,
   isHttpsUrl,
   resolveAuthBaseUrl,
   resolveAuthSession,
+  runWithBetterAuth,
   validateRelativeReturnPath,
 } from "./auth.js";
 import { CompositeMigrationObjectStore } from "./compositeStore.js";
@@ -593,8 +593,7 @@ export default {
         });
       }
 
-      const auth = createBetterAuth(env, baseUrl);
-      const authRes = await auth.handler(authRequest);
+      const authRes = await runWithBetterAuth(env, baseUrl, (auth) => auth.handler(authRequest));
       return attachSecurityHeadersToResponse(authRes, baseHeaders);
     }
 

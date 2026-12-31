@@ -1,7 +1,151 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { betterAuth } from "better-auth";
 import { Kysely } from "kysely";
 import { D1Dialect } from "kysely-d1";
 import type { AuthSessionContext } from "../../api/src/core/ports.js";
+
+const d1RequestStorage = new AsyncLocalStorage<D1Database>();
+
+/**
+ * Request-scoped D1Database proxy bound via AsyncLocalStorage.
+ * Allows caching the compiled Better Auth + Kysely instance per Cloudflare Worker isolate
+ * while ensuring every D1 I/O call executes strictly on the active request's `env.MUSEUM_DB`
+ * (preventing cross-request I/O errors in workerd and cross-test leakage in Vitest).
+ */
+const requestScopedD1Proxy = {
+  prepare(query: string) {
+    const activeDb = d1RequestStorage.getStore();
+    if (!activeDb) throw new Error("Missing active request-scoped D1 database binding.");
+    return activeDb.prepare(query);
+  },
+  batch<T = unknown>(statements: D1PreparedStatement[]) {
+    const activeDb = d1RequestStorage.getStore();
+    if (!activeDb) throw new Error("Missing active request-scoped D1 database binding.");
+    return activeDb.batch<T>(statements);
+  },
+  exec(query: string) {
+    const activeDb = d1RequestStorage.getStore();
+    if (!activeDb) throw new Error("Missing active request-scoped D1 database binding.");
+    return activeDb.exec(query);
+  },
+  dump() {
+    const activeDb = d1RequestStorage.getStore();
+    if (!activeDb) throw new Error("Missing active request-scoped D1 database binding.");
+    return activeDb.dump();
+  },
+} as unknown as D1Database;
+
+type BetterAuthInstance = ReturnType<typeof buildBetterAuthInstance>;
+const isolateAuthCache = new Map<string, BetterAuthInstance>();
+const MAX_ISOLATE_AUTH_CACHE_ENTRIES = 8;
+
+const hmacKeyCache = new Map<string, Promise<CryptoKey>>();
+const MAX_HMAC_KEY_CACHE_ENTRIES = 8;
+
+function getSessionHmacKey(secret: string): Promise<CryptoKey> {
+  const existing = hmacKeyCache.get(secret);
+  if (existing) return existing;
+  if (hmacKeyCache.size >= MAX_HMAC_KEY_CACHE_ENTRIES) {
+    const oldest = hmacKeyCache.keys().next().value;
+    if (oldest !== undefined) hmacKeyCache.delete(oldest);
+  }
+  const keyPromise = crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"],
+  );
+  hmacKeyCache.set(secret, keyPromise);
+  return keyPromise;
+}
+
+function parseCookieHeader(rawHeader: string): Map<string, string> {
+  const cookies = new Map<string, string>();
+  let idx = 0;
+  while (idx < rawHeader.length) {
+    const eqIdx = rawHeader.indexOf("=", idx);
+    if (eqIdx === -1) break;
+    let endIdx = rawHeader.indexOf(";", idx);
+    if (endIdx === -1) endIdx = rawHeader.length;
+    else if (endIdx < eqIdx) {
+      idx = rawHeader.lastIndexOf(";", eqIdx - 1) + 1;
+      continue;
+    }
+    const name = rawHeader.slice(idx, eqIdx).trim();
+    if (name && !cookies.has(name)) {
+      let val = rawHeader.slice(eqIdx + 1, endIdx).trim();
+      if (val.length >= 2 && val.startsWith('"') && val.endsWith('"')) {
+        val = val.slice(1, -1);
+      }
+      try {
+        cookies.set(name, decodeURIComponent(val));
+      } catch {
+        // Malformed percent-encoding: reject by storing empty string
+        cookies.set(name, "");
+      }
+    }
+    idx = endIdx + 1;
+  }
+  return cookies;
+}
+
+async function verifyBetterAuthSignedToken(
+  rawCookieValue: string,
+  secret: string,
+): Promise<string | null> {
+  const dotIdx = rawCookieValue.lastIndexOf(".");
+  if (dotIdx < 1) return null;
+  const token = rawCookieValue.slice(0, dotIdx);
+  const b64Sig = rawCookieValue.slice(dotIdx + 1);
+  // Better Auth (better-call) signs with 32-byte HMAC-SHA256 encoded as 44-char standard base64 ending in '='
+  if (b64Sig.length !== 44 || !b64Sig.endsWith("=") || !/^[A-Za-z0-9+/]{43}=$/.test(b64Sig)) {
+    return null;
+  }
+  let sigBytes: Uint8Array;
+  try {
+    const bin = atob(b64Sig);
+    if (bin.length !== 32) return null;
+    sigBytes = new Uint8Array(32);
+    for (let i = 0; i < 32; i += 1) {
+      sigBytes[i] = bin.charCodeAt(i);
+    }
+  } catch {
+    return null;
+  }
+  const key = await getSessionHmacKey(secret);
+  const ok = await crypto.subtle.verify(
+    { name: "HMAC", hash: "SHA-256" },
+    key,
+    sigBytes,
+    new TextEncoder().encode(token),
+  );
+  return ok ? token : null;
+}
+
+async function signBetterAuthCookieHeader(
+  cookieName: string,
+  token: string,
+  secret: string,
+  secure: boolean,
+  maxAgeSec: number,
+): Promise<string> {
+  const key = await getSessionHmacKey(secret);
+  const sigBuf = await crypto.subtle.sign(
+    { name: "HMAC", hash: "SHA-256" },
+    key,
+    new TextEncoder().encode(token),
+  );
+  const bytes = new Uint8Array(sigBuf);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    bin += String.fromCharCode(bytes[i]!);
+  }
+  const sigB64 = btoa(bin);
+  const encoded = encodeURIComponent(`${token}.${sigB64}`);
+  const secureAttr = secure ? "; Secure" : "";
+  return `${cookieName}=${encoded}; Max-Age=${Math.floor(maxAgeSec)}; Path=/; HttpOnly${secureAttr}; SameSite=Lax`;
+}
 
 export interface BetterAuthEnv {
   MUSEUM_DB: D1Database;
@@ -86,15 +230,30 @@ export function parseTrustedOrigins(env: BetterAuthEnv, baseUrl: string): string
  * - Session cookie: `HttpOnly`, `Secure` (on HTTPS), `SameSite=Lax`, 7-day lifetime refreshed daily.
  * - `cookieCache.enabled = false` ensures server-side session revocation takes effect immediately.
  */
-export function createBetterAuth(env: BetterAuthEnv, baseUrl: string) {
+function resolveAuthSecret(env: BetterAuthEnv): string {
+  return env.BETTER_AUTH_SECRET && env.BETTER_AUTH_SECRET.trim().length >= 16
+    ? env.BETTER_AUTH_SECRET.trim()
+    : env.API_SIGNING_SECRET;
+}
+
+function buildBetterAuthCacheKey(env: BetterAuthEnv, baseUrl: string): string {
+  return [
+    baseUrl,
+    env.CORS_ORIGINS ?? "",
+    resolveAuthSecret(env),
+    env.GOOGLE_CLIENT_ID?.trim() ?? "",
+    env.GOOGLE_CLIENT_SECRET?.trim() ?? "",
+    env.GITHUB_CLIENT_ID?.trim() ?? "",
+    env.GITHUB_CLIENT_SECRET?.trim() ?? "",
+  ].join("\0");
+}
+
+function buildBetterAuthInstance(env: BetterAuthEnv, baseUrl: string) {
   const db = new Kysely<Record<string, Record<string, unknown>>>({
-    dialect: new D1Dialect({ database: env.MUSEUM_DB }),
+    dialect: new D1Dialect({ database: requestScopedD1Proxy }),
   });
   const secure = isHttpsUrl(baseUrl);
-  const secret =
-    env.BETTER_AUTH_SECRET && env.BETTER_AUTH_SECRET.trim().length >= 16
-      ? env.BETTER_AUTH_SECRET.trim()
-      : env.API_SIGNING_SECRET;
+  const secret = resolveAuthSecret(env);
 
   const googleConfigured = Boolean(
     env.GOOGLE_CLIENT_ID?.trim() && env.GOOGLE_CLIENT_SECRET?.trim(),
@@ -213,6 +372,36 @@ export function createBetterAuth(env: BetterAuthEnv, baseUrl: string) {
   });
 }
 
+/**
+ * Returns the per-isolate cached Better Auth instance for the given config,
+ * compiling schemas/validators/routes once per isolate instead of per request.
+ */
+export function getCachedBetterAuth(env: BetterAuthEnv, baseUrl: string): BetterAuthInstance {
+  const key = buildBetterAuthCacheKey(env, baseUrl);
+  const cached = isolateAuthCache.get(key);
+  if (cached) return cached;
+  if (isolateAuthCache.size >= MAX_ISOLATE_AUTH_CACHE_ENTRIES) {
+    const oldest = isolateAuthCache.keys().next().value;
+    if (oldest !== undefined) isolateAuthCache.delete(oldest);
+  }
+  const instance = buildBetterAuthInstance(env, baseUrl);
+  isolateAuthCache.set(key, instance);
+  return instance;
+}
+
+/**
+ * Executes a Better Auth operation using the isolate-cached instance while binding
+ * every D1 query strictly to the active request's `env.MUSEUM_DB`.
+ */
+export async function runWithBetterAuth<T>(
+  env: BetterAuthEnv,
+  baseUrl: string,
+  fn: (auth: BetterAuthInstance) => Promise<T>,
+): Promise<T> {
+  const auth = getCachedBetterAuth(env, baseUrl);
+  return d1RequestStorage.run(env.MUSEUM_DB, () => fn(auth));
+}
+
 export function hasSessionCookie(request: Request): boolean {
   const raw = request.headers.get("Cookie");
   if (!raw) return false;
@@ -230,6 +419,26 @@ export function buildClearSessionCookies(isHttps: boolean): string[] {
   return [`better-auth.session_token=; ${base}`];
 }
 
+interface DirectSessionJoinRow {
+  sessionId: string;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userImage: string | null;
+  emailVerified: number | boolean;
+  userCreatedAt: string;
+  userUpdatedAt: string;
+}
+
+/**
+ * Direct, read-only D1 session lookup with constant-time WebCrypto HMAC-SHA256 cookie
+ * verification and immediate D1 expiry & revocation enforcement (zero cookie cache).
+ * Avoids instantiating Better Auth / Kysely on cold isolates for read-only session checks
+ * while keeping all sign-in, OAuth, linking, unlinking, and sign-out inside Better Auth.
+ */
 export async function resolveAuthSession(
   env: BetterAuthEnv,
   request: Request,
@@ -239,71 +448,108 @@ export async function resolveAuthSession(
   sessionExpired: boolean;
   setCookieHeaders: string[];
 }> {
-  const hadCookie = hasSessionCookie(request);
-  if (!hadCookie) {
+  const rawCookieHeader = request.headers.get("Cookie");
+  if (!rawCookieHeader) {
     return { session: null, sessionExpired: false, setCookieHeaders: [] };
   }
 
-  try {
-    const auth = createBetterAuth(env, baseUrl);
-    const result = await auth.api.getSession({
-      headers: request.headers,
-      returnHeaders: true,
-    });
+  const secure = isHttpsUrl(baseUrl);
+  const expectedCookieName = secure
+    ? "__Secure-better-auth.session_token"
+    : "better-auth.session_token";
+  const parsedCookies = parseCookieHeader(rawCookieHeader);
+  const rawCookieValue = parsedCookies.get(expectedCookieName);
 
+  if (rawCookieValue === undefined) {
+    // Reject non-__Secure- cookie presented on HTTPS (mark expired if a session-like cookie was sent)
+    const hadAnySessionCookie = hasSessionCookie(request);
+    return { session: null, sessionExpired: hadAnySessionCookie, setCookieHeaders: [] };
+  }
+
+  try {
+    const secret = resolveAuthSecret(env);
+    const verifiedToken = await verifyBetterAuthSignedToken(rawCookieValue, secret);
+    if (!verifiedToken) {
+      return { session: null, sessionExpired: true, setCookieHeaders: [] };
+    }
+
+    const row = await env.MUSEUM_DB.prepare(
+      `SELECT
+         s.id AS sessionId,
+         s.expiresAt AS expiresAt,
+         s.createdAt AS createdAt,
+         s.updatedAt AS updatedAt,
+         s.userId AS userId,
+         u.name AS userName,
+         u.email AS userEmail,
+         u.image AS userImage,
+         u.emailVerified AS emailVerified,
+         u.createdAt AS userCreatedAt,
+         u.updatedAt AS userUpdatedAt
+       FROM session s
+       INNER JOIN user u ON u.id = s.userId
+       WHERE s.token = ?1
+       LIMIT 1`,
+    )
+      .bind(verifiedToken)
+      .first<DirectSessionJoinRow>();
+
+    if (!row) {
+      return { session: null, sessionExpired: true, setCookieHeaders: [] };
+    }
+
+    const nowMs = Date.now();
+    const createdAtMs = Date.parse(String(row.createdAt));
+    const updatedAtMs = Date.parse(String(row.updatedAt));
+    let expiresAtMs = Date.parse(String(row.expiresAt));
+
+    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= nowMs) {
+      return { session: null, sessionExpired: true, setCookieHeaders: [] };
+    }
+
+    // Sliding daily refresh matching Better Auth `updateAge: SESSION_REFRESH_AGE_SEC` (24 h)
     const setCookieHeaders: string[] = [];
-    const headersObj = result?.headers;
-    if (headersObj) {
-      const getSetCookie = (headersObj as Headers & { getSetCookie?: () => string[] }).getSetCookie;
-      if (typeof getSetCookie === "function") {
-        setCookieHeaders.push(...getSetCookie.call(headersObj));
-      } else {
-        const single = headersObj.get("set-cookie");
-        if (single) setCookieHeaders.push(single);
+    const lastUpdated = Number.isFinite(updatedAtMs) ? updatedAtMs : createdAtMs;
+    if (Number.isFinite(lastUpdated) && nowMs - lastUpdated >= SESSION_REFRESH_AGE_SEC * 1000) {
+      const nextExpiresMs = nowMs + SESSION_LIFETIME_SEC * 1000;
+      const nextExpiresIso = new Date(nextExpiresMs).toISOString();
+      const nowIso = new Date(nowMs).toISOString();
+      const updated = await env.MUSEUM_DB.prepare(
+        `UPDATE session SET expiresAt = ?2, updatedAt = ?3 WHERE id = ?1 AND token = ?4`,
+      )
+        .bind(row.sessionId, nextExpiresIso, nowIso, verifiedToken)
+        .run();
+      if ((updated.meta?.changes ?? 0) > 0) {
+        expiresAtMs = nextExpiresMs;
+        setCookieHeaders.push(
+          await signBetterAuthCookieHeader(
+            expectedCookieName,
+            verifiedToken,
+            secret,
+            secure,
+            SESSION_LIFETIME_SEC,
+          ),
+        );
       }
     }
 
-    const data = result?.response;
-    if (!data || !data.session || !data.user) {
-      return { session: null, sessionExpired: true, setCookieHeaders };
-    }
-
-    const createdAtMs =
-      data.session.createdAt instanceof Date
-        ? data.session.createdAt.getTime()
-        : Date.parse(String(data.session.createdAt));
-    const expiresAtMs =
-      data.session.expiresAt instanceof Date
-        ? data.session.expiresAt.getTime()
-        : Date.parse(String(data.session.expiresAt));
-
-    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
-      return { session: null, sessionExpired: true, setCookieHeaders };
-    }
-
-    const userCreatedAt =
-      data.user.createdAt instanceof Date
-        ? data.user.createdAt.toISOString()
-        : String(data.user.createdAt);
-    const userUpdatedAt =
-      data.user.updatedAt instanceof Date
-        ? data.user.updatedAt.toISOString()
-        : String(data.user.updatedAt);
-
     return {
       session: {
-        sessionId: String(data.session.id),
-        userId: String(data.user.id),
-        createdAtMs: Number.isFinite(createdAtMs) ? createdAtMs : Date.now(),
+        sessionId: String(row.sessionId),
+        userId: String(row.userId),
+        createdAtMs: Number.isFinite(createdAtMs) ? createdAtMs : nowMs,
         expiresAtMs,
         user: {
-          id: String(data.user.id),
-          name: String(data.user.name || "User"),
-          email: String(data.user.email || ""),
-          image: typeof data.user.image === "string" && data.user.image.trim() ? data.user.image.trim() : null,
-          emailVerified: Boolean(data.user.emailVerified),
-          createdAt: userCreatedAt,
-          updatedAt: userUpdatedAt,
+          id: String(row.userId),
+          name: String(row.userName || "User"),
+          email: String(row.userEmail || ""),
+          image:
+            typeof row.userImage === "string" && row.userImage.trim()
+              ? row.userImage.trim()
+              : null,
+          emailVerified: Boolean(row.emailVerified),
+          createdAt: String(row.userCreatedAt),
+          updatedAt: String(row.userUpdatedAt),
         },
       },
       sessionExpired: false,
