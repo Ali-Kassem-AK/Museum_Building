@@ -36,6 +36,7 @@ export type ViewMode =
   | "museums"
   | "shared"
   | "settings"
+  | "privacy"
   | "create"
   | "museum-edit"
   | "museum-view"
@@ -303,6 +304,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       museums: "/museums",
       shared: "/shared",
       settings: "/settings",
+      privacy: "/privacy",
       create: "/create",
       walk: "/#walk",
       ...(import.meta.env.DEV

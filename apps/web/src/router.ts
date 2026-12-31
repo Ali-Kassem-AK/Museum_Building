@@ -6,6 +6,7 @@ export type AppRoute =
   | { kind: "museums" }
   | { kind: "shared" }
   | { kind: "settings"; linkError: boolean }
+  | { kind: "privacy" }
   | { kind: "create" }
   | { kind: "museum-edit"; museumId: string }
   | { kind: "museum-view"; museumId: string }
@@ -65,6 +66,9 @@ export function parseAppRoute(
   }
   if (normalizedPath === "/settings") {
     return { kind: "settings", linkError: Boolean(params.get("linkError")) };
+  }
+  if (normalizedPath === "/privacy") {
+    return { kind: "privacy" };
   }
   if (normalizedPath === "/create") {
     return { kind: "create" };

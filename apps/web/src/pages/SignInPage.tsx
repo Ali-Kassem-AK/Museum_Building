@@ -19,6 +19,7 @@ export interface SignInPageProps {
  */
 export function SignInPage({ nextPath, expired, hasAuthError }: SignInPageProps) {
   const locale = useAppStore((s) => s.locale);
+  const navigate = useAppStore((s) => s.navigate);
   const startSocialSignIn = useAuthStore((s) => s.startSocialSignIn);
   const sessionExpiredFlag = useAuthStore((s) => s.sessionExpired);
   const enabledProviders = useAuthStore((s) => s.authProvidersEnabled);
@@ -129,6 +130,19 @@ export function SignInPage({ nextPath, expired, hasAuthError }: SignInPageProps)
         </div>
 
         <p className="gal-small-muted gal-mt-24">{t(locale, "auth.privacyFootnote")}</p>
+        <p className="gal-small-muted gal-mt-8">
+          <a
+            href="/privacy"
+            className="gal-standalone-link"
+            data-testid="signin-privacy-link"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate("/privacy");
+            }}
+          >
+            {t(locale, "auth.privacyLink")}
+          </a>
+        </p>
       </div>
     </div>
   );

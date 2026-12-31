@@ -1400,6 +1400,62 @@
   font-weight: 500;
 }
 
+/* ── Privacy page & inline links ─────────────────────────────────────────── */
+.gal-privacy-list {
+  margin: 0;
+  padding-inline-start: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gal-privacy-lead {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.gal-inline-link {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  border-radius: 2px;
+  overflow-wrap: anywhere;
+  transition: color 120ms ease-out;
+}
+
+.gal-inline-link:hover {
+  color: var(--blue-hover);
+}
+
+.gal-inline-link:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.gal-standalone-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--blue);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  text-decoration: none;
+  border-radius: 2px;
+  transition: color 120ms ease-out;
+}
+
+.gal-standalone-link:hover {
+  color: var(--blue-hover);
+  text-decoration: underline;
+}
+
+.gal-standalone-link:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
 /* ── Museum Viewer Additions ONLY (Section 9 + Ruling #3) ────────────────── */
 .gal-viewer-btn {
   pointer-events: auto;

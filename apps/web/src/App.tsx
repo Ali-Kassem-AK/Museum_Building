@@ -21,6 +21,7 @@ import { AccountSettingsPage } from "./pages/AccountSettingsPage.js";
 import { AcceptInvitePage } from "./pages/AcceptInvitePage.js";
 import { NotFoundPage } from "./pages/ErrorPages.js";
 import { MuseumsDashboardPage } from "./pages/MuseumsDashboardPage.js";
+import { PrivacyPage } from "./pages/PrivacyPage.js";
 import { SharedWithMePage } from "./pages/SharedWithMePage.js";
 import { SignInPage } from "./pages/SignInPage.js";
 import { useAppStore, type ViewMode } from "./store.js";
@@ -70,6 +71,8 @@ function getTitleForView(view: ViewMode, locale: "en" | "ar"): string {
       return t(locale, "shell.pageTitleShared");
     case "settings":
       return t(locale, "shell.pageTitleSettings");
+    case "privacy":
+      return t(locale, "shell.pageTitlePrivacy");
     case "invite":
       return t(locale, "shell.pageTitleInvite");
     case "create":
@@ -274,6 +277,8 @@ function AppShell() {
             {route.kind === "settings" && user && (
               <AccountSettingsPage hasLinkError={route.linkError} />
             )}
+
+            {route.kind === "privacy" && <PrivacyPage />}
 
             {route.kind === "invite" && (
               <AcceptInvitePage tokenFromUrl={route.token} />

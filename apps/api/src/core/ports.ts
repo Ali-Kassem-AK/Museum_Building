@@ -474,6 +474,15 @@ export interface MuseumRepository {
     nowMs: number,
   ): Promise<{ blocked: boolean; retryAfterSec: number }>;
   resetRateLimit(bucketKey: string): Promise<void>;
+  pruneExpiredSecurityRecords?(
+    nowMs: number,
+    batchSize?: number,
+    maxBatches?: number,
+  ): Promise<{
+    deletedSessions: number;
+    deletedVerifications: number;
+    deletedRateLimits: number;
+  }>;
 }
 
 /**
@@ -1633,5 +1642,26 @@ export class MemoryMuseumRepository implements MuseumRepository {
 
   public async resetRateLimit(bucketKey: string): Promise<void> {
     this.rateLimits.delete(bucketKey);
+  }
+
+  public async pruneExpiredSecurityRecords(
+    nowMs: number,
+    batchSize = 500,
+    maxBatches = 5,
+  ): Promise<{
+    deletedSessions: number;
+    deletedVerifications: number;
+    deletedRateLimits: number;
+  }> {
+    const cap = Math.max(1, batchSize) * Math.max(1, maxBatches);
+    let deletedRateLimits = 0;
+    for (const [key, entry] of Array.from(this.rateLimits.entries())) {
+      if (deletedRateLimits >= cap) break;
+      if (entry.resetAtMs <= nowMs) {
+        this.rateLimits.delete(key);
+        deletedRateLimits += 1;
+      }
+    }
+    return { deletedSessions: 0, deletedVerifications: 0, deletedRateLimits };
   }
 }

@@ -250,6 +250,12 @@ export function StepPhotos({
         </Button>
 
         <p className="om-small om-dropzone-hint">{t(locale, "creator.uploadDropSubtitle")}</p>
+        <p
+          className="om-small om-dropzone-hint"
+          data-testid="video-audio-metadata-notice"
+        >
+          {t(locale, "creator.mediaMetadataNotice")}
+        </p>
       </div>
 
       {/* Active Queue Items (2px bottom ProgressBar while uploading, danger caption + Retry on error) */}

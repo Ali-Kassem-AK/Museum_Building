@@ -324,6 +324,13 @@ export function ArtworkInspector({
                 </Button>
               )}
             </div>
+
+            <p
+              className="om-small om-inspector-muted"
+              data-testid="voice-metadata-notice"
+            >
+              {t(locale, "creator.mediaMetadataNotice")}
+            </p>
           </>
         )}
 

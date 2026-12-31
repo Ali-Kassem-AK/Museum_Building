@@ -1068,6 +1068,92 @@ test.describe("Auth, Gallery UI, Mobile & Accessibility E2E", () => {
       `Expected CSP to block untrusted-cdn.example; got ${JSON.stringify(cspViolations)}`,
     ).toBe(true);
   });
+
+  test("Public /privacy page (EN & AR, signed-out & signed-in, linked from /sign-in, zero icons/images, WCAG 2.2 AA) and Creator video/audio metadata notice", async ({
+    page,
+  }) => {
+    // 1. Signed-out: open /sign-in -> click "Privacy" -> reaches /privacy without sign-in
+    await setupMockApi(page, { authenticated: false });
+    await page.goto("/sign-in");
+    const privacyLink = page.getByTestId("signin-privacy-link");
+    await expect(privacyLink).toBeVisible();
+    await expect(privacyLink).toHaveText("Privacy");
+    await privacyLink.click();
+
+    await expect(page).toHaveURL(/\/privacy$/);
+    await expect(page.getByTestId("privacy-page")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy");
+
+    const headings = await page.locator('[data-testid="privacy-page"] h2').allTextContents();
+    expect(headings).toEqual([
+      "What we store",
+      "Why",
+      "Services that process it",
+      "Cookies",
+      "Keeping and deleting data",
+      "Contact",
+    ]);
+
+    // Zero cards, icons, or images inside the privacy page body
+    const mediaInsidePrivacy = await page
+      .locator('[data-testid="privacy-page"] svg, [data-testid="privacy-page"] img')
+      .count();
+    expect(mediaInsidePrivacy).toBe(0);
+
+    // Column max-width <= 640px & contact email present
+    const colWidth = await page
+      .locator('[data-testid="privacy-page"] .gal-settings-col')
+      .evaluate((el) => el.getBoundingClientRect().width);
+    expect(colWidth).toBeLessThanOrEqual(640.5);
+    await expect(page.getByTestId("privacy-contact-email")).toHaveText(
+      "johan.liebert.the.monster.anywhere@gmail.com",
+    );
+    await expect(page.getByTestId("privacy-page")).toContainText("up to 7 days");
+    await expect(page.getByTestId("privacy-page")).toContainText(
+      "usually within a few hours of expiring",
+    );
+
+    await assertNoHorizontalOverflow(page, "/privacy EN signed-out");
+    await assertMobileTouchTargets(page, "/privacy EN signed-out");
+    await runAxeWcag22AA(page, "/privacy EN signed-out");
+
+    // 2. Switch to Arabic (RTL) and verify exact headings + cookies phrasing + zero overflow
+    await page.getByTestId("header-lang-toggle").click();
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("الخصوصية");
+    await expect(page.getByTestId("privacy-page")).toContainText(
+      "ملف تعريف ارتباط جلسة تسجيل الدخول",
+    );
+    await expect(page.getByTestId("privacy-page")).toContainText(
+      "وملفات تعريف ارتباط مؤقتة لحالة OAuth",
+    );
+    await assertNoHorizontalOverflow(page, "/privacy AR signed-out");
+    await runAxeWcag22AA(page, "/privacy AR signed-out");
+
+    // 3. Signed-in: /privacy stays accessible without redirect, and Creator upload step shows video/audio metadata notice
+    await setLocale(page, "en");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await setupMockApi(page, { authenticated: true });
+    await page.goto("/privacy");
+    await expect(page.getByTestId("privacy-page")).toBeVisible();
+
+    await page.goto("/create");
+    await expect(page.getByTestId("creator-subbar")).toBeVisible();
+    // Navigate to the Photos/Videos upload step (step 4)
+    const uploadTab = page.getByTestId("wizard-step-tab-upload");
+    if (await uploadTab.isVisible()) {
+      await uploadTab.click();
+    } else {
+      for (let i = 0; i < 3; i += 1) {
+        await page.getByTestId("creator-next-btn").click();
+      }
+    }
+    const metaNotice = page.getByTestId("video-audio-metadata-notice");
+    await expect(metaNotice).toBeVisible();
+    await expect(metaNotice).toHaveText(
+      "Videos and audio may contain location and device details. Anyone who can view this museum may be able to read them.",
+    );
+  });
 });
 
 test.describe("Exhaustive Visual Screenshot Audit (AUDIT_CAPTURE=1)", () => {

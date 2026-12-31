@@ -267,6 +267,9 @@ export interface StorageReconciliationReport {
   enqueuedExpiredUploads: number;
   abortedMultiparts: number;
   sweptMuseums: number;
+  prunedExpiredSessions: number;
+  prunedExpiredVerifications: number;
+  prunedExpiredRateLimits: number;
 }
 
 function deriveMuseumTitle(doc: Museum): string {
@@ -739,6 +742,9 @@ export class MuseumApiService {
    */
   public async reconcileStorage(): Promise<StorageReconciliationReport> {
     const cleanup = await this.cleanupExpiredUploadsDetailed();
+    const pruned = this.repo.pruneExpiredSecurityRecords
+      ? await this.repo.pruneExpiredSecurityRecords(this.nowFn())
+      : { deletedSessions: 0, deletedVerifications: 0, deletedRateLimits: 0 };
     let scannedObjects = 0;
     let orphanObjectCount = 0;
     let orphanBytes = 0;
@@ -778,6 +784,9 @@ export class MuseumApiService {
       enqueuedExpiredUploads: cleanup.enqueuedExpiredUploads,
       abortedMultiparts: cleanup.abortedMultiparts,
       sweptMuseums: cleanup.sweptMuseums,
+      prunedExpiredSessions: pruned.deletedSessions,
+      prunedExpiredVerifications: pruned.deletedVerifications,
+      prunedExpiredRateLimits: pruned.deletedRateLimits,
     };
   }
 

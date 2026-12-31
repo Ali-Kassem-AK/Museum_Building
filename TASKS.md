@@ -158,6 +158,7 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
 ---
 
 ## Parking lot (ideas, NOT in scope until approved)
+- Follow-up: Strip embedded location and device metadata from uploaded video and audio files (server-side remuxing or client-side sanitization)
 - Second floor, stairs, and ramps (multi-level collision + layout connectors; deferred from Phase 2 single-level generator)
 - Surprise mode: secret rooms, countdown reveal ("opens on her birthday")
 - Voice notes per picture (basic version is Phase 4; richer later)

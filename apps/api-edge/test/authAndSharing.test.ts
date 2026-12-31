@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import worker, { type Env } from "../src/index.js";
+import { D1MuseumRepository } from "../src/d1Repo.js";
 import { createSqliteD1Shim, seedBetterAuthSession } from "./testHelpers.js";
 
 const BASE = "https://our-museum-api.our-museum-realtime-edge.workers.dev";
@@ -1166,5 +1167,198 @@ describe("Section 11 — Better Auth OAuth, Account Linking, Isolation, Invitati
       );
       expect(res.status, `Removed legacy route ${method} ${path} must return 404`).toBe(404);
     }
+  });
+
+  it("never stores Google or GitHub OAuth access, refresh, or id tokens in D1 after sign-in or linking", async () => {
+    const { env, raw } = createTestEnv();
+    installMockOAuthFetch({
+      google: { sub: "g_notoken_1", email: "notoken@example.com", name: "No Token User" },
+      github: { id: 88221, email: "notoken-gh@example.com", name: "No Token GH", login: "notokengh" },
+    });
+
+    // 1. Google sign-in (creates account row)
+    const initG = await worker.fetch(
+      new Request(`${BASE}/api/auth/sign-in/social`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: BASE,
+          "X-Requested-With": "our-museum",
+        },
+        body: JSON.stringify({ provider: "google", callbackURL: "/museums", errorCallbackURL: "/sign-in" }),
+      }),
+      env,
+    );
+    expect(initG.status).toBe(200);
+    const gState = new URL(((await initG.json()) as { url: string }).url).searchParams.get("state")!;
+    const gInitCookies = mergeCookies("", extractSetCookies(initG));
+
+    const cbG = await worker.fetch(
+      new Request(`${BASE}/api/auth/callback/google?code=mock_code&state=${encodeURIComponent(gState)}`, {
+        method: "GET",
+        headers: { Cookie: gInitCookies },
+      }),
+      env,
+    );
+    expect(cbG.status).toBe(302);
+    const userCookie = mergeCookies("", extractSetCookies(cbG));
+
+    // 2. Get CSRF token & explicitly link GitHub while signed in
+    const sess = (await (
+      await worker.fetch(new Request(`${BASE}/api/session`, { headers: { Cookie: userCookie } }), env)
+    ).json()) as { authenticated: boolean; csrfToken: string };
+    expect(sess.authenticated).toBe(true);
+
+    const linkGh = await worker.fetch(
+      new Request(`${BASE}/api/auth/link-social`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: BASE,
+          Cookie: userCookie,
+          "X-CSRF-Token": sess.csrfToken,
+        },
+        body: JSON.stringify({ provider: "github", callbackURL: "/settings", errorCallbackURL: "/settings" }),
+      }),
+      env,
+    );
+    expect(linkGh.status).toBe(200);
+    const ghState = new URL(((await linkGh.json()) as { url: string }).url).searchParams.get("state")!;
+    const linkCookies = mergeCookies(userCookie, extractSetCookies(linkGh));
+
+    const cbGh = await worker.fetch(
+      new Request(`${BASE}/api/auth/callback/github?code=gh_code&state=${encodeURIComponent(ghState)}`, {
+        method: "GET",
+        headers: { Cookie: linkCookies },
+      }),
+      env,
+    );
+    expect(cbGh.status).toBe(302);
+
+    // 3. Repeat Google sign-in (exercises account.update.before hook)
+    const initG2 = await worker.fetch(
+      new Request(`${BASE}/api/auth/sign-in/social`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: BASE,
+          "X-Requested-With": "our-museum",
+        },
+        body: JSON.stringify({ provider: "google", callbackURL: "/museums", errorCallbackURL: "/sign-in" }),
+      }),
+      env,
+    );
+    const gState2 = new URL(((await initG2.json()) as { url: string }).url).searchParams.get("state")!;
+    const gInitCookies2 = mergeCookies("", extractSetCookies(initG2));
+    const cbG2 = await worker.fetch(
+      new Request(`${BASE}/api/auth/callback/google?code=mock_code2&state=${encodeURIComponent(gState2)}`, {
+        method: "GET",
+        headers: { Cookie: gInitCookies2 },
+      }),
+      env,
+    );
+    expect(cbG2.status).toBe(302);
+
+    // 4. Inspect D1 account rows directly: every OAuth token column MUST be NULL
+    const rows = raw
+      .prepare(
+        `SELECT providerId, accountId, accessToken, refreshToken, idToken, accessTokenExpiresAt, refreshTokenExpiresAt
+         FROM account
+         ORDER BY providerId ASC`,
+      )
+      .all() as Array<{
+      providerId: string;
+      accountId: string;
+      accessToken: string | null;
+      refreshToken: string | null;
+      idToken: string | null;
+      accessTokenExpiresAt: string | null;
+      refreshTokenExpiresAt: string | null;
+    }>;
+    expect(rows.map((r) => r.providerId)).toEqual(["github", "google"]);
+    for (const r of rows) {
+      expect(r.accessToken, `${r.providerId} accessToken must not be stored`).toBeNull();
+      expect(r.refreshToken, `${r.providerId} refreshToken must not be stored`).toBeNull();
+      expect(r.idToken, `${r.providerId} idToken must not be stored`).toBeNull();
+      expect(r.accessTokenExpiresAt).toBeNull();
+      expect(r.refreshTokenExpiresAt).toBeNull();
+    }
+  });
+
+  it("6-hour scheduled cron deletes expired session, verification, and rate_limits rows in bounded batches while preserving unexpired rows", async () => {
+    const { env, raw } = createTestEnv();
+    const nowMs = Date.now();
+    const pastIso1 = new Date(nowMs - 3_600_000).toISOString();
+    const pastIso2 = new Date(nowMs - 1_800_000).toISOString();
+    const pastIso3 = new Date(nowMs - 60_000).toISOString();
+    const futureIso = new Date(nowMs + 86_400_000).toISOString();
+    const createdIso = new Date(nowMs - 7_200_000).toISOString();
+
+    // Seed user + 3 expired sessions + 1 active unexpired session
+    raw
+      .prepare(
+        `INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt)
+         VALUES ('usr_cron', 'Cron User', 'cron@example.com', 1, ?, ?)`,
+      )
+      .run(createdIso, createdIso);
+
+    const insSess = raw.prepare(
+      `INSERT INTO session (id, expiresAt, token, createdAt, updatedAt, ipAddress, userAgent, userId)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'usr_cron')`,
+    );
+    insSess.run("sess_exp_1", pastIso1, "tok_exp_1", createdIso, createdIso, "198.51.100.1", "UA1");
+    insSess.run("sess_exp_2", pastIso2, "tok_exp_2", createdIso, createdIso, "198.51.100.2", "UA2");
+    insSess.run("sess_exp_3", pastIso3, "tok_exp_3", createdIso, createdIso, "198.51.100.3", "UA3");
+    insSess.run("sess_live_1", futureIso, "tok_live_1", createdIso, createdIso, "198.51.100.4", "UA4");
+
+    // Seed 3 expired verification rows + 1 unexpired verification row
+    const insVer = raw.prepare(
+      `INSERT INTO verification (id, identifier, value, expiresAt, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    );
+    insVer.run("ver_exp_1", "state_1", "v1", pastIso1, createdIso, createdIso);
+    insVer.run("ver_exp_2", "state_2", "v2", pastIso2, createdIso, createdIso);
+    insVer.run("ver_exp_3", "state_3", "v3", pastIso3, createdIso, createdIso);
+    insVer.run("ver_live_1", "state_live", "v4", futureIso, createdIso, createdIso);
+
+    // Seed 3 expired rate_limits rows + 1 unexpired rate_limits row
+    const insRl = raw.prepare(
+      `INSERT INTO rate_limits (bucket_key, count, reset_at_ms) VALUES (?, ?, ?)`,
+    );
+    insRl.run("auth_signin:198.51.100.1", 5, nowMs - 60_000);
+    insRl.run("auth_signin:198.51.100.2", 3, nowMs - 30_000);
+    insRl.run("guestbook_guest:lnk1:198.51.100.3", 2, nowMs - 1_000);
+    insRl.run("auth_signin:198.51.100.99", 4, nowMs + 600_000);
+
+    // 1. Verify bounded batching caps deletions per invocation (batchSize=2, maxBatches=1 -> deletes exactly 2 per table)
+    const repo = new D1MuseumRepository(env.MUSEUM_DB);
+    const bounded = await repo.pruneExpiredSecurityRecords(nowMs, 2, 1);
+    expect(bounded).toEqual({
+      deletedSessions: 2,
+      deletedVerifications: 2,
+      deletedRateLimits: 2,
+    });
+
+    // 1 expired + 1 live should remain in each table right after bounded batch of 2
+    expect((raw.prepare(`SELECT COUNT(*) AS c FROM session`).get() as { c: number }).c).toBe(2);
+    expect((raw.prepare(`SELECT COUNT(*) AS c FROM verification`).get() as { c: number }).c).toBe(2);
+    expect((raw.prepare(`SELECT COUNT(*) AS c FROM rate_limits`).get() as { c: number }).c).toBe(2);
+
+    // 2. Run actual Cloudflare Worker `scheduled()` cron handler -> sweeps remaining expired rows
+    await worker.scheduled({} as ScheduledEvent, env);
+
+    const remainingSessions = raw
+      .prepare(`SELECT id FROM session ORDER BY id`)
+      .all() as Array<{ id: string }>;
+    const remainingVerifications = raw
+      .prepare(`SELECT id FROM verification ORDER BY id`)
+      .all() as Array<{ id: string }>;
+    const remainingRateLimits = raw
+      .prepare(`SELECT bucket_key, count FROM rate_limits ORDER BY bucket_key`)
+      .all() as Array<{ bucket_key: string; count: number }>;
+
+    expect(remainingSessions).toEqual([{ id: "sess_live_1" }]);
+    expect(remainingVerifications).toEqual([{ id: "ver_live_1" }]);
+    expect(remainingRateLimits).toEqual([{ bucket_key: "auth_signin:198.51.100.99", count: 4 }]);
   });
 });

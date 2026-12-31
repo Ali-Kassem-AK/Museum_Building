@@ -150,12 +150,41 @@ export function createBetterAuth(env: BetterAuthEnv, baseUrl: string) {
     },
     socialProviders,
     account: {
+      encryptOAuthTokens: true,
       accountLinking: {
         enabled: true,
         disableImplicitLinking: true,
         allowUnlinkingAll: false,
         trustedProviders: [],
         allowDifferentEmails: true,
+      },
+    },
+    databaseHooks: {
+      account: {
+        create: {
+          before: async (account) => ({
+            data: {
+              ...account,
+              accessToken: null,
+              refreshToken: null,
+              idToken: null,
+              accessTokenExpiresAt: null,
+              refreshTokenExpiresAt: null,
+            },
+          }),
+        },
+        update: {
+          before: async (account) => ({
+            data: {
+              ...account,
+              accessToken: null,
+              refreshToken: null,
+              idToken: null,
+              accessTokenExpiresAt: null,
+              refreshTokenExpiresAt: null,
+            },
+          }),
+        },
       },
     },
     session: {

@@ -1867,4 +1867,76 @@ export class D1MuseumRepository implements MuseumRepository {
   public async resetRateLimit(bucketKey: string): Promise<void> {
     await this.db.prepare(`DELETE FROM rate_limits WHERE bucket_key = ?1`).bind(bucketKey).run();
   }
+
+  /**
+   * Bounded-batch cleanup of expired Better Auth `session` & `verification` rows and expired
+   * `rate_limits` rows, invoked from the 6-hour scheduled cron. Never touches unexpired rows.
+   */
+  public async pruneExpiredSecurityRecords(
+    nowMs: number,
+    batchSize = 500,
+    maxBatches = 5,
+  ): Promise<{
+    deletedSessions: number;
+    deletedVerifications: number;
+    deletedRateLimits: number;
+  }> {
+    const limit = Math.max(1, Math.min(1000, Math.floor(batchSize)));
+    const rounds = Math.max(1, Math.min(20, Math.floor(maxBatches)));
+    const nowIso = new Date(nowMs).toISOString();
+
+    let deletedSessions = 0;
+    for (let i = 0; i < rounds; i += 1) {
+      const res = await this.db
+        .prepare(
+          `DELETE FROM session
+           WHERE id IN (
+             SELECT id FROM session WHERE expiresAt <= ?1 LIMIT ?2
+           )`,
+        )
+        .bind(nowIso, limit)
+        .run();
+      const changes = res.meta?.changes ?? 0;
+      deletedSessions += changes;
+      if (changes < limit) break;
+    }
+
+    let deletedVerifications = 0;
+    for (let i = 0; i < rounds; i += 1) {
+      const res = await this.db
+        .prepare(
+          `DELETE FROM verification
+           WHERE id IN (
+             SELECT id FROM verification WHERE expiresAt <= ?1 LIMIT ?2
+           )`,
+        )
+        .bind(nowIso, limit)
+        .run();
+      const changes = res.meta?.changes ?? 0;
+      deletedVerifications += changes;
+      if (changes < limit) break;
+    }
+
+    let deletedRateLimits = 0;
+    for (let i = 0; i < rounds; i += 1) {
+      const res = await this.db
+        .prepare(
+          `DELETE FROM rate_limits
+           WHERE bucket_key IN (
+             SELECT bucket_key FROM rate_limits WHERE reset_at_ms <= ?1 LIMIT ?2
+           )`,
+        )
+        .bind(nowMs, limit)
+        .run();
+      const changes = res.meta?.changes ?? 0;
+      deletedRateLimits += changes;
+      if (changes < limit) break;
+    }
+
+    return {
+      deletedSessions,
+      deletedVerifications,
+      deletedRateLimits,
+    };
+  }
 }
