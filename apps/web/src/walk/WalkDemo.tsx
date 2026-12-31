@@ -1,6 +1,5 @@
 import {
   Suspense,
-  lazy,
   type MutableRefObject,
   type PointerEvent,
   useCallback,
@@ -28,6 +27,7 @@ import {
 } from "@our-museum/shared";
 import { Button, Hint, InlineAlert, ProgressBar, t, useLowEndMode } from "@our-museum/ui";
 import { disposeFeedbackAudio } from "../lib/feedback.js";
+import { lazyWithRetry } from "../lib/lazyWithRetry.js";
 import { getGuestHintSpec } from "../lib/guideCatalog.js";
 import {
   loadGuideState,
@@ -82,69 +82,68 @@ import {
   type VoiceClientSnapshot,
 } from "../multiplayer/voiceClient.js";
 
-// Lazy-loaded chunks so ordinary #walk (PHASE1_TEST_ROOM) never pays upfront cost
-// while both Creator Wizard "Walk it in 3D" and dev #layout-debug reuse the exact same real 3D scene.
-const GeneratedLayoutGeometry = lazy(() =>
+// Lazy-loaded chunks with automatic stale-chunk reload recovery
+const GeneratedLayoutGeometry = lazyWithRetry(() =>
   import("./GeneratedLayoutGeometry.js").then((m) => ({
     default: m.GeneratedLayoutGeometry,
   })),
 );
 
-const ArtworkLayer = lazy(() =>
+const ArtworkLayer = lazyWithRetry(() =>
   import("../artwork/ArtworkLayer.js").then((m) => ({
     default: m.ArtworkLayer,
   })),
 );
 
-const LookCloserModal = lazy(() =>
+const LookCloserModal = lazyWithRetry(() =>
   import("../artwork/LookCloserModal.js").then((m) => ({
     default: m.LookCloserModal,
   })),
 );
 
-const RemotePartnerRig = lazy(() =>
+const RemotePartnerRig = lazyWithRetry(() =>
   import("../multiplayer/RemotePartnerRig.js").then((m) => ({
     default: m.RemotePartnerRig,
   })),
 );
 
-const ArtworkPointerMarker = lazy(() =>
+const ArtworkPointerMarker = lazyWithRetry(() =>
   import("../multiplayer/ArtworkPointerMarker.js").then((m) => ({
     default: m.ArtworkPointerMarker,
   })),
 );
 
-const MultiplayerHud = lazy(() =>
+const MultiplayerHud = lazyWithRetry(() =>
   import("../multiplayer/MultiplayerHud.js").then((m) => ({
     default: m.MultiplayerHud,
   })),
 );
 
-const WallTextLayer = lazy(() =>
+const WallTextLayer = lazyWithRetry(() =>
   import("../wallText/WallTextLayer.js").then((m) => ({
     default: m.WallTextLayer,
   })),
 );
 
-const GuestbookModal = lazy(() =>
+const GuestbookModal = lazyWithRetry(() =>
   import("../wallText/GuestbookModal.js").then((m) => ({
     default: m.GuestbookModal,
   })),
 );
 
-const WalkGuideModal = lazy(() =>
+const WalkGuideModal = lazyWithRetry(() =>
   import("../components/WalkGuideModal.js").then((m) => ({
     default: m.WalkGuideModal,
   })),
 );
 
-const CharacterCustomizer = lazy(() =>
+const CharacterCustomizer = lazyWithRetry(() =>
   import("../avatar/CharacterCustomizer.js").then((m) => ({
     default: m.CharacterCustomizer,
   })),
 );
 
-const ShareMuseumDialog = lazy(() =>
+const ShareMuseumDialog = lazyWithRetry(() =>
   import("../pages/MuseumDialogs.js").then((m) => ({
     default: m.ShareMuseumDialog,
   })),

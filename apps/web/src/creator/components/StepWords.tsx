@@ -1,6 +1,5 @@
 import {
   Suspense,
-  lazy,
   startTransition,
   useDeferredValue,
   useEffect,
@@ -52,8 +51,9 @@ import {
   type LazyWallThumbSpec,
 } from "../hooks/useLazyWallStyleThumbnails.js";
 import { StyleGrid } from "../../wallText/titleStyles/StyleGrid.js";
+import { lazyWithRetry } from "../../lib/lazyWithRetry.js";
 
-const WallTextPreview3D = lazy(() =>
+const WallTextPreview3D = lazyWithRetry(() =>
   import("./WallTextPreview3D.js").then((m) => ({ default: m.WallTextPreview3D })),
 );
 

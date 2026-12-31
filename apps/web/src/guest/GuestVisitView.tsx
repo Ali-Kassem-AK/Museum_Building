@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   resolveAvatarAppearance,
   type Museum,
@@ -15,6 +15,7 @@ import {
 import { loadGuestVisitAvatar, saveGuestVisitAvatar } from "../avatar/guestAvatarStorage.js";
 import { getThemePackById } from "../creator/themeCatalog.js";
 import { ensureOriginPreconnect, getApiBaseUrl, getRealtimeEndpoints } from "../lib/endpoints.js";
+import { lazyWithRetry } from "../lib/lazyWithRetry.js";
 import {
   createRemoteMuseumMediaResolver,
   fetchShareGuestbookEntries,
@@ -38,7 +39,7 @@ import "./guest.css";
 
 const WAKING_SLOW_TIMEOUT_MS = 10_000;
 
-const CharacterCustomizer = lazy(() =>
+const CharacterCustomizer = lazyWithRetry(() =>
   import("../avatar/CharacterCustomizer.js").then((m) => ({ default: m.CharacterCustomizer })),
 );
 

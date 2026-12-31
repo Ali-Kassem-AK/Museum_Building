@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import {
   InlineAlert,
   ProgressBar,
@@ -14,9 +14,11 @@ import {
   sanitizeReturnPath,
   useAuthStore,
 } from "./auth/authStore.js";
+import { AppErrorBoundary } from "./components/AppErrorBoundary.js";
 import { AppHeader } from "./gallery-ui/AppHeader.js";
 import { GalToastProvider } from "./gallery-ui/primitives.js";
 import { LandingView } from "./landing/LandingView.js";
+import { lazyWithRetry } from "./lib/lazyWithRetry.js";
 import { AccountSettingsPage } from "./pages/AccountSettingsPage.js";
 import { AcceptInvitePage } from "./pages/AcceptInvitePage.js";
 import { NotFoundPage } from "./pages/ErrorPages.js";
@@ -27,33 +29,33 @@ import { SignInPage } from "./pages/SignInPage.js";
 import { useAppStore, type ViewMode } from "./store.js";
 import "./shell.css";
 
-// Strict route-level code splitting: heavy 3D / Creator / Guest chunks load only when visited
-const CreatorWizard = lazy(() =>
+// Strict route-level code splitting with automatic stale-chunk reload recovery
+const CreatorWizard = lazyWithRetry(() =>
   import("./creator/components/CreatorWizard.js").then((m) => ({ default: m.CreatorWizard })),
 );
-const GuestVisitView = lazy(() =>
+const GuestVisitView = lazyWithRetry(() =>
   import("./guest/GuestVisitView.js").then((m) => ({ default: m.GuestVisitView })),
 );
-const MuseumViewerPage = lazy(() =>
+const MuseumViewerPage = lazyWithRetry(() =>
   import("./pages/MuseumViewerPage.js").then((m) => ({ default: m.MuseumViewerPage })),
 );
-const WalkDemo = lazy(() =>
+const WalkDemo = lazyWithRetry(() =>
   import("./walk/WalkDemo.js").then((m) => ({ default: m.WalkDemo })),
 );
 const SpikeA = import.meta.env.DEV
-  ? lazy(() => import("./spikes/SpikeA.js").then((m) => ({ default: m.SpikeA })))
+  ? lazyWithRetry(() => import("./spikes/SpikeA.js").then((m) => ({ default: m.SpikeA })))
   : null;
 const UiGalleryView = import.meta.env.DEV
-  ? lazy(() => import("./debug/UiGalleryView.js").then((m) => ({ default: m.UiGalleryView })))
+  ? lazyWithRetry(() => import("./debug/UiGalleryView.js").then((m) => ({ default: m.UiGalleryView })))
   : null;
 const LayoutDebugView = import.meta.env.DEV
-  ? lazy(() => import("./debug/LayoutDebugView.js").then((m) => ({ default: m.LayoutDebugView })))
+  ? lazyWithRetry(() => import("./debug/LayoutDebugView.js").then((m) => ({ default: m.LayoutDebugView })))
   : null;
 
-function RouteLoadingFallback({ label }: { label: string }) {
+function RouteLoadingFallback({ label, galleryTheme = false }: { label: string; galleryTheme?: boolean }) {
   return (
-    <div className="om-route-fallback">
-      <p className="om-small">{label}</p>
+    <div className={galleryTheme ? "gal-page om-route-fallback" : "om-route-fallback"}>
+      <p className={galleryTheme ? "gal-small-muted" : "om-small"}>{label}</p>
       <div className="om-route-fallback-bar">
         <ProgressBar label={label} />
       </div>
@@ -256,8 +258,12 @@ function AppShell() {
         id="main-content"
         className={isImmersiveWalk ? "om-main om-main--immersive" : "om-main"}
       >
+        <AppErrorBoundary resetKey={`${route.kind}:${activePathname}`}>
         {waitingForAuth ? (
-          <RouteLoadingFallback label={t(locale, "status.waking")} />
+          <RouteLoadingFallback
+            label={t(locale, "status.waking")}
+            galleryTheme={view !== "home" && view !== "create" && view !== "museum-edit"}
+          />
         ) : (
           <>
             {route.kind === "home" && !user && <LandingView />}
@@ -297,7 +303,9 @@ function AppShell() {
             )}
 
             {route.kind === "museum-view" && user && (
-              <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
+              <Suspense
+                fallback={<RouteLoadingFallback label={t(locale, "status.waking")} galleryTheme />}
+              >
                 <MuseumViewerPage key={route.museumId} museumId={route.museumId} />
               </Suspense>
             )}
@@ -335,6 +343,7 @@ function AppShell() {
             )}
           </>
         )}
+        </AppErrorBoundary>
       </main>
     </div>
   );
@@ -343,10 +352,12 @@ function AppShell() {
 export function App() {
   const locale = useAppStore((s) => s.locale);
   return (
-    <GalToastProvider closeLabel={t(locale, "shareDlg.close")}>
-      <ToastProvider>
-        <AppShell />
-      </ToastProvider>
-    </GalToastProvider>
+    <AppErrorBoundary>
+      <GalToastProvider closeLabel={t(locale, "shareDlg.close")}>
+        <ToastProvider>
+          <AppShell />
+        </ToastProvider>
+      </GalToastProvider>
+    </AppErrorBoundary>
   );
 }

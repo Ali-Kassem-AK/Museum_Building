@@ -4,8 +4,10 @@ import { applyLocaleToDocument, ensureLocaleLoaded } from "@our-museum/ui";
 import "./index.css";
 import { App } from "./App.js";
 import { useAppStore } from "./store.js";
+import { installVitePreloadErrorHandler } from "./lib/lazyWithRetry.js";
 import { initPwaListeners, registerPwaServiceWorker } from "./lib/pwa.js";
 
+installVitePreloadErrorHandler();
 initPwaListeners();
 registerPwaServiceWorker();
 

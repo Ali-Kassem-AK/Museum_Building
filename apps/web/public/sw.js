@@ -1,9 +1,8 @@
 // Minimal network-first Service Worker enabling PWA installability without trapping stale releases.
-// Strictly bypasses /api/*, /health, and /robots.txt so OAuth callbacks, session cookies, and API calls never touch SW cache.
-const CACHE_NAME = "our-museum-shell-v2";
+// Strictly bypasses /api/*, /health, /robots.txt, and hashed /assets/* so OAuth callbacks,
+// session cookies, API calls, and newly deployed JS/CSS/3D bundles never hit stale SW cache.
+const CACHE_NAME = "our-museum-shell-v3";
 const SHELL_ASSETS = [
-  "/",
-  "/index.html",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -48,10 +47,10 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-first for HTML navigations so new deployments load immediately when online
+  // Network-first (revalidated) for HTML navigations so new deployments load immediately when online
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: "no-cache" })
         .then((res) => {
           const ct = res.headers.get("content-type") || "";
           if (res.ok && ct.includes("text/html")) {
@@ -65,16 +64,18 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-first with cache fallback for same-origin static assets
-  event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res.ok && url.pathname.startsWith("/icons/")) {
-          const copy = res.clone();
-          void caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-        }
-        return res;
-      })
-      .catch(() => caches.match(req).then((cached) => cached || Response.error())),
-  );
+  // Only cache manifest & icons; let /assets/*, /themes/*, /fonts/*, /avatars/* bypass SW directly
+  if (url.pathname.startsWith("/icons/") || url.pathname === "/manifest.webmanifest") {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            void caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((cached) => cached || Response.error())),
+    );
+  }
 });

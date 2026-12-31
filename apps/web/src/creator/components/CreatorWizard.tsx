@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CircleHelp, Redo2, Undo2 } from "lucide-react";
 import {
@@ -26,6 +26,7 @@ import {
   triggerHaptic,
 } from "../../lib/feedback.js";
 import { getCreatorHintSpec, getGuideImageSrc } from "../../lib/guideCatalog.js";
+import { lazyWithRetry } from "../../lib/lazyWithRetry.js";
 import {
   hideAllHints,
   isFirstHostHint,
@@ -78,20 +79,20 @@ const STEP_LOADERS: Record<CreatorStepId, () => Promise<unknown>> = {
   preview: () => import("./StepShare.js"),
 };
 
-const StepStory = lazy(() => import("./StepStory.js").then((m) => ({ default: m.StepStory })));
-const StepSize = lazy(() => import("./StepSize.js").then((m) => ({ default: m.StepSize })));
-const StepLook = lazy(() => import("./StepLook.js").then((m) => ({ default: m.StepLook })));
-const StepPhotos = lazy(() => import("./StepPhotos.js").then((m) => ({ default: m.StepPhotos })));
-const StepArrange = lazy(() => import("./StepArrange.js").then((m) => ({ default: m.StepArrange })));
-const StepWords = lazy(() => import("./StepWords.js").then((m) => ({ default: m.StepWords })));
-const StepShare = lazy(() => import("./StepShare.js").then((m) => ({ default: m.StepShare })));
-const ThemePreviewModal = lazy(() =>
+const StepStory = lazyWithRetry(() => import("./StepStory.js").then((m) => ({ default: m.StepStory })));
+const StepSize = lazyWithRetry(() => import("./StepSize.js").then((m) => ({ default: m.StepSize })));
+const StepLook = lazyWithRetry(() => import("./StepLook.js").then((m) => ({ default: m.StepLook })));
+const StepPhotos = lazyWithRetry(() => import("./StepPhotos.js").then((m) => ({ default: m.StepPhotos })));
+const StepArrange = lazyWithRetry(() => import("./StepArrange.js").then((m) => ({ default: m.StepArrange })));
+const StepWords = lazyWithRetry(() => import("./StepWords.js").then((m) => ({ default: m.StepWords })));
+const StepShare = lazyWithRetry(() => import("./StepShare.js").then((m) => ({ default: m.StepShare })));
+const ThemePreviewModal = lazyWithRetry(() =>
   import("./ThemePreviewModal.js").then((m) => ({ default: m.ThemePreviewModal })),
 );
-const CharacterCustomizer = lazy(() =>
+const CharacterCustomizer = lazyWithRetry(() =>
   import("../../avatar/CharacterCustomizer.js").then((m) => ({ default: m.CharacterCustomizer })),
 );
-const CreatorGuideModal = lazy(() =>
+const CreatorGuideModal = lazyWithRetry(() =>
   import("../../components/CreatorGuideModal.js").then((m) => ({ default: m.CreatorGuideModal })),
 );
 
@@ -219,7 +220,7 @@ export function CreatorWizard({ editMuseumId = null }: CreatorWizardProps) {
 
   const preloadNextStep = useCallback(() => {
     if (isLowEnd || !nextStepId) return;
-    void STEP_LOADERS[nextStepId]();
+    void STEP_LOADERS[nextStepId]().catch(() => {});
   }, [isLowEnd, nextStepId]);
 
   useEffect(() => {
