@@ -1,4 +1,4 @@
-import { memo, type MutableRefObject, useEffect, useMemo, useRef } from "react";
+import { memo, type MutableRefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import {
@@ -98,6 +98,12 @@ function makeNameBadgeTexture(label: string): THREE.CanvasTexture | null {
   return tex;
 }
 
+export type RemotePartnerFrameSyncFn = (
+  dtSec: number,
+  nowMs: number,
+  camera: THREE.Camera,
+) => void;
+
 export interface RemotePartnerRigProps {
   /** Direct per-participant interpolator instance (scalable for 1..32 remote visitors). */
   interpolator?: RemotePartnerInterpolator;
@@ -113,6 +119,9 @@ export interface RemotePartnerRigProps {
   holdingHandsWithLocal?: boolean;
   localWalkStateRef?: MutableRefObject<WalkStepSnapshot>;
   benchesRef?: MutableRefObject<readonly BenchSeatSpec[]>;
+  /** When provided, parent `WalkRigLoop` drives this rig in the exact same frame & time step
+   *  right after updating the local character and camera. */
+  frameSyncRegistryRef?: MutableRefObject<Set<RemotePartnerFrameSyncFn>>;
 }
 
 export const RemotePartnerRig = memo(function RemotePartnerRig({
@@ -126,6 +135,7 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
   holdingHandsWithLocal = false,
   localWalkStateRef,
   benchesRef,
+  frameSyncRegistryRef,
 }: RemotePartnerRigProps) {
   const outerRootRef = useRef<THREE.Group>(null);
   const badgeSpriteRef = useRef<THREE.Sprite>(null);
@@ -149,6 +159,10 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
     () => getAvatarProportions(resolvedAppearance.base),
     [resolvedAppearance.base],
   );
+  const proportionsRef = useRef(proportions);
+  proportionsRef.current = proportions;
+  const holdingHandsRef = useRef(holdingHandsWithLocal);
+  holdingHandsRef.current = holdingHandsWithLocal;
 
   // Allocate name badge CanvasTexture ONCE per label — NEVER recreate/re-upload when voiceSpeaking toggles!
   const badgeTex = useMemo(() => makeNameBadgeTexture(badgeLabel), [badgeLabel]);
@@ -159,11 +173,11 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
     };
   }, [badgeTex]);
 
-  useFrame((state, delta) => {
+  const stepRemoteRef = useRef<RemotePartnerFrameSyncFn>(() => {});
+  stepRemoteRef.current = (delta: number, now: number, camera: THREE.Camera) => {
     const outer = outerRootRef.current;
     const activeInterp = interpolator ?? interpolatorRef?.current;
     if (!outer || !activeInterp) return;
-    const now = Date.now();
     const pose = activeInterp.step(delta, now);
     outer.visible = pose.visible;
     if (!pose.visible) return;
@@ -174,7 +188,7 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
 
     // Distance-based LOD & animation-rate throttling for distant avatars (Section 4):
     // <= 12 m: full frame rate + detail; 12–24 m: 15 Hz bone animation; > 24 m: 6 Hz + hide badge/particles
-    const camPos = state.camera.position;
+    const camPos = camera.position;
     const distSq =
       (pose.x - camPos.x) * (pose.x - camPos.x) + (pose.z - camPos.z) * (pose.z - camPos.z);
     const isVeryFar = distSq > 24 * 24;
@@ -200,6 +214,7 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
 
     const bones = boneRefs.current;
     const overlay = emoteOverlayRef.current;
+    const props = proportionsRef.current;
 
     const activeEmoteId =
       pose.emoteId !== null && pose.emoteUntilMs > now ? pose.emoteId : null;
@@ -215,24 +230,24 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
 
     applyAvatarPoseToBones(
       bones,
-      proportions,
+      props,
       {
-        torsoBobY: pose.animState === "idle" ? 0 : pose.torsoBobY,
+        torsoBobY: pose.torsoBobY,
         torsoLeanX: pose.torsoLeanX,
-        headTiltZ: pose.animState === "idle" ? 0 : pose.headTiltZ,
-        leftArmRotX: pose.animState === "idle" ? 0 : pose.leftArmRotX,
-        rightArmRotX: pose.animState === "idle" ? 0 : pose.rightArmRotX,
-        leftLegRotX: pose.animState === "idle" ? 0 : pose.leftLegRotX,
-        rightLegRotX: pose.animState === "idle" ? 0 : pose.rightLegRotX,
+        headTiltZ: pose.headTiltZ,
+        leftArmRotX: pose.leftArmRotX,
+        rightArmRotX: pose.rightArmRotX,
+        leftLegRotX: pose.leftLegRotX,
+        rightLegRotX: pose.rightLegRotX,
       },
       overlay,
     );
 
-    if (holdingHandsWithLocal && localWalkStateRef && overlay.weight < 0.5) {
+    if (holdingHandsRef.current && localWalkStateRef && overlay.weight < 0.5) {
       const localPos = localWalkStateRef.current.playerPos;
       applyHoldHandsArmReach(
         bones,
-        proportions,
+        props,
         pose.x,
         pose.y,
         pose.z,
@@ -246,8 +261,23 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
     updateInstancedHeartParticles(
       heartParticlesRef.current,
       isMidFar ? -1 : overlay.heartEffectProgress,
-      proportions.hipY + proportions.spineOffsetY + proportions.chestOffsetY,
+      props.hipY + props.spineOffsetY + props.chestOffsetY,
     );
+  };
+
+  useLayoutEffect(() => {
+    if (!frameSyncRegistryRef) return;
+    const set = frameSyncRegistryRef.current;
+    const runner: RemotePartnerFrameSyncFn = (dt, now, cam) => stepRemoteRef.current(dt, now, cam);
+    set.add(runner);
+    return () => {
+      set.delete(runner);
+    };
+  }, [frameSyncRegistryRef]);
+
+  useFrame((state, delta) => {
+    if (frameSyncRegistryRef) return;
+    stepRemoteRef.current(delta, Date.now(), state.camera);
   });
 
   return (

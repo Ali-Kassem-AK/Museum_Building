@@ -70,6 +70,7 @@ import {
   MuseumMultiplayerClient,
   type MultiplayerClientState,
 } from "../multiplayer/realtimeClient.js";
+import type { RemotePartnerFrameSyncFn } from "../multiplayer/RemotePartnerRig.js";
 import { RemotePlayersRegistry } from "../multiplayer/remotePlayerInterpolator.js";
 import {
   captureTogetherSelfie,
@@ -234,7 +235,9 @@ import {
   WalkController,
   WalkInputController,
   loadLookSensitivity,
+  loadPreferredCameraMode,
   saveLookSensitivity,
+  savePreferredCameraMode,
   type CameraMode,
   type CharacterBase,
   type WalkStepSnapshot,
@@ -608,6 +611,7 @@ const WalkRigLoop = memo(function WalkRigLoop({
   dprLocked = false,
   hideLocalAvatar = false,
   perfResetTokenRef,
+  remoteFrameSyncRef,
 }: {
   characterBase: CharacterBase;
   localAvatar: ResolvedAvatarAppearance;
@@ -648,8 +652,10 @@ const WalkRigLoop = memo(function WalkRigLoop({
   dprLocked?: boolean;
   hideLocalAvatar?: boolean;
   perfResetTokenRef?: MutableRefObject<number>;
+  remoteFrameSyncRef?: MutableRefObject<Set<RemotePartnerFrameSyncFn>>;
 }) {
   const { camera, gl, scene, setDpr } = useThree();
+  const syncCharacterRef = useRef<(() => void) | null>(null);
   const samplesRef = useRef<number[]>([]);
   const frameMsRingRef = useRef<number[]>([]);
   const lastFrameNowRef = useRef<number>(performance.now());
@@ -739,7 +745,8 @@ const WalkRigLoop = memo(function WalkRigLoop({
       }
     }
 
-    // 1. Vsync-stabilized, zero-allocation step movement, collision & dual camera controller
+    // 1. Pace jittery mobile rAF intervals onto the display's real vsync period, then advance
+    //    local movement, wall-sliding collision, and 3P spring-arm camera
     const stepDt = framePacerRef.current.stabilize(delta);
     const snap = controllerRef.current.stepInPlace(
       stepDt,
@@ -798,6 +805,16 @@ const WalkRigLoop = memo(function WalkRigLoop({
     } else {
       camera.position.set(snap.cameraPos.x, snap.cameraPos.y, snap.cameraPos.z);
       camera.lookAt(snap.cameraLookAt.x, snap.cameraLookAt.y, snap.cameraLookAt.z);
+    }
+
+    // 3a. Synchronously apply Frame N local character position/bones & remote partner poses
+    // from the EXACT SAME `stepDt` right after updating camera — zero 1-frame character/camera lag!
+    syncCharacterRef.current?.();
+    if (remoteFrameSyncRef && remoteFrameSyncRef.current.size > 0) {
+      const wallNowMs = Date.now();
+      for (const stepRemote of remoteFrameSyncRef.current) {
+        stepRemote(stepDt, wallNowMs, camera);
+      }
     }
 
     // 3b. Phase 6 multiplayer ~20 Hz active movement + velocity sync (zero React state updates)
@@ -911,6 +928,7 @@ const WalkRigLoop = memo(function WalkRigLoop({
       holdPoseRef={holdPoseRef}
       benchesRef={benchesRef}
       forceVisibleRef={forceLocalVisibleRef}
+      syncRef={syncCharacterRef}
     />
   );
 });
@@ -1085,7 +1103,9 @@ export function WalkDemo() {
   const glRendererNameRef = useRef<string>("unknown");
   const actualAntialiasRef = useRef<boolean | null>(null);
   const [debugOpen, setDebugOpen] = useState<boolean>(false);
-  const [cameraMode, setCameraMode] = useState<CameraMode>("first");
+  const [cameraMode, setCameraMode] = useState<CameraMode>(() =>
+    captureParams ? "first" : loadPreferredCameraMode(),
+  );
   const [localAvatar, setLocalAvatar] = useState<ResolvedAvatarAppearance>(() =>
     resolveAvatarAppearance(
       walkSession?.initialAvatar ?? { base: walkSession?.initialCharacter ?? "female" },
@@ -1434,6 +1454,7 @@ export function WalkDemo() {
   const mpClientRef = useRef<MuseumMultiplayerClient | null>(null);
   const voiceClientRef = useRef<MuseumVoiceClient | null>(null);
   const remoteRegistryRef = useRef<RemotePlayersRegistry>(new RemotePlayersRegistry());
+  const remoteFrameSyncRef = useRef<Set<RemotePartnerFrameSyncFn>>(new Set());
   const forceLocalVisibleRef = useRef<boolean>(false);
   const sceneBridgeRef = useRef<{ gl: THREE.WebGLRenderer; scene: THREE.Scene; camera?: THREE.Camera } | null>(null);
   const keepsakeStorageRef = useRef<CreatorStorageAdapter | null>(null);
@@ -1483,7 +1504,7 @@ export function WalkDemo() {
       x: activeSpawn.x,
       z: activeSpawn.z,
       yawRad: activeSpawn.yawRad,
-      mode: "first",
+      mode: captureParams ? "first" : loadPreferredCameraMode(),
     }),
   );
   const animatorRef = useRef<CharacterAnimator>(new CharacterAnimator());
@@ -1572,16 +1593,17 @@ export function WalkDemo() {
   // Cleanly reset controller, animation, camera mode, Look Closer, and input ONLY when entering a different museum/session.
   useEffect(() => {
     const sess = walkSessionRef.current;
+    const preferredMode: CameraMode = captureParams ? "first" : loadPreferredCameraMode();
     inputRef.current.clearAll();
     animatorRef.current = new CharacterAnimator();
     const snap = controllerRef.current.resetPose({
       x: activeSpawn.x,
       z: activeSpawn.z,
       yawRad: activeSpawn.yawRad,
-      mode: "first",
+      mode: preferredMode,
     });
     walkStateRef.current = snap;
-    setCameraMode("first");
+    setCameraMode(preferredMode);
     if (sess?.initialAvatar) {
       setLocalAvatar(resolveAvatarAppearance(sess.initialAvatar, sess.initialAvatar.base));
     } else if (sess?.initialCharacter) {
@@ -1597,7 +1619,7 @@ export function WalkDemo() {
     setGuestbookOpen(false);
     setGuestbookWallPage(0);
     setGuestbookError(null);
-  }, [walkSessionResetKey, activeSpawn.x, activeSpawn.z, activeSpawn.yawRad]);
+  }, [walkSessionResetKey, activeSpawn.x, activeSpawn.z, activeSpawn.yawRad, captureParams]);
 
   // Keep debug flag synchronized if user edits hash (?debug=1)
   useEffect(() => {
@@ -2179,11 +2201,11 @@ export function WalkDemo() {
         }
       },
       onRemotePoseUpdate: (remotePlayer) => {
-        // Hot path: feeds directly into 3D interpolator ref with ZERO React re-renders
-        remoteRegistry.applyPose(remotePlayer);
+        // Hot path: feeds directly into 3D interpolator ref with monotonic arrival clock & ZERO React re-renders
+        remoteRegistry.applyPose(remotePlayer, performance.now());
       },
       onRemoteRosterSync: (remotePlayers) => {
-        remoteRegistry.syncRoster(remotePlayers);
+        remoteRegistry.syncRoster(remotePlayers, performance.now());
       },
       onRestoredPose: () => {
         // Section 3 & 4: Reconnect WITHOUT teleporting the local player backwards!
@@ -2254,6 +2276,7 @@ export function WalkDemo() {
     ensureAudioUnlocked();
     const next = controllerRef.current.toggleCameraMode();
     setCameraMode(next);
+    savePreferredCameraMode(next);
     mpClientRef.current?.sendProfile({ cameraMode: next });
   }, [ensureAudioUnlocked]);
 
@@ -2519,9 +2542,10 @@ export function WalkDemo() {
     (next: CameraMode) => {
       if (next === cameraMode) return;
       ensureAudioUnlocked();
-      const applied = controllerRef.current.toggleCameraMode();
-      setCameraMode(applied);
-      mpClientRef.current?.sendProfile({ cameraMode: applied });
+      controllerRef.current.setCameraMode(next);
+      setCameraMode(next);
+      savePreferredCameraMode(next);
+      mpClientRef.current?.sendProfile({ cameraMode: next });
     },
     [cameraMode, ensureAudioUnlocked],
   );
@@ -3445,7 +3469,8 @@ export function WalkDemo() {
     } else if (surface && document.pointerLockElement === surface) {
       return;
     }
-    if (inputRef.current.startLookDrag(e.pointerId, e.clientX, e.clientY)) {
+    const isTouchLook = e.pointerType === "touch" || e.pointerType === "pen";
+    if (inputRef.current.startLookDrag(e.pointerId, e.clientX, e.clientY, isTouchLook)) {
       tapCandidateRef.current = {
         pointerId: e.pointerId,
         startX: e.clientX,
@@ -3646,6 +3671,7 @@ export function WalkDemo() {
                           holdingHandsWithLocal={mpState.holdState.status === "holding"}
                           localWalkStateRef={walkStateRef}
                           benchesRef={benchesRef}
+                          frameSyncRegistryRef={remoteFrameSyncRef}
                         />
                       );
                     })}
@@ -3700,6 +3726,7 @@ export function WalkDemo() {
             dprLocked={perfFlags.dprOverride !== null}
             hideLocalAvatar={perfFlags.avatarsHidden}
             perfResetTokenRef={perfResetTokenRef}
+            remoteFrameSyncRef={remoteFrameSyncRef}
           />
         </Canvas>
       </div>

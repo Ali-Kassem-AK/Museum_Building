@@ -4,16 +4,44 @@ import { type WalkInputController } from "./walkController.js";
 const BASE_SIZE_PX = 120;
 const BASE_RADIUS_PX = BASE_SIZE_PX / 2; // 60px visual base radius
 const KNOB_SIZE_PX = 48;
-const KNOB_MAX_TRAVEL_PX = BASE_RADIUS_PX - KNOB_SIZE_PX / 2; // 36px visual travel to rim
-const ACTIVE_RADIUS_PX = 40; // Full speed at visual rim; dragging past 40px pulls the base with thumb
+export const KNOB_MAX_TRAVEL_PX = BASE_RADIUS_PX - KNOB_SIZE_PX / 2; // 36px visual travel to rim (full speed at rim)
 const EDGE_MARGIN_PX = BASE_RADIUS_PX + 8;
 
 /**
- * Floating mobile virtual joystick (Section 3):
- * - 120px base, 48px knob, 8% dead zone (enforced in WalkInputController), smooth acceleration over 100ms.
- * - Captures touch/pen on the left half of the viewport and appears centered where the left thumb lands.
+ * Computes fixed-base virtual joystick output and rim-clamped knob offset.
+ * Base never moves until pointer lift; dragging past the rim maintains full speed (magnitude 1.0).
+ */
+export function computeFixedBaseJoystickVector(
+  baseCenterX: number,
+  baseCenterY: number,
+  clientX: number,
+  clientY: number,
+): { normX: number; normY: number; knobTx: number; knobTy: number } {
+  const dx = clientX - baseCenterX;
+  const dy = clientY - baseCenterY;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1e-4) {
+    return { normX: 0, normY: 0, knobTx: 0, knobTy: 0 };
+  }
+  const normMag = dist >= KNOB_MAX_TRAVEL_PX ? 1 : dist / KNOB_MAX_TRAVEL_PX;
+  const normX = (dx / dist) * normMag;
+  const normY = -(dy / dist) * normMag;
+  return {
+    normX,
+    normY,
+    knobTx: normX * KNOB_MAX_TRAVEL_PX,
+    knobTy: -normY * KNOB_MAX_TRAVEL_PX,
+  };
+}
+
+/**
+ * Floating mobile virtual joystick (fixed base until lifted):
+ * - 120px base, 48px knob, 8% dead zone (enforced in WalkInputController).
+ * - Appears centered where the left thumb first touches the left half of the viewport.
+ * - The base NEVER moves until the thumb lifts, whichever way it drags.
+ * - Only the knob moves and stops at the rim (36px); dragging further keeps full speed (1.0).
+ * - A new touch places the joystick at the new spot; right thumb looks independently at the same time.
  * - Updates base & knob DOM transforms strictly via refs (zero React re-renders during drag).
- * - Leaves the right half of the viewport free for simultaneous drag-to-look via independent pointerId.
  * - Brief stationary taps (< 8px travel, < 350ms) forward to `onTapArtwork` so paintings on the left side remain tappable.
  */
 export const TouchJoystick = memo(function TouchJoystick({
@@ -73,39 +101,13 @@ export const TouchJoystick = memo(function TouchJoystick({
   }, [inputRef, updateKnobVisual, setBaseVisible]);
 
   const computeNormalized = (clientX: number, clientY: number) => {
-    const dx = clientX - centerRef.current.x;
-    const dy = clientY - centerRef.current.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist < 1e-4) return { x: 0, y: 0 };
-
-    // Follow the thumb immediately past ACTIVE_RADIUS_PX (matching the visual rim) so
-    // reaching full speed and reversing direction feels light and instant rather than sluggish.
-    if (dist > ACTIVE_RADIUS_PX) {
-      const pull = dist - ACTIVE_RADIUS_PX;
-      const vw = typeof window !== "undefined" ? window.innerWidth : 800;
-      const vh = typeof window !== "undefined" ? window.innerHeight : 400;
-      const nextCx = Math.max(
-        EDGE_MARGIN_PX,
-        Math.min(vw - EDGE_MARGIN_PX, centerRef.current.x + (dx / dist) * pull),
-      );
-      const nextCy = Math.max(
-        EDGE_MARGIN_PX,
-        Math.min(vh - EDGE_MARGIN_PX, centerRef.current.y + (dy / dist) * pull),
-      );
-      centerRef.current.x = nextCx;
-      centerRef.current.y = nextCy;
-      setBaseVisible(true, nextCx, nextCy);
-      return {
-        x: dx / dist,
-        y: -(dy / dist),
-      };
-    }
-
-    const ratio = dist / ACTIVE_RADIUS_PX;
-    return {
-      x: (dx / dist) * ratio,
-      y: -(dy / dist) * ratio,
-    };
+    const res = computeFixedBaseJoystickVector(
+      centerRef.current.x,
+      centerRef.current.y,
+      clientX,
+      clientY,
+    );
+    return { x: res.normX, y: res.normY };
   };
 
   // Window-level fallback listeners so the active joystick finger ALWAYS keeps its job

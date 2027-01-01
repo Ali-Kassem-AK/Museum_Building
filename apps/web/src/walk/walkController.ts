@@ -114,6 +114,43 @@ export const TOUCH_LOOK_DEG_PER_PX = 0.25;
 export const TOUCH_LOOK_SENSITIVITY = (TOUCH_LOOK_DEG_PER_PX * Math.PI) / 180; // ~0.25 deg/px 1:1
 export const LOOK_SENSITIVITY_STORAGE_KEY = "om_look_sensitivity_v1";
 export const DEFAULT_LOOK_SENSITIVITY = 1.0;
+export const CAMERA_VIEW_CHOICE_STORAGE_KEY = "om_camera_view_choice_v2";
+export const DEFAULT_USER_CAMERA_MODE: CameraMode = "third";
+
+/**
+ * Loads ONLY an explicit user-chosen camera mode (`{ mode, userChosen: true }`).
+ * Never lets an old automatically saved `"first"` setting override the `"third"` default.
+ */
+export function loadPreferredCameraMode(): CameraMode {
+  if (typeof window === "undefined") return DEFAULT_USER_CAMERA_MODE;
+  try {
+    const raw = window.localStorage.getItem(CAMERA_VIEW_CHOICE_STORAGE_KEY);
+    if (!raw) return DEFAULT_USER_CAMERA_MODE;
+    const parsed = JSON.parse(raw) as { mode?: unknown; userChosen?: unknown } | null;
+    if (
+      parsed &&
+      parsed.userChosen === true &&
+      (parsed.mode === "first" || parsed.mode === "third")
+    ) {
+      return parsed.mode;
+    }
+  } catch {
+    // Ignore storage/parse errors
+  }
+  return DEFAULT_USER_CAMERA_MODE;
+}
+
+export function savePreferredCameraMode(mode: CameraMode): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      CAMERA_VIEW_CHOICE_STORAGE_KEY,
+      JSON.stringify({ mode, userChosen: true }),
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function loadLookSensitivity(): number {
   if (typeof window === "undefined") return DEFAULT_LOOK_SENSITIVITY;
@@ -172,10 +209,13 @@ export class WalkInputController {
   private joystickX = 0; // -1..1 (right positive)
   private joystickY = 0; // -1..1 (forward positive)
   private lookPointerId: number | null = null;
+  private lookIsTouch = false;
   private lastLookX = 0;
   private lastLookY = 0;
   private pendingYawDelta = 0;
   private pendingPitchDelta = 0;
+  private carryLookYaw = 0;
+  private carryLookPitch = 0;
   private readonly clearListeners = new Set<() => void>();
 
   onClear(listener: () => void): () => void {
@@ -258,10 +298,11 @@ export class WalkInputController {
   /**
    * Starts tracking an independent drag-to-look pointer (never steals the joystick pointer).
    */
-  startLookDrag(pointerId: number, clientX: number, clientY: number): boolean {
+  startLookDrag(pointerId: number, clientX: number, clientY: number, isTouch = false): boolean {
     if (pointerId === this.joystickPointerId) return false;
     if (this.lookPointerId !== null && this.lookPointerId !== pointerId) return false;
     this.lookPointerId = pointerId;
+    this.lookIsTouch = isTouch;
     this.lastLookX = clientX;
     this.lastLookY = clientY;
     return true;
@@ -285,6 +326,7 @@ export class WalkInputController {
   endLookDrag(pointerId: number): boolean {
     if (this.lookPointerId !== pointerId) return false;
     this.lookPointerId = null;
+    this.lookIsTouch = false;
     return true;
   }
 
@@ -302,17 +344,30 @@ export class WalkInputController {
   private readonly scratchIntent: MovementIntent = { right: 0, forward: 0, run: false };
 
   consumeLookDelta(): { yawDelta: number; pitchDelta: number } {
-    const yawDelta = this.pendingYawDelta;
-    const pitchDelta = this.pendingPitchDelta;
-    this.pendingYawDelta = 0;
-    this.pendingPitchDelta = 0;
-    return { yawDelta, pitchDelta };
+    const res = this.consumeLookDeltaInPlace();
+    return { yawDelta: res.yawDelta, pitchDelta: res.pitchDelta };
   }
 
-  /** Zero-allocation look delta consumer for per-frame useFrame loop. */
+  /**
+   * Zero-allocation look delta consumer for per-frame useFrame loop.
+   * During active touch drags, applies a 2-tap half-frame (8.3 ms) anti-aliasing split
+   * (`0.5 * pending + carry`) to eliminate Android Chrome touch-vs-rAF 0x/2x phase judder
+   * while preserving exact 1:1 total rotation and instant stop on finger lift (zero coasting).
+   */
   consumeLookDeltaInPlace(): { yawDelta: number; pitchDelta: number } {
-    this.scratchLookDelta.yawDelta = this.pendingYawDelta;
-    this.scratchLookDelta.pitchDelta = this.pendingPitchDelta;
+    if (this.lookPointerId !== null && this.lookIsTouch) {
+      const halfYaw = this.pendingYawDelta * 0.5;
+      const halfPitch = this.pendingPitchDelta * 0.5;
+      this.scratchLookDelta.yawDelta = this.carryLookYaw + halfYaw;
+      this.scratchLookDelta.pitchDelta = this.carryLookPitch + halfPitch;
+      this.carryLookYaw = halfYaw;
+      this.carryLookPitch = halfPitch;
+    } else {
+      this.scratchLookDelta.yawDelta = this.pendingYawDelta + this.carryLookYaw;
+      this.scratchLookDelta.pitchDelta = this.pendingPitchDelta + this.carryLookPitch;
+      this.carryLookYaw = 0;
+      this.carryLookPitch = 0;
+    }
     this.pendingYawDelta = 0;
     this.pendingPitchDelta = 0;
     return this.scratchLookDelta;
@@ -356,8 +411,11 @@ export class WalkInputController {
     this.joystickX = 0;
     this.joystickY = 0;
     this.lookPointerId = null;
+    this.lookIsTouch = false;
     this.pendingYawDelta = 0;
     this.pendingPitchDelta = 0;
+    this.carryLookYaw = 0;
+    this.carryLookPitch = 0;
     for (const listener of this.clearListeners) {
       listener();
     }
