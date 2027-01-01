@@ -12,7 +12,7 @@ import {
   INTERP_MIN_DELAY_MS,
   RemotePartnerInterpolator,
 } from "../src/multiplayer/remotePlayerInterpolator.js";
-import { resolveCapsuleMovementInPlace } from "../src/walk/collision.js";
+import { isCameraBlockingCollider, resolveCapsuleMovementInPlace } from "../src/walk/collision.js";
 import { formatPerfOverlayReport, parsePerfAblationParams } from "../src/walk/PerfOverlay.js";
 import {
   DynamicDprController,
@@ -22,9 +22,12 @@ import {
   resolveDynamicDprBounds,
 } from "../src/walk/qualityTier.js";
 import {
+  FramePacingStabilizer,
   JOYSTICK_ACCEL_SEC,
   JOYSTICK_MAX_SPEED_MPS,
   MOVE_STOP_SEC,
+  PLAYER_CAPSULE_RADIUS,
+  SPRING_EXPAND_HOLD_SEC,
   TOUCH_LOOK_DEG_PER_PX,
   TOUCH_LOOK_SENSITIVITY,
   WalkController,
@@ -313,5 +316,113 @@ describe("1 Jan 2027 Spec — 5-Minute Walk, 150ms/300ms Two-Client Interpolatio
     expect(text).toContain("FPS: 60");
     expect(text).toContain("1280x576");
     expect(text).toContain("Adreno (TM) 610");
+  });
+
+  it("stabilizes noisy mobile rAF wake-up sawtooth onto exact 60/90Hz vsync period without room vibration", () => {
+    const pacer = new FramePacingStabilizer();
+    // Simulate Android Chrome 60Hz sawtooth AND late-then-early bursts observed in real A05s recordings
+    const noisy60HzMs = [16.7, 16.6, 16.8, 16.5, 16.7, 25.8, 7.5, 28.5, 4.1, 33.8, 3.1, 42.5, 6.0, 18.9, 14.3];
+    const stabilized = noisy60HzMs.map((ms) => pacer.stabilize(ms / 1000) * 1000);
+    for (const dtMs of stabilized) {
+      expect(dtMs).toBeCloseTo(1000 / 60, 2);
+    }
+    // Massive GC stall (180ms) catches up gently (<= 1.35x vsync, never a 3x teleport) and <= 50ms cap
+    const gcStepMs = pacer.stabilize(0.18) * 1000;
+    expect(gcStepMs).toBeGreaterThan(16.6);
+    expect(gcStepMs).toBeLessThanOrEqual(23.0);
+
+    // Adapts automatically when the display switches to 90Hz Seamless (11.11ms)
+    for (let i = 0; i < 16; i += 1) {
+      pacer.stabilize(1 / 90);
+    }
+    expect(pacer.getLockedVsyncMs()).toBeCloseTo(1000 / 90, 2);
+    expect(pacer.stabilize(0.0165) * 1000).toBeCloseTo(1000 / 90, 2);
+    expect(pacer.stabilize(0.0058) * 1000).toBeCloseTo(1000 / 90, 2);
+
+    // Adapts cleanly to a steady 30 FPS weak device (33.33ms) so walk speed stays 100% real-time
+    const pacer30 = new FramePacingStabilizer();
+    for (let i = 0; i < 16; i += 1) {
+      pacer30.stabilize(1 / 30);
+    }
+    expect(pacer30.getLockedVsyncMs()).toBeCloseTo(1000 / 30, 2);
+    expect(pacer30.stabilize(1 / 30) * 1000).toBeCloseTo(1000 / 30, 2);
+  });
+
+  it("prevents 3P camera slams on doorway lintels/props/wall-grazing and eliminates corner bounce-back snaps", () => {
+    // 1. Overhead doorway lintels and interior props never block the 3P camera; structural walls do
+    expect(
+      isCameraBlockingCollider({
+        id: "col_lintel_door_1",
+        type: "box",
+        center: [0, 3.3, 0],
+        size: [2.2, 1.4, 0.3],
+        rotationY: 0,
+      }),
+    ).toBe(false);
+    expect(
+      isCameraBlockingCollider({
+        id: "glb_col_tr_fountain_0",
+        type: "box",
+        center: [0, 0.9, 0],
+        size: [1.8, 1.8, 1.8],
+        rotationY: 0,
+      }),
+    ).toBe(false);
+    expect(
+      isCameraBlockingCollider({
+        id: "col_wall_14",
+        type: "box",
+        center: [0, 2.0, 0],
+        size: [0.3, 4.0, 10.0],
+        rotationY: 0,
+      }),
+    ).toBe(true);
+
+    const colliders: MuseumCollider[] = [
+      // Structural side wall at x = -0.50 (inner face at x = -0.35)
+      { id: "col_wall_14", type: "box", center: [-0.5, 2.0, 0], size: [0.3, 4.0, 20.0], rotationY: 0 },
+      // Overhead lintel and fountain right behind player
+      { id: "col_lintel_door_1", type: "box", center: [0, 2.0, 1.2], size: [2.0, 1.4, 0.3], rotationY: 0 },
+      { id: "glb_col_tr_fountain_0", type: "box", center: [0, 1.2, 1.8], size: [1.8, 1.8, 1.8], rotationY: 0 },
+    ];
+
+    // 2. Sliding flush along wall (0.34m capsule radius from wall face x = -0.35 -> player at x = -0.01)
+    // must NOT collapse the 3P camera via shoulder-graze, nor slam into lintel or fountain!
+    const input = new WalkInputController();
+    const ctrl = new WalkController({ x: -0.35 + PLAYER_CAPSULE_RADIUS + 0.002, z: 0, yawRad: 0, mode: "third" });
+    ctrl.setThirdPersonFraming({ distance: 2.75, pivotY: 1.42, lookOffsetY: -0.08 });
+    const flushSnap = ctrl.step(1 / 60, input, colliders);
+    expect(flushSnap.cameraObstructed).toBe(false);
+    expect(flushSnap.springDistance).toBeCloseTo(2.75, 2);
+
+    // 3. Passing behind a real structural wall pulls in immediately (zero wall clipping),
+    // then holds for SPRING_EXPAND_HOLD_SEC and glides smoothly back out (<= 6cm/frame, zero +2m snap!)
+    const wallBehind: MuseumCollider[] = [
+      { id: "col_wall_back", type: "box", center: [0, 2.0, 1.15], size: [6.0, 4.0, 0.3], rotationY: 0 },
+    ];
+    const cornerCtrl = new WalkController({ x: 0, z: 0, yawRad: 0, mode: "third" });
+    cornerCtrl.setThirdPersonFraming({ distance: 2.75, pivotY: 1.42, lookOffsetY: -0.08 });
+    const pulled = cornerCtrl.step(1 / 60, input, wallBehind);
+    expect(pulled.cameraObstructed).toBe(true);
+    expect(pulled.cameraPos.z).toBeLessThan(1.0); // Strictly inside wall face (z = 1.0)
+    const pulledDist = pulled.springDistance;
+
+    // Wall clears (e.g., player walks past corner): must hold during SPRING_EXPAND_HOLD_SEC
+    const holdFrames = Math.floor(SPRING_EXPAND_HOLD_SEC * 60) - 1;
+    let prevDist = pulledDist;
+    for (let i = 0; i < holdFrames; i += 1) {
+      const s = cornerCtrl.step(1 / 60, input, []);
+      expect(s.springDistance).toBeCloseTo(pulledDist, 4);
+      prevDist = s.springDistance;
+    }
+    // After hold expires, spring expands smoothly <= 6cm/frame back to 2.75m
+    let maxStep = 0;
+    for (let i = 0; i < 120; i += 1) {
+      const s = cornerCtrl.step(1 / 60, input, []);
+      maxStep = Math.max(maxStep, Math.abs(s.springDistance - prevDist));
+      prevDist = s.springDistance;
+    }
+    expect(maxStep).toBeLessThanOrEqual(0.0601);
+    expect(prevDist).toBeGreaterThan(2.65);
   });
 });

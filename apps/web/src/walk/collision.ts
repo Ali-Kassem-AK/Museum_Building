@@ -381,6 +381,24 @@ function pushSphereOutOfBoxInPlace(
 }
 
 /**
+ * Returns true only for solid structural walls/ceilings that should block the 3rd-person
+ * camera spring arm. Overhead doorway lintels (`col_lintel*`) and interior props/furniture
+ * (`glb_col_*`, `col_prop_*`, `c_bench_*`) never slam or bounce the camera.
+ */
+export function isCameraBlockingCollider(c: MuseumCollider): boolean {
+  const id = c.id;
+  if (
+    id.startsWith("col_lintel") ||
+    id.startsWith("glb_col_") ||
+    id.startsWith("col_prop_") ||
+    id.startsWith("c_bench_")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Zero-allocation volume-aware third-person spring-arm camera collision resolver.
  */
 export function resolveSpringArmCameraInPlace(
@@ -394,6 +412,7 @@ export function resolveSpringArmCameraInPlace(
   cameraRadius: number,
   colliders: readonly MuseumCollider[],
   minCameraY = 0.35,
+  filterNonWallBlockers = false,
 ): SpringArmResolveInPlaceOut {
   const segX = desiredX - pivotX;
   const segY = desiredY - pivotY;
@@ -435,12 +454,14 @@ export function resolveSpringArmCameraInPlace(
   const upY = rightZ * dirX - rightX * dirZ;
   const upZ = rightX * dirY - rightY * dirX;
 
-  const wW = cameraRadius * 0.65;
-  const wH = cameraRadius * 0.48;
-  const whiskerPad = cameraRadius * 0.45;
+  // Tight frustum whiskers strictly narrower than PLAYER_CAPSULE_RADIUS (0.34m) so sliding
+  // flush along a wall NEVER triggers a false shoulder-graze collapse to ~0.1m behind the head.
+  const wW = cameraRadius * 0.42;
+  const wH = cameraRadius * 0.32;
+  const whiskerPad = cameraRadius * 0.25;
 
   const p0 = SCRATCH_PROBES[0] as { ox: number; oy: number; oz: number; pad: number };
-  p0.ox = pivotX; p0.oy = pivotY; p0.oz = pivotZ; p0.pad = cameraRadius;
+  p0.ox = pivotX; p0.oy = pivotY; p0.oz = pivotZ; p0.pad = cameraRadius * 0.8;
   const p1 = SCRATCH_PROBES[1] as { ox: number; oy: number; oz: number; pad: number };
   p1.ox = pivotX + rightX * wW + upX * wH; p1.oy = pivotY + rightY * wW + upY * wH; p1.oz = pivotZ + rightZ * wW + upZ * wH; p1.pad = whiskerPad;
   const p2 = SCRATCH_PROBES[2] as { ox: number; oy: number; oz: number; pad: number };
@@ -456,6 +477,7 @@ export function resolveSpringArmCameraInPlace(
 
   for (let ci = 0; ci < colliders.length; ci += 1) {
     const c = colliders[ci]!;
+    if (filterNonWallBlockers && !isCameraBlockingCollider(c)) continue;
     for (let pi = 0; pi < 5; pi += 1) {
       const probe = SCRATCH_PROBES[pi]!;
       const hitT = intersectSegmentExpandedBoxFast(
@@ -493,7 +515,8 @@ export function resolveSpringArmCameraInPlace(
     let anyPush = false;
     for (let ci = 0; ci < colliders.length; ci += 1) {
       const c = colliders[ci]!;
-      const pushed = pushSphereOutOfBoxInPlace(camX, camY, camZ, cameraRadius, c);
+      if (filterNonWallBlockers && !isCameraBlockingCollider(c)) continue;
+      const pushed = pushSphereOutOfBoxInPlace(camX, camY, camZ, cameraRadius * 0.8, c);
       if (pushed.hit) {
         camX = pushed.x;
         camY = Math.max(minCameraY, pushed.y);

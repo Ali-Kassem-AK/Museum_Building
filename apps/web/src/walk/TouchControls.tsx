@@ -2,9 +2,10 @@ import { memo, type MutableRefObject, type PointerEvent, useCallback, useEffect,
 import { type WalkInputController } from "./walkController.js";
 
 const BASE_SIZE_PX = 120;
-const BASE_RADIUS_PX = BASE_SIZE_PX / 2; // 60px
+const BASE_RADIUS_PX = BASE_SIZE_PX / 2; // 60px visual base radius
 const KNOB_SIZE_PX = 48;
-const KNOB_MAX_TRAVEL_PX = BASE_RADIUS_PX - KNOB_SIZE_PX / 2; // 36px
+const KNOB_MAX_TRAVEL_PX = BASE_RADIUS_PX - KNOB_SIZE_PX / 2; // 36px visual travel to rim
+const ACTIVE_RADIUS_PX = 40; // Full speed at visual rim; dragging past 40px pulls the base with thumb
 const EDGE_MARGIN_PX = BASE_RADIUS_PX + 8;
 
 /**
@@ -77,9 +78,10 @@ export const TouchJoystick = memo(function TouchJoystick({
     const dist = Math.hypot(dx, dy);
     if (dist < 1e-4) return { x: 0, y: 0 };
 
-    // Follow the thumb smoothly when it drags past the 120px base edge so reversing direction is instant!
-    if (dist > BASE_RADIUS_PX) {
-      const pull = dist - BASE_RADIUS_PX;
+    // Follow the thumb immediately past ACTIVE_RADIUS_PX (matching the visual rim) so
+    // reaching full speed and reversing direction feels light and instant rather than sluggish.
+    if (dist > ACTIVE_RADIUS_PX) {
+      const pull = dist - ACTIVE_RADIUS_PX;
       const vw = typeof window !== "undefined" ? window.innerWidth : 800;
       const vh = typeof window !== "undefined" ? window.innerHeight : 400;
       const nextCx = Math.max(
@@ -99,7 +101,7 @@ export const TouchJoystick = memo(function TouchJoystick({
       };
     }
 
-    const ratio = dist / BASE_RADIUS_PX;
+    const ratio = dist / ACTIVE_RADIUS_PX;
     return {
       x: (dx / dist) * ratio,
       y: -(dy / dist) * ratio,

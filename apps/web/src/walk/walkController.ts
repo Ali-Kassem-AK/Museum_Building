@@ -32,8 +32,76 @@ export const CAMERA_MIN_Y = 0.35;
 export const MAX_WALK_DELTA_SEC = 0.05; // 50 ms step cap so slow frames never throw the player
 export const JOYSTICK_ACCEL_SEC = 0.08; // Reach full speed in 80 ms (starts on very next frame)
 export const MOVE_STOP_SEC = 0.06; // Crisp stop in 60 ms (no floaty inertia)
+export const SPRING_EXPAND_HOLD_SEC = 0.18; // Hold 180 ms before extending camera arm so corners never bounce
 export const SERVER_CORRECTION_THRESHOLD_M = 2.0; // Ignore server corrections under 2 m during normal play
 export const SERVER_CORRECTION_BLEND_SEC = 0.2; // Blend accepted corrections smoothly over 200 ms
+
+/**
+ * Stabilizes jittery mobile browser `rAF` wake-up intervals (e.g. Android Chrome firing
+ * `25.8 ms` then `7.5 ms`, or `42.5 ms` then `6.0 ms` on a steady `60 Hz` / `90 Hz` display)
+ * onto the display's real vsync period using a bounded time-debt buffer so every physical
+ * refresh moves the camera by the exact same distance — eliminating room vibration while
+ * staying locked to real wall-clock speed across 30 / 60 / 90 / 120 / 144 / 240 Hz displays.
+ */
+export class FramePacingStabilizer {
+  private readonly historyMs: number[] = [];
+  private readonly scratchSorted: number[] = [];
+  private lockedVsyncMs = 1000 / 60;
+  private debtMs = 0;
+
+  public reset(): void {
+    this.historyMs.length = 0;
+    this.lockedVsyncMs = 1000 / 60;
+    this.debtMs = 0;
+  }
+
+  public getLockedVsyncMs(): number {
+    return this.lockedVsyncMs;
+  }
+
+  public stabilize(rawDeltaSec: number): number {
+    if (!Number.isFinite(rawDeltaSec) || rawDeltaSec <= 0) return 0;
+    const rawMs = rawDeltaSec * 1000;
+
+    // Track plausible single-frame display periods across 30..240 Hz (ignore GC/tab stalls)
+    if (rawMs >= 3.5 && rawMs <= 36) {
+      this.historyMs.push(rawMs);
+      if (this.historyMs.length > 15) this.historyMs.shift();
+      if (this.historyMs.length >= 5) {
+        const len = this.historyMs.length;
+        this.scratchSorted.length = len;
+        for (let i = 0; i < len; i += 1) this.scratchSorted[i] = this.historyMs[i]!;
+        this.scratchSorted.sort((a, b) => a - b);
+        const median = this.scratchSorted[len >> 1]!;
+        if (Math.abs(median - 1000 / 60) <= 1.5) this.lockedVsyncMs = 1000 / 60;
+        else if (Math.abs(median - 1000 / 90) <= 1.2) this.lockedVsyncMs = 1000 / 90;
+        else if (Math.abs(median - 1000 / 120) <= 1.0) this.lockedVsyncMs = 1000 / 120;
+        else if (Math.abs(median - 1000 / 144) <= 0.6) this.lockedVsyncMs = 1000 / 144;
+        else if (Math.abs(median - 1000 / 240) <= 0.4) this.lockedVsyncMs = 1000 / 240;
+        else if (Math.abs(median - 1000 / 30) <= 2.0) this.lockedVsyncMs = 1000 / 30;
+        else this.lockedVsyncMs = clamp(median, 4.0, 35.0);
+      }
+    }
+
+    const vsync = this.lockedVsyncMs;
+    const clampedMs = Math.min(rawMs, MAX_WALK_DELTA_SEC * 1000);
+    this.debtMs = clamp(this.debtMs + clampedMs, 0, vsync * 3.2);
+
+    let outMs: number;
+    if (this.debtMs < vsync * 0.35) {
+      // Unpaired tiny delta with no buffered debt (never outrun wall-clock on high-Hz switch)
+      outMs = this.debtMs;
+    } else if (this.debtMs > vsync * 2.9) {
+      // Real frame drop or GC hiccup: catch up gently (<= 1.35x vsync, zero 2x/3x teleport)
+      outMs = Math.min(MAX_WALK_DELTA_SEC * 1000, vsync * 1.35);
+    } else {
+      outMs = vsync;
+    }
+
+    this.debtMs = Math.max(0, this.debtMs - outMs);
+    return Math.min(MAX_WALK_DELTA_SEC, outMs / 1000);
+  }
+}
 
 export const FIRST_PERSON_MIN_PITCH = (-65 * Math.PI) / 180;
 export const FIRST_PERSON_MAX_PITCH = (75 * Math.PI) / 180;
@@ -172,6 +240,10 @@ export class WalkInputController {
     const scale = (clampedMag - JOYSTICK_DEADZONE) / (1 - JOYSTICK_DEADZONE);
     this.joystickX = (rawRight / mag) * scale;
     this.joystickY = (rawForward / mag) * scale;
+  }
+
+  getLookPointerId(): number | null {
+    return this.lookPointerId;
   }
 
   getJoystickState(): { active: boolean; x: number; y: number; pointerId: number | null } {
@@ -328,10 +400,10 @@ export class WalkController {
   private thirdPersonPivotY = THIRD_PERSON_PIVOT_Y;
   private thirdPersonLookOffsetY = 0.1;
   private smoothedSpringDist = THIRD_PERSON_TARGET_DIST;
-  private moveRampFactor = 0;
+  private springExpandHoldRemainingSec = 0;
+  private currentSpeed = 0;
   private lastMoveDirX = 0;
   private lastMoveDirZ = 0;
-  private lastTargetSpeed = WALK_SPEED_MPS;
   private correctionActive = false;
   private correctionElapsedSec = 0;
   private correctionStartX = 0;
@@ -447,10 +519,10 @@ export class WalkController {
   }): WalkStepSnapshot {
     this.x = pose.x;
     this.z = pose.z;
-    this.moveRampFactor = 0;
+    this.currentSpeed = 0;
     this.lastMoveDirX = 0;
     this.lastMoveDirZ = 0;
-    this.lastTargetSpeed = WALK_SPEED_MPS;
+    this.springExpandHoldRemainingSec = 0;
     this.correctionActive = false;
     this.cameraYawRad = normalizeAngleRad(pose.yawRad);
     if (pose.mode) {
@@ -494,6 +566,7 @@ export class WalkController {
     this.thirdPersonDist = clamp(options.distance, 1.8, 4.5);
     this.thirdPersonPivotY = clamp(options.pivotY, 1.1, 1.7);
     this.thirdPersonLookOffsetY = clamp(options.lookOffsetY, -0.4, 0.3);
+    this.smoothedSpringDist = Math.min(this.smoothedSpringDist, this.thirdPersonDist);
   }
 
   private clampPitchForMode(pitch: number, mode: CameraMode): number {
@@ -549,27 +622,31 @@ export class WalkController {
 
     let moveVelX = 0;
     let moveVelZ = 0;
+    const accelRate = baseMaxSpeed / JOYSTICK_ACCEL_SEC;
+    const decelRate = Math.max(JOYSTICK_MAX_SPEED_MPS, this.currentSpeed, baseMaxSpeed) / MOVE_STOP_SEC;
     if (moveMag > 1e-4) {
-      // Ramp to full speed in 80 ms starting immediately on the very next frame (no laggy dead frames)
-      this.moveRampFactor = Math.min(1, this.moveRampFactor + dt / JOYSTICK_ACCEL_SEC);
+      // Slew-rate speed envelope: reaches full speed in 80 ms on instant push, tracks gradual
+      // analog thumb motion 1:1 with zero double-ramp lag, and tracks direction instantaneously.
       const dirX = rawWorldX / moveMag;
       const dirZ = rawWorldZ / moveMag;
       const targetSpeed = Math.min(1, moveMag) * baseMaxSpeed;
+      if (targetSpeed > this.currentSpeed) {
+        this.currentSpeed = Math.min(targetSpeed, this.currentSpeed + accelRate * dt);
+      } else {
+        this.currentSpeed = Math.max(targetSpeed, this.currentSpeed - decelRate * dt);
+      }
       this.lastMoveDirX = dirX;
       this.lastMoveDirZ = dirZ;
-      this.lastTargetSpeed = targetSpeed;
-      const speedNow = targetSpeed * this.moveRampFactor;
-      moveVelX = dirX * speedNow;
-      moveVelZ = dirZ * speedNow;
-    } else if (this.moveRampFactor > 0) {
+      moveVelX = dirX * this.currentSpeed;
+      moveVelZ = dirZ * this.currentSpeed;
+    } else if (this.currentSpeed > 0) {
       // Crisp 60 ms stop ramp (no floaty inertia)
-      this.moveRampFactor = Math.max(0, this.moveRampFactor - dt / MOVE_STOP_SEC);
-      if (this.moveRampFactor > 1e-4) {
-        const speedNow = this.lastTargetSpeed * this.moveRampFactor;
-        moveVelX = this.lastMoveDirX * speedNow;
-        moveVelZ = this.lastMoveDirZ * speedNow;
+      this.currentSpeed = Math.max(0, this.currentSpeed - decelRate * dt);
+      if (this.currentSpeed > 1e-4) {
+        moveVelX = this.lastMoveDirX * this.currentSpeed;
+        moveVelZ = this.lastMoveDirZ * this.currentSpeed;
       } else {
-        this.moveRampFactor = 0;
+        this.currentSpeed = 0;
       }
     }
 
@@ -732,22 +809,41 @@ export class WalkController {
         CAMERA_COLLISION_RADIUS,
         colliders,
         CAMERA_MIN_Y,
+        true,
       );
 
-      // Direct 1:1 camera spring distance — zero camera smoothing lag
-      this.smoothedSpringDist = tpResolved.distance;
+      // Anchor (`pivot`) follows playerPos 1:1 on EVERY frame; pull in immediately on real
+      // structural walls (zero wall clipping), then hold 180 ms and glide smoothly back out
+      // so corners never bounce in/out or snap backwards.
+      const targetDist = Math.min(this.thirdPersonDist, tpResolved.distance);
+      if (targetDist < this.smoothedSpringDist - 1e-4) {
+        this.smoothedSpringDist = targetDist;
+        this.springExpandHoldRemainingSec = SPRING_EXPAND_HOLD_SEC;
+      } else if (targetDist > this.smoothedSpringDist + 1e-4) {
+        if (this.springExpandHoldRemainingSec > 0) {
+          this.springExpandHoldRemainingSec = Math.max(0, this.springExpandHoldRemainingSec - dt);
+        } else {
+          // Gentle, bounce-free return back to full arm length (<= 6cm/frame, zero backward snap!)
+          const expandStep = (targetDist - this.smoothedSpringDist) * (1 - Math.exp(-5.5 * Math.max(dt, 1 / 60)));
+          this.smoothedSpringDist = Math.min(targetDist, this.smoothedSpringDist + Math.min(0.06, expandStep));
+        }
+      }
 
       const resolvedDx = tpResolved.x - tpPivotX;
       const resolvedDy = tpResolved.y - tpPivotY;
       const resolvedDz = tpResolved.z - tpPivotZ;
       const resolvedLen = Math.hypot(resolvedDx, resolvedDy, resolvedDz);
-      clampedDist = Math.min(this.smoothedSpringDist, resolvedLen);
+      clampedDist = this.smoothedSpringDist;
       obstructed = tpResolved.obstructed;
 
       if (resolvedLen > 1e-5) {
         tpPosX = tpPivotX + (resolvedDx / resolvedLen) * clampedDist;
         tpPosY = Math.max(CAMERA_MIN_Y, tpPivotY + (resolvedDy / resolvedLen) * clampedDist);
         tpPosZ = tpPivotZ + (resolvedDz / resolvedLen) * clampedDist;
+      } else {
+        tpPosX = tpPivotX - lookDirX * clampedDist;
+        tpPosY = Math.max(CAMERA_MIN_Y, tpPivotY - lookDirY * clampedDist);
+        tpPosZ = tpPivotZ - lookDirZ * clampedDist;
       }
     }
 
