@@ -9,6 +9,7 @@ import {
   type MuseumRtPlayerSnapshot,
 } from "@our-museum/shared";
 import { lerpAngleDeg } from "../spikes/movementEngine.js";
+import { WALK_SPEED_MPS } from "../walk/walkController.js";
 
 /**
  * Jitter-adaptive timestamped sample-buffer remote player interpolator (Section 4):
@@ -93,11 +94,14 @@ export class RemotePartnerInterpolator {
   private targetParticipantId = "";
   private lastAcceptedSeq = -1;
   private lastAcceptedRemoteTs = -Infinity;
-  private lastArrivalLocalMs = -Infinity;
+  private lastArrivalRxMs = -Infinity;
   private localClockMs = 0;
   private jitterMs = 0;
   private interpDelayMs = INTERP_BASE_DELAY_MS;
+  private targetInterpDelayMs = INTERP_BASE_DELAY_MS;
   private phaseRad = 0;
+  private blendActivity = 0;
+  private smoothedSpeedRatio = 1;
 
   private current: InterpolatedPartnerState = {
     visible: false,
@@ -142,9 +146,12 @@ export class RemotePartnerInterpolator {
       this.targetParticipantId = "";
       this.lastAcceptedSeq = -1;
       this.lastAcceptedRemoteTs = -Infinity;
-      this.lastArrivalLocalMs = -Infinity;
+      this.lastArrivalRxMs = -Infinity;
       this.jitterMs = 0;
       this.interpDelayMs = INTERP_BASE_DELAY_MS;
+      this.targetInterpDelayMs = INTERP_BASE_DELAY_MS;
+      this.blendActivity = 0;
+      this.smoothedSpeedRatio = 1;
       this.current.visible = false;
       return;
     }
@@ -191,28 +198,30 @@ export class RemotePartnerInterpolator {
       return;
     }
 
-    const rxMs =
-      typeof receivedAtMs === "number" && Number.isFinite(receivedAtMs)
-        ? receivedAtMs
-        : this.localClockMs;
+    const hasExplicitRx = typeof receivedAtMs === "number" && Number.isFinite(receivedAtMs);
+    const rxMs = hasExplicitRx ? receivedAtMs : this.localClockMs;
 
     if (firstJoin) {
       this.localClockMs = rxMs;
       this.samples.length = 0;
       this.jitterMs = 0;
       this.interpDelayMs = INTERP_BASE_DELAY_MS;
-    } else if (rxMs > this.localClockMs) {
-      // Keep local clock monotonic when explicit receivedAtMs is supplied by tests/harness
+      this.targetInterpDelayMs = INTERP_BASE_DELAY_MS;
+      this.blendActivity = 0;
+      this.smoothedSpeedRatio = 1;
+    } else if (hasExplicitRx && rxMs - this.localClockMs > 60) {
+      // Only hard-advance localClockMs on large gaps (tab resume or synthetic unit tests that
+      // inject multiple snapshots before calling step()); never lurch localClockMs at 12 Hz!
       this.localClockMs = rxMs;
     }
 
     const normRotY = normalizeAngleDeg(snapshot.rotY);
     const prevSample = this.samples.length > 0 ? this.samples[this.samples.length - 1]! : null;
 
-    // Compute jitter & monotonic sample timestamp in local playback time
-    let sampleTimeMs = this.localClockMs;
+    // Compute jitter & monotonic sample timestamp in local playback time using true arrival time
+    let sampleTimeMs = rxMs;
     if (prevSample) {
-      const arrivalGapMs = Math.max(0, this.localClockMs - this.lastArrivalLocalMs);
+      const arrivalGapMs = Math.max(0, rxMs - this.lastArrivalRxMs);
       const remoteGapMs =
         remoteTs !== null && prevSample.remoteTsMs !== null
           ? clamp(remoteTs - prevSample.remoteTsMs, 15, 500)
@@ -221,27 +230,24 @@ export class RemotePartnerInterpolator {
       if (arrivalGapMs > 0 && arrivalGapMs <= 1000) {
         const instJitter = Math.abs(arrivalGapMs - remoteGapMs);
         this.jitterMs = this.jitterMs * 0.82 + instJitter * 0.18;
-        const targetDelay = clamp(
+        this.targetInterpDelayMs = clamp(
           INTERP_BASE_DELAY_MS + (this.jitterMs - 15) * 1.4,
           INTERP_MIN_DELAY_MS,
           INTERP_MAX_DELAY_MS,
         );
-        // Adapt smoothly: widen fast on jitter spikes, tighten slowly on calm networks
-        const adaptRate = targetDelay > this.interpDelayMs ? 0.35 : 0.08;
-        this.interpDelayMs += (targetDelay - this.interpDelayMs) * adaptRate;
       }
 
-      // Advance sample timeline using sender interval when available, gently anchored to local clock
+      // Advance sample timeline using sender interval when available, gently anchored to true rxMs
       if (remoteTs !== null && prevSample.remoteTsMs !== null && remoteGapMs <= 400) {
         const predicted = prevSample.sampleTimeMs + remoteGapMs;
-        const drift = this.localClockMs - predicted;
+        const drift = rxMs - predicted;
         sampleTimeMs = predicted + clamp(drift, -25, 25) * 0.25;
         if (sampleTimeMs <= prevSample.sampleTimeMs) {
           sampleTimeMs = prevSample.sampleTimeMs + 1;
         }
       } else {
         // Ensure spaced samples even if two packets arrive back-to-back in a burst
-        sampleTimeMs = Math.max(this.localClockMs, prevSample.sampleTimeMs + 1);
+        sampleTimeMs = Math.max(rxMs, prevSample.sampleTimeMs + 1);
       }
     }
 
@@ -273,7 +279,7 @@ export class RemotePartnerInterpolator {
 
     this.lastAcceptedSeq = snapshot.lastAckSeq;
     if (remoteTs !== null) this.lastAcceptedRemoteTs = remoteTs;
-    this.lastArrivalLocalMs = this.localClockMs;
+    this.lastArrivalRxMs = rxMs;
     this.targetParticipantId = pid;
 
     this.current.participantId = pid;
@@ -325,6 +331,19 @@ export class RemotePartnerInterpolator {
 
     const dt = clamp(Number.isFinite(deltaSec) ? deltaSec : 0, 0, 0.05);
     this.localClockMs += dt * 1000;
+
+    // Continuously slew interpolation delay per frame (widen faster on jitter, tighten gently on calm networks)
+    // so renderTimeMs advances smoothly with zero 12 Hz packet-arrival lurches.
+    const delayRate = this.targetInterpDelayMs > this.interpDelayMs ? 4.5 : 1.2;
+    this.interpDelayMs +=
+      (this.targetInterpDelayMs - this.interpDelayMs) * (1 - Math.exp(-delayRate * dt));
+
+    // Gently keep playback clock aligned with latest sample arrival without sudden jumps
+    const latestSample = this.samples[this.samples.length - 1]!;
+    const clockDriftMs = latestSample.sampleTimeMs - this.localClockMs;
+    if (clockDriftMs > 20) {
+      this.localClockMs += Math.min(2.0, clockDriftMs * 0.08);
+    }
 
     // Show remote player `interpDelayMs` (80..250 ms, baseline 120 ms) in the past
     const renderTimeMs = this.localClockMs - this.interpDelayMs;
@@ -409,11 +428,29 @@ export class RemotePartnerInterpolator {
         ? this.current.emoteId
         : null;
 
-    this.phaseRad += dt * (effectiveAnim === "run" ? 11.5 : effectiveAnim === "walk" ? 7.2 : 3.2);
+    const isMoving = effectiveAnim === "walk" || effectiveAnim === "run";
+    const targetActivity = isMoving ? 1 : 0;
+    this.blendActivity += (targetActivity - this.blendActivity) * (1 - Math.exp(-12 * dt));
+    if (!isMoving && this.blendActivity < 0.02) {
+      this.blendActivity = 0;
+      this.phaseRad = 0;
+    }
 
-    let torsoBobY = Math.sin(this.phaseRad) * 0.014;
+    const rawSpeedRatio = clamp(movedSpeed / WALK_SPEED_MPS, 0.25, 1.35);
+    this.smoothedSpeedRatio +=
+      (rawSpeedRatio - this.smoothedSpeedRatio) * (1 - Math.exp(-14 * dt));
+
+    const strideFreq =
+      effectiveAnim === "run"
+        ? 11.2
+        : isMoving
+          ? 7.2 * clamp(this.smoothedSpeedRatio, 0.35, 1.32)
+          : 2.0;
+    this.phaseRad += dt * strideFreq;
+
+    let torsoBobY = 0;
     let torsoLeanX = 0;
-    let headTiltZ = Math.sin(this.phaseRad * 0.5) * 0.025;
+    let headTiltZ = Math.sin(this.phaseRad * 0.55) * 0.015 * (1 - this.blendActivity);
     let leftArmRotX = 0;
     let rightArmRotX = 0;
     let rightArmRotZ = 0;
@@ -421,14 +458,18 @@ export class RemotePartnerInterpolator {
     let rightLegRotX = 0;
     let rootDropY = 0;
 
-    if (effectiveAnim === "walk" || effectiveAnim === "run") {
-      const swing = effectiveAnim === "run" ? 0.72 : 0.42;
-      leftLegRotX = Math.sin(this.phaseRad) * swing;
+    if (this.blendActivity > 0.02) {
+      const a = this.blendActivity;
+      const walkAmpScale = clamp(0.35 + 0.65 * this.smoothedSpeedRatio, 0.35, 1.15);
+      const swing = effectiveAnim === "run" ? 0.72 : 0.42 * walkAmpScale;
+      leftLegRotX = Math.sin(this.phaseRad) * swing * a;
       rightLegRotX = -leftLegRotX;
       leftArmRotX = -leftLegRotX * 0.85;
       rightArmRotX = leftLegRotX * 0.85;
-      torsoBobY = Math.abs(Math.sin(this.phaseRad)) * (effectiveAnim === "run" ? 0.055 : 0.032);
-      torsoLeanX = effectiveAnim === "run" ? 0.12 : 0.04;
+      // Grounded downward-only stride dip matching local CharacterAnimator (zero upward floating/hopping!)
+      torsoBobY = -(1 - Math.cos(leftLegRotX)) * 0.34;
+      torsoLeanX =
+        (effectiveAnim === "run" ? 0.12 : 0.035 * clamp(this.smoothedSpeedRatio, 0.4, 1.2)) * a;
     }
 
     if (activeEmote === "wave") {

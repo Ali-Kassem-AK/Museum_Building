@@ -1,4 +1,4 @@
-import { JOYSTICK_MAX_SPEED_MPS, type CharacterBase } from "./walkController.js";
+import { JOYSTICK_MAX_SPEED_MPS, WALK_SPEED_MPS, type CharacterBase } from "./walkController.js";
 
 export type CharacterAnimState = "idle" | "walk" | "run";
 
@@ -23,6 +23,10 @@ export interface CharacterPose {
 const IDLE_SPEED_THRESHOLD = 0.12;
 const RUN_SPEED_THRESHOLD = JOYSTICK_MAX_SPEED_MPS * 1.1;
 
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
 /**
  * Pure frame-rate-independent character animation controller (idle / walk / run)
  * with ground-speed-matched stride cadence (zero foot skating) and deterministic
@@ -34,6 +38,7 @@ export class CharacterAnimator {
   private lastHalfCycle = 0;
   private currentState: CharacterAnimState = "idle";
   private blendActivity = 0; // 0 = idle, 1 = moving
+  private smoothedSpeedRatio = 1; // normalized actualSpeed / WALK_SPEED_MPS
 
   reset(): void {
     this.phase = 0;
@@ -41,6 +46,7 @@ export class CharacterAnimator {
     this.lastHalfCycle = 0;
     this.currentState = "idle";
     this.blendActivity = 0;
+    this.smoothedSpeedRatio = 1;
   }
 
   getState(): CharacterAnimState {
@@ -64,12 +70,20 @@ export class CharacterAnimator {
     const blendAlpha = 1 - Math.exp(-12 * dt);
     this.blendActivity += (targetActivity - this.blendActivity) * blendAlpha;
 
+    const rawSpeedRatio = clamp(actualSpeed / WALK_SPEED_MPS, 0.25, 1.35);
+    const ratioAlpha = 1 - Math.exp(-14 * dt);
+    this.smoothedSpeedRatio += (rawSpeedRatio - this.smoothedSpeedRatio) * ratioAlpha;
+
     let footstepTriggered = false;
     let footstepKind: "walk" | "run" | null = null;
 
     if (targetState !== "idle") {
-      // Smooth, calm gallery stride cadence (exact original feel)
-      const strideFreq = targetState === "run" ? 11.2 : 7.2;
+      // Match stride cadence directly to actual ground speed so slow walks & wall-slides
+      // never stomp rapidly in place, while brisk 3.5 m/s joystick walks stay locked to ground travel.
+      const strideFreq =
+        targetState === "run"
+          ? 11.2
+          : 7.2 * clamp(this.smoothedSpeedRatio, 0.35, 1.32);
       this.phase += dt * strideFreq;
 
       // Trigger one footstep per half-stride (left foot, right foot)
@@ -86,12 +100,26 @@ export class CharacterAnimator {
 
     const strideSin = Math.sin(this.phase);
 
-    // Smooth, gentle stride amplitudes
+    // Smooth, speed-proportional stride amplitudes
+    const walkAmpScale = clamp(0.35 + 0.65 * this.smoothedSpeedRatio, 0.35, 1.15);
     const legAmp =
-      targetState === "run" ? (isFemale ? 0.68 : 0.74) : isFemale ? 0.4 : 0.45;
+      targetState === "run"
+        ? isFemale
+          ? 0.68
+          : 0.74
+        : (isFemale ? 0.4 : 0.45) * walkAmpScale;
     const armAmp =
-      targetState === "run" ? (isFemale ? 0.6 : 0.66) : isFemale ? 0.32 : 0.38;
-    const leanTarget = targetState === "run" ? 0.12 : targetState === "walk" ? 0.035 : 0;
+      targetState === "run"
+        ? isFemale
+          ? 0.6
+          : 0.66
+        : (isFemale ? 0.32 : 0.38) * walkAmpScale;
+    const leanTarget =
+      targetState === "run"
+        ? 0.12
+        : targetState === "walk"
+          ? 0.035 * clamp(this.smoothedSpeedRatio, 0.4, 1.2)
+          : 0;
 
     const a = this.blendActivity;
 

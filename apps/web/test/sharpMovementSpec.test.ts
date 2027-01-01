@@ -22,6 +22,8 @@ import {
   resolveDynamicDprBounds,
 } from "../src/walk/qualityTier.js";
 import {
+  CAMERA_VIEW_CHOICE_STORAGE_KEY,
+  DEFAULT_USER_CAMERA_MODE,
   FramePacingStabilizer,
   JOYSTICK_ACCEL_SEC,
   JOYSTICK_MAX_SPEED_MPS,
@@ -33,7 +35,11 @@ import {
   WalkController,
   WalkInputController,
   WALK_SPEED_MPS,
+  loadPreferredCameraMode,
+  savePreferredCameraMode,
 } from "../src/walk/walkController.js";
+import { CharacterAnimator } from "../src/walk/characterAnimation.js";
+import { computeFixedBaseJoystickVector, KNOB_MAX_TRAVEL_PX } from "../src/walk/TouchControls.js";
 
 function makeRemoteSnap(
   seq: number,
@@ -424,5 +430,124 @@ describe("1 Jan 2027 Spec — 5-Minute Walk, 150ms/300ms Two-Client Interpolatio
     }
     expect(maxStep).toBeLessThanOrEqual(0.0601);
     expect(prevDist).toBeGreaterThan(2.65);
+  });
+
+  it("defaults to third person while remembering explicit user camera choice and ignoring legacy auto-saved first-person values", () => {
+    expect(DEFAULT_USER_CAMERA_MODE).toBe("third");
+    const store = new Map<string, string>();
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+    };
+    try {
+      // Fresh session -> third person
+      expect(loadPreferredCameraMode()).toBe("third");
+
+      // Legacy / non-explicit auto-saved `"first"` MUST NOT override `"third"`
+      store.set(CAMERA_VIEW_CHOICE_STORAGE_KEY, JSON.stringify({ mode: "first", userChosen: false }));
+      expect(loadPreferredCameraMode()).toBe("third");
+      store.set(CAMERA_VIEW_CHOICE_STORAGE_KEY, "first");
+      expect(loadPreferredCameraMode()).toBe("third");
+
+      // Explicit user choice IS remembered
+      savePreferredCameraMode("first");
+      expect(loadPreferredCameraMode()).toBe("first");
+      savePreferredCameraMode("third");
+      expect(loadPreferredCameraMode()).toBe("third");
+    } finally {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  });
+
+  it("matches local and remote walk stride cadence to ground speed with grounded hips (zero floating)", () => {
+    const slowAnim = new CharacterAnimator();
+    const fastAnim = new CharacterAnimator();
+    let slowSteps = 0;
+    let fastSteps = 0;
+    let slowMaxLeg = 0;
+    let fastMaxLeg = 0;
+
+    for (let i = 0; i < 120; i += 1) {
+      const slowPose = slowAnim.update(1 / 60, 0.55, "male");
+      const fastPose = fastAnim.update(1 / 60, JOYSTICK_MAX_SPEED_MPS, "male");
+      expect(slowPose.torsoBobY).toBeLessThanOrEqual(0);
+      expect(fastPose.torsoBobY).toBeLessThanOrEqual(0);
+      if (slowPose.footstepTriggered) slowSteps += 1;
+      if (fastPose.footstepTriggered) fastSteps += 1;
+      slowMaxLeg = Math.max(slowMaxLeg, Math.abs(slowPose.leftLegRotX));
+      fastMaxLeg = Math.max(fastMaxLeg, Math.abs(fastPose.leftLegRotX));
+    }
+    expect(fastSteps).toBeGreaterThan(slowSteps);
+    expect(fastMaxLeg).toBeGreaterThan(slowMaxLeg * 1.4);
+
+    // Remote partner also keeps grounded downward-only torsoBobY (zero upward bounce) while walking
+    const interp = new RemotePartnerInterpolator();
+    for (let s = 1; s <= 15; s += 1) {
+      const t = s * 83;
+      interp.setSnapshot(makeRemoteSnap(s, t, (t / 1000) * WALK_SPEED_MPS, 0, WALK_SPEED_MPS, 0), t);
+      for (let f = 0; f < 5; f += 1) {
+        const st = interp.step(1 / 60, t + f * 16.67);
+        expect(st.torsoBobY).toBeLessThanOrEqual(0);
+      }
+    }
+  });
+
+  it("eliminates 0x/2x touch-look phase judder while keeping exact 1:1 total rotation and instant stop on lift", () => {
+    const input = new WalkInputController();
+    expect(input.startLookDrag(5, 400, 200, true)).toBe(true);
+
+    // Simulate Android Chrome alternating 0-event and 2-event (20px) touch batches
+    let x = 400;
+    const perFrameYaw: number[] = [];
+    let totalYaw = 0;
+    const batchPx = [20, 0, 20, 0, 20, 0, 20, 0];
+    for (const dx of batchPx) {
+      if (dx > 0) {
+        x += dx;
+        input.moveLookDrag(5, x, 200, TOUCH_LOOK_SENSITIVITY);
+      }
+      const d = input.consumeLookDelta();
+      perFrameYaw.push(d.yawDelta);
+      totalYaw += d.yawDelta;
+    }
+
+    // Lift finger -> immediate flush of remaining carry with ZERO coasting on subsequent frames
+    expect(input.endLookDrag(5)).toBe(true);
+    const flush = input.consumeLookDelta();
+    totalYaw += flush.yawDelta;
+    expect(input.consumeLookDelta()).toEqual({ yawDelta: 0, pitchDelta: 0 });
+
+    // 1. Every single active turn frame had non-zero, constant smooth rotation (zero 0x/2x beat!)
+    for (const y of perFrameYaw) {
+      expect(y).toBeCloseTo(-10 * TOUCH_LOOK_SENSITIVITY, 6);
+    }
+    // 2. Total rotation is 100.000% 1:1 exact (-80 px * TOUCH_LOOK_SENSITIVITY)
+    expect(totalYaw).toBeCloseTo(-80 * TOUCH_LOOK_SENSITIVITY, 6);
+  });
+
+  it("keeps joystick base fixed, clamps knob at the rim, and preserves full speed when dragging far past rim", () => {
+    const baseX = 140;
+    const baseY = 260;
+
+    // Halfway drag inside rim
+    const half = computeFixedBaseJoystickVector(baseX, baseY, baseX + KNOB_MAX_TRAVEL_PX / 2, baseY);
+    expect(half.normX).toBeCloseTo(0.5, 6);
+    expect(half.normY).toBeCloseTo(0, 6);
+    expect(Math.hypot(half.knobTx, half.knobTy)).toBeCloseTo(KNOB_MAX_TRAVEL_PX / 2, 6);
+
+    // Dragging far beyond rim (+240, -180 px): knob stays strictly on 36px rim and speed stays 1.0
+    const far = computeFixedBaseJoystickVector(baseX, baseY, baseX + 240, baseY - 180);
+    expect(Math.hypot(far.normX, far.normY)).toBeCloseTo(1.0, 6);
+    expect(far.normX).toBeCloseTo(0.8, 6);
+    expect(far.normY).toBeCloseTo(0.6, 6);
+    expect(Math.hypot(far.knobTx, far.knobTy)).toBeCloseTo(KNOB_MAX_TRAVEL_PX, 6);
   });
 });

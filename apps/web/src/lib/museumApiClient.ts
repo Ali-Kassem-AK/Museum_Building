@@ -383,7 +383,7 @@ export function buildMuseumDocumentFromDraft(
     wallTexts,
     ...(audioNotes.length > 0 ? { audioNotes } : {}),
     settings: {
-      defaultView: "first",
+      defaultView: "third",
       allowGuestbook: draft.allowGuestbook,
     },
   };

@@ -1,4 +1,4 @@
-import { type MutableRefObject, useMemo, useRef } from "react";
+import { type MutableRefObject, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import type * as THREE from "three";
 import {
@@ -51,6 +51,7 @@ export function CharacterRig({
   holdPoseRef,
   benchesRef,
   forceVisibleRef,
+  syncRef,
 }: {
   base: CharacterBase;
   appearance?: ResolvedAvatarAppearance;
@@ -61,6 +62,9 @@ export function CharacterRig({
   holdPoseRef?: MutableRefObject<HoldHandsPoseContext>;
   benchesRef?: MutableRefObject<readonly BenchSeatSpec[]>;
   forceVisibleRef?: MutableRefObject<boolean>;
+  /** When provided, parent `WalkRigLoop` invokes `syncRef.current()` immediately after stepping
+   *  `WalkController` & `CharacterAnimator` in the exact same frame (eliminating 1-frame lag). */
+  syncRef?: MutableRefObject<(() => void) | null>;
 }) {
   const boneRefs = useRef<AvatarBoneRefs>(createEmptyAvatarBoneRefs());
   const heartParticlesRef = useRef<THREE.InstancedMesh | null>(null);
@@ -78,13 +82,17 @@ export function CharacterRig({
     () => getAvatarProportions(resolvedAppearance.base),
     [resolvedAppearance.base],
   );
+  const proportionsRef = useRef(proportions);
+  proportionsRef.current = proportions;
 
-  useFrame(() => {
+  const syncPose = useRef<() => void>(() => {});
+  syncPose.current = () => {
     const bones = boneRefs.current;
     const root = bones.root;
     if (!root) return;
     const snap = walkStateRef.current;
     const pose = animPoseRef.current;
+    const props = proportionsRef.current;
     const shouldShow = snap.showCharacter || Boolean(forceVisibleRef?.current);
 
     root.visible = shouldShow;
@@ -109,14 +117,14 @@ export function CharacterRig({
       overlay,
     );
 
-    applyAvatarPoseToBones(bones, proportions, pose, overlay);
+    applyAvatarPoseToBones(bones, props, pose, overlay);
 
     // Hold hands two-bone arm-reach pose toward shared midpoint (Section 8.2)
     const hold = holdPoseRef?.current;
     if (hold?.holding && overlay.weight < 0.5) {
       applyHoldHandsArmReach(
         bones,
-        proportions,
+        props,
         snap.playerPos.x,
         snap.playerPos.y,
         snap.playerPos.z,
@@ -130,8 +138,26 @@ export function CharacterRig({
     updateInstancedHeartParticles(
       heartParticlesRef.current,
       overlay.heartEffectProgress,
-      proportions.hipY + proportions.spineOffsetY + proportions.chestOffsetY,
+      props.hipY + props.spineOffsetY + props.chestOffsetY,
     );
+  };
+
+  useLayoutEffect(() => {
+    if (!syncRef) return;
+    const runner = () => syncPose.current();
+    syncRef.current = runner;
+    // Sync immediately on mount so frame 0 renders at the exact spawn pose
+    runner();
+    return () => {
+      if (syncRef.current === runner) {
+        syncRef.current = null;
+      }
+    };
+  }, [syncRef]);
+
+  useFrame(() => {
+    if (syncRef) return;
+    syncPose.current();
   });
 
   return (
