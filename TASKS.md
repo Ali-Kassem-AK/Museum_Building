@@ -733,7 +733,11 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
   - 5-minute (300 s / 18,000-frame) simulated continuous walk (`sharpMovementSpec.test.ts`): `0` backward jumps, `<= 0.14 m` per-frame step under 180 ms spikes.
   - Full CI: `build`, `typecheck`, `lint` (`0` errors), `validate`, `check:budgets` (`216.8 kB` phone total), **`436/436` Vitest** PASS.
 - **Still needs real devices (NOT TESTED):** Real weak Android & real iPhone GPU walk FPS/frame pacing (`< 100 ms` stall target on real hardware), physical two-phone cellular multiplayer + voice call, pinch-zoom feel on real touchscreens, and re-uploading originals for the 16 low-res photos in `mus_21835d31219c624ecb7be77b`.
-- **Next:** Deploy Workers, execute additive D1 `wall` backfill, verify live production, and hand over physical-phone test checklist.
+- **Deployed Workers, Additive D1 Backfill & Live Verification:**
+  - Deployed `our-museum-realtime` **`23284716-7bd8-4243-9e93-6f77e99bddca`** (`10 ms` startup, previous `b00cd01c-11f1-48c7-9ed1-0b90e356144b`) and `our-museum-api` **`f1c840c4-32b1-4217-a8f1-b305ee156ac9`** (`38 ms` startup, 79 static assets uploaded with `VITE_REALTIME_URL` baked, previous `fa662e59-188c-4714-b946-4f244f55801c`).
+  - Applied strictly additive 60-row `wall` backfill (`INSERT OR IGNORE`) to `our-museum-db` in `4.38 ms` (post-backfill bookmark `000000a7-00000006-00005153-d6a3284c6afd42e825640cf5bba00130`, `PRAGMA foreign_key_check = []`; all 3 real museums verified at `20` `wall` rows each with zero originals touched).
+  - Verified live on `https://our-museum-api.our-museum-realtime-edge.workers.dev` & `our-museum-realtime`: `/health` `200`, 7-day `Cache-Control` on `/themes/*` GLBs, EN & AR counterclockwise rotate SVG (`dir="ltr"`), and live 3D gallery (`weak-smooth` DPR `1.5` / `1536×1152` near / `20` wall / `0` thumb; `phone-auto` DPR `2.0` / `2048×1536` near / `20` wall / `0` thumb; `joystickNextFrame: true`; `0` console/page errors).
+- **Next:** Supervisor tests on a real phone and optionally re-uploads originals for the 16 low-res photos in `mus_21835d31219c624ecb7be77b`.
 
 
 

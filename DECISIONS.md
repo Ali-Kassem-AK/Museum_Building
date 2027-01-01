@@ -487,11 +487,11 @@ Log every decision with date, reason, and alternatives. Newest at the bottom.
   2. **Additive Backfill for Existing Museums:** Generated `60` additive `1024 px` WebP q88 `wall` renditions across all 3 real museums (`mus_105eaeaa86ecfbd725bedfcb`, `mus_23cbe6f12be8157be9d0bd29`, `mus_21835d31219c624ecb7be77b`) uploaded under new keys to `AliiiS/our-museum-media` and inserted via `INSERT OR IGNORE` after deploying `pruneObsoleteReadyMedia` protection; zero originals overwritten or deleted.
   3. **Instant Local Walking & Smooth Two-Client Interpolation:** Zero-allocation `stepInPlace` / `resolveCapsuleMovementInPlace`, `50 ms` frame delta cap, `8%` dead zone, `100 ms` acceleration, floating `120×120` / `48×48` left-half joystick + simultaneous right-half touch look, local-first prediction ignoring server drift `<= 2.0 m` (blending `> 2.0 m` / wall violations over `200 ms`), `12 Hz` (`83 ms`) change-only sends with `seq` & `ts`, `120 ms` baseline remote interpolation adapted `80–250 ms` to jitter with `<= 250 ms` forward ease-out extrapolation and stale reconnect protection, distant avatar animation LOD, in-place `rtt_pong` updates, and 7-day `Cache-Control` for `/themes/*` and `/avatars/*`.
   4. **Counterclockwise Rotate SVG:** Exact `<path d="M54.7 10.5 A74 74 0 0 0 10.5 54.7"/>` + `<polyline points="17.1,50.1 10.5,54.7 8.4,47"/>` (`#8FA0F5`, `2px`, round caps) locked `dir="ltr"` in both EN and AR.
-- **Pre-Deploy Rollback Snapshots:**
-  - `our-museum-api`: **`fa662e59-188c-4714-b946-4f244f55801c`**
-  - `our-museum-realtime`: **`b00cd01c-11f1-48c7-9ed1-0b90e356144b`**
-  - D1 Time Travel bookmark (`our-museum-db`): **`000000a4-00000000-00005153-7e91710b0a05f8da21518b7005d96ded`**
-- **Impact:** Raises real AMD Radeon GPU phone-profile walking from `40.8–46.5 FPS` to **`59.2–60.9 FPS`**, eliminates visible thumbnails (`12–16 -> 0`), enforces DPR `1.5–2.5`, achieves `0` local backward jumps and `0` remote snaps at `150 ms` and `300 ms` latency with mid-walk reconnect, and keeps hosting strictly `$0/month`. Real weak Android and iPhone handset verification remains pending physical devices.
+- **Pre-Deploy Rollback Snapshots & Deployed Versions:**
+  - Pre-deploy `our-museum-api`: **`fa662e59-188c-4714-b946-4f244f55801c`** -> Deployed: **`f1c840c4-32b1-4217-a8f1-b305ee156ac9`** (`38 ms` startup, `VITE_REALTIME_URL` baked)
+  - Pre-deploy `our-museum-realtime`: **`b00cd01c-11f1-48c7-9ed1-0b90e356144b`** -> Deployed: **`23284716-7bd8-4243-9e93-6f77e99bddca`** (`10 ms` startup)
+  - D1 Time Travel bookmarks (`our-museum-db`): pre-backfill **`000000a4-00000000-00005153-7e91710b0a05f8da21518b7005d96ded`** -> post-backfill **`000000a7-00000006-00005153-d6a3284c6afd42e825640cf5bba00130`** (`60` additive `wall` rows inserted in `4.38 ms`, `PRAGMA foreign_key_check = []`, zero originals modified)
+- **Impact:** Raises real AMD Radeon GPU phone-profile walking from `40.8–46.5 FPS` to **`59.2–60.9 FPS`**, eliminates visible thumbnails (`12–16 -> 0`), enforces DPR `1.5–2.5`, achieves `0` local backward jumps and `0` remote snaps at `150 ms` and `300 ms` latency with mid-walk reconnect, and keeps hosting strictly `$0/month`. Verified live on production with `0` console/page errors; real weak Android and iPhone handset verification remains pending physical devices.
 
 
 
