@@ -98,8 +98,9 @@ describe("mobile viewport, portrait orientation gate, debug flag & responsive fr
     const mobileLandscape = getResponsiveCameraFraming(800, 360);
     const desktop = getResponsiveCameraFraming(1365, 768);
 
-    // Short landscape phone pulls back slightly and lowers look offset for full-body framing
-    expect(mobileLandscape.thirdPersonDist).toBeGreaterThanOrEqual(3.4);
+    // Short landscape phone keeps a comfortable compact third-person distance that avoids wall collisions
+    expect(mobileLandscape.thirdPersonDist).toBeGreaterThanOrEqual(2.5);
+    expect(mobileLandscape.thirdPersonDist).toBeLessThanOrEqual(3.0);
     expect(mobileLandscape.thirdPersonLookOffsetY).toBeLessThan(0);
     expect(desktop.thirdPersonDist).toBeGreaterThanOrEqual(3.2);
   });

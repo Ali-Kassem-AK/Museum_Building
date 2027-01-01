@@ -228,6 +228,7 @@ import {
   type PerfOverlayReadout,
 } from "./PerfOverlay.js";
 import {
+  FramePacingStabilizer,
   MOUSE_LOOK_SENSITIVITY,
   TOUCH_LOOK_SENSITIVITY,
   WalkController,
@@ -654,6 +655,7 @@ const WalkRigLoop = memo(function WalkRigLoop({
   const lastFrameNowRef = useRef<number>(performance.now());
   const sessionWorstMsRef = useRef<number>(0);
   const lastResetTokenRef = useRef<number>(0);
+  const framePacerRef = useRef<FramePacingStabilizer>(new FramePacingStabilizer());
   const frameCountRef = useRef(0);
   const startedAtRef = useRef(performance.now());
   const lastReportRef = useRef(performance.now());
@@ -737,9 +739,10 @@ const WalkRigLoop = memo(function WalkRigLoop({
       }
     }
 
-    // 1. Zero-allocation step movement, collision & dual camera controller (zero React state updates)
+    // 1. Vsync-stabilized, zero-allocation step movement, collision & dual camera controller
+    const stepDt = framePacerRef.current.stabilize(delta);
     const snap = controllerRef.current.stepInPlace(
-      delta,
+      stepDt,
       gateLocomotionForStandUp
         ? (standUpInputGateRef.current as unknown as WalkInputController)
         : inputRef.current,
@@ -775,7 +778,7 @@ const WalkRigLoop = memo(function WalkRigLoop({
     }
 
     // 2. Step character animation state machine & trigger procedural footsteps
-    const pose = animatorRef.current.update(delta, snap.actualSpeed, characterBase);
+    const pose = animatorRef.current.update(stepDt, snap.actualSpeed, characterBase);
     animPoseRef.current = pose;
     if (pose.footstepTriggered && pose.footstepKind) {
       audioRef.current.playFootstep(pose.footstepKind);
@@ -829,7 +832,12 @@ const WalkRigLoop = memo(function WalkRigLoop({
       if (realFrameGapMs > sessionWorstMsRef.current) {
         sessionWorstMsRef.current = realFrameGapMs;
       }
-      if (!dprLocked && dynamicDprRef) {
+      // Never change render resolution while walking or dragging look/joystick!
+      const playerIdle =
+        snap.actualSpeed < 0.05 &&
+        !inputRef.current.getJoystickState().active &&
+        inputRef.current.getLookPointerId() === null;
+      if (!dprLocked && dynamicDprRef && playerIdle) {
         const nextDpr = dynamicDprRef.current.recordFrameMs(realFrameGapMs);
         if (nextDpr !== null) {
           if (typeof setDpr === "function") {

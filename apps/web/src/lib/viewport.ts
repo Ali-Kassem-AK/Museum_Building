@@ -141,9 +141,9 @@ export function getResponsiveCameraFraming(
   if (safeH <= 500 && aspect >= 1.8) {
     return {
       fov: 60,
-      thirdPersonDist: 3.55,
-      thirdPersonPivotY: 1.4,
-      thirdPersonLookOffsetY: -0.14,
+      thirdPersonDist: 2.75,
+      thirdPersonPivotY: 1.42,
+      thirdPersonLookOffsetY: -0.08,
     };
   }
 
