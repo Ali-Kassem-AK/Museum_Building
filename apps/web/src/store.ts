@@ -9,7 +9,7 @@ import type {
   MuseumWallText,
   ResolvedAvatarAppearance,
 } from "@our-museum/shared";
-import { applyLocaleToDocument, ensureLocaleLoaded } from "@our-museum/ui";
+import { applyLocaleToDocument, ensureLocaleLoaded, isLocaleLoaded } from "@our-museum/ui";
 import type { ThemeFrameEntry } from "./artwork/frameStyles.js";
 import type { CreatorDraft, CreatorDraftSongRecord } from "./creator/creatorDraft.js";
 import type { ArtworkMediaResolver } from "./creator/localMediaResolver.js";
@@ -131,6 +131,9 @@ function persistLocale(locale: Locale): void {
 
 interface AppState {
   locale: Locale;
+  localeLoadedVersion: number;
+  welcomeOpen: boolean;
+  pendingMuseumTitle: string | null;
   route: AppRoute;
   view: ViewMode;
   visitToken: string | null;
@@ -139,6 +142,8 @@ interface AppState {
   creatorDraftFallback: CreatorDraft | null;
   navigationGuard: (() => boolean) | null;
   setNavigationGuard: (guard: (() => boolean) | null) => void;
+  setWelcomeOpen: (open: boolean) => void;
+  setPendingMuseumTitle: (title: string | null) => void;
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
   navigate: (path: string, options?: { replace?: boolean; preserveWalkSession?: boolean; force?: boolean }) => void;
@@ -232,6 +237,9 @@ const initialRoute = readInitialRoute();
 
 export const useAppStore = create<AppState>((set, get) => ({
   locale: readStoredLocale(),
+  localeLoadedVersion: 0,
+  welcomeOpen: false,
+  pendingMuseumTitle: null,
   route: initialRoute,
   view: initialRoute.kind,
   visitToken: initialRoute.kind === "visit" ? initialRoute.token : null,
@@ -241,6 +249,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   navigationGuard: null,
 
   setNavigationGuard: (guard) => set({ navigationGuard: guard }),
+  setWelcomeOpen: (open) => set({ welcomeOpen: open }),
+  setPendingMuseumTitle: (title) => set({ pendingMuseumTitle: title }),
 
   consumeCreatorDraftFallback: () => {
     const fallback = get().creatorDraftFallback;
@@ -252,19 +262,43 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setLocale: (locale) => {
     persistLocale(locale);
-    void ensureLocaleLoaded(locale).then(() => {
-      applyLocaleToDocument(locale);
+    applyLocaleToDocument(locale);
+    const inWelcome = get().welcomeOpen;
+    if (inWelcome || isLocaleLoaded(locale)) {
       set({ locale });
-    });
+    }
+    const load = () => {
+      void ensureLocaleLoaded(locale).then(() => {
+        applyLocaleToDocument(locale);
+        set((s) => ({ locale, localeLoadedVersion: s.localeLoadedVersion + 1 }));
+      });
+    };
+    if (inWelcome && typeof window !== "undefined") {
+      window.setTimeout(load, 0);
+    } else {
+      load();
+    }
   },
 
   toggleLocale: () => {
     const next: Locale = get().locale === "en" ? "ar" : "en";
     persistLocale(next);
-    void ensureLocaleLoaded(next).then(() => {
-      applyLocaleToDocument(next);
+    applyLocaleToDocument(next);
+    const inWelcome = get().welcomeOpen;
+    if (inWelcome || isLocaleLoaded(next)) {
       set({ locale: next });
-    });
+    }
+    const load = () => {
+      void ensureLocaleLoaded(next).then(() => {
+        applyLocaleToDocument(next);
+        set((s) => ({ locale: next, localeLoadedVersion: s.localeLoadedVersion + 1 }));
+      });
+    };
+    if (inWelcome && typeof window !== "undefined") {
+      window.setTimeout(load, 0);
+    } else {
+      load();
+    }
   },
 
   navigate: (path, options) => {

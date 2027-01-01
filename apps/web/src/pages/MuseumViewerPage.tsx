@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { resolveAvatarAppearance, type Museum } from "@our-museum/shared";
-import { ProgressBar, t } from "@our-museum/ui";
+import { t } from "@our-museum/ui";
 import { useAuthStore } from "../auth/authStore.js";
 import { loadGuestVisitAvatar, saveGuestVisitAvatar } from "../avatar/guestAvatarStorage.js";
 import { AppErrorBoundary } from "../components/AppErrorBoundary.js";
@@ -17,9 +17,11 @@ import {
   submitUserGuestbookEntry,
   updateOwnerAllowGuestbook,
 } from "../lib/museumApiClient.js";
+import { MuseumLoadingScreen } from "../mobile/MuseumLoadingScreen.js";
 import { useAppStore } from "../store.js";
 import { resolveHostSpawn } from "../walk/generatedLayoutMeshData.js";
-import { NotFoundPage, ServerErrorPage } from "./ErrorPages.js";
+import { LOADING_SLOW_THRESHOLD_MS } from "../walk/loadingTelemetry.js";
+import { NotFoundPage } from "./ErrorPages.js";
 
 const WalkDemo = lazyWithRetry(() =>
   import("../walk/WalkDemo.js").then((m) => ({ default: m.WalkDemo })),
@@ -49,10 +51,21 @@ export function MuseumViewerPage({ museumId }: { museumId: string }) {
   const locale = useAppStore((s) => s.locale);
   const enterAccountMuseum = useAppStore((s) => s.enterAccountMuseum);
   const walkSession = useAppStore((s) => s.walkSession);
+  const pendingMuseumTitle = useAppStore((s) => s.pendingMuseumTitle);
   const user = useAuthStore((s) => s.user);
 
   const [status, setStatus] = useState<"loading" | "ready" | "not-found" | "error">("loading");
+  const [isSlow, setIsSlow] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (status !== "loading") {
+      setIsSlow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setIsSlow(true), LOADING_SLOW_THRESHOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, [status]);
 
   const loadMuseum = useCallback(async () => {
     abortRef.current?.abort();
@@ -197,18 +210,33 @@ export function MuseumViewerPage({ museumId }: { museumId: string }) {
     return <NotFoundPage />;
   }
 
+  const displayTitle =
+    (walkSession?.museumId === museumId ? walkSession.museumTitle : null) ||
+    pendingMuseumTitle ||
+    t(locale, "app.name");
+
   if (status === "error") {
-    return <ServerErrorPage onRetry={() => void loadMuseum()} />;
+    return (
+      <MuseumLoadingScreen
+        locale={locale}
+        title={displayTitle}
+        stage="opening"
+        percent={0}
+        failed
+        onRetry={() => void loadMuseum()}
+      />
+    );
   }
 
   if (status === "loading" || !walkSession || walkSession.museumId !== museumId) {
     return (
-      <div className="gal-page om-route-fallback">
-        <p className="gal-small-muted">{t(locale, "status.waking")}</p>
-        <div className="om-route-fallback-bar">
-          <ProgressBar label={t(locale, "status.waking")} />
-        </div>
-      </div>
+      <MuseumLoadingScreen
+        locale={locale}
+        title={displayTitle}
+        stage="opening"
+        percent={0}
+        isSlow={isSlow}
+      />
     );
   }
 
@@ -216,12 +244,13 @@ export function MuseumViewerPage({ museumId }: { museumId: string }) {
     <AppErrorBoundary resetKey={museumId}>
       <Suspense
         fallback={
-          <div className="gal-page om-route-fallback">
-            <p className="gal-small-muted">{t(locale, "status.waking")}</p>
-            <div className="om-route-fallback-bar">
-              <ProgressBar label={t(locale, "status.waking")} />
-            </div>
-          </div>
+          <MuseumLoadingScreen
+            locale={locale}
+            title={displayTitle}
+            stage="opening"
+            percent={0}
+            isSlow={isSlow}
+          />
         }
       >
         <WalkDemo />

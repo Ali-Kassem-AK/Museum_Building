@@ -518,7 +518,7 @@ export const MultiplayerHud = memo(function MultiplayerHud(props: MultiplayerHud
               <div
                 data-testid="hold-countdown-bar"
                 className="om-hold-countdown-fill"
-                style={{ width: `${holdCountdownPct}%` }}
+                style={{ transform: `scaleX(${Math.max(0, Math.min(1, holdCountdownPct / 100))})` }}
               />
             </div>
             <p className="om-small om-hold-incoming-text">

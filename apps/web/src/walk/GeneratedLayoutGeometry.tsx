@@ -91,6 +91,8 @@ export const GeneratedLayoutGeometry = memo(function GeneratedLayoutGeometry({
   layout,
   occupiedSlotIds,
   qualityTier = "high",
+  shadowsEnabled = true,
+  effectsEnabled = true,
   themePack,
   precomputedProps,
   glbPlacements,
@@ -100,13 +102,15 @@ export const GeneratedLayoutGeometry = memo(function GeneratedLayoutGeometry({
   layout: MuseumLayout;
   occupiedSlotIds?: ReadonlySet<string>;
   qualityTier?: QualityTier;
+  shadowsEnabled?: boolean;
+  effectsEnabled?: boolean;
   themePack?: ThemePack | null;
   precomputedProps?: ThemePropsSceneData;
   glbPlacements?: readonly GlbModelPlacement[];
   inspectedModelId?: string | null;
   onInspectModel?: (placement: GlbModelPlacement) => void;
 }) {
-  const useLambert = getQualityTierConfig(qualityTier).useLambertMaterials;
+  const useLambert = getQualityTierConfig(qualityTier).useLambertMaterials || !effectsEnabled;
   const data = useMemo(
     () => (themePack ? null : buildGeneratedSceneData(layout, occupiedSlotIds)),
     [layout, occupiedSlotIds, themePack],
@@ -120,6 +124,8 @@ export const GeneratedLayoutGeometry = memo(function GeneratedLayoutGeometry({
         pack={themePack}
         occupiedSlotIds={occupiedSlotIds}
         qualityTier={qualityTier}
+        shadowsEnabled={shadowsEnabled}
+        effectsEnabled={effectsEnabled}
         precomputedProps={precomputedProps}
         glbPlacements={glbPlacements}
         inspectedModelId={inspectedModelId}

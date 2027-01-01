@@ -19,6 +19,8 @@ import { AppHeader } from "./gallery-ui/AppHeader.js";
 import { GalToastProvider } from "./gallery-ui/primitives.js";
 import { LandingView } from "./landing/LandingView.js";
 import { lazyWithRetry } from "./lib/lazyWithRetry.js";
+import { FullscreenRestoreButton } from "./mobile/FullscreenRestoreButton.js";
+import { MuseumLoadingScreen } from "./mobile/MuseumLoadingScreen.js";
 import { useAppStore, type ViewMode } from "./store.js";
 import "./shell.css";
 
@@ -118,6 +120,8 @@ const PROTECTED_VIEWS = new Set<ViewMode>([
 
 function AppShell() {
   const locale = useAppStore((s) => s.locale);
+  useAppStore((s) => s.localeLoadedVersion);
+  const welcomeOpen = useAppStore((s) => s.welcomeOpen);
   const route = useAppStore((s) => s.route);
   const view = useAppStore((s) => s.view);
   const walkSession = useAppStore((s) => s.walkSession);
@@ -131,14 +135,52 @@ function AppShell() {
   const signOut = useAuthStore((s) => s.signOut);
 
   useLowEndMode();
-  useVisualViewport();
+  const vvMetrics = useVisualViewport();
   const { showToast } = useToast();
 
+  const shellRef = useRef<HTMLDivElement | null>(null);
   const [isOffline, setIsOffline] = useState(
     () => typeof navigator !== "undefined" && navigator.onLine === false,
   );
   const [routeAnnouncement, setRouteAnnouncement] = useState("");
   const prevViewRef = useRef<ViewMode>(view);
+
+  useEffect(() => {
+    const el = shellRef.current as (HTMLDivElement & { inert?: boolean }) | null;
+    if (el) {
+      el.inert = welcomeOpen;
+    }
+  }, [welcomeOpen]);
+
+  // Keep focused form inputs visible above virtual keyboard on short/landscape viewports (Section 7)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let timer: number | null = null;
+    const ensureFocusedVisible = () => {
+      const active = document.activeElement;
+      if (
+        !(active instanceof HTMLElement) ||
+        !(active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT")
+      ) {
+        return;
+      }
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (document.activeElement === active && typeof active.scrollIntoView === "function") {
+          active.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "auto" });
+        }
+      }, 120);
+    };
+    const vv = window.visualViewport;
+    document.addEventListener("focusin", ensureFocusedVisible);
+    vv?.addEventListener("resize", ensureFocusedVisible);
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      document.removeEventListener("focusin", ensureFocusedVisible);
+      vv?.removeEventListener("resize", ensureFocusedVisible);
+    };
+  }, []);
 
   useEffect(() => {
     applyLocaleToDocument(locale);
@@ -230,6 +272,7 @@ function AppShell() {
   };
 
   const isImmersiveWalk = view === "walk" || (view === "museum-view" && Boolean(walkSession));
+  const isCreatorWizard = view === "create" || view === "museum-edit";
   const isGalleryDebug = import.meta.env.DEV && view === "ui-gallery";
   const activePathname =
     typeof window !== "undefined" ? window.location.pathname : "/";
@@ -238,7 +281,11 @@ function AppShell() {
     !authInitialized && (PROTECTED_VIEWS.has(view) || view === "home" || view === "sign-in");
 
   return (
-    <div className={isImmersiveWalk ? "om-shell om-shell--immersive" : "om-shell"}>
+    <div
+      ref={shellRef}
+      aria-hidden={welcomeOpen || undefined}
+      className={isImmersiveWalk ? "om-shell om-shell--immersive" : "om-shell"}
+    >
       {!isImmersiveWalk && (
         <a href="#main-content" className="om-skip-link">
           {t(locale, "shell.skipToContent")}
@@ -348,7 +395,14 @@ function AppShell() {
 
             {route.kind === "museum-view" && user && (
               <Suspense
-                fallback={<RouteLoadingFallback label={t(locale, "status.waking")} galleryTheme />}
+                fallback={
+                  <MuseumLoadingScreen
+                    locale={locale}
+                    title={useAppStore.getState().pendingMuseumTitle || t(locale, "app.name")}
+                    stage="opening"
+                    percent={0}
+                  />
+                }
               >
                 <MuseumViewerPage key={route.museumId} museumId={route.museumId} />
               </Suspense>
@@ -361,7 +415,16 @@ function AppShell() {
             )}
 
             {route.kind === "walk" && (
-              <Suspense fallback={<RouteLoadingFallback label={t(locale, "status.waking")} />}>
+              <Suspense
+                fallback={
+                  <MuseumLoadingScreen
+                    locale={locale}
+                    title={walkSession?.museumTitle || t(locale, "app.name")}
+                    stage="opening"
+                    percent={0}
+                  />
+                }
+              >
                 <WalkDemo />
               </Suspense>
             )}
@@ -395,6 +458,14 @@ function AppShell() {
         )}
         </AppErrorBoundary>
       </main>
+
+      <FullscreenRestoreButton
+        locale={locale}
+        welcomeOpen={welcomeOpen}
+        isKeyboardOpen={vvMetrics.isKeyboardOpen}
+        isImmersiveWalk={isImmersiveWalk}
+        isCreatorWizard={isCreatorWizard}
+      />
     </div>
   );
 }

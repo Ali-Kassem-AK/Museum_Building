@@ -31,6 +31,17 @@
   max-block-size: calc(100dvh - 64px);
 }
 
+@media (max-height: 500px) and (orientation: landscape) {
+  .om-guest-shell {
+    min-height: calc(100dvh - 48px);
+    padding-block: var(--om-sp-4);
+  }
+  .om-guest-customizer-wrap .om-avatar-screen {
+    min-block-size: calc(100dvh - 48px);
+    max-block-size: calc(100dvh - 48px);
+  }
+}
+
 /* 1. Waking screen */
 .om-guest-waking {
   width: 100%;

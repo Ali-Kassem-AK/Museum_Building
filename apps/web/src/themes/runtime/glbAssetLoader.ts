@@ -29,6 +29,8 @@ export interface ThemeGlbDiagnostics {
   initialRoomExpectedIds: string[];
   loadedIds: string[];
   failedIds: string[];
+  /** Real summed progress [0..initialRoomExpectedIds.length] from GLTFLoader/LoadingManager XHR bytes. */
+  initialRoomProgress: number;
   activeLod0Count: number;
   activeLod1Count: number;
   peakConcurrency: number;
@@ -55,8 +57,13 @@ let retryCount = 0;
 const highPriorityQueue: Array<() => void> = [];
 const normalPriorityQueue: Array<() => void> = [];
 
+let normalReleaseTimer: number | null = null;
+
 function acquireLoadSlot(limit: number, priority: "high" | "normal" = "normal"): Promise<void> {
-  if (activeNetworkLoads < limit) {
+  // Entrance-room ("high") loads use full concurrency; farther-room ("normal") background loads
+  // stream 1-at-a-time so Meshopt WASM decodes never stall walking frames on weak phones.
+  const effectiveLimit = priority === "high" ? limit : 1;
+  if (activeNetworkLoads < effectiveLimit && (priority === "high" || highPriorityQueue.length === 0)) {
     activeNetworkLoads += 1;
     if (activeNetworkLoads > peakConcurrency) peakConcurrency = activeNetworkLoads;
     return Promise.resolve();
@@ -74,8 +81,26 @@ function acquireLoadSlot(limit: number, priority: "high" | "normal" = "normal"):
 
 function releaseLoadSlot(): void {
   activeNetworkLoads = Math.max(0, activeNetworkLoads - 1);
-  const next = highPriorityQueue.shift() ?? normalPriorityQueue.shift();
-  if (next) next();
+  const nextHigh = highPriorityQueue.shift();
+  if (nextHigh) {
+    nextHigh();
+    return;
+  }
+  if (activeNetworkLoads === 0 && normalPriorityQueue.length > 0) {
+    if (typeof window === "undefined") {
+      const nextNormal = normalPriorityQueue.shift();
+      if (nextNormal) nextNormal();
+      return;
+    }
+    if (normalReleaseTimer !== null) return;
+    // Pace background-room GLB decodes across frames so walking stays smooth with no stalls
+    normalReleaseTimer = window.setTimeout(() => {
+      normalReleaseTimer = null;
+      if (activeNetworkLoads > 0 || highPriorityQueue.length > 0) return;
+      const nextNormal = normalPriorityQueue.shift();
+      if (nextNormal) nextNormal();
+    }, 32);
+  }
 }
 
 function evictExcessTemplatesLru(): void {
@@ -102,6 +127,7 @@ const diagByTheme = new Map<
     initialRoomExpected: Set<string>;
     loaded: Set<string>;
     failed: Set<string>;
+    progressByModel: Map<string, number>;
     lod0Models: Set<string>;
     lod1Models: Set<string>;
   }
@@ -115,6 +141,7 @@ function getDiagBucket(themeId: string) {
       initialRoomExpected: new Set(),
       loaded: new Set(),
       failed: new Set(),
+      progressByModel: new Map(),
       lod0Models: new Set(),
       lod1Models: new Set(),
     };
@@ -123,9 +150,22 @@ function getDiagBucket(themeId: string) {
   return b;
 }
 
+let sharedLoadingManager: THREE.LoadingManager | null = null;
+let managerItemsLoaded = 0;
+let managerItemsTotal = 0;
+
+export function getThreeLoadingManagerStats(): { loaded: number; total: number } {
+  return { loaded: managerItemsLoaded, total: managerItemsTotal };
+}
+
 function getLoader(): GLTFLoader {
   if (!sharedLoader) {
-    sharedLoader = new GLTFLoader();
+    sharedLoadingManager = new THREE.LoadingManager();
+    sharedLoadingManager.onProgress = (_url, loaded, total) => {
+      managerItemsLoaded = loaded;
+      managerItemsTotal = total;
+    };
+    sharedLoader = new GLTFLoader(sharedLoadingManager);
     sharedLoader.setMeshoptDecoder(MeshoptDecoder);
   }
   return sharedLoader;
@@ -227,6 +267,7 @@ export function getThemeGlbDiagnostics(themeId: string): ThemeGlbDiagnostics {
       initialRoomExpectedIds: [],
       loadedIds: [],
       failedIds: [],
+      initialRoomProgress: 0,
       activeLod0Count: 0,
       activeLod1Count: 0,
       peakConcurrency,
@@ -237,11 +278,20 @@ export function getThemeGlbDiagnostics(themeId: string): ThemeGlbDiagnostics {
       cachedTemplates: templateCache.size,
     };
   }
+  let initialRoomProgress = 0;
+  for (const id of b.initialRoomExpected) {
+    if (b.loaded.has(id) || b.failed.has(id)) {
+      initialRoomProgress += 1;
+    } else {
+      initialRoomProgress += Math.max(0, Math.min(0.95, b.progressByModel.get(id) ?? 0));
+    }
+  }
   return {
     expectedIds: Array.from(b.expected).sort(),
     initialRoomExpectedIds: Array.from(b.initialRoomExpected).sort(),
     loadedIds: Array.from(b.loaded).sort(),
     failedIds: Array.from(b.failed).sort(),
+    initialRoomProgress,
     activeLod0Count: b.lod0Models.size,
     activeLod1Count: b.lod1Models.size,
     peakConcurrency,
@@ -374,8 +424,17 @@ export async function acquireThemeGlbAsset(
     new Promise<THREE.Group>((resolve, reject) => {
       getLoader().load(
         url,
-        (gltf) => resolve(prepareLoadedTemplate(gltf.scene, options)),
-        undefined,
+        (gltf) => {
+          bucket.progressByModel.set(modelId, 1);
+          resolve(prepareLoadedTemplate(gltf.scene, options));
+        },
+        (xhr) => {
+          if (xhr && xhr.lengthComputable && xhr.total > 0) {
+            const frac = Math.max(0, Math.min(0.95, xhr.loaded / xhr.total));
+            const prev = bucket.progressByModel.get(modelId) ?? 0;
+            if (frac > prev) bucket.progressByModel.set(modelId, frac);
+          }
+        },
         (err) => reject(err instanceof Error ? err : new Error(`Failed to load GLB: ${url}`)),
       );
     });

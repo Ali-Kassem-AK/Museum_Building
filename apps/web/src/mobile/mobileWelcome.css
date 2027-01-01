@@ -1,0 +1,555 @@
+/* Mobile Entry Welcome Flow, Fullscreen Restore Button & Museum Loading Screen
+ * Exact tokens from Sections 2..8:
+ *   Background #121416 solid; Surface #1B1E21; Text #ECEEEB; Secondary #A9AFB6;
+ *   Accent #8FA0F5; On-accent #10131F; Accent pressed #A9B6F8;
+ *   Line #30353A; Control border #6B727A; Button radius 2px;
+ *   Fonts: IBM Plex Sans 400/500, Source Serif 4 600 (AR: IBM Plex Sans Arabic, Amiri 600);
+ *   Spacing: 4, 8, 12, 16, 24, 32, 48px.
+ * Zero gradients, zero blur, zero shadows, zero glow, zero scaling on press, zero cards.
+ * Only transform and opacity animations.
+ */
+
+.om-wf {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  height: 100dvh;
+  width: 100%;
+  background: #121416;
+  color: #ECEEEB;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  padding-block-start: calc(16px + env(safe-area-inset-top, 0px));
+  padding-block-end: calc(16px + env(safe-area-inset-bottom, 0px));
+  padding-inline-start: calc(16px + env(safe-area-inset-left, 0px));
+  padding-inline-end: calc(16px + env(safe-area-inset-right, 0px));
+  box-sizing: border-box;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  transition: opacity 220ms ease-out;
+  touch-action: manipulation;
+}
+
+.om-wf[dir="rtl"] {
+  font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, sans-serif;
+}
+
+.om-wf--fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.om-wf-top {
+  position: absolute;
+  inset-block-start: calc(16px + env(safe-area-inset-top, 0px));
+  inset-inline-start: calc(16px + env(safe-area-inset-left, 0px));
+  inset-inline-end: calc(16px + env(safe-area-inset-right, 0px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  pointer-events: none;
+}
+
+.om-wf-brand {
+  margin: 0;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 24px;
+  color: #A9AFB6;
+  white-space: nowrap;
+}
+
+.om-wf[dir="rtl"] .om-wf-brand,
+.om-wf[dir="rtl"] .om-wf-title,
+.om-ml[dir="rtl"] .om-ml-title {
+  font-family: "Amiri", "Source Serif 4", Georgia, serif;
+}
+
+.om-wf-lang {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  padding-inline: 8px;
+  margin-inline-end: -8px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #ECEEEB;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.om-wf-lang:focus-visible {
+  outline: 2px solid #8FA0F5;
+  outline-offset: 2px;
+}
+
+.om-wf-stage {
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  opacity: 1;
+  transition: opacity 180ms ease-out;
+}
+
+.om-wf-stage--switching {
+  opacity: 0;
+}
+
+.om-wf-title {
+  margin: 0;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 28px;
+  color: #ECEEEB;
+}
+
+.om-wf-sub {
+  margin: 8px 0 0;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22px;
+  color: #A9AFB6;
+  max-width: 280px;
+}
+
+/* Step 1: Rotate */
+.om-wf-phone-svg {
+  display: block;
+  width: 160px;
+  height: 160px;
+  flex-shrink: 0;
+}
+
+@keyframes omWfRotatePhone {
+  0% {
+    transform: rotate(0deg);
+    opacity: 1;
+  }
+  20.8333% {
+    transform: rotate(0deg);
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  58.3333% {
+    transform: rotate(-90deg);
+    opacity: 1;
+  }
+  87.5% {
+    transform: rotate(-90deg);
+    opacity: 1;
+  }
+  93.75% {
+    transform: rotate(-90deg);
+    opacity: 0;
+  }
+  93.76% {
+    transform: rotate(0deg);
+    opacity: 0;
+  }
+  100% {
+    transform: rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.om-wf-phone-group {
+  transform-origin: 80px 80px;
+  animation: omWfRotatePhone 2.4s linear infinite;
+}
+
+.om-wf-rotate-title {
+  margin-block-start: 32px;
+}
+
+.om-wf-rotate-actions {
+  margin-block-start: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.om-wf-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 200px;
+  height: 48px;
+  padding-inline: 24px;
+  border: 1px solid #6B727A;
+  border-radius: 2px;
+  background: transparent;
+  color: #ECEEEB;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.om-wf-btn-outline:active {
+  background: #1B1E21;
+}
+
+.om-wf-btn-outline:focus-visible {
+  outline: 2px solid #8FA0F5;
+  outline-offset: 2px;
+}
+
+.om-wf-btn-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 16px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #A9AFB6;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.om-wf-btn-text:focus-visible {
+  outline: 2px solid #8FA0F5;
+  outline-offset: 2px;
+}
+
+/* Step 2: Full screen (Android) */
+.om-wf-fs-cta {
+  margin-block-start: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 240px;
+  max-width: 100%;
+  height: 56px;
+  padding-inline: 16px;
+  border: 0;
+  border-radius: 2px;
+  background: #8FA0F5;
+  color: #10131F;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 100ms linear;
+}
+
+.om-wf-fs-cta:active {
+  background: #A9B6F8;
+}
+
+.om-wf-fs-cta:focus-visible {
+  outline: 2px solid #8FA0F5;
+  outline-offset: 2px;
+}
+
+.om-wf-fs-notnow {
+  margin-block-start: 12px;
+}
+
+.om-wf-refused-msg {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22px;
+  color: #ECEEEB;
+  max-width: 320px;
+}
+
+/* Step 2: iPhone (Safari) */
+.om-wf-iphone-row {
+  margin-block-start: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+}
+
+.om-wf-safari-svg {
+  display: block;
+  width: 240px;
+  height: 120px;
+  flex-shrink: 0;
+}
+
+@keyframes omWfPulseRing {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.om-wf-pulse-ring {
+  animation: omWfPulseRing 1.6s ease-in-out infinite;
+}
+
+.om-wf-iphone-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  max-width: 260px;
+}
+
+.om-wf-steps {
+  margin: 0;
+  padding-inline-start: 20px;
+  list-style-type: decimal;
+  list-style-position: outside;
+  text-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22px;
+  color: #A9AFB6;
+}
+
+.om-wf-iphone-cta {
+  margin-block-start: 0;
+  height: 48px;
+  width: 200px;
+}
+
+@media (min-width: 500px) and (max-height: 450px) {
+  .om-wf-iphone-row {
+    margin-block-start: 16px;
+    flex-direction: row;
+    align-items: center;
+    gap: 24px;
+  }
+  .om-wf-iphone-side {
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
+
+/* Compact vertical fit on very short landscape (e.g. 568 x 260) */
+@media (max-height: 300px) {
+  .om-wf-top {
+    inset-block-start: calc(8px + env(safe-area-inset-top, 0px));
+  }
+  .om-wf-stage {
+    padding-block-start: 24px;
+  }
+  .om-wf-iphone-row {
+    margin-block-start: 12px;
+  }
+  .om-wf-fs-cta {
+    margin-block-start: 16px;
+  }
+  .om-wf-fs-notnow {
+    margin-block-start: 8px;
+  }
+}
+
+/* ── Section 7: Fullscreen Restore Button (44x44, #1B1E21, #6B727A border) ── */
+.om-fs-restore-btn {
+  position: fixed;
+  inset-block-end: calc(12px + env(safe-area-inset-bottom, 0px));
+  inset-inline-end: calc(12px + env(safe-area-inset-right, 0px));
+  z-index: 90;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #1B1E21;
+  color: #ECEEEB;
+  border: 1px solid #6B727A;
+  border-radius: 2px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.om-fs-restore-btn--above-actionbar {
+  inset-block-end: calc(76px + env(safe-area-inset-bottom, 0px));
+}
+
+.om-fs-restore-btn:focus-visible {
+  outline: 2px solid #8FA0F5;
+  outline-offset: 2px;
+}
+
+/* ── Section 8: Unified Museum Loading Screen ─────────────────────────────── */
+.om-ml {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  height: 100dvh;
+  width: 100%;
+  background: #121416;
+  color: #ECEEEB;
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  padding-block-start: calc(16px + env(safe-area-inset-top, 0px));
+  padding-block-end: calc(16px + env(safe-area-inset-bottom, 0px));
+  padding-inline-start: calc(16px + env(safe-area-inset-left, 0px));
+  padding-inline-end: calc(16px + env(safe-area-inset-right, 0px));
+  box-sizing: border-box;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  opacity: 1;
+  transition: opacity 300ms ease-out;
+}
+
+.om-ml[dir="rtl"] {
+  font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, sans-serif;
+}
+
+.om-ml--fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.om-ml-title {
+  margin: 0;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 28px;
+  color: #ECEEEB;
+  max-width: min(360px, 100%);
+  overflow-wrap: anywhere;
+}
+
+.om-ml-track {
+  margin-block-start: 24px;
+  width: 240px;
+  max-width: 100%;
+  height: 4px;
+  background: #30353A;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.om-ml-fill {
+  width: 100%;
+  height: 100%;
+  background: #8FA0F5;
+  transform-origin: left center;
+  transition: transform 150ms linear;
+}
+
+.om-ml[dir="rtl"] .om-ml-fill {
+  transform-origin: right center;
+}
+
+.om-ml-status {
+  margin: 12px 0 0;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: #A9AFB6;
+  font-variant-numeric: tabular-nums;
+}
+
+.om-ml-slow {
+  margin: 12px 0 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: #A9AFB6;
+  max-width: 300px;
+}
+
+.om-ml-failed {
+  margin: 24px 0 0;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22px;
+  color: #ECEEEB;
+}
+
+.om-ml-retry {
+  margin-block-start: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 160px;
+  height: 48px;
+  padding-inline: 24px;
+  border: 0;
+  border-radius: 2px;
+  background: #8FA0F5;
+  color: #10131F;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 100ms linear;
+}
+
+.om-ml-retry:active {
+  background: #A9B6F8;
+}
+
+.om-ml-retry:focus-visible {
+  outline: 2px solid #8FA0F5;
+  outline-offset: 2px;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .om-wf,
+  .om-wf-stage,
+  .om-ml,
+  .om-ml-fill {
+    transition: none;
+  }
+  .om-wf-phone-group {
+    animation: none;
+    transform: rotate(-90deg);
+    opacity: 1;
+  }
+  .om-wf-pulse-ring {
+    animation: none;
+    opacity: 1;
+  }
+}

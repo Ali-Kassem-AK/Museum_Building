@@ -456,6 +456,8 @@ export interface ThemedMuseumSceneProps {
   pack: ThemePack;
   occupiedSlotIds?: ReadonlySet<string>;
   qualityTier?: QualityTier;
+  shadowsEnabled?: boolean;
+  effectsEnabled?: boolean;
   /** Optional precomputed props data (shared with WalkDemo so colliders compute once). */
   precomputedProps?: ThemePropsSceneData;
   /** Optional anchor-resolved Blender GLB placements (B8). */
@@ -471,13 +473,17 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
   pack,
   occupiedSlotIds,
   qualityTier = "high",
+  shadowsEnabled = true,
+  effectsEnabled = true,
   precomputedProps,
   glbPlacements,
   inspectedModelId = null,
   onInspectModel,
 }: ThemedMuseumSceneProps) {
   const { gl, scene } = useThree();
+  const useEnvMap = qualityTier !== "low" && effectsEnabled;
   useEffect(() => {
+    if (!useEnvMap) return;
     let entry = sharedRoomEnvByRenderer.get(gl);
     if (!entry) {
       const pmrem = new THREE.PMREMGenerator(gl);
@@ -492,7 +498,7 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
     const prevEnv = scene.environment;
     const prevIntensity = scene.environmentIntensity;
     scene.environment = entry.envRT.texture;
-    scene.environmentIntensity = qualityTier === "low" ? 0.55 : 0.72;
+    scene.environmentIntensity = 0.72;
     return () => {
       if (scene.environment === entry!.envRT.texture) {
         scene.environment = prevEnv;
@@ -504,10 +510,10 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
         sharedRoomEnvByRenderer.delete(gl);
       }
     };
-  }, [gl, scene, qualityTier]);
+  }, [gl, scene, useEnvMap]);
 
   const qCfg = getQualityTierConfig(qualityTier);
-  const useLambert = qCfg.useLambertMaterials;
+  const useLambert = qCfg.useLambertMaterials || !effectsEnabled;
   const texSizePx: 256 | 512 = qualityTier === "low" ? 256 : 512;
 
   const archData = useMemo(
@@ -735,19 +741,23 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
       <InstancedGlowBoxes items={archData.stainedGlassPanes} opacity={0.85} />
 
       {/* Warm Gradient Artwork Light-Pool Decals */}
-      <InstancedPlaneDecals
-        items={archData.lightPools}
-        map={textures.lightPool}
-        opacity={poolOpacity}
-        blending={THREE.AdditiveBlending}
-      />
+      {effectsEnabled && (
+        <InstancedPlaneDecals
+          items={archData.lightPools}
+          map={textures.lightPool}
+          opacity={poolOpacity}
+          blending={THREE.AdditiveBlending}
+        />
+      )}
 
       {/* Floor Light Pattern Decals (stained glass / mashrabiya / lantern glow) */}
-      <InstancedPlaneDecals
-        items={archData.floorDecals}
-        map={textures.floorDecal}
-        opacity={0.78}
-      />
+      {effectsEnabled && (
+        <InstancedPlaneDecals
+          items={archData.floorDecals}
+          map={textures.floorDecal}
+          opacity={0.78}
+        />
+      )}
 
       {/* Declarative Clearance-Safe Props (suppressed when Blender GLB models replace them) */}
       {!hasGlbModels && (
@@ -770,12 +780,14 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
             useLambert={useLambert}
           />
           <InstancedGlowBoxes items={propsData.glows} opacity={0.92} />
-          <InstancedGlowBoxes items={propsData.flickerGlows} flicker opacity={0.86} />
-          <InstancedPlaneDecals
-            items={propsData.blobShadows}
-            map={textures.blobShadow}
-            opacity={0.85}
-          />
+          <InstancedGlowBoxes items={propsData.flickerGlows} flicker={effectsEnabled} opacity={0.86} />
+          {shadowsEnabled && (
+            <InstancedPlaneDecals
+              items={propsData.blobShadows}
+              map={textures.blobShadow}
+              opacity={0.85}
+            />
+          )}
         </>
       )}
 
@@ -796,6 +808,7 @@ export const ThemedMuseumScene = memo(function ThemedMuseumScene({
         pack={pack}
         bounds={archData.bounds}
         qualityTier={qualityTier}
+        effectsEnabled={effectsEnabled}
       />
     </group>
   );

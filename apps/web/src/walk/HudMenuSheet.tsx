@@ -9,13 +9,20 @@ import {
   Heart,
   HeartHandshake,
   Images,
+  Maximize,
   Mic,
   MicOff,
+  Minimize,
   Music,
   PhoneOff,
   Share2,
   Smile,
 } from "lucide-react";
+import {
+  exitAppFullscreen,
+  requestAppFullscreenAndLandscape,
+  useFullscreenState,
+} from "../mobile/fullscreen.js";
 import { FeedbackPreferencesSection } from "../components/FeedbackPreferencesSection.js";
 import {
   MUSEUM_EMOTE_IDS,
@@ -137,6 +144,7 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
   const partner = mpState?.partner ?? null;
   const follow = mpState?.followState ?? null;
   const isFollowActive = Boolean(follow && follow.status !== "idle");
+  const fsState = useFullscreenState();
 
   return (
     <Sheet
@@ -230,6 +238,34 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
                 }}
               >
                 {pointerLocked ? t(locale, "walk.mouseLocked") : t(locale, "walk.lockMouse")}
+              </Button>
+            </div>
+          )}
+          {fsState.canFullscreen && (
+            <div className="om-hud-menu-row">
+              <Button
+                variant="secondary"
+                size="md"
+                data-testid="hud-menu-fullscreen-btn"
+                leadingIcon={
+                  fsState.isFullscreen ? (
+                    <Minimize size={16} strokeWidth={1.5} aria-hidden="true" />
+                  ) : (
+                    <Maximize size={16} strokeWidth={1.5} aria-hidden="true" />
+                  )
+                }
+                onClick={() => {
+                  if (fsState.isFullscreen) {
+                    void exitAppFullscreen();
+                  } else {
+                    void requestAppFullscreenAndLandscape();
+                  }
+                  onClose();
+                }}
+              >
+                {fsState.isFullscreen
+                  ? t(locale, "welcome.exitFullscreen")
+                  : t(locale, "welcome.enterFullscreen")}
               </Button>
             </div>
           )}

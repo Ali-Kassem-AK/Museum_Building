@@ -11,8 +11,7 @@ import {
 } from "../src/walk/qualityTier.js";
 import {
   computeGalleryLoadingState,
-  LOADING_ANTI_FLASH_MS,
-  LOADING_ESCAPE_THRESHOLD_MS,
+  LOADING_CROSSFADE_MS,
   LOADING_SLOW_THRESHOLD_MS,
 } from "../src/walk/loadingTelemetry.js";
 
@@ -72,17 +71,18 @@ describe("Phase 11 P1 — Quality Tiers, WebGL Capabilities, Hysteresis & Learne
     ).toBe("high");
   });
 
-  it("caps low DPR [1, 1.25], medium DPR [1, 1.5], high DPR [1, 1.6] with bounded GLB & artwork concurrency", () => {
+  it("caps low DPR [1, 1], medium DPR [1, 1.5], high DPR [1, 2] with parallel decode cap <= 2", () => {
     const low = getQualityTierConfig("low");
     const med = getQualityTierConfig("medium");
     const high = getQualityTierConfig("high");
-    expect(low.dpr).toEqual([1, 1.25]);
+    expect(low.dpr).toEqual([1, 1]);
     expect(med.dpr).toEqual([1, 1.5]);
-    expect(high.dpr).toEqual([1, 1.6]);
+    expect(high.dpr).toEqual([1, 2]);
     expect(low.maxConcurrentGlbLoads).toBeLessThanOrEqual(med.maxConcurrentGlbLoads);
     expect(med.maxConcurrentGlbLoads).toBeLessThanOrEqual(high.maxConcurrentGlbLoads);
     expect(low.maxConcurrentArtworkDecodes).toBeLessThanOrEqual(med.maxConcurrentArtworkDecodes);
-    expect(med.maxConcurrentArtworkDecodes).toBeLessThanOrEqual(high.maxConcurrentArtworkDecodes);
+    expect(med.maxConcurrentArtworkDecodes).toBeLessThanOrEqual(2);
+    expect(high.maxConcurrentArtworkDecodes).toBeLessThanOrEqual(2);
   });
 
   it("persists learned tier locally and respects manual Smooth/Detailed overrides", () => {
@@ -163,93 +163,127 @@ describe("Phase 11 P1 — Quality Tiers, WebGL Capabilities, Hysteresis & Learne
   });
 });
 
-describe("Phase 11 P1 — D32 Gallery Loading Stage & Anti-Flash / Slow-Network Guards", () => {
-  it("suppresses overlay flash on fast loads (< 180 ms) and shows honest indeterminate state before counts arrive", () => {
-    const fast = computeGalleryLoadingState({
+describe("Section 8 — Real-Progress Monotonic Museum Loading Screen & 15s Slow Notice", () => {
+  it("reports real non-faked progress starting at 0% and never moves backward", () => {
+    const initial = computeGalleryLoadingState({
       hasSession: true,
-      elapsedMs: LOADING_ANTI_FLASH_MS - 50,
+      elapsedMs: 50,
       first3dFrameReady: false,
       themeReady: false,
-      glbExpected: 0,
+      glbExpected: 10,
       glbLoaded: 0,
       glbFailed: 0,
-      artTotal: 12,
+      glbProgressUnits: 0,
+      artTotal: 6,
       artReady: 0,
       artInFlight: 0,
+      previousPercent: 0,
     });
-    expect(fast.showOverlay).toBe(false);
-    expect(fast.percent).toBeUndefined();
-    expect(fast.stage).toBe("theme");
-  });
+    expect(initial.showOverlay).toBe(true);
+    expect(initial.percent).toBe(0);
+    expect(initial.stage).toBe("opening");
 
-  it("reports real object and artwork counts without fake 100% until room and visible artworks are ready", () => {
-    const midObj = computeGalleryLoadingState({
+    const mid = computeGalleryLoadingState({
       hasSession: true,
       elapsedMs: 600,
+      first3dFrameReady: true,
+      themeReady: true,
+      glbExpected: 10,
+      glbLoaded: 10,
+      glbFailed: 0,
+      glbProgressUnits: 10,
+      artTotal: 6,
+      artReady: 2,
+      artInFlight: 2,
+      previousPercent: initial.percent,
+    });
+    expect(mid.stage).toBe("hanging");
+    expect(mid.percent).toBeGreaterThan(50);
+    expect(mid.percent).toBeLessThan(100);
+    expect(mid.isReadyToEnter).toBe(false);
+
+    // Even if inputs fluctuate or expected count grows, percent NEVER moves backward
+    const neverBackward = computeGalleryLoadingState({
+      hasSession: true,
+      elapsedMs: 700,
       first3dFrameReady: true,
       themeReady: true,
       glbExpected: 20,
       glbLoaded: 10,
       glbFailed: 0,
-      artTotal: 12,
+      artTotal: 6,
       artReady: 2,
-      artInFlight: 4,
+      artInFlight: 2,
+      previousPercent: mid.percent,
     });
-    expect(midObj.showOverlay).toBe(true);
-    expect(midObj.stage).toBe("objects");
-    expect(midObj.done).toBe(10);
-    expect(midObj.total).toBe(20);
-    expect(midObj.percent).toBeGreaterThan(0);
-    expect(midObj.percent).toBeLessThan(100);
-    expect(midObj.isReadyToEnter).toBe(false);
+    expect(neverBackward.percent).toBeGreaterThanOrEqual(mid.percent);
 
     const ready = computeGalleryLoadingState({
       hasSession: true,
       elapsedMs: 1400,
       first3dFrameReady: true,
       themeReady: true,
-      glbExpected: 20,
-      glbLoaded: 20,
+      glbExpected: 10,
+      glbLoaded: 10,
       glbFailed: 0,
-      artTotal: 12,
+      artTotal: 6,
       artReady: 6,
       artInFlight: 0,
+      previousPercent: mid.percent,
     });
     expect(ready.isReadyToEnter).toBe(true);
-    expect(ready.stage).toBe("ready");
+    expect(ready.stage).toBe("almost-ready");
     expect(ready.percent).toBe(100);
     expect(ready.showOverlay).toBe(false);
+    expect(LOADING_CROSSFADE_MS).toBe(300);
   });
 
-  it("surfaces slow-network retry at 10 s and Enter-anyway escape hatch at 16 s so it never spins forever", () => {
-    const slow = computeGalleryLoadingState({
+  it("shows slow notice at 15s and keeps loading; supports honest failure state", () => {
+    expect(LOADING_SLOW_THRESHOLD_MS).toBe(15_000);
+    const before15s = computeGalleryLoadingState({
       hasSession: true,
-      elapsedMs: LOADING_SLOW_THRESHOLD_MS + 100,
+      elapsedMs: 14_500,
       first3dFrameReady: true,
       themeReady: true,
-      glbExpected: 20,
+      glbExpected: 10,
       glbLoaded: 4,
       glbFailed: 0,
-      artTotal: 12,
+      artTotal: 6,
       artReady: 0,
-      artInFlight: 4,
+      artInFlight: 2,
     });
-    expect(slow.isSlow).toBe(true);
-    expect(slow.canEnterAnyway).toBe(false);
+    expect(before15s.isSlow).toBe(false);
 
-    const escape = computeGalleryLoadingState({
+    const after15s = computeGalleryLoadingState({
       hasSession: true,
-      elapsedMs: LOADING_ESCAPE_THRESHOLD_MS + 100,
+      elapsedMs: 15_100,
       first3dFrameReady: true,
       themeReady: true,
-      glbExpected: 20,
+      glbExpected: 10,
       glbLoaded: 4,
-      glbFailed: 2,
-      artTotal: 12,
+      glbFailed: 0,
+      artTotal: 6,
+      artReady: 0,
+      artInFlight: 2,
+    });
+    expect(after15s.isSlow).toBe(true);
+    expect(after15s.isReadyToEnter).toBe(false);
+    expect(after15s.failed).toBe(false);
+
+    const failed = computeGalleryLoadingState({
+      hasSession: true,
+      elapsedMs: 3_000,
+      first3dFrameReady: false,
+      themeReady: false,
+      glbExpected: 10,
+      glbLoaded: 0,
+      glbFailed: 0,
+      artTotal: 6,
       artReady: 0,
       artInFlight: 0,
+      failed: true,
     });
-    expect(escape.isSlow).toBe(true);
-    expect(escape.canEnterAnyway).toBe(true);
+    expect(failed.failed).toBe(true);
+    expect(failed.showOverlay).toBe(true);
   });
 });

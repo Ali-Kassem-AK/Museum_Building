@@ -217,8 +217,11 @@ html[data-low-end="true"] .om-step-stage[data-dir="back"] {
   }
 }
 
-/* Landscape phone optimization (Section 2A.3): hide hint line, compact 48px sticky bar */
+/* Landscape phone optimization (Section 2A.3 & Section 7): 48px header fit, hide hint line, compact sticky bar */
 @media (max-height: 500px) and (orientation: landscape) {
+  .om-wizard {
+    min-height: calc(100dvh - 48px);
+  }
   .om-step-hint {
     display: none;
   }

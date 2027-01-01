@@ -25,9 +25,11 @@ import {
   type MuseumWallText,
   type ResolvedAvatarAppearance,
 } from "@our-museum/shared";
-import { Button, Hint, InlineAlert, ProgressBar, t, useLowEndMode } from "@our-museum/ui";
+import { Button, Hint, InlineAlert, t, useLowEndMode } from "@our-museum/ui";
 import { disposeFeedbackAudio } from "../lib/feedback.js";
 import { lazyWithRetry } from "../lib/lazyWithRetry.js";
+import { MuseumLoadingScreen } from "../mobile/MuseumLoadingScreen.js";
+import { useScreenWakeLock } from "../mobile/wakeLock.js";
 import { getGuestHintSpec } from "../lib/guideCatalog.js";
 import {
   loadGuideState,
@@ -189,6 +191,7 @@ import { ReactionsSheet, type HoldHandsDisableReason } from "./ReactionsSheet.js
 import { PHASE1_TEST_ROOM } from "./testRoomFixture.js";
 import {
   AdaptiveQualityMonitor,
+  ShortFrameTest,
   clearLearnedQualityTier,
   detectDeviceQualityTier,
   getQualityTierConfig,
@@ -196,14 +199,18 @@ import {
   loadLearnedQualityTier,
   probeWebGlCapabilities,
   refineTierWithCapabilities,
+  resolveAdaptiveRenderBudget,
   resolveEffectiveQualityTier,
   saveGraphicsPreference,
   saveLearnedQualityTier,
+  type AdaptiveDegradeLevel,
   type GraphicsPreference,
   type QualityTier,
   type WebGlRendererCapabilities,
 } from "./qualityTier.js";
 import {
+  LOADING_CROSSFADE_MS,
+  LOADING_SLOW_THRESHOLD_MS,
   computeGalleryLoadingState,
   createInitialLoadingMetrics,
   type GalleryLoadingMetrics,
@@ -572,6 +579,9 @@ function WalkRigLoop({
   inspectOrbitRef,
   captureEyeHeightM,
   onFirstFrame,
+  loadingDone,
+  shortFrameTestRef,
+  onShortFrameTestComplete,
   adaptiveMonitorRef,
   onAdaptiveStepDown,
 }: {
@@ -605,6 +615,9 @@ function WalkRigLoop({
   inspectOrbitRef: MutableRefObject<InspectOrbitState>;
   captureEyeHeightM?: number | null;
   onFirstFrame?: () => void;
+  loadingDone?: boolean;
+  shortFrameTestRef?: MutableRefObject<ShortFrameTest>;
+  onShortFrameTestComplete?: (recommendedTier: QualityTier) => void;
   adaptiveMonitorRef?: MutableRefObject<AdaptiveQualityMonitor>;
   onAdaptiveStepDown?: (nextTier: QualityTier) => void;
 }) {
@@ -647,8 +660,15 @@ function WalkRigLoop({
       onFirstFrame?.();
     }
     if (typeof document !== "undefined" && document.hidden) return;
-    // 0. Adaptive quality step-down monitor (4 s rolling window > 36 ms drops 1 tier, never up)
-    const steppedTier = adaptiveMonitorRef?.current.recordFrame(delta) ?? null;
+    // 0a. Short startup frame test once room is visible (Section 9)
+    if (loadingDone && shortFrameTestRef && !shortFrameTestRef.current.isDone() && adaptiveMonitorRef) {
+      const tested = shortFrameTestRef.current.recordFrame(delta, adaptiveMonitorRef.current.getTier());
+      if (tested && onShortFrameTestComplete) {
+        onShortFrameTestComplete(tested);
+      }
+    }
+    // 0b. Adaptive quality monitor (3 s rolling window < 30 FPS lowers resolution -> shadows -> effects; delayed step-up)
+    const steppedTier = loadingDone ? adaptiveMonitorRef?.current.recordFrame(delta) ?? null : null;
     if (steppedTier && onAdaptiveStepDown) {
       onAdaptiveStepDown(steppedTier);
     }
@@ -860,6 +880,10 @@ export function WalkDemo() {
   const setLocale = useAppStore((s) => s.setLocale);
   const exitWalk = useAppStore((s) => s.exitWalk);
   const storeWalkSession = useAppStore((s) => s.walkSession);
+  const welcomeOpen = useAppStore((s) => s.welcomeOpen);
+
+  // Section 7: Keep screen awake in the museum via Wake Lock API and re-request on return
+  useScreenWakeLock(true);
   const [captureOverrideTheme, setCaptureOverrideTheme] = useState<string | null>(null);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const captureParams = useMemo(() => parseCaptureParams(), []);
@@ -992,6 +1016,7 @@ export function WalkDemo() {
     loadGraphicsPreference(),
   );
   const [adaptiveTierOverride, setAdaptiveTierOverride] = useState<QualityTier | null>(null);
+  const [adaptiveDegradeLevel, setAdaptiveDegradeLevel] = useState<AdaptiveDegradeLevel>(0);
   const [adaptiveDrops, setAdaptiveDrops] = useState(0);
   const effectiveQualityTier = useMemo(() => {
     if (graphicsPreference !== "auto") {
@@ -1004,6 +1029,15 @@ export function WalkDemo() {
     () => getQualityTierConfig(effectiveQualityTier),
     [effectiveQualityTier],
   );
+  const adaptiveBudget = useMemo(
+    () =>
+      resolveAdaptiveRenderBudget(
+        effectiveQualityTier,
+        graphicsPreference === "auto" ? adaptiveDegradeLevel : 0,
+      ),
+    [effectiveQualityTier, graphicsPreference, adaptiveDegradeLevel],
+  );
+  const shortFrameTestRef = useRef<ShortFrameTest>(new ShortFrameTest());
   const adaptiveMonitorRef = useRef<AdaptiveQualityMonitor>(
     new AdaptiveQualityMonitor(effectiveQualityTier, undefined, undefined, undefined, {
       ceilingTier: detectedTier,
@@ -1015,12 +1049,15 @@ export function WalkDemo() {
     detectedTier,
     learnedTier,
     effectiveTier: effectiveQualityTier,
-    dpr: qualityConfig.dpr,
+    dpr: adaptiveBudget.dpr,
+    degradeLevel: adaptiveBudget.degradeLevel,
+    shadowsEnabled: adaptiveBudget.shadowsEnabled,
+    effectsEnabled: adaptiveBudget.effectsEnabled,
     maxArtworkTexturePx: qualityConfig.maxArtworkTexturePx,
     artworkGpuBudgetMB: qualityConfig.artworkGpuBudgetMB,
     maxHighResArtworks: qualityConfig.maxHighResArtworks,
     maxAnisotropy: qualityConfig.maxAnisotropy,
-    useLambertMaterials: qualityConfig.useLambertMaterials,
+    useLambertMaterials: adaptiveBudget.useLambertMaterials,
     adaptiveDrops,
     capabilities: rendererCaps,
   });
@@ -1029,12 +1066,15 @@ export function WalkDemo() {
     detectedTier,
     learnedTier,
     effectiveTier: effectiveQualityTier,
-    dpr: qualityConfig.dpr,
+    dpr: adaptiveBudget.dpr,
+    degradeLevel: adaptiveBudget.degradeLevel,
+    shadowsEnabled: adaptiveBudget.shadowsEnabled,
+    effectsEnabled: adaptiveBudget.effectsEnabled,
     maxArtworkTexturePx: qualityConfig.maxArtworkTexturePx,
     artworkGpuBudgetMB: qualityConfig.artworkGpuBudgetMB,
     maxHighResArtworks: qualityConfig.maxHighResArtworks,
     maxAnisotropy: qualityConfig.maxAnisotropy,
-    useLambertMaterials: qualityConfig.useLambertMaterials,
+    useLambertMaterials: adaptiveBudget.useLambertMaterials,
     adaptiveDrops,
     capabilities: rendererCaps,
   };
@@ -1045,16 +1085,33 @@ export function WalkDemo() {
       clearLearnedQualityTier();
       setLearnedTier(null);
       setAdaptiveTierOverride(null);
+      setAdaptiveDegradeLevel(0);
       setAdaptiveDrops(0);
+      shortFrameTestRef.current.reset();
       const nextTier = resolveEffectiveQualityTier(nextPref, detectedTier, 0);
       adaptiveMonitorRef.current.resetToTier(nextTier, detectedTier);
     },
     [detectedTier],
   );
+  const handleShortFrameTestComplete = useCallback(
+    (recommendedTier: QualityTier) => {
+      if (graphicsPreference !== "auto") return;
+      const recDegrade = shortFrameTestRef.current.getRecommendedDegradeLevel();
+      if (recommendedTier !== effectiveQualityTier || recDegrade > adaptiveDegradeLevel) {
+        setAdaptiveTierOverride(recommendedTier);
+        setAdaptiveDegradeLevel(recDegrade);
+        setLearnedTier(recommendedTier);
+        saveLearnedQualityTier(recommendedTier);
+        adaptiveMonitorRef.current.resetToTier(recommendedTier, detectedTier, recDegrade);
+      }
+    },
+    [graphicsPreference, effectiveQualityTier, detectedTier, adaptiveDegradeLevel],
+  );
   const handleAdaptiveStepDown = useCallback(
     (nextTier: QualityTier) => {
       if (graphicsPreference !== "auto") return;
       setAdaptiveTierOverride(nextTier);
+      setAdaptiveDegradeLevel(adaptiveMonitorRef.current.getDegradeLevel());
       setAdaptiveDrops(adaptiveMonitorRef.current.getDropsCount());
       setLearnedTier(nextTier);
       saveLearnedQualityTier(nextTier);
@@ -1062,14 +1119,31 @@ export function WalkDemo() {
     [graphicsPreference],
   );
 
-  // WebGL context loss & restoration state + saved pose recovery
+  // WebGL context loss & restoration state + saved pose recovery (uses Museum Loading Screen, never a black page)
   const [contextLost, setContextLost] = useState(false);
+  const [contextLostSlow, setContextLostSlow] = useState(false);
+  const [contextLostFailed, setContextLostFailed] = useState(false);
+  const [canvasResetNonce, setCanvasResetNonce] = useState(0);
   const contextLostRef = useRef(false);
   contextLostRef.current = contextLost;
   const savedContextPoseRef = useRef<{ x: number; z: number; yawRad: number; pitchRad: number } | null>(null);
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const contextCleanupRef = useRef<(() => void) | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+
+  useEffect(() => {
+    if (!contextLost) {
+      setContextLostSlow(false);
+      setContextLostFailed(false);
+      return;
+    }
+    const slowTimer = window.setTimeout(() => setContextLostSlow(true), LOADING_SLOW_THRESHOLD_MS);
+    const failTimer = window.setTimeout(() => setContextLostFailed(true), 30_000);
+    return () => {
+      window.clearTimeout(slowTimer);
+      window.clearTimeout(failTimer);
+    };
+  }, [contextLost]);
 
   useEffect(() => {
     return () => {
@@ -1079,8 +1153,9 @@ export function WalkDemo() {
     };
   }, []);
 
-  // Phase 11 Gallery Loading Telemetry & Stage State
+  // Section 8 Museum Loading Telemetry & Monotonic Progress State
   const loadingMountTsRef = useRef<number>(typeof performance !== "undefined" ? performance.now() : Date.now());
+  const highWaterPercentRef = useRef<number>(0);
   const firstFrameReadyRef = useRef<boolean>(false);
   const loadingMetricsRef = useRef<GalleryLoadingMetrics>(createInitialLoadingMetrics());
   const [loadingView, setLoadingView] = useState<GalleryLoadingViewState>(() =>
@@ -1092,9 +1167,11 @@ export function WalkDemo() {
       glbExpected: 0,
       glbLoaded: 0,
       glbFailed: 0,
+      glbProgressUnits: 0,
       artTotal: walkSession?.artworks?.length ?? 0,
       artReady: 0,
       artInFlight: 0,
+      previousPercent: 0,
     }),
   );
   const [pointerLocked, setPointerLocked] = useState(false);
@@ -1536,14 +1613,19 @@ export function WalkDemo() {
         glbExpected: effectiveGlbExpected,
         glbLoaded: effectiveGlbLoaded,
         glbFailed: effectiveGlbFailed,
+        glbProgressUnits: glbDiag?.initialRoomProgress,
         artTotal,
         artReady,
         artInFlight,
+        previousPercent: highWaterPercentRef.current,
       });
+      if (nextView.percent > highWaterPercentRef.current) {
+        highWaterPercentRef.current = nextView.percent;
+      }
       setLoadingView(nextView);
 
-      if (nextView.isReadyToEnter || hideHudForCapture || elapsedMs >= 20_000) {
-        if (m.roomReadyMs === null && (nextView.isReadyToEnter || elapsedMs >= 20_000)) {
+      if (nextView.isReadyToEnter || hideHudForCapture) {
+        if (m.roomReadyMs === null) {
           m.roomReadyMs = Math.round(elapsedMs);
         }
         if (m.movementReadyMs === null) m.movementReadyMs = Math.round(elapsedMs);
@@ -1558,22 +1640,20 @@ export function WalkDemo() {
       }
     };
     tick();
-    const id = window.setInterval(tick, 180);
+    const id = window.setInterval(tick, 120);
     return () => window.clearInterval(id);
   }, [loadingPhase, hideHudForCapture, reloadNonce]);
 
   const handleLoadingRetry = useCallback(() => {
     loadingMountTsRef.current = typeof performance !== "undefined" ? performance.now() : Date.now();
+    highWaterPercentRef.current = 0;
+    firstFrameReadyRef.current = false;
+    setContextLost(false);
+    setContextLostSlow(false);
+    setContextLostFailed(false);
+    setLoadingPhase("loading");
+    setCanvasResetNonce((n) => n + 1);
     setReloadNonce((n) => n + 1);
-    setCaptureOverrideTheme((prev) => prev);
-  }, []);
-
-  const handleLoadingEnterAnyway = useCallback(() => {
-    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    if (loadingMetricsRef.current.movementReadyMs === null) {
-      loadingMetricsRef.current.movementReadyMs = Math.round(now - loadingMountTsRef.current);
-    }
-    setLoadingPhase((prev) => (prev === "loading" ? "fading" : prev));
   }, []);
 
   const handleContextLostEvent = useCallback(() => {
@@ -1591,11 +1671,15 @@ export function WalkDemo() {
       // Ignore storage errors
     }
     inputRef.current.clearAll();
+    loadingMountTsRef.current = typeof performance !== "undefined" ? performance.now() : Date.now();
+    highWaterPercentRef.current = 0;
     setContextLost(true);
   }, []);
 
   const handleContextRestoredEvent = useCallback(() => {
     setContextLost(false);
+    setContextLostSlow(false);
+    setContextLostFailed(false);
     const saved = savedContextPoseRef.current;
     if (saved) {
       walkStateRef.current = controllerRef.current.resetPose({
@@ -1606,23 +1690,23 @@ export function WalkDemo() {
         mode: walkStateRef.current.cameraMode,
       });
     }
-  }, []);
-
-  const handleReloadAfterContextLoss = useCallback(() => {
-    if (typeof window !== "undefined") {
-      window.location.reload();
-    }
+    loadingMountTsRef.current = typeof performance !== "undefined" ? performance.now() : Date.now();
+    highWaterPercentRef.current = 0;
+    firstFrameReadyRef.current = false;
+    setLoadingPhase("loading");
   }, []);
 
   useEffect(() => {
     if (loadingPhase !== "fading") return;
     const reduced =
-      isLowEnd ||
-      (typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    const doneTimer = window.setTimeout(() => setLoadingPhase("done"), reduced ? 0 : 400);
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const doneTimer = window.setTimeout(
+      () => setLoadingPhase("done"),
+      reduced ? 0 : LOADING_CROSSFADE_MS,
+    );
     return () => window.clearTimeout(doneTimer);
-  }, [loadingPhase, isLowEnd]);
+  }, [loadingPhase]);
 
   useEffect(() => {
     if (loadingPhase !== "done") return;
@@ -1807,7 +1891,7 @@ export function WalkDemo() {
   ]);
 
   useEffect(() => {
-    if (overlayBlocksAutoHide) {
+    if (!hudRevealed || overlayBlocksAutoHide) {
       setHudIdle(false);
       return;
     }
@@ -1828,7 +1912,7 @@ export function WalkDemo() {
       window.removeEventListener("keydown", wakeHud);
       window.removeEventListener("touchstart", wakeHud);
     };
-  }, [overlayBlocksAutoHide]);
+  }, [hudRevealed, overlayBlocksAutoHide]);
 
   const markInteracted = useCallback((kind: "move" | "look") => {
     if (kind === "move") interactedMoveRef.current = true;
@@ -3034,6 +3118,17 @@ export function WalkDemo() {
 
   const placedArtworksCount = walkSession?.artworks?.length ?? 0;
 
+  // Section 9: Pause 3D rendering whenever page is hidden or any full-screen dialog covers it
+  const pause3dRendering =
+    tabHidden ||
+    contextLost ||
+    characterModalOpen ||
+    Boolean(lookCloser) ||
+    (welcomeOpen && loadingPhase === "done") ||
+    (shareDialogOpen && viewport.width < 640) ||
+    (guestbookOpen && viewport.width < 768) ||
+    (walkGuideOpen && viewport.width < 768);
+
   return (
     <div dir={locale === "ar" ? "rtl" : "ltr"} className="om-walk-root">
       {/* Interactive full-viewport 3D look surface */}
@@ -3049,9 +3144,10 @@ export function WalkDemo() {
         className="om-walk-surface"
       >
         <Canvas
-          frameloop={tabHidden || characterModalOpen || contextLost ? "never" : "always"}
+          key={canvasResetNonce}
+          frameloop={pause3dRendering ? "never" : "always"}
           shadows={false}
-          dpr={qualityConfig.dpr}
+          dpr={adaptiveBudget.dpr}
           gl={{
             antialias: effectiveQualityTier !== "low",
             powerPreference: effectiveQualityTier === "low" ? "low-power" : "default",
@@ -3099,6 +3195,8 @@ export function WalkDemo() {
                 layout={walkSession.layout}
                 occupiedSlotIds={occupiedSlotIds}
                 qualityTier={effectiveQualityTier}
+                shadowsEnabled={adaptiveBudget.shadowsEnabled}
+                effectsEnabled={adaptiveBudget.effectsEnabled}
                 themePack={activeThemePack}
                 precomputedProps={themePropsData ?? undefined}
                 glbPlacements={themeAnchorData?.placements}
@@ -3112,6 +3210,7 @@ export function WalkDemo() {
                 themeFrames={activeThemePack?.frames ?? walkSession.themeFrames}
                 spotlightColor={activeThemePack?.lighting.artworkSpot.color ?? walkSession.spotlightColor}
                 qualityTier={effectiveQualityTier}
+                shadowsEnabled={adaptiveBudget.shadowsEnabled}
                 hideOverheadSpotlights={Boolean(activeThemePack)}
                 mediaResolver={walkSession.mediaResolver}
                 walkStateRef={walkStateRef}
@@ -3167,7 +3266,7 @@ export function WalkDemo() {
           <WalkRigLoop
             characterBase={characterBase}
             localAvatar={localAvatar}
-            useLambertMaterials={qualityConfig.useLambertMaterials}
+            useLambertMaterials={adaptiveBudget.useLambertMaterials}
             targetFov={effectiveFov}
             targetFar={walkSession ? 220 : 60}
             colliders={activeColliders}
@@ -3195,96 +3294,28 @@ export function WalkDemo() {
             inspectOrbitRef={inspectOrbitRef}
             captureEyeHeightM={captureEyeHeightM}
             onFirstFrame={handleFirstFrame}
+            loadingDone={loadingPhase === "done"}
+            shortFrameTestRef={graphicsPreference === "auto" ? shortFrameTestRef : undefined}
+            onShortFrameTestComplete={handleShortFrameTestComplete}
             adaptiveMonitorRef={graphicsPreference === "auto" ? adaptiveMonitorRef : undefined}
             onAdaptiveStepDown={handleAdaptiveStepDown}
           />
         </Canvas>
       </div>
 
-      {/* Phase 11 — D32 Gallery Loading Overlay (anti-flash 180ms, real stages & counts, slow-net retry, never spins forever) */}
-      {loadingPhase !== "done" && (loadingView.showOverlay || loadingPhase === "fading") && (
-        <div
-          data-testid="walk-loading-overlay"
-          role="status"
-          aria-live="polite"
-          className={`om-walk-loading ${loadingPhase === "fading" ? "om-walk-loading--fade" : ""}`.trim()}
-        >
-          <div className="om-walk-loading-card">
-            <span className="om-walk-loading-placard">{t(locale, "walk.loadingPlacard")}</span>
-            <svg
-              className="om-walk-loading-arch"
-              viewBox="0 0 72 48"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M10 46V24C10 11 22 4 36 4C50 4 62 11 62 24V46"
-                stroke="currentColor"
-                strokeWidth="1.25"
-              />
-              <path d="M4 46H68" stroke="currentColor" strokeWidth="1.25" />
-              <rect x="26" y="20" width="20" height="16" stroke="currentColor" strokeWidth="1" />
-            </svg>
-            <span className="om-walk-loading-wordmark">
-              {walkSession?.museumTitle || t(locale, "walk.loadingTitle")}
-            </span>
-            <p className="om-caption om-walk-loading-caption" data-testid="walk-loading-stage">
-              {loadingView.stage === "objects" && loadingView.total > 0
-                ? t(locale, "walk.loadingStageObjects", {
-                    done: loadingView.done,
-                    total: loadingView.total,
-                  })
-                : loadingView.stage === "artworks" && loadingView.total > 0
-                  ? t(locale, "walk.loadingStageArtworks", {
-                      done: loadingView.done,
-                      total: loadingView.total,
-                    })
-                  : loadingView.stage === "ready"
-                    ? t(locale, "walk.loadingStageReady")
-                    : t(locale, "walk.loadingStageTheme")}
-            </p>
-            <div className="om-walk-loading-bar">
-              <ProgressBar
-                value={loadingView.percent}
-                label={t(locale, "walk.loadingTitle")}
-              />
-            </div>
-            {loadingView.isSlow && (
-              <>
-                <p className="om-walk-loading-slow">{t(locale, "walk.loadingSlow")}</p>
-                <div className="om-walk-loading-actions">
-                  <Button variant="secondary" size="sm" onClick={handleLoadingRetry}>
-                    {t(locale, "walk.loadingRetry")}
-                  </Button>
-                  {loadingView.canEnterAnyway && (
-                    <Button variant="primary" size="sm" onClick={handleLoadingEnterAnyway}>
-                      {t(locale, "walk.loadingEnterAnyway")}
-                    </Button>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Phase 11 — WebGL Context Loss Calm Recovery Overlay */}
-      {contextLost && (
-        <div
-          data-testid="walk-context-lost-overlay"
-          role="alertdialog"
-          aria-modal="true"
-          className="om-context-lost-backdrop"
-        >
-          <div className="om-context-lost-card">
-            <span className="om-walk-loading-placard">{t(locale, "walk.contextLostPlacard")}</span>
-            <h2 className="om-context-lost-title">{t(locale, "walk.contextLostTitle")}</h2>
-            <p className="om-context-lost-body">{t(locale, "walk.contextLostBody")}</p>
-            <Button variant="primary" onClick={handleReloadAfterContextLoss}>
-              {t(locale, "walk.contextReloadBtn")}
-            </Button>
-          </div>
-        </div>
+      {/* Section 8 & 9 — Unified Museum Loading Screen (also recovers lost WebGL context instead of a black page) */}
+      {(contextLost || loadingPhase !== "done") && (
+        <MuseumLoadingScreen
+          locale={locale}
+          title={walkSession?.museumTitle || t(locale, "app.name")}
+          stage={contextLost ? "opening" : loadingView.stage}
+          percent={contextLost ? 0 : loadingView.percent}
+          isSlow={contextLost ? contextLostSlow : loadingView.isSlow}
+          failed={contextLost ? contextLostFailed : loadingView.failed}
+          fading={!contextLost && loadingPhase === "fading"}
+          onRetry={handleLoadingRetry}
+          testId={contextLost ? "walk-context-lost-overlay" : "walk-loading-overlay"}
+        />
       )}
 
       {/* Only permitted gradient in the app: 96px top HUD scrim (Section 8.6, R-170) */}
