@@ -124,11 +124,13 @@ const InstancedGlbGroup = memo(function InstancedGlbGroup({
   model,
   placements,
   qualityTier,
+  isInitialRoom = false,
 }: {
   themeId: string;
   model: ThemeModelAsset;
   placements: readonly GlbModelPlacement[];
   qualityTier: QualityTier;
+  isInitialRoom?: boolean;
 }) {
   const { gl } = useThree();
   const useLambert = getQualityTierConfig(qualityTier).useLambertMaterials;
@@ -161,7 +163,7 @@ const InstancedGlbGroup = memo(function InstancedGlbGroup({
       maxAnisotropy: maxAniso,
       useLambert,
       maxConcurrentLoads,
-      priority: model.role.startsWith("arch_") ? "high" : "normal",
+      priority: isInitialRoom ? "high" : "normal",
     })
       .then((handle) => {
         if (cancelled) {
@@ -207,7 +209,7 @@ const InstancedGlbGroup = memo(function InstancedGlbGroup({
     return () => {
       cancelled = true;
     };
-  }, [themeId, model, lod, useLambert, qualityTier, gl]);
+  }, [themeId, model, lod, useLambert, qualityTier, gl, isInitialRoom]);
 
   if (subMeshes.length === 0 || placements.length === 0) return null;
 
@@ -293,6 +295,7 @@ const GlbModelInstance = memo(function GlbModelInstance({
   qualityTier,
   forceLod0 = false,
   isNearbyRoom = true,
+  isInitialRoom = false,
   onInspect,
 }: {
   themeId: string;
@@ -300,6 +303,7 @@ const GlbModelInstance = memo(function GlbModelInstance({
   qualityTier: QualityTier;
   forceLod0?: boolean;
   isNearbyRoom?: boolean;
+  isInitialRoom?: boolean;
   onInspect?: (placement: GlbModelPlacement) => void;
 }) {
   const { gl, camera } = useThree();
@@ -362,7 +366,7 @@ const GlbModelInstance = memo(function GlbModelInstance({
       maxAnisotropy: maxAniso,
       useLambert,
       maxConcurrentLoads,
-      priority: isNearbyRoom || placement.model.role === "hero" ? "high" : "normal",
+      priority: isInitialRoom ? "high" : "normal",
     })
       .then((handle) => {
         if (cancelled) {
@@ -400,7 +404,7 @@ const GlbModelInstance = memo(function GlbModelInstance({
     return () => {
       cancelled = true;
     };
-  }, [themeId, placement.model, placement.fitRoomHeight, placement.scale, requestedLod, useLambert, qualityTier, gl, reducedMotion, isNearbyRoom]);
+  }, [themeId, placement.model, placement.fitRoomHeight, placement.scale, requestedLod, useLambert, qualityTier, gl, reducedMotion, isInitialRoom]);
 
   useFrame((state, rawDelta) => {
     const grp = groupRef.current;
@@ -566,6 +570,11 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
     return ids.size > 0 ? Array.from(ids) : placedModelIds;
   }, [initialRoomId, resolvedPlacements, roomRects, placedModelIds]);
 
+  const initialRoomModelIdSet = useMemo(
+    () => new Set(initialRoomModelIds),
+    [initialRoomModelIds],
+  );
+
   useEffect(() => {
     disposeThemeGlbCache(pack.themeId);
     registerThemeGlbExpected(
@@ -579,7 +588,7 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
     }
     setStage(1);
     const t2 = window.setTimeout(() => setStage(2), 40);
-    const t3 = window.setTimeout(() => setStage(3), 140);
+    const t3 = window.setTimeout(() => setStage(3), 260);
     return () => {
       window.clearTimeout(t2);
       window.clearTimeout(t3);
@@ -628,8 +637,9 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
   return (
     <group name={`glb-layer-${pack.themeId}`}>
       {instancedGroups.map((g) => {
-        if (g.isArch && stage < 2) return null;
-        if (!g.isArch && stage < 3) return null;
+        const isInitial = initialRoomModelIdSet.has(g.model.id);
+        if (!isInitial && stage < 3) return null;
+        if (isInitial && !g.isArch && stage < 2) return null;
         return (
           <InstancedGlbGroup
             key={`inst_${pack.themeId}_${g.model.id}`}
@@ -637,13 +647,15 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
             model={g.model}
             placements={g.list}
             qualityTier={qualityTier}
+            isInitialRoom={isInitial}
           />
         );
       })}
       {individualPlacements.map(({ placement: p, roomId }) => {
+        const isInitial = initialRoomModelIdSet.has(p.model.id);
         const isArch = p.model.role.startsWith("arch_");
-        if (isArch && stage < 2) return null;
-        if (!isArch && stage < 3) return null;
+        if (!isInitial && stage < 3) return null;
+        if (isInitial && !isArch && stage < 2) return null;
         const isNearby = !roomId || nearbyRoomIds.has(roomId);
         // Distant rooms use LOD1 automatically via distance hysteresis while staying mounted & frustum-culled
         // so zero GLBs ever vanish or stall expectedIds loading across 360° + full-museum walk stability checks.
@@ -655,6 +667,7 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
             qualityTier={qualityTier}
             forceLod0={inspectedModelId === p.model.id}
             isNearbyRoom={isNearby}
+            isInitialRoom={isInitial}
             onInspect={onInspectModel}
           />
         );

@@ -908,6 +908,7 @@
 
 .gal-dialog-body {
   flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-block: 16px;
@@ -1567,5 +1568,45 @@
   }
   .gal-viewer-share-menu-item--compact-fallback {
     display: block;
+  }
+}
+
+/* ── Section 7: Landscape phones from 568 x 260 (48px header, scrollable dialogs, visible inputs) ── */
+@media (max-height: 500px) and (orientation: landscape) {
+  .gal-header-inner {
+    height: 48px;
+  }
+  .gal-narrow-wrap {
+    padding-block-start: 16px;
+    padding-block-end: 24px;
+  }
+  .gal-page-head {
+    padding-block-start: 16px;
+    padding-block-end: 16px;
+  }
+  .gal-dialog-backdrop {
+    padding: 8px;
+    align-items: center;
+  }
+  .gal-dialog {
+    height: auto;
+    max-height: calc(100dvh - 16px - var(--om-keyboard-inset, 0px));
+  }
+  .gal-dialog-head {
+    padding-block: 10px;
+    padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  }
+  .gal-dialog-body {
+    padding-block: 12px;
+    padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  }
+  .gal-dialog-foot {
+    flex-direction: row;
+    justify-content: flex-end;
+    padding-block: 10px calc(10px + env(safe-area-inset-bottom, 0px));
+    padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  }
+  .gal-dialog-foot > .gal-btn {
+    width: auto;
   }
 }

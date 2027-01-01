@@ -189,19 +189,11 @@
   background: linear-gradient(rgba(20, 18, 16, 0.35), transparent);
 }
 
-/* Base dark HUD surface (touch default: solid 0.88, ZERO backdrop-filter per DL-01 / R-064) */
+/* Base dark HUD surface (solid 0.88, ZERO backdrop-filter blur per Section 9) */
 .om-hud-surface {
   background: var(--om-hud-touch);
   border: 1px solid var(--om-hud-line);
   color: var(--om-hud-ink);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .om-hud-surface {
-    background: var(--om-hud);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-  }
 }
 
 .om-hud-btn {
@@ -1118,6 +1110,7 @@
 
 .om-gb-list {
   flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 var(--om-sp-6);
@@ -1525,9 +1518,28 @@
 }
 
 .om-hold-countdown-fill {
+  inline-size: 100%;
   block-size: 100%;
   background: var(--om-accent);
-  transition: width 100ms linear;
+  transform-origin: left center;
+  transition: transform 100ms linear;
+}
+
+html[dir="rtl"] .om-hold-countdown-fill {
+  transform-origin: right center;
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .om-reactions-sheet {
+    max-block-size: 85dvh;
+  }
+  .om-gb-panel {
+    max-height: calc(96dvh - var(--om-keyboard-inset, 0px));
+  }
+  .om-gb-header,
+  .om-gb-form-wrap {
+    padding-block: var(--om-sp-2);
+  }
 }
 
 .om-hold-incoming-text {

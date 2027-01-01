@@ -24,12 +24,31 @@ export type GraphicsPreference = "auto" | "smooth" | "detailed";
 export const GRAPHICS_PREF_STORAGE_KEY = "om_graphics_mode_v1";
 export const LEARNED_TIER_STORAGE_KEY = "om_learned_quality_tier_v1";
 
-export const ADAPTIVE_WINDOW_MS = 4_000;
-export const ADAPTIVE_FRAME_TIME_THRESHOLD_MS = 36;
+export const ADAPTIVE_WINDOW_MS = 3_000;
+export const ADAPTIVE_FRAME_TIME_THRESHOLD_MS = 1000 / 30;
 export const ADAPTIVE_WARMUP_MS = 1_500;
 export const ADAPTIVE_STEP_UP_WINDOW_MS = 16_000;
 export const ADAPTIVE_STEP_UP_THRESHOLD_MS = 20;
 export const ADAPTIVE_STEP_UP_COOLDOWN_MS = 12_000;
+
+/**
+ * Progressive degradation levels when FPS stays under 30 for 3 seconds (Section 9):
+ *   0 = full tier settings
+ *   1 = lower resolution (step down DPR)
+ *   2 = lower shadows (disable pooled spotlights / decorative shadow decals)
+ *   3 = lower effects (pause particles/flicker, disable IBL/light-pool decals, use Lambert)
+ * Never removes any museum object, theme structure, avatar, or artwork.
+ */
+export type AdaptiveDegradeLevel = 0 | 1 | 2 | 3;
+
+export interface AdaptiveRenderBudget {
+  tier: QualityTier;
+  degradeLevel: AdaptiveDegradeLevel;
+  dpr: [number, number];
+  shadowsEnabled: boolean;
+  effectsEnabled: boolean;
+  useLambertMaterials: boolean;
+}
 
 export interface QualityDeviceSignals {
   deviceMemory?: number;
@@ -49,6 +68,7 @@ export interface WebGlRendererCapabilities {
   supportsBptc: boolean;
   supportsS3tc: boolean;
   isWebGL2: boolean;
+  isSoftwareRenderer?: boolean;
 }
 
 export interface QualityTierConfig {
@@ -94,7 +114,7 @@ export interface QualityTierConfig {
 const TIER_CONFIGS: Readonly<Record<QualityTier, QualityTierConfig>> = {
   low: {
     tier: "low",
-    dpr: [1, 1.25],
+    dpr: [1, 1],
     maxArtworkTexturePx: 1024,
     maxThumbTexturePx: 320,
     artworkGpuBudgetMB: 24,
@@ -136,7 +156,7 @@ const TIER_CONFIGS: Readonly<Record<QualityTier, QualityTierConfig>> = {
   },
   high: {
     tier: "high",
-    dpr: [1, 1.6],
+    dpr: [1, 2],
     maxArtworkTexturePx: 2048,
     maxThumbTexturePx: 512,
     artworkGpuBudgetMB: 128,
@@ -144,7 +164,7 @@ const TIER_CONFIGS: Readonly<Record<QualityTier, QualityTierConfig>> = {
     maxThumbArtworks: 32,
     maxAnisotropy: 16,
     maxConcurrentArtworkDownloads: 6,
-    maxConcurrentArtworkDecodes: 3,
+    maxConcurrentArtworkDecodes: 2,
     proceduralTexturePx: 512,
     useLambertMaterials: false,
     enableDynamicShadows: false,
@@ -219,6 +239,18 @@ export function probeWebGlCapabilities(
           ) || 1,
         )
       : 1;
+    const debugRendererExt = glContext.getExtension("WEBGL_debug_renderer_info");
+    const unmaskedRenderer = debugRendererExt
+      ? String(
+          glContext.getParameter(
+            (debugRendererExt as { UNMASKED_RENDERER_WEBGL: number }).UNMASKED_RENDERER_WEBGL,
+          ) ?? "",
+        )
+      : "";
+    const isSoftwareRenderer =
+      /swiftshader|llvmpipe|softpipe|software|basic render driver|mesa offscreen/i.test(
+        unmaskedRenderer,
+      );
     return {
       maxTextureSize,
       maxCombinedTextureUnits,
@@ -228,6 +260,7 @@ export function probeWebGlCapabilities(
       supportsBptc: Boolean(glContext.getExtension("EXT_texture_compression_bptc")),
       supportsS3tc: Boolean(glContext.getExtension("WEBGL_compressed_texture_s3tc")),
       isWebGL2,
+      isSoftwareRenderer,
     };
   } catch {
     return null;
@@ -245,7 +278,12 @@ export function refineTierWithCapabilities(
   caps: WebGlRendererCapabilities | null,
 ): QualityTier {
   if (!caps) return baseTier;
-  if (caps.maxTextureSize < 4096 || caps.maxCombinedTextureUnits < 16 || !caps.isWebGL2) {
+  if (
+    caps.isSoftwareRenderer ||
+    caps.maxTextureSize < 4096 ||
+    caps.maxCombinedTextureUnits < 16 ||
+    !caps.isWebGL2
+  ) {
     return "low";
   }
   if (baseTier === "high" && caps.maxTextureSize < 8192) {
@@ -379,18 +417,102 @@ export function clearLearnedQualityTier(): void {
   }
 }
 
+export function resolveAdaptiveRenderBudget(
+  tier: QualityTier,
+  degradeLevel: AdaptiveDegradeLevel,
+): AdaptiveRenderBudget {
+  const cfg = TIER_CONFIGS[tier];
+  let dpr: [number, number] = [...cfg.dpr];
+  if (degradeLevel >= 1) {
+    if (tier === "high") dpr = [1, 1.5];
+    else if (tier === "medium") dpr = [1, 1];
+    else dpr = [0.75, 0.85];
+  }
+  if (degradeLevel >= 2 && tier === "low") {
+    dpr = [0.7, 0.75];
+  }
+  return {
+    tier,
+    degradeLevel,
+    dpr,
+    shadowsEnabled: degradeLevel < 2,
+    effectsEnabled: degradeLevel < 3,
+    useLambertMaterials: cfg.useLambertMaterials || degradeLevel >= 3,
+  };
+}
+
+/**
+ * Short startup frame test (Section 9): samples 12 rendered frames after a brief warmup
+ * to pick an accurate starting quality tier even on phones that omit deviceMemory.
+ */
+export class ShortFrameTest {
+  private readonly samples: number[] = [];
+  private skippedWarmup = 0;
+  private completed = false;
+  private recommendedDegradeLevel: AdaptiveDegradeLevel = 0;
+
+  constructor(
+    private readonly warmupFrames = 2,
+    private readonly sampleCount = 8,
+  ) {}
+
+  public isDone(): boolean {
+    return this.completed;
+  }
+
+  public getRecommendedDegradeLevel(): AdaptiveDegradeLevel {
+    return this.recommendedDegradeLevel;
+  }
+
+  public reset(): void {
+    this.samples.length = 0;
+    this.skippedWarmup = 0;
+    this.completed = false;
+    this.recommendedDegradeLevel = 0;
+  }
+
+  /**
+   * Feeds a rendered frame delta (sec). Returns a recommended tier once complete,
+   * or `null` while still sampling or already done.
+   */
+  public recordFrame(deltaSec: number, currentTier: QualityTier): QualityTier | null {
+    if (this.completed || !Number.isFinite(deltaSec) || deltaSec <= 0) return null;
+    const dtMs = Math.min(250, deltaSec * 1000);
+    if (this.skippedWarmup < this.warmupFrames) {
+      this.skippedWarmup += 1;
+      return null;
+    }
+    this.samples.push(dtMs);
+    if (this.samples.length < this.sampleCount) return null;
+    this.completed = true;
+    const sorted = [...this.samples].sort((a, b) => a - b);
+    const medianMs = sorted[Math.floor(sorted.length / 2)] ?? 16.7;
+    if (medianMs > 50) {
+      this.recommendedDegradeLevel = currentTier === "low" ? 1 : 0;
+      return "low";
+    }
+    if (medianMs > ADAPTIVE_FRAME_TIME_THRESHOLD_MS) {
+      this.recommendedDegradeLevel = currentTier === "low" ? 1 : 0;
+      return stepDownQualityTier(currentTier);
+    }
+    this.recommendedDegradeLevel = 0;
+    return currentTier;
+  }
+}
+
 /**
  * Zero-allocation per-frame monitor for adaptive quality management with hysteresis.
  *
- * - Steps down on sustained degradation (`avgFrameMs > 36 ms` over `4 s`, after `1.5 s` warmup).
- * - Steps up cautiously ONLY when `allowStepUp` is enabled, `tier < ceilingTier`, at least
- *   `12 s` have passed since the last step-down, average frame time stays `< 20 ms` (> 50 FPS)
- *   for a continuous `16 s` window, and at most `1` step-up has occurred this session.
- *   Never oscillates.
+ * - Steps down when FPS stays under 30 (`avgFrameMs > 33.34 ms`) for 3 seconds:
+ *   lowers resolution (level 1), then shadows (level 2), then effects (level 3),
+ *   stepping the quality tier down alongside when above `low`.
+ * - Steps up slowly with delay (`>= 12 s` post-drop cooldown + `>= 16 s` smooth window
+ *   `<= 20 ms`, max 1 step-up per session) so it never flickers.
  */
 export class AdaptiveQualityMonitor {
   private tier: QualityTier;
   private ceilingTier: QualityTier;
+  private degradeLevel: AdaptiveDegradeLevel = 0;
   private warmupElapsedMs = 0;
   private windowElapsedMs = 0;
   private windowFrameCount = 0;
@@ -430,6 +552,10 @@ export class AdaptiveQualityMonitor {
     return this.tier;
   }
 
+  public getDegradeLevel(): AdaptiveDegradeLevel {
+    return this.degradeLevel;
+  }
+
   public getDropsCount(): number {
     return this.dropsCount;
   }
@@ -439,9 +565,14 @@ export class AdaptiveQualityMonitor {
   }
 
   /** Resets monitor when user explicitly changes Graphics preference or capability cap lowers ceiling. */
-  public resetToTier(nextTier: QualityTier, nextCeiling?: QualityTier): void {
+  public resetToTier(
+    nextTier: QualityTier,
+    nextCeiling?: QualityTier,
+    initialDegradeLevel: AdaptiveDegradeLevel = 0,
+  ): void {
     this.tier = nextTier;
     if (nextCeiling) this.ceilingTier = nextCeiling;
+    this.degradeLevel = initialDegradeLevel;
     this.warmupElapsedMs = 0;
     this.windowElapsedMs = 0;
     this.windowFrameCount = 0;
@@ -453,8 +584,8 @@ export class AdaptiveQualityMonitor {
   }
 
   /**
-   * Records a rendered frame delta in seconds. Returns the new `QualityTier` ONLY when a
-   * tier transition occurs, otherwise returns `null` (zero React state churn).
+   * Records a rendered frame delta in seconds. Returns the updated `QualityTier` when
+   * a tier or degrade-level transition occurs, otherwise returns `null`.
    */
   public recordFrame(deltaSec: number): QualityTier | null {
     if (!Number.isFinite(deltaSec) || deltaSec <= 0) return null;
@@ -469,8 +600,8 @@ export class AdaptiveQualityMonitor {
 
     this.sinceLastDropMs += dtMs;
 
-    // 1. Step-down monitor (if not already at low)
-    if (this.tier !== "low") {
+    // 1. Step-down monitor: 3s under 30 FPS lowers resolution -> shadows -> effects (and tier when > low)
+    if (this.tier !== "low" || this.degradeLevel < 3) {
       this.windowElapsedMs += dtMs;
       this.windowFrameCount += 1;
 
@@ -480,28 +611,39 @@ export class AdaptiveQualityMonitor {
         this.windowFrameCount = 0;
 
         if (avgFrameMs > this.thresholdMs) {
-          const next = stepDownQualityTier(this.tier);
-          if (next !== this.tier) {
-            this.tier = next;
+          let changed = false;
+          if (this.tier !== "low") {
+            const next = stepDownQualityTier(this.tier);
+            if (next !== this.tier) {
+              this.tier = next;
+              changed = true;
+            }
+          }
+          if (this.degradeLevel < 3) {
+            this.degradeLevel = (this.degradeLevel + 1) as AdaptiveDegradeLevel;
+            changed = true;
+          }
+          if (changed) {
             this.dropsCount += 1;
             this.sinceLastDropMs = 0;
             this.smoothElapsedMs = 0;
             this.smoothFrameCount = 0;
-            return next;
+            return this.tier;
           }
         }
       }
     }
 
     // 2. Cautious step-up monitor with strict hysteresis (never oscillates)
+    const canRaiseTier = TIER_RANK[this.tier] < TIER_RANK[this.ceilingTier];
+    const canRaiseDegrade = this.degradeLevel > 0;
     if (
       this.allowStepUp &&
       this.stepUpsCount < 1 &&
-      TIER_RANK[this.tier] < TIER_RANK[this.ceilingTier] &&
+      (canRaiseTier || canRaiseDegrade) &&
       this.sinceLastDropMs >= this.stepUpCooldownMs
     ) {
       if (dtMs > this.stepUpThresholdMs * 1.5) {
-        // Any heavy frame resets smooth streak immediately
         this.smoothElapsedMs = 0;
         this.smoothFrameCount = 0;
         return null;
@@ -513,13 +655,23 @@ export class AdaptiveQualityMonitor {
         this.smoothElapsedMs = 0;
         this.smoothFrameCount = 0;
         if (avgSmoothMs <= this.stepUpThresholdMs) {
-          const next = stepUpQualityTier(this.tier, this.ceilingTier);
-          if (next !== this.tier) {
-            this.tier = next;
+          let changed = false;
+          if (canRaiseDegrade) {
+            this.degradeLevel = (this.degradeLevel - 1) as AdaptiveDegradeLevel;
+            changed = true;
+          }
+          if (canRaiseTier) {
+            const next = stepUpQualityTier(this.tier, this.ceilingTier);
+            if (next !== this.tier) {
+              this.tier = next;
+              changed = true;
+            }
+          }
+          if (changed) {
             this.stepUpsCount += 1;
             this.windowElapsedMs = 0;
             this.windowFrameCount = 0;
-            return next;
+            return this.tier;
           }
         }
       }

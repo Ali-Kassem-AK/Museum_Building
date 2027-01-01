@@ -47,6 +47,7 @@ function SharedCover({ coverUrl, alt }: { coverUrl: string | null; alt: string }
 export function SharedWithMePage() {
   const locale = useAppStore((s) => s.locale);
   const navigate = useAppStore((s) => s.navigate);
+  const setPendingMuseumTitle = useAppStore((s) => s.setPendingMuseumTitle);
   const { showSuccess, showError } = useGalToast();
 
   const [museums, setMuseums] = useState<SharedMuseumListItem[]>([]);
@@ -142,6 +143,7 @@ export function SharedWithMePage() {
                     onClick={(e) => {
                       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                       e.preventDefault();
+                      setPendingMuseumTitle(m.title);
                       navigate(museumHref);
                     }}
                   >
@@ -186,7 +188,10 @@ export function SharedWithMePage() {
                         {
                           id: "open",
                           label: t(locale, "shared.menuOpen"),
-                          onSelect: () => navigate(museumHref),
+                          onSelect: () => {
+                            setPendingMuseumTitle(m.title);
+                            navigate(museumHref);
+                          },
                         },
                         {
                           id: "leave",

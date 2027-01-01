@@ -33,6 +33,7 @@ export function useVisualViewport(): VisualViewportMetrics {
       const keyboardInsetPx = isKeyboardOpen ? rawInset : 0;
 
       document.documentElement.style.setProperty("--om-keyboard-inset", `${keyboardInsetPx}px`);
+      document.documentElement.style.setProperty("--om-vv-offset-bottom", `${keyboardInsetPx}px`);
       setMetrics((prev) =>
         prev.keyboardInsetPx === keyboardInsetPx &&
         prev.visualHeight === visualH &&
@@ -52,6 +53,7 @@ export function useVisualViewport(): VisualViewportMetrics {
       vv?.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
       document.documentElement.style.setProperty("--om-keyboard-inset", "0px");
+      document.documentElement.style.setProperty("--om-vv-offset-bottom", "0px");
     };
   }, []);
 

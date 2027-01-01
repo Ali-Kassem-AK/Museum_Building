@@ -126,10 +126,12 @@ export const ThemeParticlesLayer = memo(function ThemeParticlesLayer({
   pack,
   bounds,
   qualityTier,
+  effectsEnabled = true,
 }: {
   pack: ThemePack;
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number; maxRoomHeight: number };
   qualityTier: QualityTier;
+  effectsEnabled?: boolean;
 }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const dummyRef = useRef<THREE.Object3D>(new THREE.Object3D());
@@ -223,6 +225,7 @@ export const ThemeParticlesLayer = memo(function ThemeParticlesLayer({
   useFrame((_state, delta) => {
     const mesh = meshRef.current;
     if (!mesh || !primarySpec || seeds.length === 0) return;
+    if (!effectsEnabled) return;
     if (typeof document !== "undefined" && document.hidden) return;
     timeRef.current += Math.min(0.08, delta);
     const t = timeRef.current;

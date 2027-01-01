@@ -573,6 +573,8 @@ export interface ArtworkLayerProps {
   spotlightColor?: string;
   /** Unified quality tier controlling texture caps, anisotropy, GPU budgets, and Lambert materials. */
   qualityTier?: QualityTier;
+  /** Adaptive shadow toggle (disables pooled dynamic spotlights when frame rate drops). */
+  shadowsEnabled?: boolean;
   /** When true, suppresses legacy overhead spotlight canister fixtures (theme renders light-pool decals). */
   hideOverheadSpotlights?: boolean;
   /** Optional Phase 4/5/12 media resolver (loads real local/remote media Blobs instead of procedural demo art). */
@@ -592,6 +594,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   themeDefaultFrameId,
   spotlightColor = "#FFF6E8",
   qualityTier = "high",
+  shadowsEnabled = true,
   hideOverheadSpotlights = false,
   mediaResolver,
   walkStateRef,
@@ -603,7 +606,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   const { camera, gl, size } = useThree();
   const qualityConfig = getQualityTierConfig(qualityTier);
   const useLambert = qualityConfig.useLambertMaterials;
-  const enableDynamicSpotlights = qualityConfig.enableDynamicSpotlights;
+  const enableDynamicSpotlights = qualityConfig.enableDynamicSpotlights && shadowsEnabled;
 
   // Keep live quality refs so adaptive tier shifts update budgets cleanly WITHOUT tearing down
   // TextureStreamManager or flashing BlurHash placeholders!
@@ -974,9 +977,9 @@ export const ArtworkLayer = memo(function ArtworkLayer({
       },
       callbacks: {
         onApplyTexture: (artId, tier, handle, withinBlurhashRadius) => {
-          // Pace high-res GPU uploads to 1 per frame to prevent upload hitching;
-          // apply BlurHash, thumbnails, and evictions immediately.
-          if (tier === "full1k" && handle !== null && withinBlurhashRadius) {
+          // Pace BOTH thumb and high-res GPU texture uploads to 1 per frame so weak phones
+          // never suffer multi-texture upload stalls while walking.
+          if ((tier === "full1k" || tier === "thumb") && handle !== null && withinBlurhashRadius) {
             pendingUploads.set(artId, { artId, tier, handle, withinBlurhashRadius });
             return;
           }

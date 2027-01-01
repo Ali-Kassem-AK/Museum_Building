@@ -890,6 +890,7 @@ html[dir="rtl"] .om-switch-track[aria-checked="true"] .om-switch-thumb {
 
 .om-sheet-body {
   flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-inline: var(--om-sp-6);
@@ -933,6 +934,26 @@ html[dir="rtl"] .om-switch-track[aria-checked="true"] .om-switch-thumb {
   justify-content: flex-end;
   gap: var(--om-sp-4);
   margin-block-start: var(--om-sp-2);
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .om-sheet {
+    max-height: calc(96dvh - var(--om-keyboard-inset, 0px));
+  }
+  .om-sheet-header {
+    padding-block: var(--om-sp-2);
+  }
+  .om-sheet-footer {
+    padding-block: var(--om-sp-2);
+  }
+  .om-dialog-backdrop {
+    padding: var(--om-sp-2);
+  }
+  .om-dialog {
+    max-height: calc(94dvh - var(--om-keyboard-inset, 0px));
+    padding: var(--om-sp-4);
+    gap: var(--om-sp-3);
+  }
 }
 
 /* ── Toast (Section 5) ─────────────────────────────────────────────────────── */

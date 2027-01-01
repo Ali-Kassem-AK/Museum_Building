@@ -25,14 +25,18 @@ describe("Phase 9 Step 1.2 — Unified Quality Tiers & Adaptive Step-Down", () =
     expect(detectDeviceQualityTier({ isTouch: false })).toBe("high");
   });
 
-  it("enforces Phase 12 DPR caps, artwork texture caps (1024 low / 2048 med+high), GPU budgets, and Lambert/no-shadow low tier", () => {
+  it("enforces Section 9 DPR caps (1 low / 1.5 medium / 2 high), parallel decode cap <= 2, artwork texture caps, GPU budgets, and Lambert/no-shadow low tier", () => {
     const low = getQualityTierConfig("low");
     const med = getQualityTierConfig("medium");
     const high = getQualityTierConfig("high");
 
-    expect(low.dpr).toEqual([1, 1.25]);
+    expect(low.dpr).toEqual([1, 1]);
     expect(med.dpr).toEqual([1, 1.5]);
-    expect(high.dpr).toEqual([1, 1.6]);
+    expect(high.dpr).toEqual([1, 2]);
+
+    expect(low.maxConcurrentArtworkDecodes).toBeLessThanOrEqual(2);
+    expect(med.maxConcurrentArtworkDecodes).toBeLessThanOrEqual(2);
+    expect(high.maxConcurrentArtworkDecodes).toBeLessThanOrEqual(2);
 
     expect(low.maxArtworkTexturePx).toBe(1024);
     expect(med.maxArtworkTexturePx).toBe(2048);

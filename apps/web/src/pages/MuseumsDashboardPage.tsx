@@ -45,6 +45,7 @@ function MuseumCover({
 export function MuseumsDashboardPage() {
   const locale = useAppStore((s) => s.locale);
   const navigate = useAppStore((s) => s.navigate);
+  const setPendingMuseumTitle = useAppStore((s) => s.setPendingMuseumTitle);
 
   const [museums, setMuseums] = useState<OwnedMuseumListItem[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -73,7 +74,10 @@ export function MuseumsDashboardPage() {
     void fetchList();
   }, [fetchList]);
 
-  const handleOpenMuseum = (id: string) => navigate(`/museums/${encodeURIComponent(id)}`);
+  const handleOpenMuseum = (id: string, title?: string) => {
+    setPendingMuseumTitle(title ?? null);
+    navigate(`/museums/${encodeURIComponent(id)}`);
+  };
   const handleEditMuseum = (id: string) => navigate(`/museums/${encodeURIComponent(id)}/edit`);
 
   return (
@@ -163,7 +167,7 @@ export function MuseumsDashboardPage() {
                     onClick={(e) => {
                       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                       e.preventDefault();
-                      handleOpenMuseum(m.id);
+                      handleOpenMuseum(m.id, m.title);
                     }}
                   >
                     <div className="gal-card-frame">
@@ -180,7 +184,7 @@ export function MuseumsDashboardPage() {
                         onClick={(e) => {
                           if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                           e.preventDefault();
-                          handleOpenMuseum(m.id);
+                          handleOpenMuseum(m.id, m.title);
                         }}
                       >
                         <h2 className="gal-title-card">{m.title}</h2>
@@ -210,7 +214,7 @@ export function MuseumsDashboardPage() {
                           id: "open",
                           label: t(locale, "museums.menuOpen"),
                           testId: `museum-action-open-${m.id}`,
-                          onSelect: () => handleOpenMuseum(m.id),
+                          onSelect: () => handleOpenMuseum(m.id, m.title),
                         },
                         {
                           id: "edit",
