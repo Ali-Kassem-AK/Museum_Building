@@ -113,9 +113,11 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
   benchesRef,
 }: RemotePartnerRigProps) {
   const outerRootRef = useRef<THREE.Group>(null);
+  const badgeSpriteRef = useRef<THREE.Sprite>(null);
   const boneRefs = useRef<AvatarBoneRefs>(createEmptyAvatarBoneRefs());
   const heartParticlesRef = useRef<THREE.InstancedMesh | null>(null);
   const emoteOverlayRef = useRef(createEmoteBoneOverlay());
+  const animAccumSecRef = useRef(0);
 
   const resolvedAppearance = useMemo(
     () => resolveAvatarAppearance(avatar ?? { base: characterBase }, characterBase),
@@ -137,7 +139,7 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
     };
   }, [badgeTex]);
 
-  useFrame((_state, delta) => {
+  useFrame((state, delta) => {
     const outer = outerRootRef.current;
     const activeInterp = interpolator ?? interpolatorRef?.current;
     if (!outer || !activeInterp) return;
@@ -149,6 +151,29 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
     const rotYRad = (pose.rotYDeg * Math.PI) / 180;
     outer.position.set(pose.x, pose.y, pose.z);
     outer.rotation.y = rotYRad;
+
+    // Distance-based LOD & animation-rate throttling for distant avatars (Section 4):
+    // <= 12 m: full frame rate + detail; 12–24 m: 15 Hz bone animation; > 24 m: 6 Hz + hide badge/particles
+    const camPos = state.camera.position;
+    const distSq =
+      (pose.x - camPos.x) * (pose.x - camPos.x) + (pose.z - camPos.z) * (pose.z - camPos.z);
+    const isVeryFar = distSq > 24 * 24;
+    const isMidFar = distSq > 12 * 12;
+
+    if (badgeSpriteRef.current) {
+      badgeSpriteRef.current.visible = !isVeryFar;
+    }
+
+    const minAnimIntervalSec = isVeryFar ? 1 / 6 : isMidFar ? 1 / 15 : 0;
+    if (minAnimIntervalSec > 0) {
+      animAccumSecRef.current += delta;
+      if (animAccumSecRef.current < minAnimIntervalSec) {
+        return;
+      }
+      animAccumSecRef.current = 0;
+    } else {
+      animAccumSecRef.current = 0;
+    }
 
     const bones = boneRefs.current;
     const overlay = emoteOverlayRef.current;
@@ -165,7 +190,6 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
 
     evaluateEmotePose(activeEmoteId, elapsedSec, 0, isOnBench, overlay);
 
-    // Locomotion base (excluding old interpolator emote override so both rigs match 100%)
     applyAvatarPoseToBones(
       bones,
       proportions,
@@ -198,7 +222,7 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
 
     updateInstancedHeartParticles(
       heartParticlesRef.current,
-      overlay.heartEffectProgress,
+      isMidFar ? -1 : overlay.heartEffectProgress,
       proportions.hipY + proportions.spineOffsetY + proportions.chestOffsetY,
     );
   });
@@ -215,7 +239,7 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
 
       {/* Floating name + view-mode tag */}
       {badgeTex && (
-        <sprite position={[0, 2.02, 0]} scale={[1.38, 0.3, 1]}>
+        <sprite ref={badgeSpriteRef} position={[0, 2.02, 0]} scale={[1.38, 0.3, 1]}>
           <spriteMaterial map={badgeTex} transparent depthWrite={false} />
         </sprite>
       )}

@@ -71,13 +71,13 @@ describe("Phase 11 P1 — Quality Tiers, WebGL Capabilities, Hysteresis & Learne
     ).toBe("high");
   });
 
-  it("caps low DPR [1, 1], medium DPR [1, 1.5], high DPR [1, 2] with parallel decode cap <= 2", () => {
+  it("enforces DPR floor >= 1.5 (low [1.5, 1.5], medium [1.5, 2], high [1.5, 2.5]) with parallel decode cap <= 2", () => {
     const low = getQualityTierConfig("low");
     const med = getQualityTierConfig("medium");
     const high = getQualityTierConfig("high");
-    expect(low.dpr).toEqual([1, 1]);
-    expect(med.dpr).toEqual([1, 1.5]);
-    expect(high.dpr).toEqual([1, 2]);
+    expect(low.dpr).toEqual([1.5, 1.5]);
+    expect(med.dpr).toEqual([1.5, 2]);
+    expect(high.dpr).toEqual([1.5, 2.5]);
     expect(low.maxConcurrentGlbLoads).toBeLessThanOrEqual(med.maxConcurrentGlbLoads);
     expect(med.maxConcurrentGlbLoads).toBeLessThanOrEqual(high.maxConcurrentGlbLoads);
     expect(low.maxConcurrentArtworkDecodes).toBeLessThanOrEqual(med.maxConcurrentArtworkDecodes);

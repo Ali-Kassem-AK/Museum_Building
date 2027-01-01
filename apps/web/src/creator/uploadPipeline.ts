@@ -154,6 +154,14 @@ function buildRecordMediaFields(
     height: processed.height,
     thumbWidth: processed.thumbWidth,
     thumbHeight: processed.thumbHeight,
+    ...(processed.wallWidth && processed.wallHeight
+      ? {
+          wallWidth: processed.wallWidth,
+          wallHeight: processed.wallHeight,
+          ...(processed.wallMimeType ? { wallMimeType: processed.wallMimeType } : {}),
+          ...(processed.wallBytes ? { wallBytes: processed.wallBytes } : {}),
+        }
+      : {}),
     largeWidth: processed.largeWidth,
     largeHeight: processed.largeHeight,
     ...(processed.masterWidth && processed.masterHeight
@@ -225,6 +233,15 @@ export async function executeUploadJob(params: ExecuteUploadJobParams): Promise<
     if (isStale()) {
       const cleaned = await safeDeletePartialBlobs(storage, mediaId);
       return { status: "cancelled", cleanedUpPartial: cleaned };
+    }
+
+    // Step 1b: Persist 1024px `wall` Blob when generated (images only)
+    if (processed.kind === "image" && processed.wallBlob) {
+      await storage.putMediaBlob(mediaId, "wall", processed.wallBlob);
+      if (isStale()) {
+        const cleaned = await safeDeletePartialBlobs(storage, mediaId);
+        return { status: "cancelled", cleanedUpPartial: cleaned };
+      }
     }
 
     // Step 2: Persist 2K wall (`large`) or video primary Blob
@@ -328,6 +345,14 @@ export async function executeReplaceArtworkJob(
     if (isStale()) {
       const cleaned = await safeDeletePartialBlobs(storage, mediaId);
       return { status: "cancelled", cleanedUpPartial: cleaned };
+    }
+
+    if (processed.wallBlob) {
+      await storage.putMediaBlob(mediaId, "wall", processed.wallBlob);
+      if (isStale()) {
+        const cleaned = await safeDeletePartialBlobs(storage, mediaId);
+        return { status: "cancelled", cleanedUpPartial: cleaned };
+      }
     }
 
     await storage.putMediaBlob(mediaId, "large", processed.primaryBlob);

@@ -397,7 +397,12 @@ export class MuseumVoiceClient {
         const remoteSpeaking = speakers.some(
           (s) => (s as { isLocal?: boolean }).isLocal === false,
         );
-        this.emit({ localSpeaking, remoteSpeaking });
+        if (
+          localSpeaking !== this.snapshot.localSpeaking ||
+          remoteSpeaking !== this.snapshot.remoteSpeaking
+        ) {
+          this.emit({ localSpeaking, remoteSpeaking });
+        }
       });
 
       await room.connect(ticketRes.livekitUrl, ticketRes.token);

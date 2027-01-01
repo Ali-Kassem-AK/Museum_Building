@@ -631,7 +631,10 @@ function WalkRigLoop({
   const firstFrameFiredRef = useRef(false);
   const standUpInputGateRef = useRef({
     getMovementIntent: () => ({ right: 0, forward: 0, run: false }),
+    getMovementIntentInPlace: () => ({ right: 0, forward: 0, run: false }),
     consumeLookDelta: () => inputRef.current.consumeLookDelta(),
+    consumeLookDeltaInPlace: () => inputRef.current.consumeLookDeltaInPlace(),
+    isJoystickDriving: () => false,
   });
 
   useEffect(() => {
@@ -673,7 +676,7 @@ function WalkRigLoop({
       onAdaptiveStepDown(steppedTier);
     }
     // 0b. Emote lifecycle: walking cancels one-shots/loops; from sit, stand up cleanly over 350 ms first
-    const intent = inputRef.current.getMovementIntent();
+    const intent = inputRef.current.getMovementIntentInPlace();
     const wantsMove = Math.abs(intent.right) > 0.05 || Math.abs(intent.forward) > 0.05;
     const em = localEmoteRef.current;
     let gateLocomotionForStandUp = false;
@@ -703,8 +706,8 @@ function WalkRigLoop({
       }
     }
 
-    // 1. Step movement, collision & dual camera controller (zero React state updates)
-    const snap = controllerRef.current.step(
+    // 1. Zero-allocation step movement, collision & dual camera controller (zero React state updates)
+    const snap = controllerRef.current.stepInPlace(
       delta,
       gateLocomotionForStandUp
         ? (standUpInputGateRef.current as unknown as WalkInputController)
@@ -1420,9 +1423,14 @@ export function WalkDemo() {
   themeAnchorRef.current = themeAnchorData;
   hudIdleRef.current = hudIdle;
 
-  // Cleanly reset controller, animation, camera mode, Look Closer, and input when switching
-  // between the Phase 1 test room and a generated museum layout.
+  // Stable identity key so non-structural wrapper refreshes NEVER teleport the walking player back to spawn
+  const walkSessionResetKey = walkSession
+    ? `${walkSession.museumId ?? "local"}:${walkSession.layout.generation.seed}:${activeSpawn.x}:${activeSpawn.z}:${activeSpawn.yawRad}`
+    : `test-room:${activeSpawn.x}:${activeSpawn.z}:${activeSpawn.yawRad}`;
+
+  // Cleanly reset controller, animation, camera mode, Look Closer, and input ONLY when entering a different museum/session.
   useEffect(() => {
+    const sess = walkSessionRef.current;
     inputRef.current.clearAll();
     animatorRef.current = new CharacterAnimator();
     const snap = controllerRef.current.resetPose({
@@ -1433,22 +1441,22 @@ export function WalkDemo() {
     });
     walkStateRef.current = snap;
     setCameraMode("first");
-    if (walkSession?.initialAvatar) {
-      setLocalAvatar(resolveAvatarAppearance(walkSession.initialAvatar, walkSession.initialAvatar.base));
-    } else if (walkSession?.initialCharacter) {
-      setLocalAvatar(resolveAvatarAppearance({ base: walkSession.initialCharacter }, walkSession.initialCharacter));
+    if (sess?.initialAvatar) {
+      setLocalAvatar(resolveAvatarAppearance(sess.initialAvatar, sess.initialAvatar.base));
+    } else if (sess?.initialCharacter) {
+      setLocalAvatar(resolveAvatarAppearance({ base: sess.initialCharacter }, sess.initialCharacter));
     }
     setCharacterModalOpen(false);
     setLookCloser(null);
     inspectOrbitRef.current.active = false;
     setInspectedPlacement(null);
     setNearbyVideo(null);
-    setGuestbookEntries(walkSession?.guestbookEntries ?? []);
-    setAllowGuestbook(walkSession?.allowGuestbook ?? true);
+    setGuestbookEntries(sess?.guestbookEntries ?? []);
+    setAllowGuestbook(sess?.allowGuestbook ?? true);
     setGuestbookOpen(false);
     setGuestbookWallPage(0);
     setGuestbookError(null);
-  }, [activeSpawn.x, activeSpawn.z, activeSpawn.yawRad, walkSession]);
+  }, [walkSessionResetKey, activeSpawn.x, activeSpawn.z, activeSpawn.yawRad]);
 
   // Keep debug flag synchronized if user edits hash (?debug=1)
   useEffect(() => {
@@ -1561,7 +1569,9 @@ export function WalkDemo() {
       const glbDiag = sess ? getThemeGlbDiagnostics(tState.pack.themeId) : null;
       const artDiag = artworkBridgeRef.current?.getDiagnostics()?.streaming ?? null;
       const artTotal = sess?.artworks?.length ?? 0;
-      const artReady = artDiag ? artDiag.thumbCount + artDiag.full1kCount : 0;
+      const artReady = artDiag
+        ? artDiag.thumbCount + artDiag.wallCount + artDiag.full1kCount
+        : 0;
       const artInFlight = artDiag ? artDiag.inFlightDownloads + artDiag.inFlightDecodes : 0;
       const themeHasGlbPack = Boolean(sess && (tState.pack.models?.length ?? 0) > 0);
 
@@ -2007,16 +2017,20 @@ export function WalkDemo() {
       onRemoteRosterSync: (remotePlayers) => {
         remoteRegistry.syncRoster(remotePlayers);
       },
-      onRestoredPose: (selfSnap) => {
-        const yawRad = (selfSnap.rotY * Math.PI) / 180 - Math.PI;
-        const snap = controllerRef.current.resetPose({
-          x: selfSnap.x,
-          z: selfSnap.z,
-          yawRad,
-          mode: selfSnap.cameraMode,
+      onRestoredPose: () => {
+        // Section 3 & 4: Reconnect WITHOUT teleporting the local player backwards!
+        // Keep the player's current local pose and immediately push it to the server.
+        const snap = walkStateRef.current;
+        client.forceSendPose({
+          x: snap.playerPos.x,
+          y: snap.playerPos.y,
+          z: snap.playerPos.z,
+          rotY: (snap.characterRotYRad * 180) / Math.PI,
+          vx: snap.playerVel.x,
+          vz: snap.playerVel.z,
+          animState: animPoseRef.current.state,
+          cameraMode: snap.cameraMode,
         });
-        walkStateRef.current = snap;
-        setCameraMode(selfSnap.cameraMode);
       },
       onGuestbookAdded: (entry) => {
         setGuestbookEntries((prev) => {
@@ -2792,6 +2806,7 @@ export function WalkDemo() {
           : null,
         setCaptureTheme: (nextThemeId: string) => setCaptureOverrideTheme(nextThemeId),
         quality: qualityDiagRef.current,
+        correctionLog: controllerRef.current.getCorrectionLog(),
         loadingMetrics: { ...loadingMetricsRef.current },
         contextLost: contextLostRef.current,
         simulateContextLoss: () => {
@@ -3000,6 +3015,7 @@ export function WalkDemo() {
             selfParticipantId: liveMp.selfParticipantId,
             maxPlayers: liveMp.maxPlayers,
             partner: liveMp.partner,
+            interpolatedPartner: remoteRegistryRef.current.getPrimaryState(),
             remotePlayers: liveMp.remotePlayers,
             followState: liveMp.followState,
             pointedArtwork: liveMp.pointedArtwork,
@@ -3045,6 +3061,10 @@ export function WalkDemo() {
     ensureAudioUnlocked();
     const surface = canvasSurfaceRef.current;
     if (e.pointerType === "touch" || e.pointerType === "pen") {
+      // Section 3: Touch look drag lives on the right half while left half belongs to floating joystick
+      if (viewport.isCoarsePointer && !musicOpenRef.current && e.clientX < window.innerWidth * 0.5) {
+        return;
+      }
       // Never let pointer lock block touch drag-look; release if somehow locked
       if (document.pointerLockElement) {
         try {
@@ -3149,8 +3169,8 @@ export function WalkDemo() {
           shadows={false}
           dpr={adaptiveBudget.dpr}
           gl={{
-            antialias: effectiveQualityTier !== "low",
-            powerPreference: effectiveQualityTier === "low" ? "low-power" : "default",
+            antialias: !rendererCaps?.isSoftwareRenderer,
+            powerPreference: "default",
             toneMapping: THREE.ACESFilmicToneMapping,
             toneMappingExposure: 1.05,
           }}
@@ -3210,6 +3230,7 @@ export function WalkDemo() {
                 themeFrames={activeThemePack?.frames ?? walkSession.themeFrames}
                 spotlightColor={activeThemePack?.lighting.artworkSpot.color ?? walkSession.spotlightColor}
                 qualityTier={effectiveQualityTier}
+                photoHardwareTier={detectedTier}
                 shadowsEnabled={adaptiveBudget.shadowsEnabled}
                 hideOverheadSpotlights={Boolean(activeThemePack)}
                 mediaResolver={walkSession.mediaResolver}
@@ -3502,7 +3523,7 @@ export function WalkDemo() {
           </div>
         </div>
 
-        {/* Touch Virtual Joystick (96px outer / 40px thumb; disabled while Music panel is open) */}
+        {/* Floating Touch Virtual Joystick (120px base / 48px knob, appears where left thumb lands) */}
         {viewport.isCoarsePointer && !musicOpen && (
           <TouchJoystick
             inputRef={inputRef}
@@ -3510,8 +3531,12 @@ export function WalkDemo() {
               ensureAudioUnlocked();
               markInteracted("move");
             }}
+            onTapArtwork={(cx, cy) => {
+              if (!lookCloserRef.current && artworkBridgeRef.current) {
+                artworkBridgeRef.current.pickArtworkAtClientPoint(cx, cy);
+              }
+            }}
             ariaLabel={t(locale, "walk.joystickLabel")}
-            className="om-hud-autohide"
           />
         )}
 

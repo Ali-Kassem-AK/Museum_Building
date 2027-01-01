@@ -20,64 +20,67 @@ export interface MobileWelcomeFlowProps {
   onActiveChange: (active: boolean) => void;
 }
 
-function RotatePhoneSvg() {
+export function RotatePhoneSvg() {
   return (
-    <svg
-      className="om-wf-phone-svg"
-      viewBox="0 0 160 160"
-      width="160"
-      height="160"
-      aria-hidden="true"
-    >
-      {/* Non-rotating 90° arc (radius 74 from center 80,80) from top to right + two-line 8px arrowhead */}
-      <path
-        d="M 80 6 A 74 74 0 0 1 154 80"
-        fill="none"
-        stroke="#8FA0F5"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-      <path
-        d="M 149.4 73.4 L 154 80 L 158.6 73.4"
-        fill="none"
-        stroke="#8FA0F5"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Rotating phone group centered at 80,80 */}
-      <g className="om-wf-phone-group">
-        <rect
-          x="44"
-          y="12"
-          width="72"
-          height="136"
-          rx="12"
-          fill="none"
-          stroke="#ECEEEB"
-          strokeWidth="3"
-        />
-        <rect x="50" y="28" width="60" height="100" rx="2" fill="#1B1E21" />
-        <line
-          x1="70"
-          y1="20"
-          x2="90"
-          y2="20"
-          stroke="#ECEEEB"
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
-        <rect
-          x="68"
-          y="69"
-          width="24"
-          height="18"
+    <div dir="ltr" className="om-wf-phone-wrap">
+      <svg
+        className="om-wf-phone-svg"
+        viewBox="0 0 160 160"
+        width="160"
+        height="160"
+        aria-hidden="true"
+      >
+        {/* Non-rotating counterclockwise arc + arrowhead matching 0 -> -90deg phone turn (never mirrored in Arabic) */}
+        <path
+          d="M54.7 10.5 A74 74 0 0 0 10.5 54.7"
           fill="none"
           stroke="#8FA0F5"
           strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         />
-      </g>
-    </svg>
+        <polyline
+          points="17.1,50.1 10.5,54.7 8.4,47"
+          fill="none"
+          stroke="#8FA0F5"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* Rotating phone group centered at 80,80 */}
+        <g className="om-wf-phone-group">
+          <rect
+            x="44"
+            y="12"
+            width="72"
+            height="136"
+            rx="12"
+            fill="none"
+            stroke="#ECEEEB"
+            strokeWidth="3"
+          />
+          <rect x="50" y="28" width="60" height="100" rx="2" fill="#1B1E21" />
+          <line
+            x1="70"
+            y1="20"
+            x2="90"
+            y2="20"
+            stroke="#ECEEEB"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <rect
+            x="68"
+            y="69"
+            width="24"
+            height="18"
+            fill="none"
+            stroke="#8FA0F5"
+            strokeWidth="2"
+          />
+        </g>
+      </svg>
+    </div>
   );
 }
 

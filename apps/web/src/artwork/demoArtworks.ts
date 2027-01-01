@@ -226,8 +226,9 @@ export function generateDemoArtworksForLayout(
     const month = String(1 + ((i + Math.floor(rng() * 12)) % 12)).padStart(2, "0");
     const day = String(1 + (i % 27)).padStart(2, "0");
 
-    const thumbScale = 256 / Math.max(w, h);
-    const largeScale = 1024 / Math.max(w, h);
+    const thumbScale = 400 / Math.max(w, h);
+    const wallScale = 1024 / Math.max(w, h);
+    const largeScale = 2048 / Math.max(w, h);
 
     artworks.push({
       id: `art_img_${i + 1}`,
@@ -243,6 +244,11 @@ export function generateDemoArtworksForLayout(
             key: "thumb",
             width: Math.max(1, Math.round(w * thumbScale)),
             height: Math.max(1, Math.round(h * thumbScale)),
+          },
+          {
+            key: "wall",
+            width: Math.max(1, Math.round(w * wallScale)),
+            height: Math.max(1, Math.round(h * wallScale)),
           },
           {
             key: "large",
@@ -327,14 +333,21 @@ export function generateDemoArtworksForLayout(
 
 /**
  * Renders a crisp, deterministic gallery painting onto an HTMLCanvasElement at the requested
- * resolution (`thumb` <= 256px or `full1k` <= 1024px) for offline progressive texture streaming.
+ * resolution (`thumb` <= 400px, `wall` <= 1024px, or `full1k` <= 2048px) for offline progressive texture streaming.
  */
 export function renderProceduralArtworkCanvas(
   artwork: MuseumArtwork,
-  tier: "thumb" | "full1k" | "poster",
-  maxFullDim = 1024,
+  tier: "thumb" | "wall" | "full1k" | "poster",
+  maxFullDim = 2048,
 ): HTMLCanvasElement {
-  const maxDim = tier === "thumb" ? 256 : tier === "poster" ? 512 : Math.max(256, maxFullDim);
+  const maxDim =
+    tier === "thumb"
+      ? 400
+      : tier === "wall"
+        ? Math.min(1024, Math.max(256, maxFullDim))
+        : tier === "poster"
+          ? 512
+          : Math.max(256, maxFullDim);
   const aspect = artwork.media.width / Math.max(1, artwork.media.height);
   const width = aspect >= 1 ? maxDim : Math.max(64, Math.round(maxDim * aspect));
   const height = aspect >= 1 ? Math.max(64, Math.round(maxDim / aspect)) : maxDim;
@@ -395,19 +408,27 @@ export function renderProceduralArtworkCanvas(
     ctx.fill();
   }
 
-  // Detail motifs (stars, petals, reflections) — richer detail at 1K tier
-  const detailCount = tier === "full1k" ? 36 : tier === "poster" ? 20 : 12;
+  // Detail motifs (stars, petals, crisp gallery lines) — richer detail at wall & sharp tiers
+  const detailCount = tier === "full1k" ? 56 : tier === "wall" ? 36 : tier === "poster" ? 20 : 12;
   ctx.fillStyle = palette.accent;
   for (let i = 0; i < detailCount; i += 1) {
     const px = rng() * width;
     const py = rng() * height * 0.65;
-    const pr = Math.max(1.5, Math.min(width, height) * (0.006 + rng() * 0.012));
-    ctx.globalAlpha = 0.45 + rng() * 0.45;
+    const pr = Math.max(1.2, Math.min(width, height) * (0.004 + rng() * 0.01));
+    ctx.globalAlpha = 0.5 + rng() * 0.45;
     ctx.beginPath();
     ctx.arc(px, py, pr, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+
+  // Fine architectural gallery border & botanical linework so sharpness differences are visibly crisp
+  if (tier === "wall" || tier === "full1k") {
+    const inset = Math.round(Math.min(width, height) * 0.045);
+    ctx.strokeStyle = "rgba(255, 250, 242, 0.42)";
+    ctx.lineWidth = Math.max(1, Math.round(Math.min(width, height) * 0.0022));
+    ctx.strokeRect(inset, inset, width - inset * 2, height - inset * 2);
+  }
 
   // Video poster play badge overlay so distant posters clearly indicate motion memories
   if (tier === "poster") {

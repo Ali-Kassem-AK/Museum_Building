@@ -13,6 +13,7 @@ import type { MuseumArtwork, MuseumLayout, ThemePack } from "@our-museum/shared"
 import type { BoxInstanceSpec } from "../walk/generatedLayoutMeshData.js";
 import {
   downscaleCanvasToMaxEdge,
+  getPhotoTexturePolicy,
   getQualityTierConfig,
   type QualityTier,
 } from "../walk/qualityTier.js";
@@ -53,6 +54,8 @@ const STREAM_TICK_INTERVAL_SEC = 0.12;
 const MAX_PICK_DISTANCE_M = 18.0;
 const VIDEO_READINESS_TIMEOUT_MS = 20_000;
 const MAX_HIGHRES_UPLOADS_PER_FRAME = 1;
+const PHOTO_FADE_DURATION_SEC = 0.2;
+const FADE_OVERLAY_POOL_SIZE = 8;
 
 export function makeCinemaSurfaceId(artworkId: string): string {
   return `cinema:${artworkId}`;
@@ -123,14 +126,16 @@ export interface ArtworkDiagnosticsSnapshot {
 }
 
 /**
- * Managed GPU texture wrapper ensuring deterministic `THREE.Texture.dispose()` AND
- * immediate release of backing `HTMLCanvasElement` memory so long sessions stay flat.
+ * Managed GPU texture wrapper with ref-counted retention so a 200ms fade overlay can
+ * smoothly crossfade out a superseded placeholder before deterministic GPU disposal.
  */
 interface ManagedThreeTexture extends DisposableTextureHandle {
   texture: THREE.Texture;
   pixelWidth: number;
   pixelHeight: number;
   gpuBytes: number;
+  retain: () => void;
+  release: () => void;
 }
 
 interface PendingTextureUpload {
@@ -138,6 +143,12 @@ interface PendingTextureUpload {
   tier: TextureQualityTier;
   handle: ManagedThreeTexture;
   withinBlurhashRadius: boolean;
+}
+
+interface ActiveFadeSlot {
+  artId: string | null;
+  elapsedSec: number;
+  prevHandle: ManagedThreeTexture | null;
 }
 
 function createManagedTextureHandle(
@@ -148,25 +159,48 @@ function createManagedTextureHandle(
   backingCanvas?: HTMLCanvasElement | null,
 ): ManagedThreeTexture {
   const gpuBytes = Math.round(pixelWidth * pixelHeight * 4 * (hasMipmaps ? 1.3333 : 1));
-  let disposed = false;
+  let refCount = 1;
+  let managerDisposed = false;
+  let physicallyDisposed = false;
+
+  const destroyPhysical = () => {
+    if (physicallyDisposed) return;
+    physicallyDisposed = true;
+    try {
+      texture.dispose();
+    } catch {
+      // Ignore WebGL context-lost dispose errors
+    }
+    if (backingCanvas) {
+      backingCanvas.width = 0;
+      backingCanvas.height = 0;
+    }
+  };
+
   return {
     id: texture.id,
     texture,
     pixelWidth,
     pixelHeight,
     gpuBytes,
-    dispose: () => {
-      if (disposed) return;
-      disposed = true;
-      try {
-        texture.dispose();
-      } catch {
-        // Ignore WebGL context-lost dispose errors
+    retain: () => {
+      if (!physicallyDisposed) {
+        refCount += 1;
       }
-      if (backingCanvas) {
-        // Release 2D canvas backing RAM immediately on eviction/dispose
-        backingCanvas.width = 0;
-        backingCanvas.height = 0;
+    },
+    release: () => {
+      if (physicallyDisposed) return;
+      refCount = Math.max(0, refCount - 1);
+      if (refCount === 0) {
+        destroyPhysical();
+      }
+    },
+    dispose: () => {
+      if (managerDisposed) return;
+      managerDisposed = true;
+      refCount = Math.max(0, refCount - 1);
+      if (refCount === 0) {
+        destroyPhysical();
       }
     },
   };
@@ -571,8 +605,10 @@ export interface ArtworkLayerProps {
   themeFrames?: readonly ThemeFrameEntry[];
   themeDefaultFrameId?: string;
   spotlightColor?: string;
-  /** Unified quality tier controlling texture caps, anisotropy, GPU budgets, and Lambert materials. */
+  /** Unified quality tier controlling frame/architecture Lambert materials & dynamic spotlights. */
   qualityTier?: QualityTier;
+  /** Hardware-only device tier for photo sharpness policy (never degraded by user Graphics setting). */
+  photoHardwareTier?: QualityTier;
   /** Adaptive shadow toggle (disables pooled dynamic spotlights when frame rate drops). */
   shadowsEnabled?: boolean;
   /** When true, suppresses legacy overhead spotlight canister fixtures (theme renders light-pool decals). */
@@ -594,6 +630,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   themeDefaultFrameId,
   spotlightColor = "#FFF6E8",
   qualityTier = "high",
+  photoHardwareTier,
   shadowsEnabled = true,
   hideOverheadSpotlights = false,
   mediaResolver,
@@ -605,13 +642,15 @@ export const ArtworkLayer = memo(function ArtworkLayer({
 }: ArtworkLayerProps) {
   const { camera, gl, size } = useThree();
   const qualityConfig = getQualityTierConfig(qualityTier);
+  const photoPolicy = getPhotoTexturePolicy(photoHardwareTier ?? qualityTier);
   const useLambert = qualityConfig.useLambertMaterials;
   const enableDynamicSpotlights = qualityConfig.enableDynamicSpotlights && shadowsEnabled;
 
-  // Keep live quality refs so adaptive tier shifts update budgets cleanly WITHOUT tearing down
-  // TextureStreamManager or flashing BlurHash placeholders!
+  // Keep live hardware photo policy ref so Graphics setting toggles NEVER downgrade photo sharpness
   const qualityConfigRef = useRef(qualityConfig);
   qualityConfigRef.current = qualityConfig;
+  const photoPolicyRef = useRef(photoPolicy);
+  photoPolicyRef.current = photoPolicy;
 
   const [contextRestoreNonce, setContextRestoreNonce] = useState(0);
 
@@ -689,12 +728,61 @@ export const ArtworkLayer = memo(function ArtworkLayer({
     return map;
   }, [sceneData]);
 
-  // Imperative refs to per-artwork surface meshes & materials
+  const placedById = useMemo(() => {
+    const map = new Map<string, PlacedArtworkSpec>();
+    for (const p of sceneData.placedArtworks) {
+      map.set(p.artwork.id, p);
+    }
+    return map;
+  }, [sceneData]);
+
+  // Imperative refs to per-artwork surface meshes, materials, current applied handles, and 200ms fade pool
   const surfaceMeshMapRef = useRef<Map<string, THREE.Mesh>>(new Map());
   const surfaceMatMapRef = useRef<Map<string, THREE.MeshBasicMaterial>>(new Map());
+  const activeHandleMapRef = useRef<Map<string, { tier: TextureQualityTier; handle: ManagedThreeTexture }>>(new Map());
+  const fadeMeshRefs = useRef<Array<THREE.Mesh | null>>([]);
+  const fadeMaterials = useMemo(
+    () =>
+      Array.from(
+        { length: FADE_OVERLAY_POOL_SIZE },
+        () =>
+          new THREE.MeshBasicMaterial({
+            color: "#ffffff",
+            transparent: true,
+            opacity: 0,
+            depthWrite: false,
+            toneMapped: false,
+            fog: false,
+          }),
+      ),
+    [],
+  );
+  const fadeSlotsRef = useRef<ActiveFadeSlot[]>(
+    Array.from({ length: FADE_OVERLAY_POOL_SIZE }, () => ({
+      artId: null,
+      elapsedSec: 0,
+      prevHandle: null,
+    })),
+  );
   const videoPosterTexMapRef = useRef<Map<string, ManagedThreeTexture>>(new Map());
   const videoBlobUrlMapRef = useRef<Map<string, string>>(new Map());
   const cinemaEmptyTexRef = useRef<ManagedThreeTexture | null>(null);
+
+  useEffect(() => {
+    return () => {
+      for (const slot of fadeSlotsRef.current) {
+        if (slot.prevHandle) {
+          slot.prevHandle.release();
+          slot.prevHandle = null;
+        }
+        slot.artId = null;
+      }
+      for (const mat of fadeMaterials) {
+        mat.map = null;
+        mat.dispose();
+      }
+    };
+  }, [fadeMaterials]);
 
   // Paced high-res upload queue (applies at most 1 high-res texture per frame to avoid spikes)
   const pendingUploadsRef = useRef<Map<string, PendingTextureUpload>>(new Map());
@@ -801,29 +889,29 @@ export const ArtworkLayer = memo(function ArtworkLayer({
     return undefined;
   }, [sceneData.cinemaScreen, artworkMaterials, gl]);
 
-  // Lightweight live config updater when adaptive qualityTier changes (ZERO texture teardown/flashing!)
+  // Lightweight live photo-policy updater driven strictly by hardware tier (never Graphics setting!)
   useEffect(() => {
     const sm = streamManagerRef.current;
-    const cfg = getQualityTierConfig(qualityTier);
-    const unloadScale = cfg.unloadDistanceScale;
-    const appliedAniso = Math.min(gl.capabilities.getMaxAnisotropy(), cfg.maxAnisotropy);
+    const pol = getPhotoTexturePolicy(photoHardwareTier ?? qualityTier);
+    const maxAniso = gl.capabilities.getMaxAnisotropy();
+    const appliedAniso = Math.min(maxAniso, Math.max(4, pol.maxAnisotropy));
 
     if (sm) {
       sm.updateConfig({
-        thumbEnterDistM: 15.5 * unloadScale,
-        thumbExitDistM: 19.5 * unloadScale,
-        full1kEnterDistM: 7.5 * unloadScale,
-        full1kExitDistM: 10.5 * unloadScale,
-        maxConcurrentDownloads: cfg.maxConcurrentArtworkDownloads,
-        maxConcurrentDecodes: cfg.maxConcurrentArtworkDecodes,
-        maxGpuBudgetBytes: cfg.artworkGpuBudgetMB * 1024 * 1024,
-        maxHighResArtworks: cfg.maxHighResArtworks,
-        maxThumbArtworks: cfg.maxThumbArtworks,
-        maxFullEdgePx: cfg.maxArtworkTexturePx,
+        wallEnterDistM: 18.0,
+        wallExitDistM: 22.0,
+        full1kEnterDistM: 4.0,
+        full1kExitDistM: 5.5,
+        maxConcurrentDownloads: pol.maxConcurrentDownloads,
+        maxConcurrentDecodes: pol.maxConcurrentDecodes,
+        maxGpuBudgetBytes: pol.artworkGpuBudgetMB * 1024 * 1024,
+        maxHighResArtworks: pol.maxSharpArtworks,
+        maxWallArtworks: pol.maxWallArtworks,
+        maxWallEdgePx: pol.maxWallTexturePx,
+        maxFullEdgePx: pol.maxSharpTexturePx,
       });
     }
 
-    // Update anisotropy smoothly on already-loaded textures without re-decoding
     for (const mat of surfaceMatMapRef.current.values()) {
       const tex = mat.map;
       if (tex && tex.generateMipmaps && tex.anisotropy !== appliedAniso) {
@@ -831,21 +919,57 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         tex.needsUpdate = true;
       }
     }
-  }, [qualityTier, gl]);
+  }, [photoHardwareTier, qualityTier, gl]);
 
   // Initialize TextureStreamManager (images) and VideoPlaybackManager (wall videos + cinema screen)
   useEffect(() => {
     const posterMap = videoPosterTexMapRef.current;
     const blobUrlMap = videoBlobUrlMapRef.current;
     const pendingUploads = pendingUploadsRef.current;
-    pendingUploads.clear();
+    const activeHandles = activeHandleMapRef.current;
+    const clearPendingUploads = () => {
+      for (const pending of pendingUploads.values()) {
+        pending.handle.release();
+      }
+      pendingUploads.clear();
+    };
+    const clearActiveHandles = () => {
+      for (const active of activeHandles.values()) {
+        active.handle.release();
+      }
+      activeHandles.clear();
+    };
+    clearPendingUploads();
+    clearActiveHandles();
     uploadDurationTotalRef.current = 0;
     uploadDurationSamplesRef.current = 0;
 
+    const clearAllFadeSlots = () => {
+      for (let i = 0; i < FADE_OVERLAY_POOL_SIZE; i += 1) {
+        const slot = fadeSlotsRef.current[i]!;
+        if (slot.prevHandle) {
+          slot.prevHandle.release();
+          slot.prevHandle = null;
+        }
+        slot.artId = null;
+        slot.elapsedSec = 0;
+        const mesh = fadeMeshRefs.current[i];
+        if (mesh) mesh.visible = false;
+        const fmat = fadeMaterials[i];
+        if (fmat) {
+          fmat.map = null;
+          fmat.opacity = 0;
+        }
+      }
+    };
+    clearAllFadeSlots();
+
     const deviceMaxTex = Math.max(512, gl.capabilities.maxTextureSize || 4096);
     const isWebGL2 = Boolean(gl.capabilities.isWebGL2);
-    const getAppliedAniso = () =>
-      Math.min(gl.capabilities.getMaxAnisotropy(), qualityConfigRef.current.maxAnisotropy);
+    const getAppliedAniso = () => {
+      const maxAniso = gl.capabilities.getMaxAnisotropy();
+      return Math.min(maxAniso, Math.max(4, photoPolicyRef.current.maxAnisotropy));
+    };
 
     const getOrCreateVideoPoster = (surfaceId: string): ManagedThreeTexture | null => {
       const existing = posterMap.get(surfaceId);
@@ -861,7 +985,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
       return handle;
     };
 
-    // 1. Screen-space-aware, memory-bounded image progressive texture streamer
+    // 1. 3-tier screen-space-aware, memory-bounded image progressive texture streamer
     const imageEntries: StreamableArtworkEntry[] = sceneData.placedArtworks
       .filter((p) => p.artwork.media.kind === "image")
       .map((p) => {
@@ -877,26 +1001,29 @@ export const ArtworkLayer = memo(function ArtworkLayer({
           largeHeight: largeVar?.height ?? p.artwork.media.height,
           hasMaster,
           hasThumb: true,
+          hasWall: true,
           hasFull1k: true,
         };
       });
 
-    const initialCfg = qualityConfigRef.current;
-    const initialScale = initialCfg.unloadDistanceScale;
+    const initialPolicy = photoPolicyRef.current;
 
     const streamer = new TextureStreamManager<ManagedThreeTexture>({
       entries: imageEntries,
       config: {
-        thumbEnterDistM: 15.5 * initialScale,
-        thumbExitDistM: 19.5 * initialScale,
-        full1kEnterDistM: 7.5 * initialScale,
-        full1kExitDistM: 10.5 * initialScale,
-        maxConcurrentDownloads: initialCfg.maxConcurrentArtworkDownloads,
-        maxConcurrentDecodes: initialCfg.maxConcurrentArtworkDecodes,
-        maxGpuBudgetBytes: initialCfg.artworkGpuBudgetMB * 1024 * 1024,
-        maxHighResArtworks: initialCfg.maxHighResArtworks,
-        maxThumbArtworks: initialCfg.maxThumbArtworks,
-        maxFullEdgePx: initialCfg.maxArtworkTexturePx,
+        thumbEnterDistM: 18.0,
+        thumbExitDistM: 22.0,
+        wallEnterDistM: 18.0,
+        wallExitDistM: 22.0,
+        full1kEnterDistM: 4.0,
+        full1kExitDistM: 5.5,
+        maxConcurrentDownloads: initialPolicy.maxConcurrentDownloads,
+        maxConcurrentDecodes: initialPolicy.maxConcurrentDecodes,
+        maxGpuBudgetBytes: initialPolicy.artworkGpuBudgetMB * 1024 * 1024,
+        maxHighResArtworks: initialPolicy.maxSharpArtworks,
+        maxWallArtworks: initialPolicy.maxWallArtworks,
+        maxWallEdgePx: initialPolicy.maxWallTexturePx,
+        maxFullEdgePx: initialPolicy.maxSharpTexturePx,
       },
       loader: {
         createBlurHashTexture: (artId) => {
@@ -907,9 +1034,8 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         downloadSource: async (artId, tier, signal) => {
           const art = artworkBySurfaceId.get(artId);
           if (!art) throw new Error(`Artwork not found: ${artId}`);
-          // Real network/IndexedDB fetch lives inside the download concurrency slot (never blocking decodes)
           if (mediaResolver?.fetchImageBlob) {
-            const variant = tier === "full1k" ? "large" : "thumb";
+            const variant = tier === "full1k" ? "large" : tier === "wall" ? "wall" : "thumb";
             const blob = await mediaResolver.fetchImageBlob(art, variant, signal);
             if (signal.aborted) throw new DOMException("Aborted", "AbortError");
             if (!blob) {
@@ -918,21 +1044,22 @@ export const ArtworkLayer = memo(function ArtworkLayer({
             return blob;
           }
           if (mediaResolver) {
-            // Custom mock mediaResolver without fetchImageBlob: pass artwork to decode step
             return art;
           }
-          // Procedural demo mode (no mediaResolver): tiny abortable async delay
-          await sleepAbortable(tier === "thumb" ? 12 : 24, signal);
+          await sleepAbortable(tier === "thumb" ? 10 : tier === "wall" ? 18 : 24, signal);
           if (signal.aborted) throw new DOMException("Aborted", "AbortError");
           return art;
         },
         decodeTexture: async (artId, tier, source, signal) => {
           if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+          const pol = photoPolicyRef.current;
           const targetCap = Math.min(
             deviceMaxTex,
             tier === "full1k"
-              ? qualityConfigRef.current.maxArtworkTexturePx
-              : qualityConfigRef.current.maxThumbTexturePx,
+              ? pol.maxSharpTexturePx
+              : tier === "wall"
+                ? pol.maxWallTexturePx
+                : pol.maxThumbTexturePx,
           );
           const appliedAniso = getAppliedAniso();
 
@@ -954,7 +1081,6 @@ export const ArtworkLayer = memo(function ArtworkLayer({
             const customCanvas = await mediaResolver.loadImageCanvas(art, tier, signal);
             if (signal.aborted) throw new DOMException("Aborted", "AbortError");
             if (!customCanvas) {
-              // NEVER replace a user's real photo with a fake procedural cartoon sunset!
               throw new Error(`Image canvas decode returned null for ${artId}/${tier}`);
             }
             const capped = downscaleCanvasToMaxEdge(customCanvas, targetCap);
@@ -977,19 +1103,39 @@ export const ArtworkLayer = memo(function ArtworkLayer({
       },
       callbacks: {
         onApplyTexture: (artId, tier, handle, withinBlurhashRadius) => {
-          // Pace BOTH thumb and high-res GPU texture uploads to 1 per frame so weak phones
-          // never suffer multi-texture upload stalls while walking.
-          if ((tier === "full1k" || tier === "thumb") && handle !== null && withinBlurhashRadius) {
+          // Pace GPU texture uploads strictly to 1 per frame so walking stays smooth
+          if (
+            (tier === "full1k" || tier === "wall" || tier === "thumb") &&
+            handle !== null &&
+            withinBlurhashRadius
+          ) {
+            const prevPending = pendingUploads.get(artId);
+            handle.retain();
+            if (prevPending) prevPending.handle.release();
             pendingUploads.set(artId, { artId, tier, handle, withinBlurhashRadius });
             return;
           }
-          pendingUploads.delete(artId);
+          const prevPending = pendingUploads.get(artId);
+          if (prevPending) {
+            prevPending.handle.release();
+            pendingUploads.delete(artId);
+          }
           const mat = surfaceMatMapRef.current.get(artId);
           const mesh = surfaceMeshMapRef.current.get(artId);
           if (mat) {
             mat.map = handle ? handle.texture : null;
             mat.color.set(handle ? "#ffffff" : "#E8D2DA");
             mat.needsUpdate = true;
+          }
+          const prevActive = activeHandles.get(artId);
+          if (handle) {
+            handle.retain();
+            activeHandles.set(artId, { tier, handle });
+          } else {
+            activeHandles.delete(artId);
+          }
+          if (prevActive) {
+            prevActive.handle.release();
           }
           if (mesh) {
             mesh.visible = withinBlurhashRadius && handle !== null;
@@ -1315,7 +1461,9 @@ export const ArtworkLayer = memo(function ArtworkLayer({
 
     return () => {
       postersDisposed = true;
-      pendingUploads.clear();
+      clearAllFadeSlots();
+      clearPendingUploads();
+      clearActiveHandles();
       streamer.disposeAll();
       videoManager.disposeAll();
       streamManagerRef.current = null;
@@ -1475,9 +1623,11 @@ export const ArtworkLayer = memo(function ArtworkLayer({
             totalArtworks: 0,
             blurhashCount: 0,
             thumbCount: 0,
+            wallCount: 0,
             full1kCount: 0,
             activeBlurhashTextures: 0,
             activeThumbTextures: 0,
+            activeWallTextures: 0,
             activeFull1kTextures: 0,
             activeGpuTextures: 0,
             estimatedGpuBytes: 0,
@@ -1513,7 +1663,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
           rendererLimits: {
             maxTextureSize: gl.capabilities.maxTextureSize || 4096,
             maxAnisotropy: maxAniso,
-            appliedAnisotropy: Math.min(maxAniso, qualityConfigRef.current.maxAnisotropy),
+            appliedAnisotropy: Math.min(maxAniso, Math.max(4, photoPolicyRef.current.maxAnisotropy)),
             isWebGL2: Boolean(gl.capabilities.isWebGL2),
             avgUploadMs:
               uploadDurationSamplesRef.current > 0
@@ -1542,7 +1692,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
     const dtMs = Math.min(250, Math.max(1, delta * 1000));
     emaFrameMsRef.current = emaFrameMsRef.current * 0.88 + dtMs * 0.12;
 
-    // 1. Paced high-res GPU upload queue: upload at most 1 high-res texture per frame to prevent stutter
+    // 1. Paced GPU texture upload queue: upload at most 1 texture per frame + trigger 200ms fade
     const pendingUploads = pendingUploadsRef.current;
     if (pendingUploads.size > 0) {
       let applied = 0;
@@ -1551,6 +1701,71 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         pendingUploads.delete(artId);
         const mat = surfaceMatMapRef.current.get(artId);
         const mesh = surfaceMeshMapRef.current.get(artId);
+        const prevEntry = activeHandleMapRef.current.get(artId);
+        const placedSpec = placedById.get(artId);
+
+        // Start a 200ms crossfade overlay when upgrading an opaque artwork from a placeholder/lower tier
+        const shouldFade =
+          Boolean(
+            placedSpec &&
+              !placedSpec.artwork.media.hasAlpha &&
+              prevEntry &&
+              prevEntry.handle !== item.handle &&
+              (item.tier === "wall" || item.tier === "full1k") &&
+              prevEntry.tier !== item.tier,
+          );
+
+        if (shouldFade && prevEntry && placedSpec) {
+          // Reuse existing slot for same artId, or find a free/oldest slot
+          let slotIdx = -1;
+          let oldestIdx = 0;
+          let maxElapsed = -1;
+          for (let i = 0; i < FADE_OVERLAY_POOL_SIZE; i += 1) {
+            const s = fadeSlotsRef.current[i]!;
+            if (s.artId === artId) {
+              slotIdx = i;
+              break;
+            }
+            if (s.artId === null && slotIdx === -1) {
+              slotIdx = i;
+            }
+            if (s.elapsedSec > maxElapsed) {
+              maxElapsed = s.elapsedSec;
+              oldestIdx = i;
+            }
+          }
+          if (slotIdx === -1) slotIdx = oldestIdx;
+
+          const fslot = fadeSlotsRef.current[slotIdx]!;
+          if (fslot.prevHandle) {
+            fslot.prevHandle.release();
+          }
+          prevEntry.handle.retain();
+          fslot.artId = artId;
+          fslot.elapsedSec = 0;
+          fslot.prevHandle = prevEntry.handle;
+
+          const fmesh = fadeMeshRefs.current[slotIdx];
+          const fmat = fadeMaterials[slotIdx];
+          if (fmesh && fmat) {
+            fmat.map = prevEntry.handle.texture;
+            fmat.opacity = 1;
+            fmat.needsUpdate = true;
+            fmesh.position.set(
+              placedSpec.surfaceCenter[0] + placedSpec.normal[0] * 0.002,
+              placedSpec.surfaceCenter[1],
+              placedSpec.surfaceCenter[2] + placedSpec.normal[1] * 0.002,
+            );
+            fmesh.rotation.set(0, placedSpec.rotationYRad, 0);
+            fmesh.scale.set(
+              placedSpec.dimensions.imageWidth,
+              placedSpec.dimensions.imageHeight,
+              1,
+            );
+            fmesh.visible = true;
+          }
+        }
+
         if (mat) {
           const t0 = typeof performance !== "undefined" ? performance.now() : 0;
           mat.map = item.handle.texture;
@@ -1568,10 +1783,42 @@ export const ArtworkLayer = memo(function ArtworkLayer({
             uploadDurationSamplesRef.current += 1;
           }
         }
+        item.handle.retain();
+        activeHandleMapRef.current.set(artId, { tier: item.tier, handle: item.handle });
+        if (prevEntry) {
+          prevEntry.handle.release();
+        }
+        // Release the pending queue's ref now that activeHandleMap owns a ref
+        item.handle.release();
         if (mesh) {
           mesh.visible = item.withinBlurhashRadius;
         }
         applied += 1;
+      }
+    }
+
+    // 1b. Advance active 200ms crossfade overlays (zero allocations)
+    const fadeDeltaSec = Math.min(0.05, Math.max(0, delta));
+    for (let i = 0; i < FADE_OVERLAY_POOL_SIZE; i += 1) {
+      const fslot = fadeSlotsRef.current[i]!;
+      if (fslot.artId === null) continue;
+      fslot.elapsedSec += fadeDeltaSec;
+      const fmat = fadeMaterials[i];
+      const fmesh = fadeMeshRefs.current[i];
+      if (fslot.elapsedSec >= PHOTO_FADE_DURATION_SEC) {
+        if (fmesh) fmesh.visible = false;
+        if (fmat) {
+          fmat.opacity = 0;
+          fmat.map = null;
+        }
+        if (fslot.prevHandle) {
+          fslot.prevHandle.release();
+          fslot.prevHandle = null;
+        }
+        fslot.artId = null;
+        fslot.elapsedSec = 0;
+      } else if (fmat) {
+        fmat.opacity = Math.max(0, 1 - fslot.elapsedSec / PHOTO_FADE_DURATION_SEC);
       }
     }
 
@@ -1765,6 +2012,21 @@ export const ArtworkLayer = memo(function ArtworkLayer({
           />
         );
       })}
+
+      {/* Pooled 200ms crossfade overlay meshes (hidden = 0 draw calls when idle) */}
+      {fadeMaterials.map((fmat, idx) => (
+        <mesh
+          key={`photo_fade_${idx}`}
+          ref={(el) => {
+            fadeMeshRefs.current[idx] = el;
+          }}
+          geometry={sharedPlaneGeometry}
+          material={fmat}
+          visible={false}
+          frustumCulled={false}
+          renderOrder={2}
+        />
+      ))}
 
       {/* Dedicated Cinema Room Screen (dynamically positioned from layout.slots cinemaScreen) */}
       {cinemaScreen && (

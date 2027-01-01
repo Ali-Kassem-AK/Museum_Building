@@ -17,23 +17,23 @@ export interface ResolvedPreviewAsset {
 export interface ArtworkMediaResolver {
   loadImageCanvas: (
     artwork: MuseumArtwork,
-    tier: "thumb" | "full1k" | "poster",
+    tier: "thumb" | "wall" | "full1k" | "poster",
     signal?: AbortSignal,
   ) => Promise<HTMLCanvasElement | null>;
   /**
    * Direct variant Blob fetch with ZERO silent downgrade to a lower tier on failure.
    * Allows the screen-space streamer and Look Closer to preserve the last valid visible
-   * rendition on failure and retry cleanly instead of mistaking a 256px thumb for 2K.
+   * rendition on failure and retry cleanly instead of mistaking a 400px thumb for 2K.
    */
   fetchImageBlob?: (
     artwork: MuseumArtwork,
-    variant: "thumb" | "large" | "master" | "poster",
+    variant: "thumb" | "wall" | "large" | "master" | "poster",
     signal?: AbortSignal,
   ) => Promise<Blob | null>;
   /** Honest synchronous check for whether a higher-resolution variant exists for this artwork. */
   hasVariant?: (
     artwork: MuseumArtwork,
-    variant: "thumb" | "large" | "master" | "poster",
+    variant: "thumb" | "wall" | "large" | "master" | "poster",
   ) => boolean;
   loadPreviewUrl: (
     artwork: MuseumArtwork,
@@ -139,14 +139,23 @@ export function createLocalDraftMediaResolver(
     async fetchImageBlob(artwork, variant, signal) {
       if (signal?.aborted) return null;
       const key: MediaBlobVariantKey = variant;
-      const blob = await storage.getMediaBlob(artwork.media.mediaId, key);
+      let blob = await storage.getMediaBlob(artwork.media.mediaId, key);
+      // Graceful fallback for pre-existing drafts without a dedicated 1024px `wall` blob:
+      // use the higher-resolution `large` blob (never downgrade to thumb!).
+      if ((!blob || blob.size === 0) && variant === "wall") {
+        blob = await storage.getMediaBlob(artwork.media.mediaId, "large");
+      }
       if (!blob || blob.size === 0 || signal?.aborted) return null;
       return blob;
     },
 
     async loadImageCanvas(artwork, tier, signal) {
-      const variant = tier === "full1k" ? "large" : tier === "poster" ? "poster" : "thumb";
+      const variant: MediaBlobVariantKey =
+        tier === "full1k" ? "large" : tier === "wall" ? "wall" : tier === "poster" ? "poster" : "thumb";
       let blob = await storage.getMediaBlob(artwork.media.mediaId, variant);
+      if (!blob && variant === "wall") {
+        blob = await storage.getMediaBlob(artwork.media.mediaId, "large");
+      }
       if (!blob && variant === "poster") {
         blob = await storage.getMediaBlob(artwork.media.mediaId, "thumb");
       }

@@ -647,4 +647,39 @@ describe("Phase 1 — Walking around (Single Player)", () => {
     expect(withoutHeap).toContain("Audio: muted (footsteps=0)");
     expect(withoutHeap).toContain("Embedded in iframe: true");
   });
+
+  it("caps walk delta at 50ms, ramps joystick smoothly over 100ms with next-frame motion, and rejects <2m server corrections while blending >=2m over 200ms", () => {
+    const input = new WalkInputController();
+    const ctrl = new WalkController({ x: 0, z: 0, yawRad: 0, mode: "first" });
+
+    // 50ms delta cap: a 400ms frame stall must NOT throw the player > 0.05 * WALK_SPEED_MPS
+    input.setKey("w", true);
+    const stalled = ctrl.step(0.4, input, []);
+    expect(Math.abs(stalled.playerPos.z)).toBeLessThanOrEqual(WALK_SPEED_MPS * 0.05 + 1e-4);
+    input.clearAll();
+
+    // 8% joystick deadzone: 0.06 ignored, 0.12 produces immediate next-frame motion & ramps smoothly over 100ms
+    const joyCtrl = new WalkController({ x: 0, z: 0, yawRad: 0, mode: "first" });
+    input.startJoystick(5, 0, 0.06);
+    expect(input.getMovementIntent().forward).toBe(0);
+    input.moveJoystick(5, 0, 1.0);
+    const f1 = joyCtrl.step(0.016, input, []);
+    expect(f1.actualSpeed).toBeGreaterThan(0); // Immediate next-frame movement
+    expect(f1.actualSpeed).toBeLessThan(WALK_SPEED_MPS * 0.5); // Smoothly ramping over 100ms
+    let fRamp = f1;
+    for (let i = 0; i < 8; i += 1) fRamp = joyCtrl.step(0.016, input, []);
+    expect(fRamp.actualSpeed).toBeCloseTo(WALK_SPEED_MPS, 2);
+    input.endJoystick(5);
+
+    // Server corrections: <= 2.0 m ignored during normal play; > 2.0 m blended over 200ms
+    const startX = joyCtrl.getSnapshot().playerPos.x;
+    const startZ = joyCtrl.getSnapshot().playerPos.z;
+    expect(joyCtrl.applyServerCorrection(startX + 1.4, startZ, "server", "drift", [])).toBe(false);
+    expect(joyCtrl.applyServerCorrection(startX + 3.0, startZ, "server", "desync", [])).toBe(true);
+    const midBlend = joyCtrl.step(0.1, input, []);
+    expect(midBlend.playerPos.x).toBeGreaterThan(startX + 0.5);
+    expect(midBlend.playerPos.x).toBeLessThan(startX + 2.9);
+    for (let i = 0; i < 6; i += 1) joyCtrl.step(0.05, input, []);
+    expect(joyCtrl.getSnapshot().playerPos.x).toBeCloseTo(startX + 3.0, 2);
+  });
 });

@@ -192,13 +192,19 @@ export function LookCloserModal({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const swipeStartYRef = useRef<number | null>(null);
 
-  // Progressive image rendition state (keeps last valid rendition visible while master upgrades)
+  // Progressive image rendition state:
+  // Always open immediately on the sharp `large` (2048px) HTML image (never WebGL texture).
+  // Offer the original `master` when zoomed in (without auto-downloading multi-MB masters before zoom).
   const [displayedImageUrl, setDisplayedImageUrl] = useState<string | null>(null);
   const [displayedVariant, setDisplayedVariant] = useState<"master" | "large" | "thumb" | "poster" | null>(null);
   const [naturalDims, setNaturalDims] = useState<{ width: number; height: number } | null>(null);
   const [upgradingMaster, setUpgradingMaster] = useState(false);
+  const [masterRequested, setMasterRequested] = useState(false);
   const [imageUpgradeFailed, setImageUpgradeFailed] = useState(false);
   const [imageReloadNonce, setImageReloadNonce] = useState(0);
+  const swipeStartXRef = useRef<number | null>(null);
+  const pointerSwipeRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const lastSwipeNavAtRef = useRef(0);
 
   // Zoom & Pan state (pinch, double-tap, wheel, drag-pan, keyboard, rotation clamp)
   const [zoomState, setZoomState] = useState<LookCloserZoomState>({ scale: 1, tx: 0, ty: 0 });
@@ -278,14 +284,17 @@ export function LookCloserModal({
     [applyZoom],
   );
 
-  // Reset zoom cleanly whenever inspected artwork changes
+  // Reset zoom & on-demand master request cleanly whenever inspected artwork changes
   useEffect(() => {
     setZoomState({ scale: 1, tx: 0, ty: 0 });
     setNaturalDims(null);
+    setMasterRequested(false);
+    setUpgradingMaster(false);
     setImageUpgradeFailed(false);
     activePointersRef.current.clear();
     panStartRef.current = null;
     pinchStartRef.current = null;
+    pointerSwipeRef.current = null;
   }, [context?.artwork.id]);
 
   // Clamp pan cleanly on window resize or phone orientation change
@@ -353,10 +362,10 @@ export function LookCloserModal({
     };
   }, [context, onClose, onNavigateArtwork, locale, handleStepZoom, handleResetZoom]);
 
-  // Progressive high-resolution image loader:
-  // 1) Immediately show `large` (2K) cached preview without blank flash.
-  // 2) If a higher-resolution `master` variant exists, fetch & pre-decode it silently, then swap seamlessly.
-  // 3) Preserve the last good rendition if offline/network fails, exposing an honest retry action.
+  // Close-up image loader:
+  // 1) Immediately show sharp `large` (2048px) as a normal HTML <img> without blank flash.
+  // 2) Only fetch the original `master` when the user taps "Load original" while zoomed in
+  //    (or if no `large` preview is available), swapping seamlessly without resetting zoom/pan.
   useEffect(() => {
     if (!context) {
       setDisplayedImageUrl(null);
@@ -388,38 +397,29 @@ export function LookCloserModal({
       if (url.startsWith("blob:")) ownedUrls.add(url);
     };
 
-    const revokeTracked = (url: string | null) => {
-      if (url && ownedUrls.has(url)) {
-        ownedUrls.delete(url);
-        URL.revokeObjectURL(url);
-      }
-    };
-
     const run = async () => {
       setImageUpgradeFailed(false);
+      setUpgradingMaster(false);
 
       if (!mediaResolver) {
         try {
           const canvas = renderProceduralArtworkCanvas(
             artwork,
             isVideoArt ? "poster" : "full1k",
+            2048,
           );
           if (!cancelled) {
             setDisplayedImageUrl(canvas.toDataURL("image/jpeg", 0.92));
             setDisplayedVariant(isVideoArt ? "poster" : "large");
-            setUpgradingMaster(false);
           }
         } catch {
           if (!cancelled) {
             setDisplayedImageUrl(null);
-            setUpgradingMaster(false);
           }
         }
         return;
       }
 
-      // Stage 1: Load immediate sharp `large` (or video `poster`) rendition first
-      let previewUrl: string | null = null;
       const previewRes = await mediaResolver.loadPreviewUrl(artwork, ac.signal);
       if (cancelled) {
         if (previewRes) URL.revokeObjectURL(previewRes);
@@ -427,57 +427,28 @@ export function LookCloserModal({
       }
       if (previewRes) {
         trackUrl(previewRes);
-        previewUrl = previewRes;
         setDisplayedImageUrl(previewRes);
         setDisplayedVariant(isVideoArt ? "poster" : "large");
+        return;
       }
 
-      // Stage 2: If an authorized higher-resolution `master` variant exists, upgrade lazily on demand
-      const hasMaster =
-        !isVideoArt &&
-        Boolean(
-          mediaResolver.hasVariant?.(artwork, "master") ??
-            artwork.media.variants?.some((v) => v.key === "master"),
-        );
-
-      if (!isVideoArt && mediaResolver.loadMasterUrl && (hasMaster || !previewUrl)) {
+      // Fallback to loadMasterUrl only if sharp `large` preview could not be resolved
+      if (!isVideoArt && mediaResolver.loadMasterUrl) {
         setUpgradingMaster(true);
         const masterAsset = await mediaResolver.loadMasterUrl(artwork, ac.signal);
         if (cancelled) {
           if (masterAsset?.url) URL.revokeObjectURL(masterAsset.url);
           return;
         }
-        if (masterAsset && masterAsset.url) {
+        setUpgradingMaster(false);
+        if (masterAsset?.url) {
           trackUrl(masterAsset.url);
-          // Pre-decode master off-screen before swapping so the viewer NEVER flickers
-          const decodedDims = await preDecodeImageUrl(masterAsset.url, ac.signal);
-          if (cancelled) return;
-          const prevUrl = previewUrl;
-          previewUrl = masterAsset.url;
           setDisplayedImageUrl(masterAsset.url);
           setDisplayedVariant(masterAsset.variant);
-          if (decodedDims && decodedDims.width > 0 && decodedDims.height > 0) {
-            setNaturalDims(decodedDims);
-          } else if (masterAsset.width && masterAsset.height) {
-            setNaturalDims({ width: masterAsset.width, height: masterAsset.height });
-          }
-          setUpgradingMaster(false);
-          setImageUpgradeFailed(false);
-          if (prevUrl && prevUrl !== masterAsset.url) {
-            revokeTracked(prevUrl);
-          }
           return;
         }
-        setUpgradingMaster(false);
-        if (hasMaster || !previewUrl) {
-          setImageUpgradeFailed(true);
-        }
-      } else {
-        setUpgradingMaster(false);
-        if (!previewUrl) {
-          setImageUpgradeFailed(true);
-        }
       }
+      setImageUpgradeFailed(true);
     };
 
     void run();
@@ -491,6 +462,50 @@ export function LookCloserModal({
       ownedUrls.clear();
     };
   }, [context, mediaResolver, imageReloadNonce]);
+
+  // On-demand original (`master`) loader triggered when zoomed in and user taps "Load original"
+  useEffect(() => {
+    if (!context || !masterRequested || context.artwork.media.kind === "video" || !mediaResolver?.loadMasterUrl) {
+      return;
+    }
+    let cancelled = false;
+    let ownedMasterUrl: string | null = null;
+    const ac = new AbortController();
+
+    const runMaster = async () => {
+      setUpgradingMaster(true);
+      setImageUpgradeFailed(false);
+      const masterAsset = await mediaResolver.loadMasterUrl!(context.artwork, ac.signal);
+      if (cancelled) {
+        if (masterAsset?.url) URL.revokeObjectURL(masterAsset.url);
+        return;
+      }
+      if (masterAsset?.url) {
+        ownedMasterUrl = masterAsset.url.startsWith("blob:") ? masterAsset.url : null;
+        const decodedDims = await preDecodeImageUrl(masterAsset.url, ac.signal);
+        if (cancelled) return;
+        setDisplayedImageUrl(masterAsset.url);
+        setDisplayedVariant(masterAsset.variant);
+        if (decodedDims && decodedDims.width > 0 && decodedDims.height > 0) {
+          setNaturalDims(decodedDims);
+        } else if (masterAsset.width && masterAsset.height) {
+          setNaturalDims({ width: masterAsset.width, height: masterAsset.height });
+        }
+        setUpgradingMaster(false);
+        return;
+      }
+      setUpgradingMaster(false);
+      setMasterRequested(false);
+      setImageUpgradeFailed(true);
+    };
+
+    void runMaster();
+    return () => {
+      cancelled = true;
+      ac.abort();
+      if (ownedMasterUrl) URL.revokeObjectURL(ownedMasterUrl);
+    };
+  }, [context, masterRequested, mediaResolver]);
 
   // Load optional attached voice note audio
   useEffect(() => {
@@ -606,6 +621,26 @@ export function LookCloserModal({
     isVideo && (modalVideoLoading || (!videoSrc && videoState?.state === "preparing"));
   const placardNum = String(context.artworkIndex ?? 1).padStart(2, "0");
   const isZoomed = zoomState.scale > 1.01;
+  const hasOriginalMaster =
+    !isVideo &&
+    Boolean(
+      mediaResolver?.loadMasterUrl &&
+        (mediaResolver.hasVariant?.(artwork, "master") ??
+          artwork.media.variants?.some((v) => v.key === "master")),
+    );
+  const canOfferOriginal =
+    hasOriginalMaster && zoomState.scale > 1.25 && displayedVariant !== "master" && !upgradingMaster;
+
+  const triggerHorizontalSwipeNav = (dx: number, dy: number) => {
+    if (!onNavigateArtwork || isZoomed) return false;
+    if (Math.abs(dx) < 52 || Math.abs(dx) < Math.abs(dy) * 1.25) return false;
+    const now = Date.now();
+    if (now - lastSwipeNavAtRef.current < 220) return true;
+    lastSwipeNavAtRef.current = now;
+    const forwardSwipe = locale === "ar" ? dx > 0 : dx < 0;
+    onNavigateArtwork(forwardSwipe ? "next" : "prev");
+    return true;
+  };
 
   // Interactive gesture handlers for image zoom & pan (mobile pinch + double-tap + drag, desktop wheel + drag)
   const toggleDoubleTapZoom = (clientX: number, clientY: number) => {
@@ -702,6 +737,12 @@ export function LookCloserModal({
           ty: cur.ty,
         };
         setIsInteractingZoom(true);
+      } else if (onNavigateArtwork) {
+        pointerSwipeRef.current = {
+          pointerId: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+        };
       }
     }
   };
@@ -737,6 +778,13 @@ export function LookCloserModal({
   };
 
   const handleImagePointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (pointerSwipeRef.current?.pointerId === e.pointerId) {
+      const start = pointerSwipeRef.current;
+      pointerSwipeRef.current = null;
+      if (zoomStateRef.current.scale <= 1.01 && activePointersRef.current.size <= 1) {
+        triggerHorizontalSwipeNav(e.clientX - start.x, e.clientY - start.y);
+      }
+    }
     activePointersRef.current.delete(e.pointerId);
     if (activePointersRef.current.size < 2) {
       pinchStartRef.current = null;
@@ -800,19 +848,24 @@ export function LookCloserModal({
   };
 
   const onTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
-    // Swipe-down-to-close is strictly disabled while zoomed in or pinching
+    // Horizontal photo swipe and swipe-down-to-close are strictly disabled while zoomed in or pinching
     if (e.touches.length === 1 && !isZoomed) {
+      swipeStartXRef.current = e.touches[0]!.clientX;
       swipeStartYRef.current = e.touches[0]!.clientY;
     } else {
+      swipeStartXRef.current = null;
       swipeStartYRef.current = null;
     }
   };
 
   const onTouchEnd = (e: ReactTouchEvent<HTMLDivElement>) => {
     if (isZoomed || swipeStartYRef.current === null || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0]!.clientX - (swipeStartXRef.current ?? e.changedTouches[0]!.clientX);
     const dy = e.changedTouches[0]!.clientY - swipeStartYRef.current;
+    swipeStartXRef.current = null;
     swipeStartYRef.current = null;
-    if (dy > 72 && (containerRef.current?.scrollTop ?? 0) <= 0) {
+    if (triggerHorizontalSwipeNav(dx, dy)) return;
+    if (dy > 72 && Math.abs(dy) > Math.abs(dx) * 1.25 && (containerRef.current?.scrollTop ?? 0) <= 0) {
       onClose();
     }
   };
@@ -884,6 +937,24 @@ export function LookCloserModal({
                 <RotateCcw size={16} strokeWidth={1.5} aria-hidden="true" />
                 <span className="om-tabular">{Math.round(zoomState.scale * 100)}%</span>
               </button>
+            )}
+            {canOfferOriginal && (
+              <button
+                type="button"
+                data-testid="look-closer-load-original"
+                onClick={() => setMasterRequested(true)}
+                className="om-closer-tool-btn om-closer-tool-btn--label"
+              >
+                <span>{t(locale, "artwork.loadOriginal")}</span>
+              </button>
+            )}
+            {!isVideo && displayedVariant === "master" && isZoomed && (
+              <span
+                data-testid="look-closer-showing-original"
+                className="om-closer-tool-btn om-closer-tool-btn--label"
+              >
+                {t(locale, "artwork.showingOriginal")}
+              </span>
             )}
           </div>
         )}
@@ -973,7 +1044,9 @@ export function LookCloserModal({
                 role="status"
                 aria-live="polite"
               >
-                {t(locale, "artwork.loadingFullDetail")}
+                {masterRequested
+                  ? t(locale, "artwork.loadingOriginal")
+                  : t(locale, "artwork.loadingFullDetail")}
               </div>
             )}
           </div>

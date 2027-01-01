@@ -232,7 +232,7 @@ export const LayoutSchema = z
 
 export const MediaVariantSchema = z
   .object({
-    key: z.enum(["thumb", "medium", "large", "master", "poster", "video480", "video720"]),
+    key: z.enum(["thumb", "wall", "medium", "large", "master", "poster", "video480", "video720"]),
     width: z.number().int().min(1),
     height: z.number().int().min(1),
     mimeType: z.string().min(3).max(64).optional(),

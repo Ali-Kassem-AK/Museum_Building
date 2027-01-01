@@ -1,6 +1,13 @@
 import { normalizeAngleDeg, type MuseumCollider } from "@our-museum/shared";
 import { clamp, lerpAngleDeg } from "../spikes/movementEngine.js";
-import { resolveCapsuleMovement, resolveSpringArmCamera, type Vec3Tuple } from "./collision.js";
+import {
+  isCapsulePenetratingColliders,
+  resolveCapsuleMovementInPlace,
+  resolveSpringArmCameraInPlace,
+  type CapsuleResolveInPlaceOut,
+  type SpringArmResolveInPlaceOut,
+  type Vec3Tuple,
+} from "./collision.js";
 
 function normalizeAngleRad(rad: number): number {
   if (!Number.isFinite(rad)) return 0;
@@ -21,16 +28,31 @@ export const THIRD_PERSON_PIVOT_Y = 1.44;
 export const THIRD_PERSON_TARGET_DIST = 3.2;
 export const CAMERA_COLLISION_RADIUS = 0.24;
 export const CAMERA_MIN_Y = 0.35;
-export const MAX_WALK_DELTA_SEC = 0.1;
+export const MAX_WALK_DELTA_SEC = 0.05; // 50 ms step cap so slow frames never throw the player
+export const JOYSTICK_ACCEL_SEC = 0.1; // Smooth acceleration over 100 ms
+export const SERVER_CORRECTION_THRESHOLD_M = 2.0; // Ignore server corrections under 2 m during normal play
+export const SERVER_CORRECTION_BLEND_SEC = 0.2; // Blend accepted corrections smoothly over 200 ms
 
 export const FIRST_PERSON_MIN_PITCH = (-65 * Math.PI) / 180;
 export const FIRST_PERSON_MAX_PITCH = (75 * Math.PI) / 180;
 export const THIRD_PERSON_MIN_PITCH = (-45 * Math.PI) / 180;
 export const THIRD_PERSON_MAX_PITCH = (55 * Math.PI) / 180;
 
-export const JOYSTICK_DEADZONE = 0.12;
+export const JOYSTICK_DEADZONE = 0.08;
 export const MOUSE_LOOK_SENSITIVITY = 0.0024;
 export const TOUCH_LOOK_SENSITIVITY = 0.0052;
+
+export interface ServerCorrectionRecord {
+  ts: number;
+  sender: string;
+  reason: string;
+  fromX: number;
+  fromZ: number;
+  toX: number;
+  toZ: number;
+  distanceM: number;
+  accepted: boolean;
+}
 
 export interface MovementIntent {
   /** -1 (left) to +1 (right) relative to camera facing */
@@ -173,6 +195,9 @@ export class WalkInputController {
     this.pendingPitchDelta -= dy * sensitivity;
   }
 
+  private readonly scratchLookDelta = { yawDelta: 0, pitchDelta: 0 };
+  private readonly scratchIntent: MovementIntent = { right: 0, forward: 0, run: false };
+
   consumeLookDelta(): { yawDelta: number; pitchDelta: number } {
     const yawDelta = this.pendingYawDelta;
     const pitchDelta = this.pendingPitchDelta;
@@ -181,7 +206,26 @@ export class WalkInputController {
     return { yawDelta, pitchDelta };
   }
 
+  /** Zero-allocation look delta consumer for per-frame useFrame loop. */
+  consumeLookDeltaInPlace(): { yawDelta: number; pitchDelta: number } {
+    this.scratchLookDelta.yawDelta = this.pendingYawDelta;
+    this.scratchLookDelta.pitchDelta = this.pendingPitchDelta;
+    this.pendingYawDelta = 0;
+    this.pendingPitchDelta = 0;
+    return this.scratchLookDelta;
+  }
+
+  isJoystickDriving(): boolean {
+    return this.joystickPointerId !== null && (this.joystickX !== 0 || this.joystickY !== 0);
+  }
+
   getMovementIntent(): MovementIntent {
+    const res = this.getMovementIntentInPlace();
+    return { right: res.right, forward: res.forward, run: res.run };
+  }
+
+  /** Zero-allocation movement intent reader for per-frame useFrame loop. */
+  getMovementIntentInPlace(): MovementIntent {
     const keyRight =
       (this.keys.has("d") || this.keys.has("arrowright") ? 1 : 0) -
       (this.keys.has("a") || this.keys.has("arrowleft") ? 1 : 0);
@@ -189,7 +233,6 @@ export class WalkInputController {
       (this.keys.has("w") || this.keys.has("arrowup") ? 1 : 0) -
       (this.keys.has("s") || this.keys.has("arrowdown") ? 1 : 0);
 
-    // Combine keyboard + joystick, preserving normalized length <= 1
     let right = keyRight + this.joystickX;
     let forward = keyForward + this.joystickY;
     const mag = Math.hypot(right, forward);
@@ -198,9 +241,10 @@ export class WalkInputController {
       forward /= mag;
     }
 
-    const run = this.keys.has("shift");
-
-    return { right, forward, run };
+    this.scratchIntent.right = right;
+    this.scratchIntent.forward = forward;
+    this.scratchIntent.run = this.keys.has("shift");
+    return this.scratchIntent;
   }
 
   clearAll(): void {
@@ -253,6 +297,28 @@ export class WalkController {
   private thirdPersonPivotY = THIRD_PERSON_PIVOT_Y;
   private thirdPersonLookOffsetY = 0.1;
   private smoothedSpringDist = THIRD_PERSON_TARGET_DIST;
+  private joystickAccelFactor = 0;
+  private correctionActive = false;
+  private correctionElapsedSec = 0;
+  private correctionStartX = 0;
+  private correctionStartZ = 0;
+  private correctionTargetX = 0;
+  private correctionTargetZ = 0;
+  private readonly correctionLog: ServerCorrectionRecord[] = [];
+  private readonly scratchCapsuleOut: CapsuleResolveInPlaceOut = {
+    x: 0,
+    z: 0,
+    collided: false,
+    hitIds: [],
+  };
+  private readonly scratchSpringOut: SpringArmResolveInPlaceOut = {
+    x: 0,
+    y: 0,
+    z: 0,
+    distance: 0,
+    obstructed: false,
+    hitId: null,
+  };
   private lastSnapshot: WalkStepSnapshot;
 
   constructor(initial: { x: number; z: number; yawRad?: number; mode?: CameraMode }) {
@@ -263,12 +329,80 @@ export class WalkController {
     this.characterRotYDeg = normalizeAngleDeg(((this.cameraYawRad + Math.PI) * 180) / Math.PI);
     this.cameraMode = initial.mode ?? "first";
     this.cameraBlend = this.cameraMode === "third" ? 1 : 0;
-    this.lastSnapshot = this.buildSnapshot(0, false, false, [], [], 0, 0, 0);
+    this.lastSnapshot = {
+      playerPos: { x: this.x, y: 0, z: this.z },
+      playerVel: { x: 0, z: 0 },
+      characterRotYRad: (this.characterRotYDeg * Math.PI) / 180,
+      cameraPos: { x: this.x, y: FIRST_PERSON_EYE_Y, z: this.z },
+      cameraLookAt: { x: this.x, y: FIRST_PERSON_EYE_Y, z: this.z - 4 },
+      cameraMode: this.cameraMode,
+      cameraBlend: this.cameraBlend,
+      showCharacter: this.cameraBlend >= 0.25,
+      cameraYawRad: this.cameraYawRad,
+      cameraPitchRad: this.cameraPitchRad,
+      springDistance: this.thirdPersonDist,
+      cameraObstructed: false,
+      actualSpeed: 0,
+      isRunning: false,
+      collided: false,
+      hitIds: [],
+    };
+    this.updateSnapshotInPlace(0, false, false, [], 0, 0, 0);
   }
 
   /**
-   * Cleanly resets player position, facing, pitch, and camera blend when switching
-   * between the Phase 1 test room and a generated museum layout.
+   * Evaluates a server-sent correction against Section 3 rules:
+   * - Never moves the local player during normal play.
+   * - Applies ONLY if distance exceeds 2.0 m OR current local position violates a wall rule,
+   *   blending smoothly over 200 ms instead of snapping backwards.
+   */
+  applyServerCorrection(
+    targetX: number,
+    targetZ: number,
+    sender: string,
+    reason: string,
+    colliders: readonly MuseumCollider[],
+  ): boolean {
+    const distanceM = Math.hypot(targetX - this.x, targetZ - this.z);
+    const wallBroken = isCapsulePenetratingColliders(
+      this.x,
+      this.z,
+      PLAYER_CAPSULE_RADIUS,
+      PLAYER_CAPSULE_HEIGHT,
+      colliders,
+      0,
+    );
+    const accepted = distanceM > SERVER_CORRECTION_THRESHOLD_M || wallBroken;
+    this.correctionLog.push({
+      ts: Date.now(),
+      sender,
+      reason,
+      fromX: Number(this.x.toFixed(3)),
+      fromZ: Number(this.z.toFixed(3)),
+      toX: Number(targetX.toFixed(3)),
+      toZ: Number(targetZ.toFixed(3)),
+      distanceM: Number(distanceM.toFixed(3)),
+      accepted,
+    });
+    if (this.correctionLog.length > 50) {
+      this.correctionLog.shift();
+    }
+    if (!accepted) return false;
+    this.correctionActive = true;
+    this.correctionElapsedSec = 0;
+    this.correctionStartX = this.x;
+    this.correctionStartZ = this.z;
+    this.correctionTargetX = targetX;
+    this.correctionTargetZ = targetZ;
+    return true;
+  }
+
+  getCorrectionLog(): readonly ServerCorrectionRecord[] {
+    return this.correctionLog;
+  }
+
+  /**
+   * Cleanly resets player position, facing, pitch, and camera blend when entering a new museum.
    */
   resetPose(pose: {
     x: number;
@@ -279,6 +413,8 @@ export class WalkController {
   }): WalkStepSnapshot {
     this.x = pose.x;
     this.z = pose.z;
+    this.joystickAccelFactor = 0;
+    this.correctionActive = false;
     this.cameraYawRad = normalizeAngleRad(pose.yawRad);
     if (pose.mode) {
       this.cameraMode = pose.mode;
@@ -287,8 +423,9 @@ export class WalkController {
     this.characterRotYDeg = normalizeAngleDeg(((this.cameraYawRad + Math.PI) * 180) / Math.PI);
     this.cameraBlend = this.cameraMode === "third" ? 1 : 0;
     this.smoothedSpringDist = this.thirdPersonDist;
-    this.lastSnapshot = this.buildSnapshot(0, false, false, [], [], 0, 0, 0);
-    return this.lastSnapshot;
+    this.scratchCapsuleOut.hitIds.length = 0;
+    this.updateSnapshotInPlace(0, false, false, [], 0, 0, 0);
+    return this.cloneSnapshot();
   }
 
   getCameraMode(): CameraMode {
@@ -329,7 +466,11 @@ export class WalkController {
     return clamp(pitch, THIRD_PERSON_MIN_PITCH, THIRD_PERSON_MAX_PITCH);
   }
 
-  step(
+  /**
+   * Zero-allocation per-frame step for R3F `useFrame`: updates internal snapshot in place
+   * with 50 ms delta cap, smooth 100 ms joystick acceleration, and 200 ms server correction blend.
+   */
+  stepInPlace(
     deltaSec: number,
     input: WalkInputController,
     colliders: readonly MuseumCollider[],
@@ -337,35 +478,69 @@ export class WalkController {
     const dt = clamp(Number.isFinite(deltaSec) ? deltaSec : 0, 0, MAX_WALK_DELTA_SEC);
 
     // 1. Apply camera look deltas & clamp vertical pitch (always wrap yaw to [-PI, PI))
-    const { yawDelta, pitchDelta } = input.consumeLookDelta();
-    this.cameraYawRad = normalizeAngleRad(this.cameraYawRad + yawDelta);
+    const lookDelta =
+      typeof input.consumeLookDeltaInPlace === "function"
+        ? input.consumeLookDeltaInPlace()
+        : input.consumeLookDelta();
+    this.cameraYawRad = normalizeAngleRad(this.cameraYawRad + lookDelta.yawDelta);
     this.cameraPitchRad = this.clampPitchForMode(
-      this.cameraPitchRad + pitchDelta,
+      this.cameraPitchRad + lookDelta.pitchDelta,
       this.cameraMode,
     );
 
-    // 2. Compute camera-relative horizontal movement
-    const intent = input.getMovementIntent();
+    // 2. Compute camera-relative horizontal movement with smooth 100ms joystick acceleration
+    const intent =
+      typeof input.getMovementIntentInPlace === "function"
+        ? input.getMovementIntentInPlace()
+        : input.getMovementIntent();
     const sinY = Math.sin(this.cameraYawRad);
     const cosY = Math.cos(this.cameraYawRad);
 
-    // yaw=0 => forward=(0, -1), right=(1, 0)
-    const moveWorldX = -sinY * intent.forward + cosY * intent.right;
-    const moveWorldZ = -cosY * intent.forward - sinY * intent.right;
+    let moveWorldX = -sinY * intent.forward + cosY * intent.right;
+    let moveWorldZ = -cosY * intent.forward - sinY * intent.right;
     const moveMag = Math.hypot(moveWorldX, moveWorldZ);
 
-    const maxSpeed = intent.run ? RUN_SPEED_MPS : WALK_SPEED_MPS;
-    const desiredDx = moveWorldX * maxSpeed * dt;
-    const desiredDz = moveWorldZ * maxSpeed * dt;
+    const joystickActive =
+      typeof input.isJoystickDriving === "function" ? input.isJoystickDriving() : false;
+    if (joystickActive && moveMag > 0) {
+      // Moves immediately on the very next frame and ramps smoothly to full speed over 100 ms
+      this.joystickAccelFactor = Math.min(1, this.joystickAccelFactor + dt / JOYSTICK_ACCEL_SEC);
+      moveWorldX *= this.joystickAccelFactor;
+      moveWorldZ *= this.joystickAccelFactor;
+    } else if (!joystickActive) {
+      this.joystickAccelFactor = 0;
+    }
 
-    // 3. Capsule-vs-OBB wall collision & sliding
+    const maxSpeed = intent.run ? RUN_SPEED_MPS : WALK_SPEED_MPS;
+    let desiredX = this.x + moveWorldX * maxSpeed * dt;
+    let desiredZ = this.z + moveWorldZ * maxSpeed * dt;
+
+    // Optional 200ms smooth blend ONLY when an accepted server correction (> 2 m or wall rule broken) is active
+    if (this.correctionActive) {
+      this.correctionElapsedSec += dt;
+      const t = Math.min(1, this.correctionElapsedSec / SERVER_CORRECTION_BLEND_SEC);
+      const blendedX = this.correctionStartX + (this.correctionTargetX - this.correctionStartX) * t;
+      const blendedZ = this.correctionStartZ + (this.correctionTargetZ - this.correctionStartZ) * t;
+      desiredX = blendedX + moveWorldX * maxSpeed * dt;
+      desiredZ = blendedZ + moveWorldZ * maxSpeed * dt;
+      this.correctionStartX += moveWorldX * maxSpeed * dt;
+      this.correctionStartZ += moveWorldZ * maxSpeed * dt;
+      this.correctionTargetX += moveWorldX * maxSpeed * dt;
+      this.correctionTargetZ += moveWorldZ * maxSpeed * dt;
+      if (t >= 1) {
+        this.correctionActive = false;
+      }
+    }
+
+    // 3. Zero-allocation capsule-vs-OBB wall collision & sliding
     const prevX = this.x;
     const prevZ = this.z;
-    const resolved = resolveCapsuleMovement(
+    const resolved = resolveCapsuleMovementInPlace(
+      this.scratchCapsuleOut,
       this.x,
       this.z,
-      this.x + desiredDx,
-      this.z + desiredDz,
+      desiredX,
+      desiredZ,
       PLAYER_CAPSULE_RADIUS,
       PLAYER_CAPSULE_HEIGHT,
       colliders,
@@ -382,9 +557,8 @@ export class WalkController {
     const velZ = dt > 1e-5 ? actualDz / dt : 0;
     const isRunning = intent.run && actualSpeed > WALK_SPEED_MPS * 1.1;
 
-    // 4. Update character facing orientation (always normalized to [-180, 180) so turns never overflow)
+    // 4. Update character facing orientation (normalized to [-180, 180))
     if (this.cameraMode === "first") {
-      // In first-person, keep character aligned with camera yaw so switching to 3P preserves orientation
       this.characterRotYDeg = normalizeAngleDeg(((this.cameraYawRad + Math.PI) * 180) / Math.PI);
     } else if (moveMag > 0.05) {
       const targetFacingDeg = (Math.atan2(moveWorldX, moveWorldZ) * 180) / Math.PI;
@@ -402,12 +576,11 @@ export class WalkController {
       this.cameraBlend = targetBlend;
     }
 
-    // 6. Compute camera pose with volume-aware third-person spring-arm collision
-    this.lastSnapshot = this.buildSnapshot(
+    // 6. Update snapshot in place with volume-aware third-person spring-arm collision
+    this.updateSnapshotInPlace(
       dt,
       isRunning,
       resolved.collided,
-      resolved.hitIds,
       colliders,
       actualSpeed,
       velX,
@@ -416,111 +589,140 @@ export class WalkController {
     return this.lastSnapshot;
   }
 
-  private buildSnapshot(
+  /**
+   * Snapshot-safe step returning an immutable copy (used by unit tests comparing consecutive frames).
+   */
+  step(
+    deltaSec: number,
+    input: WalkInputController,
+    colliders: readonly MuseumCollider[],
+  ): WalkStepSnapshot {
+    this.stepInPlace(deltaSec, input, colliders);
+    return this.cloneSnapshot();
+  }
+
+  private cloneSnapshot(): WalkStepSnapshot {
+    const s = this.lastSnapshot;
+    return {
+      playerPos: { x: s.playerPos.x, y: s.playerPos.y, z: s.playerPos.z },
+      playerVel: { x: s.playerVel.x, z: s.playerVel.z },
+      characterRotYRad: s.characterRotYRad,
+      cameraPos: { x: s.cameraPos.x, y: s.cameraPos.y, z: s.cameraPos.z },
+      cameraLookAt: { x: s.cameraLookAt.x, y: s.cameraLookAt.y, z: s.cameraLookAt.z },
+      cameraMode: s.cameraMode,
+      cameraBlend: s.cameraBlend,
+      showCharacter: s.showCharacter,
+      cameraYawRad: s.cameraYawRad,
+      cameraPitchRad: s.cameraPitchRad,
+      springDistance: s.springDistance,
+      cameraObstructed: s.cameraObstructed,
+      actualSpeed: s.actualSpeed,
+      isRunning: s.isRunning,
+      collided: s.collided,
+      hitIds: [...s.hitIds],
+    };
+  }
+
+  private updateSnapshotInPlace(
     dt: number,
     isRunning: boolean,
     collided: boolean,
-    hitIds: string[],
     colliders: readonly MuseumCollider[],
     actualSpeed = 0,
     velX = 0,
     velZ = 0,
-  ): WalkStepSnapshot {
+  ): void {
     const sinY = Math.sin(this.cameraYawRad);
     const cosY = Math.cos(this.cameraYawRad);
     const sinP = Math.sin(this.cameraPitchRad);
     const cosP = Math.cos(this.cameraPitchRad);
 
-    // Forward look vector from yaw & pitch (yaw=0, pitch=0 => (0, 0, -1))
     const lookDirX = -sinY * cosP;
     const lookDirY = sinP;
     const lookDirZ = -cosY * cosP;
 
-    // First-person eye pose
-    const fpPos: Vec3Tuple = { x: this.x, y: FIRST_PERSON_EYE_Y, z: this.z };
-    const fpLookAt: Vec3Tuple = {
-      x: fpPos.x + lookDirX * 4,
-      y: fpPos.y + lookDirY * 4,
-      z: fpPos.z + lookDirZ * 4,
-    };
+    const fpPosX = this.x;
+    const fpPosY = FIRST_PERSON_EYE_Y;
+    const fpPosZ = this.z;
+    const fpLookX = fpPosX + lookDirX * 4;
+    const fpLookY = fpPosY + lookDirY * 4;
+    const fpLookZ = fpPosZ + lookDirZ * 4;
 
-    // Third-person spring-arm pose (volume-aware collision against all walls, corners & ceiling)
-    const tpPivot: Vec3Tuple = { x: this.x, y: this.thirdPersonPivotY, z: this.z };
-    const tpDesired: Vec3Tuple = {
-      x: tpPivot.x - lookDirX * this.thirdPersonDist,
-      y: tpPivot.y - lookDirY * this.thirdPersonDist,
-      z: tpPivot.z - lookDirZ * this.thirdPersonDist,
-    };
+    const tpPivotX = this.x;
+    const tpPivotY = this.thirdPersonPivotY;
+    const tpPivotZ = this.z;
 
-    const tpResolved = resolveSpringArmCamera(
-      tpPivot,
-      tpDesired,
-      CAMERA_COLLISION_RADIUS,
-      colliders,
-      CAMERA_MIN_Y,
-    );
+    let tpPosX = tpPivotX;
+    let tpPosY = tpPivotY;
+    let tpPosZ = tpPivotZ;
+    let clampedDist = this.thirdPersonDist;
+    let obstructed = false;
 
-    // Snap IN immediately on obstruction (zero wall clipping frames); ease OUT smoothly when clear
-    if (tpResolved.distance < this.smoothedSpringDist || dt <= 0) {
-      this.smoothedSpringDist = tpResolved.distance;
-    } else {
-      const recoverAlpha = 1 - Math.exp(-8 * dt);
-      this.smoothedSpringDist += (tpResolved.distance - this.smoothedSpringDist) * recoverAlpha;
+    // Skip 3P spring-arm raycasts completely when pure first-person (saves CPU every frame!)
+    if (this.cameraBlend > 0.001 || this.cameraMode === "third") {
+      const tpResolved = resolveSpringArmCameraInPlace(
+        this.scratchSpringOut,
+        tpPivotX,
+        tpPivotY,
+        tpPivotZ,
+        tpPivotX - lookDirX * this.thirdPersonDist,
+        tpPivotY - lookDirY * this.thirdPersonDist,
+        tpPivotZ - lookDirZ * this.thirdPersonDist,
+        CAMERA_COLLISION_RADIUS,
+        colliders,
+        CAMERA_MIN_Y,
+      );
+
+      if (tpResolved.distance < this.smoothedSpringDist || dt <= 0) {
+        this.smoothedSpringDist = tpResolved.distance;
+      } else {
+        const recoverAlpha = 1 - Math.exp(-8 * dt);
+        this.smoothedSpringDist += (tpResolved.distance - this.smoothedSpringDist) * recoverAlpha;
+      }
+
+      const resolvedDx = tpResolved.x - tpPivotX;
+      const resolvedDy = tpResolved.y - tpPivotY;
+      const resolvedDz = tpResolved.z - tpPivotZ;
+      const resolvedLen = Math.hypot(resolvedDx, resolvedDy, resolvedDz);
+      clampedDist = Math.min(this.smoothedSpringDist, resolvedLen);
+      obstructed = tpResolved.obstructed;
+
+      if (resolvedLen > 1e-5) {
+        tpPosX = tpPivotX + (resolvedDx / resolvedLen) * clampedDist;
+        tpPosY = Math.max(CAMERA_MIN_Y, tpPivotY + (resolvedDy / resolvedLen) * clampedDist);
+        tpPosZ = tpPivotZ + (resolvedDz / resolvedLen) * clampedDist;
+      }
     }
 
-    // Recompute smoothed 3P camera position along resolved direction, clamped safely inside hit point
-    const resolvedDx = tpResolved.x - tpPivot.x;
-    const resolvedDy = tpResolved.y - tpPivot.y;
-    const resolvedDz = tpResolved.z - tpPivot.z;
-    const resolvedLen = Math.hypot(resolvedDx, resolvedDy, resolvedDz);
-    const clampedDist = Math.min(this.smoothedSpringDist, resolvedLen);
-
-    const tpPos: Vec3Tuple =
-      resolvedLen > 1e-5
-        ? {
-            x: tpPivot.x + (resolvedDx / resolvedLen) * clampedDist,
-            y: Math.max(CAMERA_MIN_Y, tpPivot.y + (resolvedDy / resolvedLen) * clampedDist),
-            z: tpPivot.z + (resolvedDz / resolvedLen) * clampedDist,
-          }
-        : tpPivot;
-
-    // Look slightly ahead of the character with responsive vertical offset for clean full-body framing
-    const tpLookAt: Vec3Tuple = {
-      x: tpPivot.x + lookDirX * 2.5,
-      y: tpPivot.y + this.thirdPersonLookOffsetY + lookDirY * 2.0,
-      z: tpPivot.z + lookDirZ * 2.5,
-    };
+    const tpLookX = tpPivotX + lookDirX * 2.5;
+    const tpLookY = tpPivotY + this.thirdPersonLookOffsetY + lookDirY * 2.0;
+    const tpLookZ = tpPivotZ + lookDirZ * 2.5;
 
     const b = this.cameraBlend;
-    const cameraPos: Vec3Tuple = {
-      x: fpPos.x + (tpPos.x - fpPos.x) * b,
-      y: fpPos.y + (tpPos.y - fpPos.y) * b,
-      z: fpPos.z + (tpPos.z - fpPos.z) * b,
-    };
-    const cameraLookAt: Vec3Tuple = {
-      x: fpLookAt.x + (tpLookAt.x - fpLookAt.x) * b,
-      y: fpLookAt.y + (tpLookAt.y - fpLookAt.y) * b,
-      z: fpLookAt.z + (tpLookAt.z - fpLookAt.z) * b,
-    };
-
-    return {
-      playerPos: { x: this.x, y: 0, z: this.z },
-      playerVel: { x: velX, z: velZ },
-      characterRotYRad: (this.characterRotYDeg * Math.PI) / 180,
-      cameraPos,
-      cameraLookAt,
-      cameraMode: this.cameraMode,
-      cameraBlend: b,
-      showCharacter: b >= 0.25,
-      cameraYawRad: this.cameraYawRad,
-      cameraPitchRad: this.cameraPitchRad,
-      springDistance: clampedDist,
-      cameraObstructed: tpResolved.obstructed,
-      actualSpeed,
-      isRunning,
-      collided,
-      hitIds,
-    };
+    const snap = this.lastSnapshot;
+    snap.playerPos.x = this.x;
+    snap.playerPos.y = 0;
+    snap.playerPos.z = this.z;
+    snap.playerVel.x = velX;
+    snap.playerVel.z = velZ;
+    snap.characterRotYRad = (this.characterRotYDeg * Math.PI) / 180;
+    snap.cameraPos.x = fpPosX + (tpPosX - fpPosX) * b;
+    snap.cameraPos.y = fpPosY + (tpPosY - fpPosY) * b;
+    snap.cameraPos.z = fpPosZ + (tpPosZ - fpPosZ) * b;
+    snap.cameraLookAt.x = fpLookX + (tpLookX - fpLookX) * b;
+    snap.cameraLookAt.y = fpLookY + (tpLookY - fpLookY) * b;
+    snap.cameraLookAt.z = fpLookZ + (tpLookZ - fpLookZ) * b;
+    snap.cameraMode = this.cameraMode;
+    snap.cameraBlend = b;
+    snap.showCharacter = b >= 0.25;
+    snap.cameraYawRad = this.cameraYawRad;
+    snap.cameraPitchRad = this.cameraPitchRad;
+    snap.springDistance = clampedDist;
+    snap.cameraObstructed = obstructed;
+    snap.actualSpeed = actualSpeed;
+    snap.isRunning = isRunning;
+    snap.collided = collided;
+    snap.hitIds = this.scratchCapsuleOut.hitIds;
   }
 
   getSnapshot(): WalkStepSnapshot {

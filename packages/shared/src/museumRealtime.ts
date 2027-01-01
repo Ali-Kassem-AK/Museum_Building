@@ -30,7 +30,7 @@ export const MUSEUM_RT_MOVE_HZ_LIMIT = 26;
 export const MUSEUM_RT_MOVE_BURST = 8;
 export const MUSEUM_RT_MIN_MOVE_INTERVAL_MS = 20;
 export const MUSEUM_RT_TRANSITION_MIN_INTERVAL_MS = 20; // Immediate flush on stop/start/cameraMode/sharp turn
-export const MUSEUM_RT_SEND_INTERVAL_MS = 50; // ~20 Hz steady-state while actively moving (0 Hz when stationary)
+export const MUSEUM_RT_SEND_INTERVAL_MS = 83; // ~12 Hz steady-state while actively moving (0 Hz when stationary)
 export const MUSEUM_RT_MAX_SPEED_MPS = 9.5; // Generous margin above 5.0 m/s sprint to allow jitter without enabling teleports
 export const MUSEUM_RT_RECONNECT_GRACE_MS = 60_000;
 export const MUSEUM_RT_STALE_SOCKET_TIMEOUT_MS = 25_000;
@@ -399,6 +399,8 @@ export interface MuseumRtPlayerSnapshot {
   vx?: number;
   vz?: number;
   lastAckSeq: number;
+  /** Optional sender/server sample timestamp (ms) for jitter-adaptive interpolation. */
+  ts?: number;
   emoteId: MuseumEmoteId | null;
   emoteStartedAtMs?: number;
   emoteUntilMs: number;
@@ -423,6 +425,8 @@ export interface MuseumRtPoseDelta {
   animState: MuseumAnimState;
   cameraMode: MuseumCameraMode;
   seq: number;
+  /** Sender client timestamp (ms) when available, else server timestamp. */
+  ts?: number;
 }
 
 export interface MuseumRtFollowState {

@@ -432,6 +432,7 @@ export function isVariantCompatibleWithMime(
 ): boolean {
   if (
     variant === "thumb" ||
+    variant === "wall" ||
     variant === "large" ||
     variant === "master" ||
     variant === "poster" ||
@@ -606,7 +607,7 @@ export async function validateAndSanitizeMediaBytes(
     const maxVariantDim =
       variant === "audio_cover"
         ? 512
-        : variant === "thumb"
+        : variant === "thumb" || variant === "wall"
           ? MAX_THUMB_DIMENSION
           : variant === "poster"
             ? MAX_POSTER_DIMENSION

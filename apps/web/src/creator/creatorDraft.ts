@@ -85,15 +85,19 @@ export interface CreatorArtworkRecord {
   height: number;
   thumbWidth: number;
   thumbHeight: number;
+  wallWidth?: number;
+  wallHeight?: number;
   largeWidth: number;
   largeHeight: number;
   /** Optional sanitized high-resolution master dimensions (present when source > 2048px). */
   masterWidth?: number;
   masterHeight?: number;
   thumbMimeType?: string;
+  wallMimeType?: string;
   largeMimeType?: string;
   masterMimeType?: string;
   thumbBytes?: number;
+  wallBytes?: number;
   largeBytes?: number;
   masterBytes?: number;
   hasAlpha?: boolean;
@@ -472,6 +476,17 @@ export function buildMuseumArtworksFromDraft(draft: CreatorDraft): MuseumArtwork
                   ...(rec.thumbMimeType ? { mimeType: rec.thumbMimeType } : {}),
                   ...(rec.thumbBytes && rec.thumbBytes > 0 ? { sizeBytes: Math.round(rec.thumbBytes) } : {}),
                 },
+                ...(rec.wallWidth && rec.wallHeight
+                  ? [
+                      {
+                        key: "wall" as const,
+                        width: Math.max(1, rec.wallWidth),
+                        height: Math.max(1, rec.wallHeight),
+                        ...(rec.wallMimeType ? { mimeType: rec.wallMimeType } : {}),
+                        ...(rec.wallBytes && rec.wallBytes > 0 ? { sizeBytes: Math.round(rec.wallBytes) } : {}),
+                      },
+                    ]
+                  : []),
                 {
                   key: "large",
                   width: Math.max(1, rec.largeWidth),
@@ -625,6 +640,7 @@ export function museumToCreatorDraft(museum: Museum, locale: Locale): CreatorDra
 
   const artworks: CreatorArtworkRecord[] = museum.artworks.map((art, idx) => {
     const thumbVar = art.media.variants?.find((v) => v.key === "thumb" || v.key === "poster");
+    const wallVar = art.media.variants?.find((v) => v.key === "wall");
     const largeVar = art.media.variants?.find((v) => v.key === "large" || v.key === "video720");
     const masterVar = art.media.variants?.find((v) => v.key === "master");
     return {
@@ -636,8 +652,16 @@ export function museumToCreatorDraft(museum: Museum, locale: Locale): CreatorDra
       fingerprint: `remote_${art.media.mediaId}`,
       width: art.media.width,
       height: art.media.height,
-      thumbWidth: thumbVar?.width ?? Math.min(512, art.media.width),
-      thumbHeight: thumbVar?.height ?? Math.min(512, art.media.height),
+      thumbWidth: thumbVar?.width ?? Math.min(400, art.media.width),
+      thumbHeight: thumbVar?.height ?? Math.min(400, art.media.height),
+      ...(wallVar
+        ? {
+            wallWidth: wallVar.width,
+            wallHeight: wallVar.height,
+            ...(wallVar.mimeType ? { wallMimeType: wallVar.mimeType } : {}),
+            ...(wallVar.sizeBytes ? { wallBytes: wallVar.sizeBytes } : {}),
+          }
+        : {}),
       largeWidth: largeVar?.width ?? art.media.width,
       largeHeight: largeVar?.height ?? art.media.height,
       ...(art.media.masterWidth || masterVar?.width

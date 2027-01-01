@@ -9,6 +9,7 @@ import {
   RENDITION_MASTER_MAX_DIM,
   RENDITION_MASTER_MAX_PIXELS,
   RENDITION_THUMB_MAX_DIM,
+  RENDITION_WALL_1K_MAX_DIM,
   RENDITION_WALL_MAX_DIM,
   SUPPORTED_IMAGE_INPUT_MIMES,
   SUPPORTED_VIDEO_MIMES,
@@ -37,11 +38,12 @@ export const MAX_IMAGE_FILE_BYTES = MAX_ORIGINAL_IMAGE_BYTES;
 export const MAX_VIDEO_FILE_BYTES = MAX_VIDEO_TOTAL_BYTES;
 export { MAX_VIDEO_DURATION_SEC, MIN_IMAGE_DIM_PX };
 export const MAX_IMAGE_DIM_PX = MAX_ORIGINAL_IMAGE_DIM_PX;
-export const TARGET_THUMB_MAX_DIM = RENDITION_THUMB_MAX_DIM; // 512
+export const TARGET_THUMB_MAX_DIM = RENDITION_THUMB_MAX_DIM; // 400
+export const TARGET_WALL_MAX_DIM = RENDITION_WALL_1K_MAX_DIM; // 1024
 export const TARGET_LARGE_MAX_DIM = RENDITION_WALL_MAX_DIM; // 2048
 export const TARGET_MASTER_MAX_DIM = RENDITION_MASTER_MAX_DIM; // 4096
 export const TARGET_POSTER_MAX_DIM = 768;
-export const IMAGE_PIPELINE_VERSION = 2;
+export const IMAGE_PIPELINE_VERSION = 3;
 
 export const ALLOWED_IMAGE_MIMES = new Set<string>(SUPPORTED_IMAGE_INPUT_MIMES);
 export const OPTIONAL_IMAGE_MIMES = new Set<string>(OPTIONAL_DECODE_IMAGE_MIMES);
@@ -76,15 +78,19 @@ export interface ProcessedMediaResult {
   height: number;
   thumbWidth: number;
   thumbHeight: number;
+  wallWidth?: number;
+  wallHeight?: number;
   largeWidth: number;
   largeHeight: number;
   /** Stored high-res master dimensions (present ONLY when source > 2048px and master generated). */
   masterWidth?: number;
   masterHeight?: number;
   thumbMimeType?: string;
+  wallMimeType?: string;
   largeMimeType?: string;
   masterMimeType?: string;
   thumbBytes?: number;
+  wallBytes?: number;
   largeBytes?: number;
   masterBytes?: number;
   hasAlpha?: boolean;
@@ -95,9 +101,11 @@ export interface ProcessedMediaResult {
   dominantLightness: number;
   takenAt?: string;
   durationSec?: number;
-  /** Stripped & high-quality wall display Blob (<= 2048px WebP/JPEG/PNG for images, or original video Blob). */
+  /** Stripped & high-quality sharp display Blob (<= 2048px WebP/JPEG/PNG for images, or original video Blob). */
   primaryBlob: Blob;
-  /** Crisp thumbnail/poster Blob (<= 512px for images, <= 768px for videos). */
+  /** Far/mid-wall display Blob (<= 1024px WebP/JPEG/PNG at quality 88, images only). */
+  wallBlob?: Blob;
+  /** Placeholder thumbnail/poster Blob (<= 400px for images, <= 768px for videos). */
   thumbBlob: Blob;
   /** Optional sanitized private master Blob (<= 4096px) for close-up inspection when source > 2048px. */
   masterBlob?: Blob;
@@ -400,6 +408,7 @@ export interface ImageRenditionPlan {
   sourceWidth: number;
   sourceHeight: number;
   thumb: { width: number; height: number };
+  wall: { width: number; height: number };
   large: { width: number; height: number };
   /** Present ONLY when source exceeds `TARGET_LARGE_MAX_DIM` (2048 px) so <= 2K photos never duplicate storage. */
   master: { width: number; height: number } | null;
@@ -412,6 +421,7 @@ export function planImageRenditions(
   const sw = Math.max(1, Math.round(sourceWidth));
   const sh = Math.max(1, Math.round(sourceHeight));
   const thumb = computeFittedDimensions(sw, sh, TARGET_THUMB_MAX_DIM);
+  const wall = computeFittedDimensions(sw, sh, TARGET_WALL_MAX_DIM);
   const large = computeFittedDimensions(sw, sh, TARGET_LARGE_MAX_DIM);
   const needsSeparateMaster = Math.max(sw, sh) > TARGET_LARGE_MAX_DIM;
   const master = needsSeparateMaster
@@ -421,6 +431,7 @@ export function planImageRenditions(
     sourceWidth: sw,
     sourceHeight: sh,
     thumb,
+    wall,
     large,
     master,
   };
@@ -874,11 +885,21 @@ export async function processImageFile(
     );
     canvasesToRelease.push(largeCanvas);
 
-    // 3. Render crisp 512px thumbnail canvas from `largeCanvas` using stepped high-quality filter
-    const thumbCanvas = renderSteppedDownscale(
+    // 3. Render 1024px wall canvas from `largeCanvas` using stepped high-quality filter
+    const wallCanvas = renderSteppedDownscale(
       largeCanvas,
       largeCanvas.width,
       largeCanvas.height,
+      plan.wall.width,
+      plan.wall.height,
+    );
+    canvasesToRelease.push(wallCanvas);
+
+    // 4. Render 400px placeholder thumbnail canvas from `wallCanvas` using stepped high-quality filter
+    const thumbCanvas = renderSteppedDownscale(
+      wallCanvas,
+      wallCanvas.width,
+      wallCanvas.height,
       plan.thumb.width,
       plan.thumb.height,
     );
@@ -898,15 +919,22 @@ export async function processImageFile(
         ? "image/png"
         : "image/jpeg";
 
-    const thumbQ = targetFormat === "image/webp" ? 0.84 : 0.85;
-    const largeQ = targetFormat === "image/webp" ? 0.89 : 0.91;
-    const masterQ = targetFormat === "image/webp" ? 0.93 : 0.93;
+    const thumbQ = 0.82;
+    const wallQ = 0.88;
+    const largeQ = 0.88;
+    const masterQ = 0.93;
 
     const primaryBlob = await encodeSanitizedCanvasBlob(
       largeCanvas,
       targetFormat,
       largeQ,
       MAX_SINGLE_KV_OBJECT_BYTES,
+    );
+    const wallBlob = await encodeSanitizedCanvasBlob(
+      wallCanvas,
+      targetFormat,
+      wallQ,
+      10 * 1024 * 1024,
     );
     const thumbBlob = await encodeSanitizedCanvasBlob(
       thumbCanvas,
@@ -929,7 +957,8 @@ export async function processImageFile(
       throw new MediaProcessingError("CANCELLED", "Processing cancelled.");
     }
 
-    const totalProcessedBytes = primaryBlob.size + thumbBlob.size + (masterBlob?.size ?? 0);
+    const totalProcessedBytes =
+      primaryBlob.size + wallBlob.size + thumbBlob.size + (masterBlob?.size ?? 0);
 
     return {
       kind: "image",
@@ -939,6 +968,8 @@ export async function processImageFile(
       height: natH,
       thumbWidth: plan.thumb.width,
       thumbHeight: plan.thumb.height,
+      wallWidth: plan.wall.width,
+      wallHeight: plan.wall.height,
       largeWidth: plan.large.width,
       largeHeight: plan.large.height,
       ...(plan.master && masterBlob
@@ -951,8 +982,10 @@ export async function processImageFile(
           }
         : {}),
       thumbMimeType: thumbBlob.type,
+      wallMimeType: wallBlob.type,
       largeMimeType: primaryBlob.type,
       thumbBytes: thumbBlob.size,
+      wallBytes: wallBlob.size,
       largeBytes: primaryBlob.size,
       hasAlpha,
       pipelineVersion: IMAGE_PIPELINE_VERSION,
@@ -962,6 +995,7 @@ export async function processImageFile(
       dominantLightness: colorInfo.dominantLightness,
       takenAt: formatDateFromEpochMs(file.lastModified),
       primaryBlob,
+      wallBlob,
       thumbBlob,
       exifStripped: true,
       originalBytes: file.size,

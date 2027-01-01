@@ -104,7 +104,7 @@ export const ACCOUNT_DELETE_FRESH_MS = 10 * 60 * 1000; // 10 minutes
 const UploadUrlRequestSchema = z
   .object({
     mediaId: IdSchema,
-    variant: z.enum(["thumb", "large", "master", "poster", "video", "voice", "audio", "audio_cover"]),
+    variant: z.enum(["thumb", "wall", "large", "master", "poster", "video", "voice", "audio", "audio_cover"]),
     mimeType: z.string().min(3).max(100),
     sizeBytes: z.number().int().min(1).max(MAX_SINGLE_KV_OBJECT_BYTES),
     chunkIndex: z.number().int().min(0).max(MAX_VIDEO_CHUNKS - 1).optional(),
@@ -457,6 +457,9 @@ function requiredVariantsForMuseum(museum: Museum): Map<string, Set<MediaVariant
   for (const art of museum.artworks) {
     if (art.media.kind === "image") {
       add(art.media.mediaId, "thumb");
+      if (art.media.variants?.some((v) => v.key === "wall")) {
+        add(art.media.mediaId, "wall");
+      }
       add(art.media.mediaId, "large");
       if (art.media.variants?.some((v) => v.key === "master")) {
         add(art.media.mediaId, "master");
@@ -1314,6 +1317,17 @@ export class MuseumApiService {
     committedDoc: Museum,
   ): Promise<{ deletedCount: number; pendingCount: number }> {
     const required = requiredVariantsForMuseum(committedDoc);
+    // Preserve optional ready `wall` (1024px) and `master` (original) variants for all referenced
+    // image artworks so backfilled or original renditions are never pruned on re-save.
+    for (const art of committedDoc.artworks) {
+      if (art.media.kind === "image") {
+        const set = required.get(art.media.mediaId);
+        if (set) {
+          set.add("wall");
+          set.add("master");
+        }
+      }
+    }
     // Preserve all active AND soft-deleted museum songs (waiting for undo/purge) so museum saves never prune music!
     const museumSongs = await this.repo.listMuseumSongs(museumId, { includeDeleted: true });
     for (const song of museumSongs) {

@@ -1,22 +1,14 @@
 /**
- * Phase 9 + Phase 11 + Phase 12 — Unified 3D Quality Tiers, Renderer Capability Probing,
+ * Unified 3D Quality Tiers, Renderer Capability Probing,
  * Adaptive Step-Down/Up with Hysteresis & Persisted Learned Tier.
  *
- * - Single source of truth for quality management (never add a second quality manager).
- * - Uses renderer capabilities (maxTextureSize, maxAnisotropy, compressed texture extensions,
- *   viewport, DPR) and hardware/network hints — NEVER user-agent sniffing.
- * - Phase 12 fixes:
- *   - 4 GB mid-range smartphones and 4096px WebGL2 GPUs now stay on `medium` (not demoted to `low`),
- *     restoring MSAA antialiasing, crisp DPR [1, 1.75], 8x anisotropic filtering, and selective 2K walls.
- *   - `low` (weak phones: <= 2 GB RAM, <= 2 cores, <= 3 GB & <= 4 cores, Save-Data, or < 4096px/WebGL1)
- *     keeps lightweight Lambert materials, DPR [1, 1.25], strict 24 MB artwork GPU budget, and 1 concurrent
- *     decode while upgrading focal wall artworks up to 1024px (instead of blurry 768px).
- *   - `high` (capable desktops & verified smooth devices) runs DPR [1, 2.0], 2048px walls, 16x anisotropy,
- *     and 128 MB artwork GPU budget.
- * - Adaptive step-down on sustained degradation (> 36 ms avg over 4 s) with local tier memory;
- *   cautious step-up ONLY on sustained smoothness (< 20 ms avg over 16 s, 12 s post-drop cooldown,
- *   max 1 step-up per session) so oscillation is mathematically prevented.
+ * Priority order (1 Jan 2027 spec):
+ *   1. Photos look sharp (DPR floor >= 1.5 or device DPR if lower; 2048px near / 1024px far; >= 1536px near on weakest phones; 6 weak / 12 others sharp cap; anisotropy 8).
+ *   2. Walking feels immediate.
+ *   3. Effects and decoration (sacrificed first when FPS drops — never degrades photo resolution).
  */
+
+export const MIN_RENDER_DPR_FLOOR = 1.5;
 
 export type QualityTier = "low" | "medium" | "high";
 export type GraphicsPreference = "auto" | "smooth" | "detailed";
@@ -73,19 +65,23 @@ export interface WebGlRendererCapabilities {
 
 export interface QualityTierConfig {
   tier: QualityTier;
-  /** Phase 12 DPR caps: low -> [1, 1.25], medium -> [1, 1.5], high -> [1, 1.6] */
+  /** DPR caps: floor 1.5 (or device DPR if lower), medium up to 2.0, high up to 2.5 */
   dpr: [number, number];
-  /** Phase 12 artwork wall cap: 1024 px on low tier, 2048 px on medium & high */
+  /** Sharp near-artwork cap: 1536 px minimum on weakest phones, 2048 px on medium & high */
   maxArtworkTexturePx: number;
-  /** Phase 12 thumbnail GPU decode cap (320 px low, 384 px medium, 512 px high) */
+  /** Standard mid/far wall texture cap: 1024 px on every tier */
+  maxWallTexturePx: number;
+  /** Placeholder thumbnail decode cap: 400 px */
   maxThumbTexturePx: number;
   /** Maximum estimated GPU memory (MB) dedicated to wall artwork textures */
   artworkGpuBudgetMB: number;
-  /** Maximum simultaneous high-resolution wall artwork textures retained in GPU memory */
+  /** Maximum simultaneous sharp wall artwork textures retained in GPU memory (6 weak / 12 others) */
   maxHighResArtworks: number;
-  /** Maximum simultaneous thumbnail artwork textures retained in GPU memory */
+  /** Maximum simultaneous 1024px wall textures retained in GPU memory */
+  maxWallArtworks: number;
+  /** Maximum simultaneous thumbnail placeholder textures retained in GPU memory */
   maxThumbArtworks: number;
-  /** Target anisotropic filtering level (clamped to actual device getMaxAnisotropy()) */
+  /** Target anisotropic filtering level (8 where supported, 4 minimum) */
   maxAnisotropy: number;
   /** Maximum simultaneous artwork network fetches */
   maxConcurrentArtworkDownloads: number;
@@ -93,7 +89,7 @@ export interface QualityTierConfig {
   maxConcurrentArtworkDecodes: number;
   /** Procedural canvas texture size (256 px low, 512 px medium/high) */
   proceduralTexturePx: 256 | 512;
-  /** P-03: Lambert materials on low tier, matte Standard on medium & high */
+  /** Lambert materials on low tier (architecture/decoration ONLY, never photos) */
   useLambertMaterials: boolean;
   /** No real-time dynamic shadow maps on phones */
   enableDynamicShadows: boolean;
@@ -111,58 +107,98 @@ export interface QualityTierConfig {
   maxConcurrentGlbLoads: number;
 }
 
+export interface PhotoTexturePolicy {
+  isWeakHardware: boolean;
+  maxSharpTexturePx: number;
+  maxWallTexturePx: number;
+  maxThumbTexturePx: number;
+  maxSharpArtworks: number;
+  maxWallArtworks: number;
+  artworkGpuBudgetMB: number;
+  maxAnisotropy: number;
+  maxConcurrentDownloads: number;
+  maxConcurrentDecodes: number;
+}
+
+/**
+ * Hardware-only photo sharpness policy — strictly independent of the user's Graphics setting
+ * ("Auto" / "Smooth" / "Detailed") so choosing Smooth sacrifices shadows, effects, and
+ * decoration ONLY without ever degrading photo files or texture sizes.
+ */
+export function getPhotoTexturePolicy(hardwareTier: QualityTier): PhotoTexturePolicy {
+  const isWeakHardware = hardwareTier === "low";
+  return {
+    isWeakHardware,
+    maxSharpTexturePx: isWeakHardware ? 1536 : 2048,
+    maxWallTexturePx: 1024,
+    maxThumbTexturePx: 400,
+    maxSharpArtworks: isWeakHardware ? 6 : 12,
+    maxWallArtworks: isWeakHardware ? 24 : 36,
+    artworkGpuBudgetMB: isWeakHardware ? 120 : 220,
+    maxAnisotropy: 8,
+    maxConcurrentDownloads: isWeakHardware ? 4 : 6,
+    maxConcurrentDecodes: 2,
+  };
+}
+
 const TIER_CONFIGS: Readonly<Record<QualityTier, QualityTierConfig>> = {
   low: {
     tier: "low",
-    dpr: [1, 1],
-    maxArtworkTexturePx: 1024,
-    maxThumbTexturePx: 320,
-    artworkGpuBudgetMB: 24,
-    maxHighResArtworks: 4,
-    maxThumbArtworks: 14,
-    maxAnisotropy: 4,
-    maxConcurrentArtworkDownloads: 3,
-    maxConcurrentArtworkDecodes: 1,
+    dpr: [1.5, 1.5],
+    maxArtworkTexturePx: 1536,
+    maxWallTexturePx: 1024,
+    maxThumbTexturePx: 400,
+    artworkGpuBudgetMB: 120,
+    maxHighResArtworks: 6,
+    maxWallArtworks: 24,
+    maxThumbArtworks: 24,
+    maxAnisotropy: 8,
+    maxConcurrentArtworkDownloads: 4,
+    maxConcurrentArtworkDecodes: 2,
     proceduralTexturePx: 256,
     useLambertMaterials: true,
     enableDynamicShadows: false,
     enableDynamicSpotlights: false,
-    unloadDistanceScale: 0.85,
-    particleScale: 0.35,
+    unloadDistanceScale: 0.9,
+    particleScale: 0.25,
     maxTrianglesBudget: 70_000,
-    maxTextureMemoryMB: 48,
+    maxTextureMemoryMB: 140,
     maxConcurrentGlbLoads: 3,
   },
   medium: {
     tier: "medium",
-    dpr: [1, 1.5],
+    dpr: [1.5, 2],
     maxArtworkTexturePx: 2048,
-    maxThumbTexturePx: 384,
-    artworkGpuBudgetMB: 64,
-    maxHighResArtworks: 8,
-    maxThumbArtworks: 22,
+    maxWallTexturePx: 1024,
+    maxThumbTexturePx: 400,
+    artworkGpuBudgetMB: 220,
+    maxHighResArtworks: 12,
+    maxWallArtworks: 36,
+    maxThumbArtworks: 36,
     maxAnisotropy: 8,
-    maxConcurrentArtworkDownloads: 4,
+    maxConcurrentArtworkDownloads: 5,
     maxConcurrentArtworkDecodes: 2,
     proceduralTexturePx: 512,
     useLambertMaterials: false,
     enableDynamicShadows: false,
     enableDynamicSpotlights: false,
-    unloadDistanceScale: 0.95,
+    unloadDistanceScale: 1.0,
     particleScale: 0.65,
     maxTrianglesBudget: 120_000,
-    maxTextureMemoryMB: 96,
+    maxTextureMemoryMB: 220,
     maxConcurrentGlbLoads: 4,
   },
   high: {
     tier: "high",
-    dpr: [1, 2],
+    dpr: [1.5, 2.5],
     maxArtworkTexturePx: 2048,
-    maxThumbTexturePx: 512,
-    artworkGpuBudgetMB: 128,
-    maxHighResArtworks: 16,
-    maxThumbArtworks: 32,
-    maxAnisotropy: 16,
+    maxWallTexturePx: 1024,
+    maxThumbTexturePx: 400,
+    artworkGpuBudgetMB: 256,
+    maxHighResArtworks: 12,
+    maxWallArtworks: 48,
+    maxThumbArtworks: 48,
+    maxAnisotropy: 8,
     maxConcurrentArtworkDownloads: 6,
     maxConcurrentArtworkDecodes: 2,
     proceduralTexturePx: 512,
@@ -172,7 +208,7 @@ const TIER_CONFIGS: Readonly<Record<QualityTier, QualityTierConfig>> = {
     unloadDistanceScale: 1.0,
     particleScale: 1.0,
     maxTrianglesBudget: 120_000,
-    maxTextureMemoryMB: 144,
+    maxTextureMemoryMB: 256,
     maxConcurrentGlbLoads: 6,
   },
 };
@@ -417,27 +453,52 @@ export function clearLearnedQualityTier(): void {
   }
 }
 
+/**
+ * Clamps a tier's DPR range against the screen's native devicePixelRatio so:
+ * - High-DPR phones (>= 1.5x) NEVER render below 1.5 (even under dynamic scaling).
+ * - Low-DPR screens (e.g. 1.0x desktop monitors) render at their native ratio (no wasted supersampling).
+ */
+export function resolveDprRangeForDevice(
+  tierRange: [number, number],
+  deviceDpr?: number,
+): [number, number] {
+  const nativeDpr =
+    typeof deviceDpr === "number" && Number.isFinite(deviceDpr) && deviceDpr > 0
+      ? deviceDpr
+      : typeof window !== "undefined" && typeof window.devicePixelRatio === "number" && window.devicePixelRatio > 0
+        ? window.devicePixelRatio
+        : MIN_RENDER_DPR_FLOOR;
+  const floor = Math.min(nativeDpr, MIN_RENDER_DPR_FLOOR);
+  const min = Math.max(floor, Math.min(nativeDpr, tierRange[0]));
+  const max = Math.max(min, Math.min(nativeDpr, tierRange[1]));
+  return [min, max];
+}
+
+/**
+ * Progressive adaptive budget when FPS stays under 30 for 3 seconds:
+ *   Level 1: sacrifice shadows first (keep DPR & photo sharpness intact!)
+ *   Level 2: sacrifice effects, particles, and reflective materials (Lambert for architecture only)
+ *   Level 3: step DPR down ONLY to the 1.5 floor (never below 1.5 or device DPR if lower)
+ */
 export function resolveAdaptiveRenderBudget(
   tier: QualityTier,
   degradeLevel: AdaptiveDegradeLevel,
+  deviceDpr?: number,
 ): AdaptiveRenderBudget {
   const cfg = TIER_CONFIGS[tier];
-  let dpr: [number, number] = [...cfg.dpr];
-  if (degradeLevel >= 1) {
-    if (tier === "high") dpr = [1, 1.5];
-    else if (tier === "medium") dpr = [1, 1];
-    else dpr = [0.75, 0.85];
+  let rawDpr: [number, number] = [...cfg.dpr];
+  if (degradeLevel >= 3) {
+    if (tier === "high") rawDpr = [MIN_RENDER_DPR_FLOOR, 2];
+    else rawDpr = [MIN_RENDER_DPR_FLOOR, MIN_RENDER_DPR_FLOOR];
   }
-  if (degradeLevel >= 2 && tier === "low") {
-    dpr = [0.7, 0.75];
-  }
+  const dpr = resolveDprRangeForDevice(rawDpr, deviceDpr);
   return {
     tier,
     degradeLevel,
     dpr,
-    shadowsEnabled: degradeLevel < 2,
-    effectsEnabled: degradeLevel < 3,
-    useLambertMaterials: cfg.useLambertMaterials || degradeLevel >= 3,
+    shadowsEnabled: degradeLevel < 1,
+    effectsEnabled: degradeLevel < 2,
+    useLambertMaterials: cfg.useLambertMaterials || degradeLevel >= 2,
   };
 }
 
