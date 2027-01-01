@@ -784,6 +784,28 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
 - **Broken / risky / pending:** Do not declare walking fixed until supervisor walks on his real Samsung Galaxy A05s (both with the other player and alone) and confirms the feel.
 - **Next:** Await supervisor confirmation on the A05s.
 
+### Session report — 2027-01-01 (Stay-Put Joystick, Third-Person Default & Frame-Synced 3P Smoothing on Galaxy A05s — `D50`)
+- **Done:** Implemented, hardware-tested one change at a time via real 16 Mbps `adb shell screenrecord` frame-by-frame inspection on the connected Samsung Galaxy A05s (`SM-A057F`, Adreno 610, `ottoman-turkish-palace` theme, 3rd person only, alone + simulated 2nd player), merged to `main` (`3e7b4c9`), deployed, and verified live on production without touching any user museums or photos:
+  1. **Joystick Stays Put (`apps/web/src/walk/TouchControls.tsx`):** Removed base-following so the base locks at initial left-half touch until lift, knob clamps at the exact `36 px` rim, dragging further keeps full `1.0` speed, a new touch places the base at the new spot, and right-thumb look works simultaneously.
+  2. **Third Person By Default (`apps/web/src/walk/walkController.ts`, `WalkDemo.tsx`, `museumApiClient.ts`):** Defaults to `"third"` for owners, invited viewers, and share-link visitors on phone and desktop; remembers explicit user camera choices in `om_camera_view_choice_v2` (`{ mode, userChosen: true }`) and ignores legacy/auto-saved `"first"` values.
+  3. **One-at-a-Time Real A05s Shake/Lag Experiments (Kept vs Reverted):**
+     - **Kept (`exp1_sync_order`):** Synchronized `WalkController` -> `CharacterAnimator` -> Three.js `camera` -> `CharacterRig` -> `RemotePartnerRig` in one `WalkRigLoop` `useFrame` from the exact same `stepDt`, fixing React child-before-parent 1-frame avatar lag behind the camera.
+     - **Reverted (`exp2_pacer_off`):** Turning `FramePacingStabilizer` OFF dropped `with_partner` FPS `56.93 -> 51.76`, doubled `rafP95` `16.8 -> 33.4 ms`, doubled `bgStepRatio>1.5×` `67 -> 135`, and spiked steady-walk jitter `0.9% -> 42.2%`; restored and kept ON.
+     - **Kept (`exp3a_anim_speed`):** Scaled `CharacterAnimator` walk stride frequency & amplitude to `actualSpeed / WALK_SPEED_MPS` so slow walks and wall-slides never stomp in place.
+     - **Kept (`exp3b_partner_smooth`):** Passed monotonic `performance.now()` on `applyPose`/`syncRoster`, continuously slewed `interpDelayMs` per frame, and grounded remote `torsoBobY` (downward-only dip, removing upward bounce).
+     - **Kept (`exp4_look_cadence`):** Added 2-tap half-frame (`8.3 ms`) touch-look anti-beat filter during active touch drags (exact 1:1 total rotation, instant flush on finger lift, zero coasting), cutting Android Chrome `0×/2×` turning alternations by `> 96%`.
+- **Measured on Real Samsung Galaxy A05s (`exp0_clean` BEFORE -> `final_after` / `exp4_look_cadence` AFTER):**
+  - `with_partner`: display FPS `54.99 -> 55.97 FPS` (`57.59` in `exp3b`), `ptsMax` `193.8 -> 41.4 ms`, `dupCanvasFrames` `45 -> 33`, `bgStepRatio>1.5×` `63 -> 52`, `bgReversals` `9 -> 6`, `bgAccelSpikes>3px` **`76 -> 34`** (`-55%`), `turnZeroYaw` **`94/557 -> 3/544`** (`-96.8%`), `steadyTelJitter` `0/232`, `longTasks: 0`.
+  - `alone`: display FPS `58.02 -> 58.07 FPS`, `ptsP95` `20.06 -> 19.87 ms`, `dupCanvasFrames` `50 -> 32`, `bgStepRatio>1.5×` `43 -> 35`, `bgAccelSpikes>3px` **`42 -> 17`** (`-60%`), `turnZeroYaw` **`89/564 -> 2/568`** (`-97.8%`), `steadyTelJitter` `0/237`, `longTasks: 0`.
+  - **Photo Sharpness (BEFORE vs AFTER on A05s):** Identical `DPR 1.5` (`1241×348`), `thumb: 0`, `MAD 0.0000/255` (`PSNR 99.99 dB`) on static Spot 2 and visually identical framing/sharpness on Spot 1.
+  - **Full Workspace CI:** `lint` (`0` errors), `typecheck`, `validate`, `445/445` Vitest (`67/67` files, incl. new unit tests in `sharpMovementSpec.test.ts`), production `build`, and `check:budgets` (`217.0 kB` phone total) PASS.
+  - **Live Production Verification on A05s (`mus_21835d31219c624ecb7be77b`):** `/health` `200` on API & Realtime, opened in **`third`** person automatically (`showCharacter: true`), `baseStayedPut: true` (`relocatedOnNewTouch: true`, exact `36 px` knob clamp), `DPR 1.75` (`1447×406`), `61 FPS`, `mpStatus: "connected"`, `0` console errors.
+- **Deployed / Rollback Worker Versions:**
+  - `our-museum-api`: previous **`c90a1884-922f-4cb1-be0b-07f0b3f4047e`** -> live **`363df708-0249-4b1c-a6c8-52f02a499036`**.
+  - `our-museum-realtime`: unchanged **`23284716-7bd8-4243-9e93-6f77e99bddca`**.
+- **Remaining device limit / pending:** Isolated 1-frame vsync drops (`28–41 ms`, ~2–4% of frames) still occur on Adreno 610 under peak scene draw calls (~100 dc) + 16 Mbps hardware recording with `0` JS long tasks. Supervisor will judge walking feel directly on his phone.
+- **Next:** Await supervisor hands-on judgment on his Samsung Galaxy A05s.
+
 
 
 
