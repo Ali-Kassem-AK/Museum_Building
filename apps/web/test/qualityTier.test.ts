@@ -29,19 +29,19 @@ describe("Phase 9 Step 1.2 — Unified Quality Tiers & Adaptive Step-Down", () =
     expect(detectDeviceQualityTier({ isTouch: false })).toBe("high");
   });
 
-  it("enforces DPR floor >= 1.5 (or native DPR if lower), 2048px/1536px near sharp & 1024px wall caps, 6/12 sharp limits, anisotropy 8, and hardware-isolated photo policy", () => {
+  it("enforces DPR range [1.5, 2.0] (or native DPR if lower), 2048px/1536px near sharp & 1024px wall caps, 6/12 sharp limits, anisotropy 8, and hardware-isolated photo policy", () => {
     const low = getQualityTierConfig("low");
     const med = getQualityTierConfig("medium");
     const high = getQualityTierConfig("high");
 
-    expect(low.dpr).toEqual([1.5, 1.5]);
+    expect(low.dpr).toEqual([1.5, 2]);
     expect(med.dpr).toEqual([1.5, 2]);
-    expect(high.dpr).toEqual([1.5, 2.5]);
+    expect(high.dpr).toEqual([1.5, 2]);
 
-    // DPR floor never drops below 1.5 on phones, and respects 1.0x native displays
-    expect(resolveDprRangeForDevice(low.dpr, 3)).toEqual([1.5, 1.5]);
+    // DPR floor never drops below 1.5 on phones, caps at 2.0, and respects 1.0x native displays
+    expect(resolveDprRangeForDevice(low.dpr, 3)).toEqual([1.5, 2]);
     expect(resolveDprRangeForDevice(med.dpr, 3)).toEqual([1.5, 2]);
-    expect(resolveDprRangeForDevice(high.dpr, 3)).toEqual([1.5, 2.5]);
+    expect(resolveDprRangeForDevice(high.dpr, 3)).toEqual([1.5, 2]);
     expect(resolveDprRangeForDevice(high.dpr, 1)).toEqual([1, 1]);
     expect(resolveAdaptiveRenderBudget("low", 3, 3).dpr[0]).toBeGreaterThanOrEqual(MIN_RENDER_DPR_FLOOR);
     expect(resolveAdaptiveRenderBudget("medium", 3, 3).dpr[0]).toBeGreaterThanOrEqual(MIN_RENDER_DPR_FLOOR);

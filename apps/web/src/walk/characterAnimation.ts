@@ -1,4 +1,4 @@
-import { WALK_SPEED_MPS, type CharacterBase } from "./walkController.js";
+import { JOYSTICK_MAX_SPEED_MPS, type CharacterBase } from "./walkController.js";
 
 export type CharacterAnimState = "idle" | "walk" | "run";
 
@@ -21,7 +21,7 @@ export interface CharacterPose {
 }
 
 const IDLE_SPEED_THRESHOLD = 0.12;
-const RUN_SPEED_THRESHOLD = WALK_SPEED_MPS * 1.2;
+const RUN_SPEED_THRESHOLD = JOYSTICK_MAX_SPEED_MPS * 1.1;
 
 /**
  * Pure frame-rate-independent character animation controller (idle / walk / run)

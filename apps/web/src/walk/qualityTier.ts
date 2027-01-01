@@ -9,12 +9,85 @@
  */
 
 export const MIN_RENDER_DPR_FLOOR = 1.5;
+export const MAX_RENDER_DPR_CAP = 2.0;
 
 export type QualityTier = "low" | "medium" | "high";
 export type GraphicsPreference = "auto" | "smooth" | "detailed";
 
 export const GRAPHICS_PREF_STORAGE_KEY = "om_graphics_mode_v1";
 export const LEARNED_TIER_STORAGE_KEY = "om_learned_quality_tier_v1";
+export const WEAK_GPU_STORAGE_KEY = "om_weak_gpu_v1";
+
+/**
+ * Matches known budget / fill-rate-constrained mobile GPUs (e.g. Adreno 610 in Samsung Galaxy A05s,
+ * Adreno 5xx/61x, Mali-G52/G57/G68/G51/G31/T-series, PowerVR GE8xxx/Rogue) so they never get
+ * misclassified as mid/high tier merely because the phone has 4–6 GB RAM and 8 CPU cores.
+ */
+const WEAK_MOBILE_GPU_RE =
+  /adreno\s*(?:\(tm\)\s*)?(?:[345]\d\d|61[02689]|62\d)|mali-(?:g(?:31|51|52|57|68|71|72)|t\d+|4\d\d)|powervr\s*(?:ge|gm|gt|rogue|b-series)|apple\s*a(?:9|10|11)\b|vivante|tegra/i;
+
+export function isWeakMobileGpuRenderer(renderer: string | null | undefined): boolean {
+  if (!renderer) return false;
+  return WEAK_MOBILE_GPU_RE.test(renderer);
+}
+
+export function loadWeakGpuHint(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(WEAK_GPU_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function saveWeakGpuHint(isWeak: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(WEAK_GPU_STORAGE_KEY, isWeak ? "1" : "0");
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+let cachedSyncWeakGpu: boolean | null = null;
+
+/**
+ * Fast one-time offscreen WebGL renderer check BEFORE mounting `<Canvas>` so weak mobile GPUs
+ * (such as Adreno 610) initialize cleanly with `antialias: false` on the very first visit.
+ */
+export function detectWeakMobileGpuSync(): boolean {
+  if (cachedSyncWeakGpu !== null) return cachedSyncWeakGpu;
+  if (loadWeakGpuHint()) {
+    cachedSyncWeakGpu = true;
+    return true;
+  }
+  if (typeof document === "undefined") return false;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const gl =
+      (canvas.getContext("webgl2", { antialias: false, powerPreference: "default" }) as
+        | WebGL2RenderingContext
+        | null) ??
+      (canvas.getContext("webgl", { antialias: false, powerPreference: "default" }) as
+        | WebGLRenderingContext
+        | null);
+    if (!gl) return false;
+    const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+    const renderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? "") : "";
+    const isWeak =
+      isWeakMobileGpuRenderer(renderer) ||
+      /swiftshader|llvmpipe|softpipe|software|basic render driver|mesa offscreen/i.test(renderer);
+    // Release the temporary probe context cleanly
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    cachedSyncWeakGpu = isWeak;
+    if (isWeak) saveWeakGpuHint(true);
+    return isWeak;
+  } catch {
+    return false;
+  }
+}
 
 export const ADAPTIVE_WINDOW_MS = 3_000;
 export const ADAPTIVE_FRAME_TIME_THRESHOLD_MS = 1000 / 30;
@@ -61,6 +134,8 @@ export interface WebGlRendererCapabilities {
   supportsS3tc: boolean;
   isWebGL2: boolean;
   isSoftwareRenderer?: boolean;
+  isWeakMobileGpu?: boolean;
+  rendererName?: string;
 }
 
 export interface QualityTierConfig {
@@ -144,7 +219,7 @@ export function getPhotoTexturePolicy(hardwareTier: QualityTier): PhotoTexturePo
 const TIER_CONFIGS: Readonly<Record<QualityTier, QualityTierConfig>> = {
   low: {
     tier: "low",
-    dpr: [1.5, 1.5],
+    dpr: [1.5, 2],
     maxArtworkTexturePx: 1536,
     maxWallTexturePx: 1024,
     maxThumbTexturePx: 400,
@@ -190,7 +265,7 @@ const TIER_CONFIGS: Readonly<Record<QualityTier, QualityTierConfig>> = {
   },
   high: {
     tier: "high",
-    dpr: [1.5, 2.5],
+    dpr: [1.5, 2],
     maxArtworkTexturePx: 2048,
     maxWallTexturePx: 1024,
     maxThumbTexturePx: 400,
@@ -287,6 +362,10 @@ export function probeWebGlCapabilities(
       /swiftshader|llvmpipe|softpipe|software|basic render driver|mesa offscreen/i.test(
         unmaskedRenderer,
       );
+    const isWeakMobileGpu = isWeakMobileGpuRenderer(unmaskedRenderer);
+    if (isWeakMobileGpu) {
+      saveWeakGpuHint(true);
+    }
     return {
       maxTextureSize,
       maxCombinedTextureUnits,
@@ -297,6 +376,8 @@ export function probeWebGlCapabilities(
       supportsS3tc: Boolean(glContext.getExtension("WEBGL_compressed_texture_s3tc")),
       isWebGL2,
       isSoftwareRenderer,
+      isWeakMobileGpu,
+      rendererName: unmaskedRenderer || undefined,
     };
   } catch {
     return null;
@@ -316,6 +397,7 @@ export function refineTierWithCapabilities(
   if (!caps) return baseTier;
   if (
     caps.isSoftwareRenderer ||
+    caps.isWeakMobileGpu ||
     caps.maxTextureSize < 4096 ||
     caps.maxCombinedTextureUnits < 16 ||
     !caps.isWebGL2
@@ -469,37 +551,153 @@ export function resolveDprRangeForDevice(
         ? window.devicePixelRatio
         : MIN_RENDER_DPR_FLOOR;
   const floor = Math.min(nativeDpr, MIN_RENDER_DPR_FLOOR);
-  const min = Math.max(floor, Math.min(nativeDpr, tierRange[0]));
-  const max = Math.max(min, Math.min(nativeDpr, tierRange[1]));
+  const ceil = Math.min(nativeDpr, MAX_RENDER_DPR_CAP);
+  const min = Math.max(floor, Math.min(ceil, tierRange[0]));
+  const max = Math.max(min, Math.min(ceil, tierRange[1]));
   return [min, max];
 }
 
+export function resolveDynamicDprBounds(
+  tier: QualityTier,
+  isWeakGpu: boolean,
+  deviceDpr?: number,
+): { initialDpr: number; floorDpr: number; ceilDpr: number } {
+  const [floorDpr, ceilDpr] = resolveDprRangeForDevice(
+    [MIN_RENDER_DPR_FLOOR, MAX_RENDER_DPR_CAP],
+    deviceDpr,
+  );
+  let initialDpr = floorDpr;
+  if (!isWeakGpu) {
+    if (tier === "high") initialDpr = ceilDpr;
+    else if (tier === "medium") initialDpr = Math.min(ceilDpr, Math.max(floorDpr, 1.75));
+  }
+  return { initialDpr, floorDpr, ceilDpr };
+}
+
 /**
- * Progressive adaptive budget when FPS stays under 30 for 3 seconds:
- *   Level 1: sacrifice shadows first (keep DPR & photo sharpness intact!)
- *   Level 2: sacrifice effects, particles, and reflective materials (Lambert for architecture only)
- *   Level 3: step DPR down ONLY to the 1.5 floor (never below 1.5 or device DPR if lower)
+ * Progressive adaptive budget keeping photo sharpness non-negotiable (DPR floor >= 1.5, cap <= 2.0):
+ *   - On `low` tier or weak GPUs (e.g. Adreno 610): shadows OFF, effects/IBL OFF, Lambert on non-photo architecture & GLBs, DPR starts at 1.5.
+ *   - On `medium`/`high` under load: sacrifices shadows (level 1), then effects/IBL/PBR (level 2), then DPR down only to the 1.5 floor (level 3).
  */
 export function resolveAdaptiveRenderBudget(
   tier: QualityTier,
   degradeLevel: AdaptiveDegradeLevel,
   deviceDpr?: number,
+  isWeakGpu = false,
 ): AdaptiveRenderBudget {
   const cfg = TIER_CONFIGS[tier];
-  let rawDpr: [number, number] = [...cfg.dpr];
+  const lowOrWeak = tier === "low" || isWeakGpu;
+  let rawDpr: [number, number] = lowOrWeak
+    ? [MIN_RENDER_DPR_FLOOR, MIN_RENDER_DPR_FLOOR]
+    : [...cfg.dpr];
   if (degradeLevel >= 3) {
-    if (tier === "high") rawDpr = [MIN_RENDER_DPR_FLOOR, 2];
-    else rawDpr = [MIN_RENDER_DPR_FLOOR, MIN_RENDER_DPR_FLOOR];
+    rawDpr = [MIN_RENDER_DPR_FLOOR, MIN_RENDER_DPR_FLOOR];
   }
   const dpr = resolveDprRangeForDevice(rawDpr, deviceDpr);
   return {
     tier,
     degradeLevel,
     dpr,
-    shadowsEnabled: degradeLevel < 1,
-    effectsEnabled: degradeLevel < 2,
-    useLambertMaterials: cfg.useLambertMaterials || degradeLevel >= 2,
+    shadowsEnabled: !lowOrWeak && degradeLevel < 1,
+    effectsEnabled: !lowOrWeak && degradeLevel < 2,
+    useLambertMaterials: lowOrWeak || cfg.useLambertMaterials || degradeLevel >= 2,
   };
+}
+
+/**
+ * Real-frame-time continuous DPR controller adjusting smoothly between `floor` (1.5, or native
+ * DPR if lower) and `ceil` (2.0, or native DPR if lower) without remounting WebGL or ever
+ * dropping below the non-negotiable 1.5 sharpness floor.
+ */
+export class DynamicDprController {
+  private currentDpr: number;
+  private floorDpr: number;
+  private ceilDpr: number;
+  private windowMs = 0;
+  private windowFrames = 0;
+  private smoothMs = 0;
+  private smoothFrames = 0;
+  private sinceDropMs = Number.POSITIVE_INFINITY;
+
+  constructor(initialDpr: number, floorDpr: number, ceilDpr: number) {
+    this.floorDpr = floorDpr;
+    this.ceilDpr = Math.max(floorDpr, ceilDpr);
+    this.currentDpr = Math.max(this.floorDpr, Math.min(this.ceilDpr, initialDpr));
+  }
+
+  public getCurrentDpr(): number {
+    return this.currentDpr;
+  }
+
+  public configure(initialDpr: number, floorDpr: number, ceilDpr: number): number {
+    this.floorDpr = floorDpr;
+    this.ceilDpr = Math.max(floorDpr, ceilDpr);
+    this.currentDpr = Math.max(this.floorDpr, Math.min(this.ceilDpr, initialDpr));
+    this.windowMs = 0;
+    this.windowFrames = 0;
+    this.smoothMs = 0;
+    this.smoothFrames = 0;
+    this.sinceDropMs = Number.POSITIVE_INFINITY;
+    return this.currentDpr;
+  }
+
+  /**
+   * Feeds a frame duration (ms). Returns the new DPR when an adjustment should be applied
+   * via `gl.setPixelRatio(nextDpr)`, or `null` when unchanged.
+   */
+  public recordFrameMs(rawFrameMs: number): number | null {
+    if (!Number.isFinite(rawFrameMs) || rawFrameMs <= 0) return null;
+    const dtMs = Math.min(200, rawFrameMs);
+    this.sinceDropMs += dtMs;
+
+    // Fast step-down (1.2s window > 19.5ms / <51 FPS) down to 1.5 floor
+    if (this.currentDpr > this.floorDpr + 0.001) {
+      this.windowMs += dtMs;
+      this.windowFrames += 1;
+      if (this.windowMs >= 1200) {
+        const avg = this.windowMs / Math.max(1, this.windowFrames);
+        this.windowMs = 0;
+        this.windowFrames = 0;
+        if (avg > 19.5) {
+          const next = Math.max(this.floorDpr, Math.round((this.currentDpr - 0.125) * 1000) / 1000);
+          if (next !== this.currentDpr) {
+            this.currentDpr = next;
+            this.sinceDropMs = 0;
+            this.smoothMs = 0;
+            this.smoothFrames = 0;
+            return next;
+          }
+        }
+      }
+    }
+
+    // Slow, non-flickering step-up (4.5s window <= 14.5ms + 6s post-drop cooldown) up to 2.0 cap
+    if (this.currentDpr < this.ceilDpr - 0.001 && this.sinceDropMs >= 6000) {
+      if (dtMs > 24) {
+        this.smoothMs = 0;
+        this.smoothFrames = 0;
+        return null;
+      }
+      this.smoothMs += dtMs;
+      this.smoothFrames += 1;
+      if (this.smoothMs >= 4500) {
+        const avg = this.smoothMs / Math.max(1, this.smoothFrames);
+        this.smoothMs = 0;
+        this.smoothFrames = 0;
+        if (avg <= 14.5) {
+          const next = Math.min(this.ceilDpr, Math.round((this.currentDpr + 0.125) * 1000) / 1000);
+          if (next !== this.currentDpr) {
+            this.currentDpr = next;
+            this.windowMs = 0;
+            this.windowFrames = 0;
+            return next;
+          }
+        }
+      }
+    }
+
+    return null;
+  }
 }
 
 /**

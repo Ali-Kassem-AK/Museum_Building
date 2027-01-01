@@ -142,6 +142,8 @@ function pushCapsuleOutOfBoxInPlace(
 
 /**
  * Zero-allocation per-frame capsule-vs-OBB movement resolver (reuses `out` & `out.hitIds`).
+ * Resolves deepest penetration first and slides tangentially along walls and furniture corners
+ * so adjacent wall seams, doorway jambs, and benches never snag or halt movement.
  */
 export function resolveCapsuleMovementInPlace(
   out: CapsuleResolveInPlaceOut,
@@ -158,10 +160,10 @@ export function resolveCapsuleMovementInPlace(
   const totalDz = desiredZ - currentZ;
   const totalDist = Math.hypot(totalDx, totalDz);
 
-  const maxStep = Math.max(0.05, capsuleRadius * 0.45);
+  const maxStep = Math.max(0.045, capsuleRadius * 0.4);
   const steps = Math.max(1, Math.ceil(totalDist / maxStep));
-  const stepDx = totalDx / steps;
-  const stepDz = totalDz / steps;
+  let stepDx = totalDx / steps;
+  let stepDz = totalDz / steps;
 
   let x = currentX;
   let z = currentZ;
@@ -173,22 +175,53 @@ export function resolveCapsuleMovementInPlace(
     x += stepDx;
     z += stepDz;
 
+    // Resolve deepest penetration first across up to 6 passes so collinear wall seams
+    // never catch on a shallow adjacent end-cap before the main wall face pushes out.
     for (let iter = 0; iter < 6; iter += 1) {
-      let anyHit = false;
+      let bestPushDistSq = 0;
+      let bestX = x;
+      let bestZ = z;
+      let bestId = "";
+
       for (let ci = 0; ci < colliders.length; ci += 1) {
         const c = colliders[ci]!;
         const res = pushCapsuleOutOfBoxInPlace(x, z, capsuleRadius, capsuleBottomY, capsuleTopY, c);
         if (res.hit) {
-          x = res.x;
-          z = res.z;
-          collided = true;
-          anyHit = true;
-          if (out.hitIds.indexOf(c.id) === -1) {
-            out.hitIds.push(c.id);
+          const pdx = res.x - x;
+          const pdz = res.z - z;
+          const pDistSq = pdx * pdx + pdz * pdz;
+          if (pDistSq > bestPushDistSq) {
+            bestPushDistSq = pDistSq;
+            bestX = res.x;
+            bestZ = res.z;
+            bestId = c.id;
           }
         }
       }
-      if (!anyHit) break;
+
+      if (bestPushDistSq <= 0) break;
+
+      const pushDx = bestX - x;
+      const pushDz = bestZ - z;
+      const pushLen = Math.sqrt(bestPushDistSq);
+      x = bestX;
+      z = bestZ;
+      collided = true;
+      if (bestId && out.hitIds.indexOf(bestId) === -1) {
+        out.hitIds.push(bestId);
+      }
+
+      // Project remaining substep velocity tangentially onto the contact plane so sliding
+      // along walls and furniture corners stays smooth without snagging or stopping.
+      if (pushLen > EPSILON) {
+        const nx = pushDx / pushLen;
+        const nz = pushDz / pushLen;
+        const intoWall = stepDx * nx + stepDz * nz;
+        if (intoWall < 0) {
+          stepDx -= intoWall * nx;
+          stepDz -= intoWall * nz;
+        }
+      }
     }
   }
 
@@ -525,67 +558,6 @@ function boxLocalVecToWorld(
 }
 
 /**
- * Single pass of 2D/3D capsule-vs-OBB penetration resolution.
- * Handles axis-aligned walls, rotated walls, corners, and doorway jambs accurately.
- */
-function pushCapsuleOutOfBox(
-  x: number,
-  z: number,
-  capsuleRadius: number,
-  capsuleBottomY: number,
-  capsuleTopY: number,
-  c: MuseumCollider,
-): { x: number; z: number; hit: boolean } {
-  const hy = c.size[1] * 0.5;
-  const boxBottomY = c.center[1] - hy;
-  const boxTopY = c.center[1] + hy;
-  if (capsuleTopY <= boxBottomY + EPSILON || capsuleBottomY >= boxTopY - EPSILON) {
-    return { x, z, hit: false };
-  }
-
-  const hx = c.size[0] * 0.5;
-  const hz = c.size[2] * 0.5;
-  const { lx, lz, cos, sin } = worldToBoxLocal(x, capsuleBottomY, z, c);
-
-  const clampedX = clamp(lx, -hx, hx);
-  const clampedZ = clamp(lz, -hz, hz);
-  const diffX = lx - clampedX;
-  const diffZ = lz - clampedZ;
-  const distSq = diffX * diffX + diffZ * diffZ;
-
-  if (distSq >= capsuleRadius * capsuleRadius) {
-    return { x, z, hit: false };
-  }
-
-  let pushLx = 0;
-  let pushLz = 0;
-
-  if (distSq > EPSILON * EPSILON) {
-    // Capsule center is outside box: push out along exact closest-point normal (smooth around corners)
-    const dist = Math.sqrt(distSq);
-    const overlap = capsuleRadius - dist + PUSH_SKIN;
-    pushLx = (diffX / dist) * overlap;
-    pushLz = (diffZ / dist) * overlap;
-  } else {
-    // Capsule center is inside box: push out along shallowest axis
-    const penX = hx - Math.abs(lx);
-    const penZ = hz - Math.abs(lz);
-    if (penX <= penZ) {
-      pushLx = (lx >= 0 ? 1 : -1) * (penX + capsuleRadius + PUSH_SKIN);
-    } else {
-      pushLz = (lz >= 0 ? 1 : -1) * (penZ + capsuleRadius + PUSH_SKIN);
-    }
-  }
-
-  const worldPush = boxLocalVecToWorld(pushLx, 0, pushLz, cos, sin);
-  return {
-    x: x + worldPush.wx,
-    z: z + worldPush.wz,
-    hit: true,
-  };
-}
-
-/**
  * Resolves horizontal capsule movement against rotated and axis-aligned OBB colliders.
  * Uses substepping to prevent tunneling and multi-pass iteration for smooth corner/wall sliding.
  */
@@ -599,48 +571,24 @@ export function resolveCapsuleMovement(
   colliders: readonly MuseumCollider[],
   capsuleBottomY = 0,
 ): CapsuleResolveResult {
-  const totalDx = desiredX - currentX;
-  const totalDz = desiredZ - currentZ;
-  const totalDist = Math.hypot(totalDx, totalDz);
-
-  const maxStep = Math.max(0.05, capsuleRadius * 0.45);
-  const steps = Math.max(1, Math.ceil(totalDist / maxStep));
-  const stepDx = totalDx / steps;
-  const stepDz = totalDz / steps;
-
-  let x = currentX;
-  let z = currentZ;
-  let collided = false;
-  const hitSet = new Set<string>();
-  const capsuleTopY = capsuleBottomY + capsuleHeight;
-
-  for (let s = 0; s < steps; s += 1) {
-    x += stepDx;
-    z += stepDz;
-
-    // 6 solver passes cleanly converge at sharp corners, angled walls, and narrow doorways
-    for (let iter = 0; iter < 6; iter += 1) {
-      let anyHit = false;
-      for (const c of colliders) {
-        const res = pushCapsuleOutOfBox(x, z, capsuleRadius, capsuleBottomY, capsuleTopY, c);
-        if (res.hit) {
-          x = res.x;
-          z = res.z;
-          collided = true;
-          anyHit = true;
-          hitSet.add(c.id);
-        }
-      }
-      if (!anyHit) break;
-    }
-  }
-
-  return {
-    x,
-    z,
-    collided,
-    hitIds: Array.from(hitSet),
+  const out: CapsuleResolveInPlaceOut = {
+    x: currentX,
+    z: currentZ,
+    collided: false,
+    hitIds: [],
   };
+  resolveCapsuleMovementInPlace(
+    out,
+    currentX,
+    currentZ,
+    desiredX,
+    desiredZ,
+    capsuleRadius,
+    capsuleHeight,
+    colliders,
+    capsuleBottomY,
+  );
+  return out;
 }
 
 /**

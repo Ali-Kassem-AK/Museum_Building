@@ -75,13 +75,106 @@ export const TouchJoystick = memo(function TouchJoystick({
     const dx = clientX - centerRef.current.x;
     const dy = clientY - centerRef.current.y;
     const dist = Math.hypot(dx, dy);
-    const clampedDist = Math.min(BASE_RADIUS_PX, dist);
     if (dist < 1e-4) return { x: 0, y: 0 };
-    const ratio = clampedDist / BASE_RADIUS_PX;
+
+    // Follow the thumb smoothly when it drags past the 120px base edge so reversing direction is instant!
+    if (dist > BASE_RADIUS_PX) {
+      const pull = dist - BASE_RADIUS_PX;
+      const vw = typeof window !== "undefined" ? window.innerWidth : 800;
+      const vh = typeof window !== "undefined" ? window.innerHeight : 400;
+      const nextCx = Math.max(
+        EDGE_MARGIN_PX,
+        Math.min(vw - EDGE_MARGIN_PX, centerRef.current.x + (dx / dist) * pull),
+      );
+      const nextCy = Math.max(
+        EDGE_MARGIN_PX,
+        Math.min(vh - EDGE_MARGIN_PX, centerRef.current.y + (dy / dist) * pull),
+      );
+      centerRef.current.x = nextCx;
+      centerRef.current.y = nextCy;
+      setBaseVisible(true, nextCx, nextCy);
+      return {
+        x: dx / dist,
+        y: -(dy / dist),
+      };
+    }
+
+    const ratio = dist / BASE_RADIUS_PX;
     return {
       x: (dx / dist) * ratio,
       y: -(dy / dist) * ratio,
     };
+  };
+
+  // Window-level fallback listeners so the active joystick finger ALWAYS keeps its job
+  // even if it crosses the center line onto the right half of the screen.
+  const handleWindowMoveRef = useRef<((ev: globalThis.PointerEvent) => void) | null>(null);
+  const handleWindowUpRef = useRef<((ev: globalThis.PointerEvent) => void) | null>(null);
+  const lastHandledEventRef = useRef<Event | null>(null);
+
+  const detachWindowTracking = useCallback(() => {
+    if (typeof window === "undefined") return;
+    if (handleWindowMoveRef.current) {
+      window.removeEventListener("pointermove", handleWindowMoveRef.current);
+      handleWindowMoveRef.current = null;
+    }
+    if (handleWindowUpRef.current) {
+      window.removeEventListener("pointerup", handleWindowUpRef.current);
+      window.removeEventListener("pointercancel", handleWindowUpRef.current);
+      handleWindowUpRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => detachWindowTracking();
+  }, [detachWindowTracking]);
+
+  const processMove = (pointerId: number, clientX: number, clientY: number, nativeEvent?: Event) => {
+    if (nativeEvent && lastHandledEventRef.current === nativeEvent) return true;
+    const state = inputRef.current.getJoystickState();
+    if (state.pointerId !== pointerId) return false;
+    if (nativeEvent) lastHandledEventRef.current = nativeEvent;
+    const tap = tapCandidateRef.current;
+    if (tap && tap.pointerId === pointerId) {
+      const dist = Math.hypot(clientX - tap.startX, clientY - tap.startY);
+      if (dist > tap.movedPx) tap.movedPx = dist;
+    }
+    const vec = computeNormalized(clientX, clientY);
+    if (inputRef.current.moveJoystick(pointerId, vec.x, vec.y)) {
+      updateKnobVisual(vec.x, vec.y, true);
+    }
+    return true;
+  };
+
+  const processRelease = (
+    pointerId: number,
+    eventType: string,
+    clientX: number,
+    clientY: number,
+    nativeEvent?: Event,
+  ) => {
+    if (nativeEvent && lastHandledEventRef.current === nativeEvent) return;
+    if (nativeEvent) lastHandledEventRef.current = nativeEvent;
+    const tap = tapCandidateRef.current;
+    const isDeliberateTap =
+      eventType === "pointerup" &&
+      tap !== null &&
+      tap.pointerId === pointerId &&
+      tap.movedPx < 8 &&
+      performance.now() - tap.startTime < 350;
+    if (tap && tap.pointerId === pointerId) {
+      tapCandidateRef.current = null;
+    }
+
+    if (inputRef.current.endJoystick(pointerId)) {
+      detachWindowTracking();
+      updateKnobVisual(0, 0, false);
+      setBaseVisible(false);
+    }
+
+    if (isDeliberateTap && onTapArtwork) {
+      onTapArtwork(clientX, clientY);
+    }
   };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -111,52 +204,42 @@ export const TouchJoystick = memo(function TouchJoystick({
       };
       setBaseVisible(true, cx, cy);
       updateKnobVisual(0, 0, true);
+
+      if (typeof window !== "undefined") {
+        detachWindowTracking();
+        const activeId = e.pointerId;
+        const onWinMove = (ev: globalThis.PointerEvent) => {
+          if (ev.pointerId !== activeId) return;
+          processMove(ev.pointerId, ev.clientX, ev.clientY, ev);
+        };
+        const onWinUp = (ev: globalThis.PointerEvent) => {
+          if (ev.pointerId !== activeId) return;
+          processRelease(ev.pointerId, ev.type, ev.clientX, ev.clientY, ev);
+        };
+        handleWindowMoveRef.current = onWinMove;
+        handleWindowUpRef.current = onWinUp;
+        window.addEventListener("pointermove", onWinMove);
+        window.addEventListener("pointerup", onWinUp);
+        window.addEventListener("pointercancel", onWinUp);
+      }
     }
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    const state = inputRef.current.getJoystickState();
-    if (state.pointerId !== e.pointerId) return;
+    if (!processMove(e.pointerId, e.clientX, e.clientY, e.nativeEvent)) return;
     e.preventDefault();
     e.stopPropagation();
-    const tap = tapCandidateRef.current;
-    if (tap && tap.pointerId === e.pointerId) {
-      const dist = Math.hypot(e.clientX - tap.startX, e.clientY - tap.startY);
-      if (dist > tap.movedPx) tap.movedPx = dist;
-    }
-    const vec = computeNormalized(e.clientX, e.clientY);
-    if (inputRef.current.moveJoystick(e.pointerId, vec.x, vec.y)) {
-      updateKnobVisual(vec.x, vec.y, true);
-    }
   };
 
   const release = (e: PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
-    const tap = tapCandidateRef.current;
-    const isDeliberateTap =
-      e.type === "pointerup" &&
-      tap !== null &&
-      tap.pointerId === e.pointerId &&
-      tap.movedPx < 8 &&
-      performance.now() - tap.startTime < 350;
-    if (tap && tap.pointerId === e.pointerId) {
-      tapCandidateRef.current = null;
-    }
-
-    if (inputRef.current.endJoystick(e.pointerId)) {
-      updateKnobVisual(0, 0, false);
-      setBaseVisible(false);
-    }
+    processRelease(e.pointerId, e.type, e.clientX, e.clientY, e.nativeEvent);
     try {
       if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
     } catch {
       // Ignore already-released pointer
-    }
-
-    if (isDeliberateTap && onTapArtwork) {
-      onTapArtwork(e.clientX, e.clientY);
     }
   };
 

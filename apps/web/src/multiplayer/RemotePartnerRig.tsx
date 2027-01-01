@@ -31,7 +31,29 @@ import type { RemotePartnerInterpolator } from "./remotePlayerInterpolator.js";
  * Driven strictly via refs in `useFrame` (zero allocations, zero React re-renders per frame).
  */
 
-function makeNameBadgeTexture(label: string, speaking: boolean): THREE.CanvasTexture | null {
+let sharedSpeakingDotTexture: THREE.CanvasTexture | null = null;
+
+function getSharedSpeakingDotTexture(): THREE.CanvasTexture | null {
+  if (sharedSpeakingDotTexture) return sharedSpeakingDotTexture;
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 32;
+  canvas.height = 32;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, 32, 32);
+  ctx.fillStyle = "#4ade80";
+  ctx.beginPath();
+  ctx.arc(16, 16, 11, 0, Math.PI * 2);
+  ctx.fill();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  sharedSpeakingDotTexture = tex;
+  return tex;
+}
+
+function makeNameBadgeTexture(label: string): THREE.CanvasTexture | null {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -61,21 +83,14 @@ function makeNameBadgeTexture(label: string, speaking: boolean): THREE.CanvasTex
   ctx.fillStyle = "rgba(20, 18, 16, 0.86)";
   ctx.fill();
   ctx.lineWidth = 3;
-  ctx.strokeStyle = speaking ? "#4ade80" : "rgba(247, 244, 238, 0.22)";
+  ctx.strokeStyle = "rgba(247, 244, 238, 0.22)";
   ctx.stroke();
-
-  if (speaking) {
-    ctx.fillStyle = "#4ade80";
-    ctx.beginPath();
-    ctx.arc(padX + 34, canvas.height / 2, 10, 0, Math.PI * 2);
-    ctx.fill();
-  }
 
   ctx.fillStyle = "#F7F4EE";
   ctx.font = "600 32px Inter, system-ui, -apple-system, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(label.slice(0, 26), canvas.width / 2 + (speaking ? 14 : 0), canvas.height / 2 + 2);
+  ctx.fillText(label.slice(0, 26), canvas.width / 2, canvas.height / 2 + 2);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -114,14 +129,20 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
 }: RemotePartnerRigProps) {
   const outerRootRef = useRef<THREE.Group>(null);
   const badgeSpriteRef = useRef<THREE.Sprite>(null);
+  const speakingDotRef = useRef<THREE.Sprite>(null);
+  const voiceSpeakingRef = useRef<boolean>(voiceSpeaking);
+  voiceSpeakingRef.current = voiceSpeaking;
   const boneRefs = useRef<AvatarBoneRefs>(createEmptyAvatarBoneRefs());
   const heartParticlesRef = useRef<THREE.InstancedMesh | null>(null);
   const emoteOverlayRef = useRef(createEmoteBoneOverlay());
   const animAccumSecRef = useRef(0);
 
+  // Key avatar appearance by value so frequent voice/presence state clones NEVER rebuild geometries
+  const avatarValueKey = avatar ? JSON.stringify(avatar) : characterBase;
   const resolvedAppearance = useMemo(
     () => resolveAvatarAppearance(avatar ?? { base: characterBase }, characterBase),
-    [avatar, characterBase],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [avatarValueKey, characterBase],
   );
 
   const proportions = useMemo(
@@ -129,10 +150,9 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
     [resolvedAppearance.base],
   );
 
-  const badgeTex = useMemo(
-    () => makeNameBadgeTexture(badgeLabel, voiceSpeaking),
-    [badgeLabel, voiceSpeaking],
-  );
+  // Allocate name badge CanvasTexture ONCE per label — NEVER recreate/re-upload when voiceSpeaking toggles!
+  const badgeTex = useMemo(() => makeNameBadgeTexture(badgeLabel), [badgeLabel]);
+  const speakingDotTex = useMemo(() => getSharedSpeakingDotTexture(), []);
   useEffect(() => {
     return () => {
       badgeTex?.dispose();
@@ -162,6 +182,9 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
 
     if (badgeSpriteRef.current) {
       badgeSpriteRef.current.visible = !isVeryFar;
+    }
+    if (speakingDotRef.current) {
+      speakingDotRef.current.visible = !isVeryFar && voiceSpeakingRef.current;
     }
 
     const minAnimIntervalSec = isVeryFar ? 1 / 6 : isMidFar ? 1 / 15 : 0;
@@ -237,10 +260,20 @@ export const RemotePartnerRig = memo(function RemotePartnerRig({
         showBlobShadow
       />
 
-      {/* Floating name + view-mode tag */}
+      {/* Floating name + view-mode tag (static texture, zero GPU uploads on voiceSpeaking toggles) */}
       {badgeTex && (
         <sprite ref={badgeSpriteRef} position={[0, 2.02, 0]} scale={[1.38, 0.3, 1]}>
           <spriteMaterial map={badgeTex} transparent depthWrite={false} />
+        </sprite>
+      )}
+      {speakingDotTex && (
+        <sprite
+          ref={speakingDotRef}
+          position={[0, 2.24, 0]}
+          scale={[0.14, 0.14, 1]}
+          visible={voiceSpeaking}
+        >
+          <spriteMaterial map={speakingDotTex} transparent depthWrite={false} />
         </sprite>
       )}
     </group>

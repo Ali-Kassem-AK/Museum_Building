@@ -21,7 +21,8 @@ export type CharacterBase = "male" | "female";
 
 export const PLAYER_CAPSULE_RADIUS = 0.34;
 export const PLAYER_CAPSULE_HEIGHT = 1.75;
-export const WALK_SPEED_MPS = 2.8;
+export const WALK_SPEED_MPS = 2.5; // Normal walking speed ~2.5 m/s
+export const JOYSTICK_MAX_SPEED_MPS = 3.5; // Full joystick push ~3.5 m/s
 export const RUN_SPEED_MPS = 5.0;
 export const FIRST_PERSON_EYE_Y = 1.56;
 export const THIRD_PERSON_PIVOT_Y = 1.44;
@@ -29,7 +30,8 @@ export const THIRD_PERSON_TARGET_DIST = 3.2;
 export const CAMERA_COLLISION_RADIUS = 0.24;
 export const CAMERA_MIN_Y = 0.35;
 export const MAX_WALK_DELTA_SEC = 0.05; // 50 ms step cap so slow frames never throw the player
-export const JOYSTICK_ACCEL_SEC = 0.1; // Smooth acceleration over 100 ms
+export const JOYSTICK_ACCEL_SEC = 0.08; // Reach full speed in 80 ms (starts on very next frame)
+export const MOVE_STOP_SEC = 0.06; // Crisp stop in 60 ms (no floaty inertia)
 export const SERVER_CORRECTION_THRESHOLD_M = 2.0; // Ignore server corrections under 2 m during normal play
 export const SERVER_CORRECTION_BLEND_SEC = 0.2; // Blend accepted corrections smoothly over 200 ms
 
@@ -40,7 +42,36 @@ export const THIRD_PERSON_MAX_PITCH = (55 * Math.PI) / 180;
 
 export const JOYSTICK_DEADZONE = 0.08;
 export const MOUSE_LOOK_SENSITIVITY = 0.0024;
-export const TOUCH_LOOK_SENSITIVITY = 0.0052;
+export const TOUCH_LOOK_DEG_PER_PX = 0.25;
+export const TOUCH_LOOK_SENSITIVITY = (TOUCH_LOOK_DEG_PER_PX * Math.PI) / 180; // ~0.25 deg/px 1:1
+export const LOOK_SENSITIVITY_STORAGE_KEY = "om_look_sensitivity_v1";
+export const DEFAULT_LOOK_SENSITIVITY = 1.0;
+
+export function loadLookSensitivity(): number {
+  if (typeof window === "undefined") return DEFAULT_LOOK_SENSITIVITY;
+  try {
+    const raw = window.localStorage.getItem(LOOK_SENSITIVITY_STORAGE_KEY);
+    if (raw !== null) {
+      const n = Number.parseFloat(raw);
+      if (Number.isFinite(n)) return clamp(n, 0.5, 2.0);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_LOOK_SENSITIVITY;
+}
+
+export function saveLookSensitivity(multiplier: number): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      LOOK_SENSITIVITY_STORAGE_KEY,
+      String(Math.round(clamp(multiplier, 0.5, 2.0) * 100) / 100),
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export interface ServerCorrectionRecord {
   ts: number;
@@ -297,7 +328,10 @@ export class WalkController {
   private thirdPersonPivotY = THIRD_PERSON_PIVOT_Y;
   private thirdPersonLookOffsetY = 0.1;
   private smoothedSpringDist = THIRD_PERSON_TARGET_DIST;
-  private joystickAccelFactor = 0;
+  private moveRampFactor = 0;
+  private lastMoveDirX = 0;
+  private lastMoveDirZ = 0;
+  private lastTargetSpeed = WALK_SPEED_MPS;
   private correctionActive = false;
   private correctionElapsedSec = 0;
   private correctionStartX = 0;
@@ -413,7 +447,10 @@ export class WalkController {
   }): WalkStepSnapshot {
     this.x = pose.x;
     this.z = pose.z;
-    this.joystickAccelFactor = 0;
+    this.moveRampFactor = 0;
+    this.lastMoveDirX = 0;
+    this.lastMoveDirZ = 0;
+    this.lastTargetSpeed = WALK_SPEED_MPS;
     this.correctionActive = false;
     this.cameraYawRad = normalizeAngleRad(pose.yawRad);
     if (pose.mode) {
@@ -488,7 +525,9 @@ export class WalkController {
       this.cameraMode,
     );
 
-    // 2. Compute camera-relative horizontal movement with smooth 100ms joystick acceleration
+    // 2. Compute camera-relative horizontal movement:
+    // - Starts on the very next frame, reaches full speed in 80 ms, stops cleanly in 60 ms.
+    // - Zero direction inertia (instant direction tracking); walking ~2.5 m/s, full joystick ~3.5 m/s.
     const intent =
       typeof input.getMovementIntentInPlace === "function"
         ? input.getMovementIntentInPlace()
@@ -496,24 +535,46 @@ export class WalkController {
     const sinY = Math.sin(this.cameraYawRad);
     const cosY = Math.cos(this.cameraYawRad);
 
-    let moveWorldX = -sinY * intent.forward + cosY * intent.right;
-    let moveWorldZ = -cosY * intent.forward - sinY * intent.right;
-    const moveMag = Math.hypot(moveWorldX, moveWorldZ);
+    const rawWorldX = -sinY * intent.forward + cosY * intent.right;
+    const rawWorldZ = -cosY * intent.forward - sinY * intent.right;
+    const moveMag = Math.hypot(rawWorldX, rawWorldZ);
 
     const joystickActive =
       typeof input.isJoystickDriving === "function" ? input.isJoystickDriving() : false;
-    if (joystickActive && moveMag > 0) {
-      // Moves immediately on the very next frame and ramps smoothly to full speed over 100 ms
-      this.joystickAccelFactor = Math.min(1, this.joystickAccelFactor + dt / JOYSTICK_ACCEL_SEC);
-      moveWorldX *= this.joystickAccelFactor;
-      moveWorldZ *= this.joystickAccelFactor;
-    } else if (!joystickActive) {
-      this.joystickAccelFactor = 0;
+    const baseMaxSpeed = intent.run
+      ? RUN_SPEED_MPS
+      : joystickActive
+        ? JOYSTICK_MAX_SPEED_MPS
+        : WALK_SPEED_MPS;
+
+    let moveVelX = 0;
+    let moveVelZ = 0;
+    if (moveMag > 1e-4) {
+      // Ramp to full speed in 80 ms starting immediately on the very next frame (no laggy dead frames)
+      this.moveRampFactor = Math.min(1, this.moveRampFactor + dt / JOYSTICK_ACCEL_SEC);
+      const dirX = rawWorldX / moveMag;
+      const dirZ = rawWorldZ / moveMag;
+      const targetSpeed = Math.min(1, moveMag) * baseMaxSpeed;
+      this.lastMoveDirX = dirX;
+      this.lastMoveDirZ = dirZ;
+      this.lastTargetSpeed = targetSpeed;
+      const speedNow = targetSpeed * this.moveRampFactor;
+      moveVelX = dirX * speedNow;
+      moveVelZ = dirZ * speedNow;
+    } else if (this.moveRampFactor > 0) {
+      // Crisp 60 ms stop ramp (no floaty inertia)
+      this.moveRampFactor = Math.max(0, this.moveRampFactor - dt / MOVE_STOP_SEC);
+      if (this.moveRampFactor > 1e-4) {
+        const speedNow = this.lastTargetSpeed * this.moveRampFactor;
+        moveVelX = this.lastMoveDirX * speedNow;
+        moveVelZ = this.lastMoveDirZ * speedNow;
+      } else {
+        this.moveRampFactor = 0;
+      }
     }
 
-    const maxSpeed = intent.run ? RUN_SPEED_MPS : WALK_SPEED_MPS;
-    let desiredX = this.x + moveWorldX * maxSpeed * dt;
-    let desiredZ = this.z + moveWorldZ * maxSpeed * dt;
+    let desiredX = this.x + moveVelX * dt;
+    let desiredZ = this.z + moveVelZ * dt;
 
     // Optional 200ms smooth blend ONLY when an accepted server correction (> 2 m or wall rule broken) is active
     if (this.correctionActive) {
@@ -521,12 +582,12 @@ export class WalkController {
       const t = Math.min(1, this.correctionElapsedSec / SERVER_CORRECTION_BLEND_SEC);
       const blendedX = this.correctionStartX + (this.correctionTargetX - this.correctionStartX) * t;
       const blendedZ = this.correctionStartZ + (this.correctionTargetZ - this.correctionStartZ) * t;
-      desiredX = blendedX + moveWorldX * maxSpeed * dt;
-      desiredZ = blendedZ + moveWorldZ * maxSpeed * dt;
-      this.correctionStartX += moveWorldX * maxSpeed * dt;
-      this.correctionStartZ += moveWorldZ * maxSpeed * dt;
-      this.correctionTargetX += moveWorldX * maxSpeed * dt;
-      this.correctionTargetZ += moveWorldZ * maxSpeed * dt;
+      desiredX = blendedX + moveVelX * dt;
+      desiredZ = blendedZ + moveVelZ * dt;
+      this.correctionStartX += moveVelX * dt;
+      this.correctionStartZ += moveVelZ * dt;
+      this.correctionTargetX += moveVelX * dt;
+      this.correctionTargetZ += moveVelZ * dt;
       if (t >= 1) {
         this.correctionActive = false;
       }
@@ -561,7 +622,7 @@ export class WalkController {
     if (this.cameraMode === "first") {
       this.characterRotYDeg = normalizeAngleDeg(((this.cameraYawRad + Math.PI) * 180) / Math.PI);
     } else if (moveMag > 0.05) {
-      const targetFacingDeg = (Math.atan2(moveWorldX, moveWorldZ) * 180) / Math.PI;
+      const targetFacingDeg = (Math.atan2(rawWorldX, rawWorldZ) * 180) / Math.PI;
       const turnAlpha = 1 - Math.exp(-14 * dt);
       this.characterRotYDeg = normalizeAngleDeg(
         lerpAngleDeg(this.characterRotYDeg, targetFacingDeg, turnAlpha),
@@ -673,12 +734,8 @@ export class WalkController {
         CAMERA_MIN_Y,
       );
 
-      if (tpResolved.distance < this.smoothedSpringDist || dt <= 0) {
-        this.smoothedSpringDist = tpResolved.distance;
-      } else {
-        const recoverAlpha = 1 - Math.exp(-8 * dt);
-        this.smoothedSpringDist += (tpResolved.distance - this.smoothedSpringDist) * recoverAlpha;
-      }
+      // Direct 1:1 camera spring distance — zero camera smoothing lag
+      this.smoothedSpringDist = tpResolved.distance;
 
       const resolvedDx = tpResolved.x - tpPivotX;
       const resolvedDy = tpResolved.y - tpPivotY;

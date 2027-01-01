@@ -124,18 +124,22 @@ const InstancedGlbGroup = memo(function InstancedGlbGroup({
   model,
   placements,
   qualityTier,
+  useLambertOverride,
+  forceLod1 = false,
   isInitialRoom = false,
 }: {
   themeId: string;
   model: ThemeModelAsset;
   placements: readonly GlbModelPlacement[];
   qualityTier: QualityTier;
+  useLambertOverride?: boolean;
+  forceLod1?: boolean;
   isInitialRoom?: boolean;
 }) {
   const { gl } = useThree();
-  const useLambert = getQualityTierConfig(qualityTier).useLambertMaterials;
-  // Repeated architectural & accent GLBs use LOD1 on low/medium phones for fast GPU performance, LOD0 on high desktop
-  const lod: GlbLodLevel = qualityTier === "high" ? "lod0" : "lod1";
+  const useLambert = useLambertOverride ?? getQualityTierConfig(qualityTier).useLambertMaterials;
+  // Repeated architectural & accent GLBs use LOD1 on low/medium/weak phones for fast GPU performance, LOD0 on strong desktop
+  const lod: GlbLodLevel = qualityTier === "high" && !forceLod1 ? "lod0" : "lod1";
   const activeHandleRef = useRef<AcquiredGlbAsset | null>(null);
   const [subMeshes, setSubMeshes] = useState<
     Array<{
@@ -293,6 +297,8 @@ const GlbModelInstance = memo(function GlbModelInstance({
   themeId,
   placement,
   qualityTier,
+  useLambertOverride,
+  forceLod1 = false,
   forceLod0 = false,
   isNearbyRoom = true,
   isInitialRoom = false,
@@ -301,6 +307,8 @@ const GlbModelInstance = memo(function GlbModelInstance({
   themeId: string;
   placement: GlbModelPlacement;
   qualityTier: QualityTier;
+  useLambertOverride?: boolean;
+  forceLod1?: boolean;
   forceLod0?: boolean;
   isNearbyRoom?: boolean;
   isInitialRoom?: boolean;
@@ -331,9 +339,9 @@ const GlbModelInstance = memo(function GlbModelInstance({
   const switchInDistM = qualityTier === "medium" ? (isMajorForm ? 5.2 : 3.6) : isMajorForm ? 10.5 : 9.0;
 
   const [requestedLod, setRequestedLod] = useState<GlbLodLevel>(() =>
-    forceLod0 ? "lod0" : qualityTier === "high" && isNearbyRoom ? "lod0" : "lod1",
+    forceLod0 ? "lod0" : !forceLod1 && qualityTier === "high" && isNearbyRoom ? "lod0" : "lod1",
   );
-  const useLambert = getQualityTierConfig(qualityTier).useLambertMaterials;
+  const useLambert = useLambertOverride ?? getQualityTierConfig(qualityTier).useLambertMaterials;
   const reducedMotion = useMemo(
     () =>
       typeof window !== "undefined" &&
@@ -345,10 +353,10 @@ const GlbModelInstance = memo(function GlbModelInstance({
   useEffect(() => {
     if (forceLod0 && requestedLod !== "lod0") {
       setRequestedLod("lod0");
-    } else if (!forceLod0 && qualityTier === "low" && requestedLod !== "lod1") {
+    } else if (!forceLod0 && (qualityTier === "low" || forceLod1) && requestedLod !== "lod1") {
       setRequestedLod("lod1");
     }
-  }, [forceLod0, qualityTier, requestedLod]);
+  }, [forceLod0, forceLod1, qualityTier, requestedLod]);
 
   useEffect(() => {
     return () => {
@@ -432,7 +440,7 @@ const GlbModelInstance = memo(function GlbModelInstance({
       if (!grp.visible) grp.visible = true;
 
       const desired: GlbLodLevel =
-        !forceLod0 && !isNearbyRoom
+        !forceLod0 && (forceLod1 || !isNearbyRoom)
           ? "lod1"
           : selectGlbLodWithHysteresis(
               dist,
@@ -483,6 +491,8 @@ export interface ThemeGlbLayerProps {
   layout: MuseumLayout;
   pack: ThemePack;
   qualityTier: QualityTier;
+  useLambert?: boolean;
+  forceLod1?: boolean;
   placements?: readonly GlbModelPlacement[];
   inspectedModelId?: string | null;
   onInspectModel?: (placement: GlbModelPlacement) => void;
@@ -492,6 +502,8 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
   layout,
   pack,
   qualityTier,
+  useLambert,
+  forceLod1 = false,
   placements,
   inspectedModelId = null,
   onInspectModel,
@@ -647,6 +659,8 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
             model={g.model}
             placements={g.list}
             qualityTier={qualityTier}
+            useLambertOverride={useLambert}
+            forceLod1={forceLod1}
             isInitialRoom={isInitial}
           />
         );
@@ -665,6 +679,8 @@ export const ThemeGlbLayer = memo(function ThemeGlbLayer({
             themeId={pack.themeId}
             placement={p}
             qualityTier={qualityTier}
+            useLambertOverride={useLambert}
+            forceLod1={forceLod1}
             forceLod0={inspectedModelId === p.model.id}
             isNearbyRoom={isNearby}
             isInitialRoom={isInitial}

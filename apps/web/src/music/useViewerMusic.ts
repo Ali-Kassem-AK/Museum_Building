@@ -48,6 +48,8 @@ export interface UseViewerMusicArgs {
   } | null;
   mpClientRef: MutableRefObject<MuseumMultiplayerClient | null>;
   mpConnected: boolean;
+  /** True only while MusicPanel is open — suppresses 2-4 Hz WalkDemo React re-renders while walking! */
+  panelOpen?: boolean;
   onAudiblePlayingChange: (playing: boolean) => void;
 }
 
@@ -76,6 +78,7 @@ export function useViewerMusic({
   draftMusic = null,
   mpClientRef,
   mpConnected,
+  panelOpen = false,
   onAudiblePlayingChange,
 }: UseViewerMusicArgs) {
   const [library, setLibrary] = useState<MuseumMusicLibrary>(() =>
@@ -203,6 +206,11 @@ export function useViewerMusic({
   useEffect(() => {
     controllerRef.current?.setUnknownArtistLabel(t(locale, "music.unknownArtist"));
   }, [locale]);
+
+  // Only emit 2-4 Hz audio progress ticks to React while the Music Panel is actually open!
+  useEffect(() => {
+    controllerRef.current?.setProgressEmitEnabled(panelOpen);
+  }, [panelOpen]);
 
   // Keep controller synchronized when tracks or settings update
   useEffect(() => {

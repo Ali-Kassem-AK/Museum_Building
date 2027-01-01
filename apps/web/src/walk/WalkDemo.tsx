@@ -1,4 +1,6 @@
 import {
+  memo,
+  Profiler,
   Suspense,
   type MutableRefObject,
   type PointerEvent,
@@ -191,15 +193,18 @@ import { ReactionsSheet, type HoldHandsDisableReason } from "./ReactionsSheet.js
 import { PHASE1_TEST_ROOM } from "./testRoomFixture.js";
 import {
   AdaptiveQualityMonitor,
+  DynamicDprController,
   ShortFrameTest,
   clearLearnedQualityTier,
   detectDeviceQualityTier,
+  detectWeakMobileGpuSync,
   getQualityTierConfig,
   loadGraphicsPreference,
   loadLearnedQualityTier,
   probeWebGlCapabilities,
   refineTierWithCapabilities,
   resolveAdaptiveRenderBudget,
+  resolveDynamicDprBounds,
   resolveEffectiveQualityTier,
   saveGraphicsPreference,
   saveLearnedQualityTier,
@@ -218,10 +223,17 @@ import {
 } from "./loadingTelemetry.js";
 import { TouchJoystick } from "./TouchControls.js";
 import {
+  PerfOverlay,
+  parsePerfAblationParams,
+  type PerfOverlayReadout,
+} from "./PerfOverlay.js";
+import {
   MOUSE_LOOK_SENSITIVITY,
   TOUCH_LOOK_SENSITIVITY,
   WalkController,
   WalkInputController,
+  loadLookSensitivity,
+  saveLookSensitivity,
   type CameraMode,
   type CharacterBase,
   type WalkStepSnapshot,
@@ -234,6 +246,9 @@ export interface WalkPerfSnapshot {
   allTimeMinFps: number;
   durationSec: number;
   frameMs: number;
+  p95FrameMs?: number;
+  rollingWorstFrameMs?: number;
+  worstFrameMs?: number;
   drawCalls: number;
   triangles: number;
   textures: number;
@@ -337,12 +352,16 @@ declare global {
         detectedTier: QualityTier;
         learnedTier: QualityTier | null;
         effectiveTier: QualityTier;
+        isWeakGpu?: boolean;
         dpr: [number, number];
         maxArtworkTexturePx: number;
         useLambertMaterials: boolean;
         adaptiveDrops: number;
         capabilities: WebGlRendererCapabilities | null;
       };
+      correctionLog?: ReturnType<WalkController["getCorrectionLog"]>;
+      perfOverlay?: PerfOverlayReadout;
+      resetPerfOverlay?: () => void;
       loadingMetrics?: GalleryLoadingMetrics;
       contextLost?: boolean;
       simulateContextLoss?: () => void;
@@ -548,7 +567,7 @@ function TestRoomGeometry() {
   );
 }
 
-function WalkRigLoop({
+const WalkRigLoop = memo(function WalkRigLoop({
   characterBase,
   localAvatar,
   useLambertMaterials,
@@ -584,6 +603,10 @@ function WalkRigLoop({
   onShortFrameTestComplete,
   adaptiveMonitorRef,
   onAdaptiveStepDown,
+  dynamicDprRef,
+  dprLocked = false,
+  hideLocalAvatar = false,
+  perfResetTokenRef,
 }: {
   characterBase: CharacterBase;
   localAvatar: ResolvedAvatarAppearance;
@@ -620,9 +643,17 @@ function WalkRigLoop({
   onShortFrameTestComplete?: (recommendedTier: QualityTier) => void;
   adaptiveMonitorRef?: MutableRefObject<AdaptiveQualityMonitor>;
   onAdaptiveStepDown?: (nextTier: QualityTier) => void;
+  dynamicDprRef?: MutableRefObject<DynamicDprController>;
+  dprLocked?: boolean;
+  hideLocalAvatar?: boolean;
+  perfResetTokenRef?: MutableRefObject<number>;
 }) {
-  const { camera, gl, scene } = useThree();
+  const { camera, gl, scene, setDpr } = useThree();
   const samplesRef = useRef<number[]>([]);
+  const frameMsRingRef = useRef<number[]>([]);
+  const lastFrameNowRef = useRef<number>(performance.now());
+  const sessionWorstMsRef = useRef<number>(0);
+  const lastResetTokenRef = useRef<number>(0);
   const frameCountRef = useRef(0);
   const startedAtRef = useRef(performance.now());
   const lastReportRef = useRef(performance.now());
@@ -783,16 +814,49 @@ function WalkRigLoop({
     );
 
     // 4. Lightweight 250ms telemetry sampling (only triggers React state when debug drawer is open)
+    if (perfResetTokenRef && perfResetTokenRef.current !== lastResetTokenRef.current) {
+      lastResetTokenRef.current = perfResetTokenRef.current;
+      sessionWorstMsRef.current = 0;
+      frameMsRingRef.current.length = 0;
+      samplesRef.current.length = 0;
+      allTimeMinRef.current = Number.POSITIVE_INFINITY;
+    }
+    const realFrameGapMs = Math.max(0.1, Math.min(2000, now - lastFrameNowRef.current));
+    lastFrameNowRef.current = now;
+    if (loadingDone) {
+      frameMsRingRef.current.push(realFrameGapMs);
+      if (frameMsRingRef.current.length > 360) frameMsRingRef.current.shift();
+      if (realFrameGapMs > sessionWorstMsRef.current) {
+        sessionWorstMsRef.current = realFrameGapMs;
+      }
+      if (!dprLocked && dynamicDprRef) {
+        const nextDpr = dynamicDprRef.current.recordFrameMs(realFrameGapMs);
+        if (nextDpr !== null) {
+          if (typeof setDpr === "function") {
+            setDpr(nextDpr);
+          } else {
+            gl.setPixelRatio(nextDpr);
+          }
+        }
+      }
+    }
     frameCountRef.current += 1;
     const elapsed = now - lastReportRef.current;
     if (elapsed >= 250) {
       const fps = Math.round((frameCountRef.current * 1000) / elapsed);
-      const frameMs = Math.round((delta * 1000 + Number.EPSILON) * 10) / 10;
+      const avgFrameMs = Math.round((elapsed / Math.max(1, frameCountRef.current) + Number.EPSILON) * 10) / 10;
       samplesRef.current.push(fps);
       if (samplesRef.current.length > 40) samplesRef.current.shift();
       if (fps > 0 && fps < allTimeMinRef.current) allTimeMinRef.current = fps;
       const rollingMin =
         samplesRef.current.length > 0 ? Math.min(...samplesRef.current) : fps;
+      let rollingWorst = avgFrameMs;
+      let p95Ms = avgFrameMs;
+      if (frameMsRingRef.current.length > 0) {
+        const sortedMs = [...frameMsRingRef.current].sort((a, b) => a - b);
+        rollingWorst = sortedMs[sortedMs.length - 1] ?? avgFrameMs;
+        p95Ms = sortedMs[Math.min(sortedMs.length - 1, Math.floor(sortedMs.length * 0.95))] ?? avgFrameMs;
+      }
 
       const perfMem = (performance as PerformanceWithMemory).memory;
       const memoryMB = perfMem
@@ -805,7 +869,10 @@ function WalkRigLoop({
         rollingMinFps: rollingMin,
         allTimeMinFps: Number.isFinite(allTimeMinRef.current) ? allTimeMinRef.current : fps,
         durationSec: Math.round((now - startedAtRef.current) / 1000),
-        frameMs,
+        frameMs: avgFrameMs,
+        p95FrameMs: Math.round(p95Ms * 10) / 10,
+        rollingWorstFrameMs: Math.round(rollingWorst * 10) / 10,
+        worstFrameMs: Math.round(sessionWorstMsRef.current * 10) / 10,
         drawCalls: gl.info.render.calls,
         triangles: gl.info.render.triangles,
         textures: gl.info.memory.textures,
@@ -823,6 +890,8 @@ function WalkRigLoop({
     }
   });
 
+  if (hideLocalAvatar) return null;
+
   return (
     <CharacterRig
       base={characterBase}
@@ -836,7 +905,7 @@ function WalkRigLoop({
       forceVisibleRef={forceLocalVisibleRef}
     />
   );
-}
+});
 
 const INITIAL_PERF: WalkPerfSnapshot = {
   fps: 0,
@@ -845,6 +914,9 @@ const INITIAL_PERF: WalkPerfSnapshot = {
   allTimeMinFps: 0,
   durationSec: 0,
   frameMs: 0,
+  p95FrameMs: 0,
+  rollingWorstFrameMs: 0,
+  worstFrameMs: 0,
   drawCalls: 0,
   triangles: 0,
   textures: 0,
@@ -999,6 +1071,11 @@ export function WalkDemo() {
       ? isDebugModeEnabled(window.location.search, window.location.hash)
       : false,
   );
+  const perfFlags = useMemo(() => parsePerfAblationParams(), []);
+  const reactProfilerStatsRef = useRef({ commits: 0, totalMs: 0 });
+  const perfResetTokenRef = useRef(0);
+  const glRendererNameRef = useRef<string>("unknown");
+  const actualAntialiasRef = useRef<boolean | null>(null);
   const [debugOpen, setDebugOpen] = useState<boolean>(false);
   const [cameraMode, setCameraMode] = useState<CameraMode>("first");
   const [localAvatar, setLocalAvatar] = useState<ResolvedAvatarAppearance>(() =>
@@ -1012,33 +1089,82 @@ export function WalkDemo() {
   const audioRef = useRef<ThemeAudioEngine>(new ThemeAudioEngine());
   const [muted, setMuted] = useState<boolean>(() => audioRef.current.isMuted());
   const [audioVolume, setAudioVolume] = useState<number>(() => audioRef.current.getVolume());
-  const [detectedTier, setDetectedTier] = useState<QualityTier>(() => detectDeviceQualityTier());
+  const [isWeakGpu, setIsWeakGpu] = useState<boolean>(() => detectWeakMobileGpuSync());
+  const [photoHardwareTier, setPhotoHardwareTier] = useState<QualityTier>(() =>
+    detectDeviceQualityTier(),
+  );
+  const [detectedTier, setDetectedTier] = useState<QualityTier>(() =>
+    detectWeakMobileGpuSync() ? "low" : detectDeviceQualityTier(),
+  );
   const [learnedTier, setLearnedTier] = useState<QualityTier | null>(() => loadLearnedQualityTier());
   const [rendererCaps, setRendererCaps] = useState<WebGlRendererCapabilities | null>(null);
   const [graphicsPreference, setGraphicsPreference] = useState<GraphicsPreference>(() =>
     loadGraphicsPreference(),
   );
+  const [lookSensitivity, setLookSensitivity] = useState<number>(() => loadLookSensitivity());
+  const lookSensitivityRef = useRef<number>(lookSensitivity);
+  lookSensitivityRef.current = lookSensitivity;
+  const handleChangeLookSensitivity = useCallback((next: number) => {
+    const clamped = Math.max(0.5, Math.min(2.0, next));
+    setLookSensitivity(clamped);
+    saveLookSensitivity(clamped);
+  }, []);
   const [adaptiveTierOverride, setAdaptiveTierOverride] = useState<QualityTier | null>(null);
   const [adaptiveDegradeLevel, setAdaptiveDegradeLevel] = useState<AdaptiveDegradeLevel>(0);
   const [adaptiveDrops, setAdaptiveDrops] = useState(0);
   const effectiveQualityTier = useMemo(() => {
+    if (perfFlags.tierOverride) return perfFlags.tierOverride;
     if (graphicsPreference !== "auto") {
       return resolveEffectiveQualityTier(graphicsPreference, detectedTier, 0);
     }
     if (adaptiveTierOverride) return adaptiveTierOverride;
     return resolveEffectiveQualityTier(graphicsPreference, detectedTier, adaptiveDrops, learnedTier);
-  }, [graphicsPreference, detectedTier, adaptiveDrops, learnedTier, adaptiveTierOverride]);
+  }, [perfFlags.tierOverride, graphicsPreference, detectedTier, adaptiveDrops, learnedTier, adaptiveTierOverride]);
   const qualityConfig = useMemo(
     () => getQualityTierConfig(effectiveQualityTier),
     [effectiveQualityTier],
   );
-  const adaptiveBudget = useMemo(
+  const adaptiveBudget = useMemo(() => {
+    const base = resolveAdaptiveRenderBudget(
+      effectiveQualityTier,
+      graphicsPreference === "auto" && !perfFlags.tierOverride ? adaptiveDegradeLevel : 0,
+      undefined,
+      isWeakGpu,
+    );
+    return {
+      ...base,
+      dpr: perfFlags.dprOverride
+        ? ([perfFlags.dprOverride, perfFlags.dprOverride] as [number, number])
+        : base.dpr,
+      shadowsEnabled:
+        perfFlags.shadowsOverride !== null ? perfFlags.shadowsOverride : base.shadowsEnabled,
+      effectsEnabled:
+        perfFlags.effectsOverride !== null ? perfFlags.effectsOverride : base.effectsEnabled,
+      useLambertMaterials:
+        perfFlags.effectsOverride === false ? true : base.useLambertMaterials,
+    };
+  }, [effectiveQualityTier, graphicsPreference, adaptiveDegradeLevel, perfFlags, isWeakGpu]);
+  const dprBounds = useMemo(() => {
+    const raw = resolveDynamicDprBounds(effectiveQualityTier, isWeakGpu);
+    // In Detailed on weak GPUs, start slightly crisper (1.75) and let DynamicDprController step down smoothly to 1.5 if needed
+    const initialDpr =
+      isWeakGpu && graphicsPreference === "detailed"
+        ? Math.min(raw.ceilDpr, Math.max(raw.floorDpr, 1.75))
+        : raw.initialDpr;
+    return { ...raw, initialDpr };
+  }, [effectiveQualityTier, isWeakGpu, graphicsPreference]);
+  const dynamicDprRef = useRef<DynamicDprController>(
+    new DynamicDprController(dprBounds.initialDpr, dprBounds.floorDpr, dprBounds.ceilDpr),
+  );
+  useEffect(() => {
+    dynamicDprRef.current.configure(dprBounds.initialDpr, dprBounds.floorDpr, dprBounds.ceilDpr);
+  }, [dprBounds.initialDpr, dprBounds.floorDpr, dprBounds.ceilDpr]);
+  const canvasInitialDpr = useMemo<[number, number]>(
     () =>
-      resolveAdaptiveRenderBudget(
-        effectiveQualityTier,
-        graphicsPreference === "auto" ? adaptiveDegradeLevel : 0,
-      ),
-    [effectiveQualityTier, graphicsPreference, adaptiveDegradeLevel],
+      perfFlags.dprOverride !== null
+        ? [perfFlags.dprOverride, perfFlags.dprOverride]
+        : [dprBounds.initialDpr, dprBounds.initialDpr],
+    [perfFlags.dprOverride, dprBounds.initialDpr],
   );
   const shortFrameTestRef = useRef<ShortFrameTest>(new ShortFrameTest());
   const adaptiveMonitorRef = useRef<AdaptiveQualityMonitor>(
@@ -1052,6 +1178,7 @@ export function WalkDemo() {
     detectedTier,
     learnedTier,
     effectiveTier: effectiveQualityTier,
+    isWeakGpu,
     dpr: adaptiveBudget.dpr,
     degradeLevel: adaptiveBudget.degradeLevel,
     shadowsEnabled: adaptiveBudget.shadowsEnabled,
@@ -1069,7 +1196,8 @@ export function WalkDemo() {
     detectedTier,
     learnedTier,
     effectiveTier: effectiveQualityTier,
-    dpr: adaptiveBudget.dpr,
+    isWeakGpu,
+    dpr: [dynamicDprRef.current.getCurrentDpr(), dprBounds.ceilDpr],
     degradeLevel: adaptiveBudget.degradeLevel,
     shadowsEnabled: adaptiveBudget.shadowsEnabled,
     effectsEnabled: adaptiveBudget.effectsEnabled,
@@ -1309,8 +1437,13 @@ export function WalkDemo() {
   voiceStateRef.current = voiceState;
   savedKeepsakesCountRef.current = savedKeepsakes.length;
 
+  const walkRootRef = useRef<HTMLDivElement>(null);
   const canvasSurfaceRef = useRef<HTMLDivElement>(null);
+  const shadersCompiledRef = useRef<boolean>(false);
   const artworkBridgeRef = useRef<ArtworkSystemBridge | null>(null);
+  const handleWallTextDiagnostics = useCallback((snap: WallTextDiagnosticsSnapshot) => {
+    wallTextDiagRef.current = snap;
+  }, []);
   const tapCandidateRef = useRef<{
     pointerId: number;
     startX: number;
@@ -1635,6 +1768,30 @@ export function WalkDemo() {
       setLoadingView(nextView);
 
       if (nextView.isReadyToEnter || hideHudForCapture) {
+        // Pre-compile every scene shader (rooms, GLBs, artwork planes, 200ms fade overlays)
+        // BEFORE dismissing the loading screen so walking never triggers a 100-210 ms GetProgramiv stall.
+        if (!shadersCompiledRef.current && sceneBridgeRef.current?.camera) {
+          shadersCompiledRef.current = true;
+          const { gl: renderer, scene: threeScene, camera: threeCam } = sceneBridgeRef.current;
+          try {
+            const tempVisible: THREE.Object3D[] = [];
+            threeScene.traverse((obj) => {
+              if (
+                !obj.visible &&
+                (obj.name === "photo_fade_overlay_0" || Boolean(obj.userData?.artworkId))
+              ) {
+                obj.visible = true;
+                tempVisible.push(obj);
+              }
+            });
+            renderer.compile(threeScene, threeCam);
+            for (let i = 0; i < tempVisible.length; i += 1) {
+              tempVisible[i]!.visible = false;
+            }
+          } catch {
+            // Ignore WebGL compile errors during context loss
+          }
+        }
         if (m.roomReadyMs === null) {
           m.roomReadyMs = Math.round(elapsedMs);
         }
@@ -1658,6 +1815,7 @@ export function WalkDemo() {
     loadingMountTsRef.current = typeof performance !== "undefined" ? performance.now() : Date.now();
     highWaterPercentRef.current = 0;
     firstFrameReadyRef.current = false;
+    shadersCompiledRef.current = false;
     setContextLost(false);
     setContextLostSlow(false);
     setContextLostFailed(false);
@@ -1703,6 +1861,7 @@ export function WalkDemo() {
     loadingMountTsRef.current = typeof performance !== "undefined" ? performance.now() : Date.now();
     highWaterPercentRef.current = 0;
     firstFrameReadyRef.current = false;
+    shadersCompiledRef.current = false;
     setLoadingPhase("loading");
   }, []);
 
@@ -1772,6 +1931,7 @@ export function WalkDemo() {
     draftMusic: walkSession?.draftMusic ?? null,
     mpClientRef,
     mpConnected: mpState?.status === "connected",
+    panelOpen: musicOpen,
     onAudiblePlayingChange: handleMusicAudiblePlayingChange,
   });
 
@@ -2325,6 +2485,17 @@ export function WalkDemo() {
     setMuted(nextMuted);
   }, []);
 
+  const handleJoystickUserGesture = useCallback(() => {
+    ensureAudioUnlocked();
+    markInteracted("move");
+  }, [ensureAudioUnlocked, markInteracted]);
+
+  const handleJoystickTapArtwork = useCallback((cx: number, cy: number) => {
+    if (!lookCloserRef.current && artworkBridgeRef.current) {
+      artworkBridgeRef.current.pickArtworkAtClientPoint(cx, cy);
+    }
+  }, []);
+
   const handleExit = useCallback(() => {
     inputRef.current.clearAll();
     setLookCloser(null);
@@ -2635,7 +2806,11 @@ export function WalkDemo() {
         document.pointerLockElement === surface
       ) {
         markInteracted("look");
-        inputRef.current.addLookPixels(e.movementX, e.movementY, MOUSE_LOOK_SENSITIVITY);
+        inputRef.current.addLookPixels(
+          e.movementX,
+          e.movementY,
+          MOUSE_LOOK_SENSITIVITY * lookSensitivityRef.current,
+        );
       }
     };
 
@@ -2727,6 +2902,75 @@ export function WalkDemo() {
     });
   }, []);
 
+  const readPerfOverlaySnapshot = useCallback((): PerfOverlayReadout => {
+    const p = perfRef.current;
+    const cv = glCanvasRef.current;
+    const cssW = cv?.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 0);
+    const cssH = cv?.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 0);
+    const renderW = cv?.width ?? 0;
+    const renderH = cv?.height ?? 0;
+    const effectiveDpr = cssW > 0 ? Math.round((renderW / cssW) * 100) / 100 : 0;
+    const artDiag = artworkBridgeRef.current?.getDiagnostics();
+    const liveMp = mpClientRef.current?.getLiveState() ?? mpStateRef.current;
+    const corrLog = controllerRef.current.getCorrectionLog();
+    let accepted = 0;
+    for (let i = 0; i < corrLog.length; i += 1) {
+      if (corrLog[i]!.accepted) accepted += 1;
+    }
+    const activeFlags: string[] = [];
+    if (perfFlags.tierOverride) activeFlags.push(`tier=${perfFlags.tierOverride}`);
+    if (perfFlags.dprOverride !== null) activeFlags.push(`dpr=${perfFlags.dprOverride}`);
+    if (perfFlags.aaOverride !== null) activeFlags.push(`aa=${perfFlags.aaOverride ? 1 : 0}`);
+    if (perfFlags.shadowsOverride !== null) activeFlags.push(`shadows=${perfFlags.shadowsOverride ? 1 : 0}`);
+    if (perfFlags.effectsOverride !== null) activeFlags.push(`effects=${perfFlags.effectsOverride ? 1 : 0}`);
+    if (perfFlags.uploadsPaused) activeFlags.push("uploads=0");
+    if (perfFlags.avatarsHidden) activeFlags.push("avatars=0");
+    if (perfFlags.voiceDisabled) activeFlags.push("voice=0");
+    if (perfFlags.reactSuppressed) activeFlags.push("react=0");
+    return {
+      fps: p.fps,
+      avgFps: p.avgFps,
+      minFps: p.rollingMinFps,
+      worstFrameMs: p.worstFrameMs ?? p.frameMs,
+      rollingWorstFrameMs: p.rollingWorstFrameMs ?? p.frameMs,
+      frameTimeMs: p.frameMs,
+      p95FrameMs: p.p95FrameMs ?? p.frameMs,
+      renderWidth: renderW,
+      renderHeight: renderH,
+      cssWidth: cssW,
+      cssHeight: cssH,
+      effectiveDpr,
+      deviceDpr: typeof window !== "undefined" ? Math.round(window.devicePixelRatio * 100) / 100 : 1,
+      antialias: actualAntialiasRef.current,
+      drawCalls: p.drawCalls,
+      triangles: p.triangles,
+      textureMemoryMB:
+        Math.round(((artDiag?.streaming.estimatedGpuBytes ?? 0) / (1024 * 1024)) * 10) / 10,
+      textureCount: p.textures,
+      pingMs: liveMp && liveMp.rttMs !== null ? liveMp.rttMs : null,
+      avgPingMs: liveMp && liveMp.avgRttMs !== null ? liveMp.avgRttMs : null,
+      mpStatus: liveMp ? liveMp.status : "solo",
+      correctionsAccepted: accepted,
+      correctionsTotal: corrLog.length,
+      reactCommits: reactProfilerStatsRef.current.commits,
+      reactTotalMs: Math.round(reactProfilerStatsRef.current.totalMs * 10) / 10,
+      qualityTier: qualityDiagRef.current.effectiveTier,
+      graphicsPref: qualityDiagRef.current.preference,
+      gpuRenderer: glRendererNameRef.current,
+      themeId: themeStateRef.current.pack.themeId,
+      activeSharp: artDiag?.streaming.activeFull1kTextures ?? 0,
+      activeWall: artDiag?.streaming.activeWallTextures ?? 0,
+      activeThumb: artDiag?.streaming.activeThumbTextures ?? 0,
+      avgUploadMs: artDiag?.rendererLimits.avgUploadMs ?? 0,
+      ablationSummary: activeFlags.join(", "),
+    };
+  }, [perfFlags]);
+
+  const handleResetPerfOverlay = useCallback(() => {
+    perfResetTokenRef.current += 1;
+    reactProfilerStatsRef.current = { commits: 0, totalMs: 0 };
+  }, []);
+
   useEffect(() => {
     window.__WALK_DIAGNOSTICS__ = () => {
       const sess = walkSessionRef.current;
@@ -2807,6 +3051,8 @@ export function WalkDemo() {
         setCaptureTheme: (nextThemeId: string) => setCaptureOverrideTheme(nextThemeId),
         quality: qualityDiagRef.current,
         correctionLog: controllerRef.current.getCorrectionLog(),
+        perfOverlay: readPerfOverlaySnapshot(),
+        resetPerfOverlay: handleResetPerfOverlay,
         loadingMetrics: { ...loadingMetricsRef.current },
         contextLost: contextLostRef.current,
         simulateContextLoss: () => {
@@ -3043,13 +3289,128 @@ export function WalkDemo() {
     return () => {
       delete window.__WALK_DIAGNOSTICS__;
     };
-  }, [buildReport, captureEyeHeightM, computeHoldHandsContext, handleChangeGraphicsPreference, handleContextLostEvent, handleContextRestoredEvent, handleRespondHoldHands, handleTriggerLocalEmote]);
+  }, [buildReport, captureEyeHeightM, computeHoldHandsContext, handleChangeGraphicsPreference, handleContextLostEvent, handleContextRestoredEvent, handleResetPerfOverlay, handleRespondHoldHands, handleTriggerLocalEmote, readPerfOverlaySnapshot]);
 
   const handleCopy = async () => {
     const ok = await copyText(buildReport());
     if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  // Non-passive native touch guard on walk root: blocks page scroll, pinch zoom, and
+  // Android/iOS horizontal edge-swipe back gesture during walking while leaving HUD controls/sheets interactive.
+  useEffect(() => {
+    const root = walkRootRef.current;
+    if (!root) return;
+    const isInteractiveOverlayTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof Element)) return false;
+      return Boolean(
+        target.closest(
+          "button, a, input, textarea, select, [role='dialog'], [role='slider'], .om-sheet, .om-closer-backdrop, .om-sculpture-closer-backdrop, .om-perf-overlay, .om-chat-desktop-panel, .om-gb-panel, .om-music-panel, .om-avatar-modal-backdrop",
+        ),
+      );
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      if (isInteractiveOverlayTarget(e.target)) return;
+      if (e.touches.length >= 2) {
+        e.preventDefault();
+        return;
+      }
+      const t0 = e.touches[0];
+      if (t0 && (t0.clientX < 36 || t0.clientX > window.innerWidth - 36)) {
+        e.preventDefault();
+      }
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (isInteractiveOverlayTarget(e.target)) return;
+      e.preventDefault();
+    };
+    root.addEventListener("touchstart", onTouchStart, { passive: false });
+    root.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => {
+      root.removeEventListener("touchstart", onTouchStart);
+      root.removeEventListener("touchmove", onTouchMove);
+    };
+  }, []);
+
+  // Window-level fallback listeners for active look finger so it ALWAYS keeps its job
+  // even when dragging across the center line onto the left half of the screen.
+  const lookWinMoveRef = useRef<((ev: globalThis.PointerEvent) => void) | null>(null);
+  const lookWinUpRef = useRef<((ev: globalThis.PointerEvent) => void) | null>(null);
+  const lastLookNativeEventRef = useRef<Event | null>(null);
+
+  const detachLookWindowTracking = useCallback(() => {
+    if (typeof window === "undefined") return;
+    if (lookWinMoveRef.current) {
+      window.removeEventListener("pointermove", lookWinMoveRef.current);
+      lookWinMoveRef.current = null;
+    }
+    if (lookWinUpRef.current) {
+      window.removeEventListener("pointerup", lookWinUpRef.current);
+      window.removeEventListener("pointercancel", lookWinUpRef.current);
+      lookWinUpRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => detachLookWindowTracking();
+  }, [detachLookWindowTracking]);
+
+  const processLookMove = (
+    pointerId: number,
+    pointerType: string,
+    clientX: number,
+    clientY: number,
+    nativeEvent?: Event,
+  ) => {
+    if (nativeEvent && lastLookNativeEventRef.current === nativeEvent) return;
+    if (lookCloserRef.current || musicOpenRef.current) return;
+    const surface = canvasSurfaceRef.current;
+    if (surface && document.pointerLockElement === surface) return;
+    if (nativeEvent) lastLookNativeEventRef.current = nativeEvent;
+    const tap = tapCandidateRef.current;
+    if (tap && tap.pointerId === pointerId) {
+      const dist = Math.hypot(clientX - tap.startX, clientY - tap.startY);
+      if (dist > tap.movedPx) tap.movedPx = dist;
+    }
+    const baseSens =
+      pointerType === "mouse" ? MOUSE_LOOK_SENSITIVITY * 1.45 : TOUCH_LOOK_SENSITIVITY;
+    const sens = baseSens * lookSensitivityRef.current;
+    if (inputRef.current.moveLookDrag(pointerId, clientX, clientY, sens)) {
+      markInteracted("look");
+    }
+  };
+
+  const processLookEnd = (
+    pointerId: number,
+    eventType: string,
+    clientX: number,
+    clientY: number,
+    nativeEvent?: Event,
+  ) => {
+    if (nativeEvent && lastLookNativeEventRef.current === nativeEvent) return;
+    if (nativeEvent) lastLookNativeEventRef.current = nativeEvent;
+    const tap = tapCandidateRef.current;
+    const isDeliberateTap =
+      eventType === "pointerup" &&
+      tap !== null &&
+      tap.pointerId === pointerId &&
+      tap.movedPx < 8 &&
+      performance.now() - tap.startTime < 450 &&
+      !lookCloserRef.current;
+
+    if (tap && tap.pointerId === pointerId) {
+      tapCandidateRef.current = null;
+    }
+
+    if (inputRef.current.endLookDrag(pointerId)) {
+      detachLookWindowTracking();
+    }
+
+    if (isDeliberateTap && artworkBridgeRef.current) {
+      artworkBridgeRef.current.pickArtworkAtClientPoint(clientX, clientY);
     }
   };
 
@@ -3089,50 +3450,38 @@ export function WalkDemo() {
       } catch {
         // Ignore synthetic pointer capture error
       }
+      if (typeof window !== "undefined") {
+        detachLookWindowTracking();
+        const activeId = e.pointerId;
+        const onWinMove = (ev: globalThis.PointerEvent) => {
+          if (ev.pointerId !== activeId) return;
+          processLookMove(ev.pointerId, ev.pointerType, ev.clientX, ev.clientY, ev);
+        };
+        const onWinUp = (ev: globalThis.PointerEvent) => {
+          if (ev.pointerId !== activeId) return;
+          processLookEnd(ev.pointerId, ev.type, ev.clientX, ev.clientY, ev);
+        };
+        lookWinMoveRef.current = onWinMove;
+        lookWinUpRef.current = onWinUp;
+        window.addEventListener("pointermove", onWinMove);
+        window.addEventListener("pointerup", onWinUp);
+        window.addEventListener("pointercancel", onWinUp);
+      }
     }
   };
 
   const onSurfacePointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (lookCloserRef.current || musicOpenRef.current) return;
-    const tap = tapCandidateRef.current;
-    if (tap && tap.pointerId === e.pointerId) {
-      const dist = Math.hypot(e.clientX - tap.startX, e.clientY - tap.startY);
-      if (dist > tap.movedPx) tap.movedPx = dist;
-    }
-    const surface = canvasSurfaceRef.current;
-    if (surface && document.pointerLockElement === surface) return;
-    const sens =
-      e.pointerType === "mouse" ? MOUSE_LOOK_SENSITIVITY * 1.45 : TOUCH_LOOK_SENSITIVITY;
-    if (inputRef.current.moveLookDrag(e.pointerId, e.clientX, e.clientY, sens)) {
-      markInteracted("look");
-    }
+    processLookMove(e.pointerId, e.pointerType, e.clientX, e.clientY, e.nativeEvent);
   };
 
   const onSurfacePointerEnd = (e: PointerEvent<HTMLDivElement>) => {
-    const tap = tapCandidateRef.current;
-    const isDeliberateTap =
-      e.type === "pointerup" &&
-      tap !== null &&
-      tap.pointerId === e.pointerId &&
-      tap.movedPx < 8 &&
-      performance.now() - tap.startTime < 450 &&
-      !lookCloserRef.current;
-
-    if (tap && tap.pointerId === e.pointerId) {
-      tapCandidateRef.current = null;
-    }
-
-    inputRef.current.endLookDrag(e.pointerId);
+    processLookEnd(e.pointerId, e.type, e.clientX, e.clientY, e.nativeEvent);
     try {
       if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
     } catch {
       // Ignore already-released pointer
-    }
-
-    if (isDeliberateTap && artworkBridgeRef.current) {
-      artworkBridgeRef.current.pickArtworkAtClientPoint(e.clientX, e.clientY);
     }
   };
 
@@ -3149,8 +3498,8 @@ export function WalkDemo() {
     (guestbookOpen && viewport.width < 768) ||
     (walkGuideOpen && viewport.width < 768);
 
-  return (
-    <div dir={locale === "ar" ? "rtl" : "ltr"} className="om-walk-root">
+  const rootContent = (
+    <div ref={walkRootRef} dir={locale === "ar" ? "rtl" : "ltr"} className="om-walk-root">
       {/* Interactive full-viewport 3D look surface */}
       <div
         ref={canvasSurfaceRef}
@@ -3167,9 +3516,12 @@ export function WalkDemo() {
           key={canvasResetNonce}
           frameloop={pause3dRendering ? "never" : "always"}
           shadows={false}
-          dpr={adaptiveBudget.dpr}
+          dpr={canvasInitialDpr}
           gl={{
-            antialias: !rendererCaps?.isSoftwareRenderer,
+            antialias:
+              perfFlags.aaOverride !== null
+                ? perfFlags.aaOverride
+                : !isWeakGpu && !rendererCaps?.isSoftwareRenderer,
             powerPreference: "default",
             toneMapping: THREE.ACESFilmicToneMapping,
             toneMappingExposure: 1.05,
@@ -3177,9 +3529,24 @@ export function WalkDemo() {
           camera={{ fov: effectiveFov, near: 0.1, far: walkSession ? 220 : 60 }}
           onCreated={({ gl }) => {
             const ctx = gl.getContext();
+            actualAntialiasRef.current = ctx?.getContextAttributes?.()?.antialias ?? null;
+            try {
+              const dbg = ctx?.getExtension("WEBGL_debug_renderer_info");
+              if (dbg && ctx) {
+                glRendererNameRef.current = String(ctx.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "unknown");
+              }
+            } catch {
+              // Ignore debug renderer read errors
+            }
             const caps = probeWebGlCapabilities(ctx);
             if (caps) {
               setRendererCaps(caps);
+              if (caps.isWeakMobileGpu || caps.isSoftwareRenderer) {
+                setIsWeakGpu(true);
+              }
+              if (caps.maxTextureSize < 4096 || !caps.isWebGL2 || caps.isSoftwareRenderer) {
+                setPhotoHardwareTier("low");
+              }
               setDetectedTier((prev) => {
                 const refined = refineTierWithCapabilities(prev, caps);
                 if (refined !== prev) {
@@ -3230,9 +3597,11 @@ export function WalkDemo() {
                 themeFrames={activeThemePack?.frames ?? walkSession.themeFrames}
                 spotlightColor={activeThemePack?.lighting.artworkSpot.color ?? walkSession.spotlightColor}
                 qualityTier={effectiveQualityTier}
-                photoHardwareTier={detectedTier}
+                photoHardwareTier={photoHardwareTier}
+                useLambertFrames={adaptiveBudget.useLambertMaterials}
                 shadowsEnabled={adaptiveBudget.shadowsEnabled}
                 hideOverheadSpotlights={Boolean(activeThemePack)}
+                pauseTextureUploads={perfFlags.uploadsPaused}
                 mediaResolver={walkSession.mediaResolver}
                 walkStateRef={walkStateRef}
                 bridgeRef={artworkBridgeRef}
@@ -3248,31 +3617,30 @@ export function WalkDemo() {
                 locale={locale}
                 guestbookPage={guestbookWallPage}
                 onOpenGuestbook={handleOpenGuestbookModal}
-                onDiagnostics={(snap) => {
-                  wallTextDiagRef.current = snap;
-                }}
+                onDiagnostics={handleWallTextDiagnostics}
               />
               {walkSession.multiplayer && mpState && (
                 <>
-                  {mpState.remotePlayers.map((remote) => {
-                    const pid = remote.participantId ?? remote.role;
-                    return (
-                      <RemotePartnerRig
-                        key={pid}
-                        interpolator={remoteRegistryRef.current.getOrCreate(pid)}
-                        characterBase={remote.characterBase}
-                        avatar={remote.avatar ?? null}
-                        useLambert={qualityConfig.useLambertMaterials}
-                        badgeLabel={`${remote.displayName} · ${remote.cameraMode === "first" ? "1P" : "3P"}`}
-                        voiceSpeaking={Boolean(remote.voiceSpeaking)}
-                        activeEmote={remote.emoteId ?? null}
-                        heartBurstNonce={heartNoncesById[pid] ?? 0}
-                        holdingHandsWithLocal={mpState.holdState.status === "holding"}
-                        localWalkStateRef={walkStateRef}
-                        benchesRef={benchesRef}
-                      />
-                    );
-                  })}
+                  {!perfFlags.avatarsHidden &&
+                    mpState.remotePlayers.map((remote) => {
+                      const pid = remote.participantId ?? remote.role;
+                      return (
+                        <RemotePartnerRig
+                          key={pid}
+                          interpolator={remoteRegistryRef.current.getOrCreate(pid)}
+                          characterBase={remote.characterBase}
+                          avatar={remote.avatar ?? null}
+                          useLambert={adaptiveBudget.useLambertMaterials}
+                          badgeLabel={`${remote.displayName} · ${remote.cameraMode === "first" ? "1P" : "3P"}`}
+                          voiceSpeaking={Boolean(remote.voiceSpeaking)}
+                          activeEmote={remote.emoteId ?? null}
+                          heartBurstNonce={heartNoncesById[pid] ?? 0}
+                          holdingHandsWithLocal={mpState.holdState.status === "holding"}
+                          localWalkStateRef={walkStateRef}
+                          benchesRef={benchesRef}
+                        />
+                      );
+                    })}
                   <ArtworkPointerMarker
                     layout={walkSession.layout}
                     artworks={walkSession.artworks ?? EMPTY_ARTWORKS}
@@ -3316,10 +3684,14 @@ export function WalkDemo() {
             captureEyeHeightM={captureEyeHeightM}
             onFirstFrame={handleFirstFrame}
             loadingDone={loadingPhase === "done"}
-            shortFrameTestRef={graphicsPreference === "auto" ? shortFrameTestRef : undefined}
+            shortFrameTestRef={graphicsPreference === "auto" && !perfFlags.tierOverride ? shortFrameTestRef : undefined}
             onShortFrameTestComplete={handleShortFrameTestComplete}
-            adaptiveMonitorRef={graphicsPreference === "auto" ? adaptiveMonitorRef : undefined}
+            adaptiveMonitorRef={graphicsPreference === "auto" && !perfFlags.tierOverride ? adaptiveMonitorRef : undefined}
             onAdaptiveStepDown={handleAdaptiveStepDown}
+            dynamicDprRef={dynamicDprRef}
+            dprLocked={perfFlags.dprOverride !== null}
+            hideLocalAvatar={perfFlags.avatarsHidden}
+            perfResetTokenRef={perfResetTokenRef}
           />
         </Canvas>
       </div>
@@ -3527,15 +3899,8 @@ export function WalkDemo() {
         {viewport.isCoarsePointer && !musicOpen && (
           <TouchJoystick
             inputRef={inputRef}
-            onUserGesture={() => {
-              ensureAudioUnlocked();
-              markInteracted("move");
-            }}
-            onTapArtwork={(cx, cy) => {
-              if (!lookCloserRef.current && artworkBridgeRef.current) {
-                artworkBridgeRef.current.pickArtworkAtClientPoint(cx, cy);
-              }
-            }}
+            onUserGesture={handleJoystickUserGesture}
+            onTapArtwork={handleJoystickTapArtwork}
             ariaLabel={t(locale, "walk.joystickLabel")}
           />
         )}
@@ -3631,6 +3996,14 @@ export function WalkDemo() {
               />
             );
           })()}
+
+        {/* Hidden ?perf=1 real-device performance overlay */}
+        {perfFlags.enabled && (
+          <PerfOverlay
+            readSnapshot={readPerfOverlaySnapshot}
+            onResetWorst={handleResetPerfOverlay}
+          />
+        )}
 
         {/* Developer Diagnostics ONLY when explicitly enabled via ?debug=1 */}
         {debugMode && (
@@ -3740,6 +4113,8 @@ export function WalkDemo() {
         onChangeLocale={setLocale}
         cameraMode={cameraMode}
         onSelectCameraMode={handleSelectCameraMode}
+        lookSensitivity={lookSensitivity}
+        onChangeLookSensitivity={handleChangeLookSensitivity}
         canUsePointerLock={viewport.canUsePointerLock}
         pointerLocked={pointerLocked}
         onRequestPointerLock={handleRequestPointerLock}
@@ -4079,4 +4454,19 @@ export function WalkDemo() {
       )}
     </div>
   );
+
+  if (perfFlags.enabled) {
+    return (
+      <Profiler
+        id="WalkDemo"
+        onRender={(_id, _phase, actualDuration) => {
+          reactProfilerStatsRef.current.commits += 1;
+          reactProfilerStatsRef.current.totalMs += actualDuration;
+        }}
+      >
+        {rootContent}
+      </Profiler>
+    );
+  }
+  return rootContent;
 }

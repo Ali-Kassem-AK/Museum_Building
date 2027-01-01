@@ -537,13 +537,21 @@ describe("Phase 6 — Frontend Multiplayer Interpolation, Lazy Voice & Selfie Ke
         const deg = (snap.characterRotYRad * 180) / Math.PI;
         expect(deg).toBeGreaterThanOrEqual(-180.001);
         expect(deg).toBeLessThanOrEqual(180.001);
-        expect(Math.hypot(snap.playerVel.x, snap.playerVel.z)).toBeGreaterThan(2.0);
+        // After 80ms accel ramp (5 frames @ 60fps), full walking speed >= 2.0 m/s
+        if (i >= 5) {
+          expect(Math.hypot(snap.playerVel.x, snap.playerVel.z)).toBeGreaterThan(2.0);
+        } else {
+          expect(Math.hypot(snap.playerVel.x, snap.playerVel.z)).toBeGreaterThan(0);
+        }
       }
     }
 
-    // Stop walking -> velocity immediately drops to 0
+    // Stop walking -> crisp 60ms stop ramp reaches 0 within 4 frames @ 60fps
     input.clearAll();
-    const stopped = ctrl.step(1 / 60, input, []);
+    let stopped = ctrl.step(1 / 60, input, []);
+    for (let i = 0; i < 4; i += 1) {
+      stopped = ctrl.step(1 / 60, input, []);
+    }
     expect(stopped.playerVel).toEqual({ x: 0, z: 0 });
 
     // Spin 1080+ degrees in 1st-person mode -> yaw & characterRotYRad remain bounded in [-PI, PI]

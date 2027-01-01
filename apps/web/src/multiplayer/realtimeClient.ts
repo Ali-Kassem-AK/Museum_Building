@@ -760,13 +760,15 @@ export class MuseumMultiplayerClient {
     }
 
     if (msg.type === "rtt_pong") {
+      // Discard samples queued while the tab was hidden so wake spikes don't pollute ping for a minute
+      if (typeof document !== "undefined" && document.hidden) return;
       const rtt = Math.max(0, Math.round(performance.now() - msg.t));
       this.rttSamples.push(rtt);
-      if (this.rttSamples.length > 20) this.rttSamples.shift();
-      const avg = Math.round(
-        this.rttSamples.reduce((acc, v) => acc + v, 0) / this.rttSamples.length,
-      );
-      this.recordServerClockSample(msg.serverTime, rtt);
+      if (this.rttSamples.length > 9) this.rttSamples.shift();
+      // Use median of recent samples so a single GC/wake outlier doesn't skew reported ping
+      const sorted = [...this.rttSamples].sort((a, b) => a - b);
+      const avg = sorted[Math.floor(sorted.length / 2)] ?? rtt;
+      this.recordServerClockSample(msg.serverTime, avg);
       // Update RTT telemetry in place WITHOUT triggering a full React WalkDemo re-render every 2.5s!
       this.state.rttMs = rtt;
       this.state.avgRttMs = avg;
