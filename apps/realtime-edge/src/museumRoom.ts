@@ -309,7 +309,7 @@ function toPublicSnapshot(att: AuthenticatedPlayerAttachment, now: number): Muse
   };
 }
 
-function toPoseDelta(att: AuthenticatedPlayerAttachment): MuseumRtPoseDelta {
+function toPoseDelta(att: AuthenticatedPlayerAttachment, ts?: number): MuseumRtPoseDelta {
   return {
     participantId: att.participantId,
     role: att.role,
@@ -322,6 +322,7 @@ function toPoseDelta(att: AuthenticatedPlayerAttachment): MuseumRtPoseDelta {
     animState: att.animState,
     cameraMode: att.cameraMode,
     seq: att.lastSeq,
+    ...(typeof ts === "number" && Number.isFinite(ts) ? { ts } : {}),
   };
 }
 
@@ -1344,11 +1345,12 @@ export class MuseumMultiplayerController {
     senderWs: WebSocket,
     senderAtt: AuthenticatedPlayerAttachment,
     now: number,
+    clientTime?: number,
   ): void {
     const active = this.getActiveMap();
     if (active.size <= 1) return; // Nobody else in the room -> zero outbound frames!
 
-    const delta = toPoseDelta(senderAtt);
+    const delta = toPoseDelta(senderAtt, typeof clientTime === "number" ? clientTime : now);
 
     // High-concurrency mode (> 3 active players): coalesce poses on a ~30 Hz tick for O(N) CPU & bandwidth
     if (active.size > this.batchThresholdPlayers) {
@@ -1632,7 +1634,7 @@ export class MuseumMultiplayerController {
         emoteCleared = true;
       }
       writeSocketAttachment(ws, att);
-      this.broadcastPoseDelta(ws, att, now);
+      this.broadcastPoseDelta(ws, att, now, msg.clientTime);
       if (emoteCleared) {
         this.broadcastState(att.museumId, now);
       }

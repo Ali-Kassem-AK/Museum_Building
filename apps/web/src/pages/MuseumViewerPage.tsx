@@ -57,6 +57,12 @@ export function MuseumViewerPage({ museumId }: { museumId: string }) {
   const [status, setStatus] = useState<"loading" | "ready" | "not-found" | "error">("loading");
   const [isSlow, setIsSlow] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  // Keep locale and user name in refs so language toggles or profile refreshes NEVER reload the
+  // museum or reset the walking player back to spawn!
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+  const userNameRef = useRef(user?.name);
+  userNameRef.current = user?.name;
 
   useEffect(() => {
     if (status !== "loading") {
@@ -123,17 +129,18 @@ export function MuseumViewerPage({ museumId }: { museumId: string }) {
           defaultBase,
         ),
       );
+      const activeLocale = localeRef.current;
       const displayName =
-        user?.name?.trim().slice(0, 24) ||
+        userNameRef.current?.trim().slice(0, 24) ||
         resolvedAvatar.displayName ||
-        (role === "owner" ? t(locale, "guest.characterHim") : t(locale, "guest.characterHer"));
+        (role === "owner" ? t(activeLocale, "guest.characterHim") : t(activeLocale, "guest.characterHer"));
 
       const titleText =
         res.title ||
-        (locale === "ar"
+        (activeLocale === "ar"
           ? museum.meta.title.ar ?? museum.meta.title.en
           : museum.meta.title.en ?? museum.meta.title.ar) ||
-        t(locale, "app.name");
+        t(activeLocale, "app.name");
 
       const rtEndpoints = getRealtimeEndpoints();
       const multiplayer = rtEndpoints
@@ -197,7 +204,7 @@ export function MuseumViewerPage({ museumId }: { museumId: string }) {
         setStatus("error");
       }
     }
-  }, [enterAccountMuseum, locale, museumId, user?.name]);
+  }, [enterAccountMuseum, museumId]);
 
   useEffect(() => {
     void loadMuseum();

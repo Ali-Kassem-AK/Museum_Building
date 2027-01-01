@@ -484,6 +484,7 @@ export class MuseumMultiplayerClient {
         animState: delta.animState,
         cameraMode: delta.cameraMode,
         lastAckSeq: delta.seq,
+        ...(typeof delta.ts === "number" ? { ts: delta.ts } : {}),
       };
     } else {
       uiChanged = true;
@@ -501,6 +502,7 @@ export class MuseumMultiplayerClient {
         vx: delta.vx,
         vz: delta.vz,
         lastAckSeq: delta.seq,
+        ...(typeof delta.ts === "number" ? { ts: delta.ts } : {}),
         emoteId: null,
         emoteUntilMs: 0,
         voiceConnected: false,
@@ -765,7 +767,10 @@ export class MuseumMultiplayerClient {
         this.rttSamples.reduce((acc, v) => acc + v, 0) / this.rttSamples.length,
       );
       this.recordServerClockSample(msg.serverTime, rtt);
-      this.emitState({ rttMs: rtt, avgRttMs: avg, serverTimeOffsetMs: this.serverTimeOffsetMs });
+      // Update RTT telemetry in place WITHOUT triggering a full React WalkDemo re-render every 2.5s!
+      this.state.rttMs = rtt;
+      this.state.avgRttMs = avg;
+      this.state.serverTimeOffsetMs = this.serverTimeOffsetMs;
       return;
     }
 
@@ -855,9 +860,31 @@ export class MuseumMultiplayerClient {
   }
 
   /**
-   * Sends local player pose + velocity at ~20 Hz while actively moving (0 Hz when stationary)
-   * with immediate 20 ms transition flushes on stop/start/cameraMode/sharp turn and canonical
-   * `[-180, 180)` angle normalization. Never triggers React re-renders.
+   * Forces an immediate outbound pose sync (used right after reconnect so the server converges
+   * to the player's true local position instead of teleporting the player backwards).
+   */
+  public forceSendPose(
+    pose: {
+      x: number;
+      y: number;
+      z: number;
+      rotY: number;
+      vx?: number;
+      vz?: number;
+      animState: MuseumAnimState;
+      cameraMode: MuseumCameraMode;
+    },
+    nowMs: number = performance.now(),
+  ): boolean {
+    this.lastSentPose = null;
+    this.lastMoveSentAt = 0;
+    return this.sendMoveIfDue(pose, nowMs);
+  }
+
+  /**
+   * Sends local player pose + velocity at 12 Hz (83 ms) ONLY when changed (0 Hz when stationary)
+   * with sequence number & timestamp, plus fast 20 ms transition flushes on stop/start/cameraMode/sharp turn.
+   * Never triggers React re-renders.
    */
   public sendMoveIfDue(
     pose: {

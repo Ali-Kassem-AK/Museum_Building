@@ -209,38 +209,40 @@ describe("3D Smoothness — Short Frame Test & 3s Staged Adaptive Degradation (S
     expect(test.isDone()).toBe(true);
   });
 
-  it("steps down resolution -> shadows -> effects every 3s under 30 FPS", () => {
+  it("sacrifices shadows -> effects -> DPR down to 1.5 floor (never below 1.5) every 3s under 30 FPS", () => {
     expect(ADAPTIVE_WINDOW_MS).toBe(3_000);
     expect(ADAPTIVE_FRAME_TIME_THRESHOLD_MS).toBeCloseTo(33.333, 2);
 
-    const mon = new AdaptiveQualityMonitor("low", 3000, 1000 / 30, 500, {
-      ceilingTier: "low",
+    const mon = new AdaptiveQualityMonitor("medium", 3000, 1000 / 30, 500, {
+      ceilingTier: "medium",
       allowStepUp: true,
     });
     // Warmup 500ms
     for (let i = 0; i < 10; i += 1) mon.recordFrame(0.05);
     expect(mon.getDegradeLevel()).toBe(0);
 
-    // 3s under 30 FPS -> level 1 (lower resolution)
+    // 3s under 30 FPS -> level 1 (sacrifice shadows first, preserve DPR!)
     for (let i = 0; i < 61; i += 1) mon.recordFrame(0.05);
     expect(mon.getDegradeLevel()).toBe(1);
-    const b1 = resolveAdaptiveRenderBudget("low", 1);
-    expect(b1.dpr[1]).toBeLessThan(1);
-    expect(b1.shadowsEnabled).toBe(true);
+    const b1 = resolveAdaptiveRenderBudget("medium", 1, 3);
+    expect(b1.shadowsEnabled).toBe(false);
     expect(b1.effectsEnabled).toBe(true);
+    expect(b1.dpr).toEqual([1.5, 2]);
 
-    // Another 3s under 30 FPS -> level 2 (lower shadows)
+    // Another 3s under 30 FPS -> level 2 (sacrifice effects & decoration)
     for (let i = 0; i < 61; i += 1) mon.recordFrame(0.05);
     expect(mon.getDegradeLevel()).toBe(2);
-    const b2 = resolveAdaptiveRenderBudget("low", 2);
+    const b2 = resolveAdaptiveRenderBudget("medium", 2, 3);
     expect(b2.shadowsEnabled).toBe(false);
-    expect(b2.effectsEnabled).toBe(true);
+    expect(b2.effectsEnabled).toBe(false);
+    expect(b2.dpr[0]).toBeGreaterThanOrEqual(1.5);
 
-    // Another 3s under 30 FPS -> level 3 (lower effects)
+    // Another 3s under 30 FPS -> level 3 (step DPR only to 1.5 floor, NEVER below 1.5)
     for (let i = 0; i < 61; i += 1) mon.recordFrame(0.05);
     expect(mon.getDegradeLevel()).toBe(3);
-    const b3 = resolveAdaptiveRenderBudget("low", 3);
+    const b3 = resolveAdaptiveRenderBudget("low", 3, 3);
     expect(b3.shadowsEnabled).toBe(false);
     expect(b3.effectsEnabled).toBe(false);
+    expect(b3.dpr).toEqual([1.5, 1.5]);
   });
 });

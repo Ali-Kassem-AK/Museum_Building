@@ -162,28 +162,32 @@ function makeSyntheticProcessed(overrides?: Partial<ProcessedMediaResult>): Proc
 }
 
 describe("Phase 12 — Image Rendition Planning, Aspect Ratio & Zero Upscaling", () => {
-  it("computes 512px thumb, 2048px wall, and <=4096px master while preserving aspect ratio", () => {
+  it("computes 400px thumb, 1024px wall, 2048px sharp, and <=4096px master while preserving aspect ratio", () => {
     const plan4k = planImageRenditions(6000, 4000);
-    expect(plan4k.thumb).toEqual({ width: 512, height: 341 });
+    expect(plan4k.thumb).toEqual({ width: 400, height: 267 });
+    expect(plan4k.wall).toEqual({ width: 1024, height: 683 });
     expect(plan4k.large).toEqual({ width: 2048, height: 1365 });
     expect(plan4k.master).toEqual({ width: 4096, height: 2731 });
     expect(Math.abs(plan4k.large.width / plan4k.large.height - 1.5)).toBeLessThan(0.01);
 
     // Portrait 3000x4000 preserves portrait orientation and stores native 3000x4000 master without upscaling
     const portrait = planImageRenditions(3000, 4000);
-    expect(portrait.thumb).toEqual({ width: 384, height: 512 });
+    expect(portrait.thumb).toEqual({ width: 300, height: 400 });
+    expect(portrait.wall).toEqual({ width: 768, height: 1024 });
     expect(portrait.large).toEqual({ width: 1536, height: 2048 });
     expect(portrait.master).toEqual({ width: 3000, height: 4000 });
   });
 
   it("never upscales low-resolution sources and omits redundant master when source <= 2048px", () => {
-    const tiny = planImageRenditions(480, 360);
-    expect(tiny.thumb).toEqual({ width: 480, height: 360 });
-    expect(tiny.large).toEqual({ width: 480, height: 360 });
+    const tiny = planImageRenditions(360, 270);
+    expect(tiny.thumb).toEqual({ width: 360, height: 270 });
+    expect(tiny.wall).toEqual({ width: 360, height: 270 });
+    expect(tiny.large).toEqual({ width: 360, height: 270 });
     expect(tiny.master).toBeNull();
 
     const medium = planImageRenditions(1920, 1080);
-    expect(medium.thumb).toEqual({ width: 512, height: 288 });
+    expect(medium.thumb).toEqual({ width: 400, height: 225 });
+    expect(medium.wall).toEqual({ width: 1024, height: 576 });
     expect(medium.large).toEqual({ width: 1920, height: 1080 });
     expect(medium.master).toBeNull();
 
@@ -298,7 +302,9 @@ describe("Phase 12 — Screen-Space Texture Streaming, GPU Budgets & Failure Pre
         },
         downloadSource: async (id, tier) => ({ id, tier }),
         decodeTexture: async (id, tier) => {
-          const t = makeMockTex(id, tier, tier === "full1k" ? 2048 : 512, tier === "full1k" ? 1536 : 384);
+          const w = tier === "full1k" ? 2048 : tier === "wall" ? 1024 : 400;
+          const h = tier === "full1k" ? 1536 : tier === "wall" ? 768 : 300;
+          const t = makeMockTex(id, tier, w, h);
           created.push(t);
           return t;
         },
@@ -322,8 +328,9 @@ describe("Phase 12 — Screen-Space Texture Streaming, GPU Budgets & Failure Pre
 
     expect(manager.getTier("focal")).toBe("full1k");
     expect(manager.getStats().activeFull1kTextures).toBe(1);
-    expect(manager.getTier("behind_cam")).toBe("thumb");
-    expect(manager.getStats().estimatedGpuBytes).toBeLessThanOrEqual(24 * 1024 * 1024);
+    // Non-focal artworks upgrade to 1024px `wall` (never left stuck on thumbnail!)
+    expect(manager.getTier("behind_cam")).toBe("wall");
+    expect(manager.getStats().estimatedGpuBytes).toBeLessThanOrEqual(32 * 1024 * 1024);
 
     // Live updateConfig increases budget without tearing down or flashing existing focal texture
     manager.updateConfig({ maxHighResArtworks: 3, maxGpuBudgetBytes: 128 * 1024 * 1024 });
@@ -739,8 +746,8 @@ describe("Phase 12 — Look Closer Zoom/Pan Clamping & Device Capability Guards"
       }),
     ).toBe("medium");
 
-    expect(getQualityTierConfig("low").artworkGpuBudgetMB).toBe(24);
-    expect(getQualityTierConfig("medium").artworkGpuBudgetMB).toBe(64);
-    expect(getQualityTierConfig("high").artworkGpuBudgetMB).toBe(128);
+    expect(getQualityTierConfig("low").artworkGpuBudgetMB).toBe(120);
+    expect(getQualityTierConfig("medium").artworkGpuBudgetMB).toBe(220);
+    expect(getQualityTierConfig("high").artworkGpuBudgetMB).toBe(256);
   });
 });

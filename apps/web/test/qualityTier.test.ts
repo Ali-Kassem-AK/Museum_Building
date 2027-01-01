@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   AdaptiveQualityMonitor,
+  MIN_RENDER_DPR_FLOOR,
   detectDeviceQualityTier,
+  getPhotoTexturePolicy,
   getQualityTierConfig,
+  resolveAdaptiveRenderBudget,
+  resolveDprRangeForDevice,
   resolveEffectiveQualityTier,
 } from "../src/walk/qualityTier.js";
 
@@ -25,27 +29,47 @@ describe("Phase 9 Step 1.2 — Unified Quality Tiers & Adaptive Step-Down", () =
     expect(detectDeviceQualityTier({ isTouch: false })).toBe("high");
   });
 
-  it("enforces Section 9 DPR caps (1 low / 1.5 medium / 2 high), parallel decode cap <= 2, artwork texture caps, GPU budgets, and Lambert/no-shadow low tier", () => {
+  it("enforces DPR floor >= 1.5 (or native DPR if lower), 2048px/1536px near sharp & 1024px wall caps, 6/12 sharp limits, anisotropy 8, and hardware-isolated photo policy", () => {
     const low = getQualityTierConfig("low");
     const med = getQualityTierConfig("medium");
     const high = getQualityTierConfig("high");
 
-    expect(low.dpr).toEqual([1, 1]);
-    expect(med.dpr).toEqual([1, 1.5]);
-    expect(high.dpr).toEqual([1, 2]);
+    expect(low.dpr).toEqual([1.5, 1.5]);
+    expect(med.dpr).toEqual([1.5, 2]);
+    expect(high.dpr).toEqual([1.5, 2.5]);
+
+    // DPR floor never drops below 1.5 on phones, and respects 1.0x native displays
+    expect(resolveDprRangeForDevice(low.dpr, 3)).toEqual([1.5, 1.5]);
+    expect(resolveDprRangeForDevice(med.dpr, 3)).toEqual([1.5, 2]);
+    expect(resolveDprRangeForDevice(high.dpr, 3)).toEqual([1.5, 2.5]);
+    expect(resolveDprRangeForDevice(high.dpr, 1)).toEqual([1, 1]);
+    expect(resolveAdaptiveRenderBudget("low", 3, 3).dpr[0]).toBeGreaterThanOrEqual(MIN_RENDER_DPR_FLOOR);
+    expect(resolveAdaptiveRenderBudget("medium", 3, 3).dpr[0]).toBeGreaterThanOrEqual(MIN_RENDER_DPR_FLOOR);
 
     expect(low.maxConcurrentArtworkDecodes).toBeLessThanOrEqual(2);
     expect(med.maxConcurrentArtworkDecodes).toBeLessThanOrEqual(2);
     expect(high.maxConcurrentArtworkDecodes).toBeLessThanOrEqual(2);
 
-    expect(low.maxArtworkTexturePx).toBe(1024);
+    expect(low.maxArtworkTexturePx).toBe(1536);
     expect(med.maxArtworkTexturePx).toBe(2048);
     expect(high.maxArtworkTexturePx).toBe(2048);
+    expect(low.maxWallTexturePx).toBe(1024);
+    expect(med.maxWallTexturePx).toBe(1024);
+    expect(high.maxWallTexturePx).toBe(1024);
+    expect(low.maxHighResArtworks).toBe(6);
+    expect(med.maxHighResArtworks).toBe(12);
+    expect(high.maxHighResArtworks).toBe(12);
+    expect(low.maxAnisotropy).toBe(8);
+    expect(med.maxAnisotropy).toBe(8);
+    expect(high.maxAnisotropy).toBe(8);
 
-    expect(low.artworkGpuBudgetMB).toBeLessThan(med.artworkGpuBudgetMB);
-    expect(med.artworkGpuBudgetMB).toBeLessThan(high.artworkGpuBudgetMB);
-    expect(low.maxAnisotropy).toBeLessThanOrEqual(med.maxAnisotropy);
-    expect(med.maxAnisotropy).toBeLessThanOrEqual(high.maxAnisotropy);
+    // Hardware photo policy stays locked to device hardware regardless of Graphics setting
+    const weakPol = getPhotoTexturePolicy("low");
+    const stdPol = getPhotoTexturePolicy("medium");
+    expect(weakPol.maxSharpTexturePx).toBe(1536);
+    expect(weakPol.maxSharpArtworks).toBe(6);
+    expect(stdPol.maxSharpTexturePx).toBe(2048);
+    expect(stdPol.maxSharpArtworks).toBe(12);
 
     expect(low.proceduralTexturePx).toBe(256);
     expect(med.proceduralTexturePx).toBe(512);

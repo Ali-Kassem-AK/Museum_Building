@@ -1,24 +1,20 @@
 /**
- * Phase 3 + Phase 12 — Screen-Space-Aware, Memory-Bounded Progressive Artwork Texture Streamer:
- *   BlurHash (temporary far placeholder) -> Thumbnail (512px) -> High-Res Wall (up to 2048px) -> Unload
+ * 3-Tier Screen-Space-Aware, Memory-Bounded Progressive Artwork Texture Streamer:
+ *   BlurHash -> Thumbnail (400px placeholder ONLY) -> Wall (1024px) -> Sharp (2048px / >=1536px within 4 m) -> Unload
  *
- * Pure, framework-agnostic TypeScript module so it runs identically inside R3F useFrame
- * (with zero React re-renders) and inside deterministic Vitest suites with mocked loaders.
- *
- * Phase 12 improvements:
- * - Screen-space projected pixel sizing (camera distance, FOV, viewport height, DPR, viewing angle,
- *   and frustum visibility) + velocity lookahead so visible focal artworks upgrade first even in
- *   third-person mode where the camera sits 3.5 m behind the avatar.
- * - Hard GPU texture memory budget (`maxGpuBudgetBytes`) & high-res slot cap (`maxHighResArtworks`)
- *   with priority-based eviction of off-screen / distant artworks so weak phones stay smooth.
- * - Frame-time pressure guard (`framePressureThresholdMs`): defers non-focal background upgrades
- *   while frame times exceed target, keeping walking smooth.
- * - Live `updateConfig()` without destroying the manager or flashing BlurHash when adaptive tier changes.
- * - Exponential retry backoff (`2s -> 5s -> 12s`) preserving last valid visible rendition on failure.
- * - Rich diagnostic telemetry (selection reason, delay reason, download/decode/upload ms, GPU bytes).
+ * Guarantees (1 Jan 2027 photo quality spec):
+ * - Thumbnail is ONLY a temporary placeholder; every visible/active artwork upgrades to at least
+ *   `wall` (1024px) and NEVER remains stuck on a thumbnail.
+ * - Within 4 m and in view: upgrades directly to sharp `full1k` (2048px, or >=1536px on weakest phones).
+ * - Hard sharp-texture cap (`maxHighResArtworks`: 6 on weak phones, 12 on others), releasing the
+ *   farthest sharp textures FIRST back to `wall` (1024px).
+ * - Never blocks photo sharpness upgrades behind frame-time pressure (priority #1 is sharp photos).
+ * - Strictly honors `maxConcurrentDownloads` and `maxConcurrentDecodes` (<= 2 off-main-thread decodes).
+ * - Deterministic disposal on downgrade, eviction, abort, or unmount (zero GPU texture leaks).
  */
 
-export type TextureQualityTier = "blurhash" | "thumb" | "full1k";
+export type TextureQualityTier = "blurhash" | "thumb" | "wall" | "full1k";
+export type LoadableTextureTier = "thumb" | "wall" | "full1k";
 
 export interface DisposableTextureHandle {
   /** Optional identifier (compatible with Three.js Texture.id: number or mock string ids). */
@@ -41,14 +37,16 @@ export interface StreamableArtworkEntry {
   worldHeight?: number;
   /** Inward wall unit normal [nx, nz] for viewing-angle / back-face weighting. */
   wallNormal?: [number, number];
-  /** Stored high-res wall rendition pixel dimensions (if known). */
+  /** Stored sharp rendition pixel dimensions (if known). */
   largeWidth?: number;
   largeHeight?: number;
   /** Whether a higher-res master exists for Look Closer. */
   hasMaster?: boolean;
-  /** Whether a thumbnail variant is available to load. */
+  /** Whether a thumbnail placeholder variant is available to load. */
   hasThumb?: boolean;
-  /** Whether a high-res wall (`large`) variant is available to load. */
+  /** Whether a 1024px wall variant (or fallback large) is available to load. */
+  hasWall?: boolean;
+  /** Whether a sharp (2048px / 1536px) variant is available to load. */
   hasFull1k?: boolean;
 }
 
@@ -74,91 +72,106 @@ export interface TextureStreamCameraContext {
   velocity?: [number, number, number];
   /** Optional 6 frustum planes in world space for exact frustum intersection tests. */
   frustumPlanes?: readonly FrustumPlaneLike[];
-  /** Optional smoothed recent frame duration in ms for frame-pressure throttling. */
+  /** Optional smoothed recent frame duration in ms (recorded in diagnostics; never blocks photo sharpness). */
   recentFrameMs?: number;
   /** Optional constrained network indicator (saveData / slow-2g / 2g / 3g). */
   networkSlow?: boolean;
 }
 
 export interface TextureStreamConfig {
-  /** Distance (m) at or below which an artwork upgrades from blurhash -> thumb. */
+  /** Distance (m) at or below which an artwork enters active wall loading. */
   thumbEnterDistM: number;
-  /** Distance (m) at or above which an artwork unloads thumb -> blurhash (hysteresis). */
+  /** Distance (m) at or above which an artwork unloads back to blurhash (hysteresis). */
   thumbExitDistM: number;
-  /** Distance (m) at or below which an artwork upgrades from thumb -> full1k. */
+  /** Distance (m) at or below which an artwork upgrades to `wall` (1024px). */
+  wallEnterDistM: number;
+  /** Distance (m) at or above which an artwork unloads `wall` -> blurhash (hysteresis). */
+  wallExitDistM: number;
+  /** Distance (m) at or below which an in-view artwork upgrades to sharp `full1k` (4.0 m spec). */
   full1kEnterDistM: number;
-  /** Distance (m) at or above which an artwork downgrades full1k -> thumb (hysteresis). */
+  /** Distance (m) at or above which an artwork steps down `full1k` -> `wall` (hysteresis). */
   full1kExitDistM: number;
-  /** Projected physical screen pixels at or above which a visible artwork enters full1k. */
+  /** Projected physical screen pixels helper (kept for compatibility). */
   fullEnterProjectedPx: number;
-  /** Projected physical screen pixels below which a full1k artwork may downgrade (hysteresis). */
+  /** Projected physical screen pixels exit helper (kept for compatibility). */
   fullExitProjectedPx: number;
-  /** Projected physical screen pixels at or above which an artwork enters thumb. */
+  /** Projected physical screen pixels at or above which an artwork enters wall/thumb. */
   thumbEnterProjectedPx: number;
-  /** Projected physical screen pixels below which a thumb artwork may unload (hysteresis). */
+  /** Projected physical screen pixels below which an off-distance artwork may unload. */
   thumbExitProjectedPx: number;
   /** Maximum simultaneous network/source downloads in flight. */
   maxConcurrentDownloads: number;
-  /** Maximum simultaneous image decode / GPU texture creation tasks in flight. */
+  /** Maximum simultaneous image decode / GPU texture creation tasks in flight (<= 2). */
   maxConcurrentDecodes: number;
   /** Base/maximum cooldown (ms) before retrying a failed load for the same artwork & tier. */
   failureRetryCooldownMs: number;
-  /** Maximum radius (m) within which dedicated BlurHash texture planes are active. */
+  /** Maximum radius (m) within which dedicated BlurHash/wall texture planes are active. */
   blurhashActiveRadiusM: number;
   /** Hard cap on simultaneous active textured artwork planes so draw calls stay < 150 even at 500 photos. */
   maxVisibleArtworkPlanes: number;
   /** Maximum estimated GPU texture memory (bytes) across all active wall artwork textures. */
   maxGpuBudgetBytes: number;
-  /** Maximum simultaneous high-resolution (`full1k` / 2K) artwork textures kept in GPU memory. */
+  /** Maximum simultaneous sharp (`full1k`) artwork textures kept in GPU memory (6 weak / 12 others). */
   maxHighResArtworks: number;
-  /** Maximum simultaneous thumbnail artwork textures kept in GPU memory (prevents thumb VRAM bloat in large galleries). */
+  /** Maximum simultaneous `wall` (1024px) artwork textures kept in GPU memory. */
+  maxWallArtworks: number;
+  /** Maximum simultaneous thumbnail placeholder textures kept in GPU memory. */
   maxThumbArtworks: number;
-  /** Frame time (ms) above which non-focal background upgrades pause to protect frame pacing. */
+  /** Diagnostic frame-time threshold (ms); does NOT block visible photo upgrades. */
   framePressureThresholdMs: number;
-  /** Maximum decoded edge (px) for `full1k` wall textures on the active quality tier (for accurate budget estimation). */
+  /** Maximum decoded edge (px) for `wall` textures (1024px). */
+  maxWallEdgePx: number;
+  /** Maximum decoded edge (px) for sharp `full1k` textures (2048px, >=1536px on weak phones). */
   maxFullEdgePx: number;
   /** Default estimated GPU bytes for a loaded `full1k` texture if handle omits pixelWidth/Height. */
   defaultFullGpuBytes: number;
+  /** Default estimated GPU bytes for a loaded `wall` texture if handle omits pixelWidth/Height. */
+  defaultWallGpuBytes: number;
   /** Default estimated GPU bytes for a loaded `thumb` texture if handle omits pixelWidth/Height. */
   defaultThumbGpuBytes: number;
 }
 
 export const DEFAULT_TEXTURE_STREAM_CONFIG: Readonly<TextureStreamConfig> = {
-  thumbEnterDistM: 15.5,
-  thumbExitDistM: 19.5,
-  full1kEnterDistM: 7.5,
-  full1kExitDistM: 10.5,
+  thumbEnterDistM: 18.0,
+  thumbExitDistM: 22.0,
+  wallEnterDistM: 18.0,
+  wallExitDistM: 22.0,
+  full1kEnterDistM: 4.0,
+  full1kExitDistM: 5.5,
   fullEnterProjectedPx: 260,
   fullExitProjectedPx: 170,
-  thumbEnterProjectedPx: 28,
-  thumbExitProjectedPx: 16,
-  maxConcurrentDownloads: 4,
+  thumbEnterProjectedPx: 20,
+  thumbExitProjectedPx: 12,
+  maxConcurrentDownloads: 5,
   maxConcurrentDecodes: 2,
   failureRetryCooldownMs: 12_000,
-  blurhashActiveRadiusM: 22.0,
+  blurhashActiveRadiusM: 24.0,
   maxVisibleArtworkPlanes: 72,
-  maxGpuBudgetBytes: 64 * 1024 * 1024,
+  maxGpuBudgetBytes: 220 * 1024 * 1024,
   maxHighResArtworks: 12,
-  maxThumbArtworks: 24,
+  maxWallArtworks: 36,
+  maxThumbArtworks: 36,
   framePressureThresholdMs: 36,
+  maxWallEdgePx: 1024,
   maxFullEdgePx: 2048,
   defaultFullGpuBytes: 12 * 1024 * 1024,
-  defaultThumbGpuBytes: 750 * 1024,
+  defaultWallGpuBytes: 4 * 1024 * 1024,
+  defaultThumbGpuBytes: 512 * 1024,
 };
 
 export interface TextureStreamLoader<TTexture extends DisposableTextureHandle> {
   /** Create lightweight BlurHash placeholder texture (~24x24). */
   createBlurHashTexture: (artworkId: string) => TTexture | null;
-  /** Fetch raw source/bitmap for thumb or full1k (supports AbortSignal cancellation). */
+  /** Fetch raw source/bitmap for thumb, wall, or full1k (supports AbortSignal cancellation). */
   downloadSource: (
     artworkId: string,
-    tier: "thumb" | "full1k",
+    tier: LoadableTextureTier,
     signal: AbortSignal,
   ) => Promise<unknown>;
   /** Decode downloaded source into a GPU texture handle (supports AbortSignal). */
   decodeTexture: (
     artworkId: string,
-    tier: "thumb" | "full1k",
+    tier: LoadableTextureTier,
     source: unknown,
     signal: AbortSignal,
   ) => Promise<TTexture>;
@@ -196,9 +209,11 @@ export interface TextureStreamStats {
   totalArtworks: number;
   blurhashCount: number;
   thumbCount: number;
+  wallCount: number;
   full1kCount: number;
   activeBlurhashTextures: number;
   activeThumbTextures: number;
+  activeWallTextures: number;
   activeFull1kTextures: number;
   activeGpuTextures: number;
   estimatedGpuBytes: number;
@@ -219,53 +234,39 @@ export interface TextureStreamStats {
 
 interface InternalSlotState<TTexture extends DisposableTextureHandle> {
   entry: StreamableArtworkEntry;
-  /** Currently displayed tier. */
   currentTier: TextureQualityTier;
-  /** Hysteresis-resolved desired tier on latest update. */
   desiredTier: TextureQualityTier;
-  /** Last computed distance (min of camera/player distance). */
   distanceM: number;
-  /** Last computed camera-to-artwork distance (m). */
   cameraDistanceM: number;
-  /** Last computed projected size on screen in physical pixels. */
   projectedPx: number;
-  /** Whether artwork lies inside the active camera frustum. */
   inFrustum: boolean;
-  /** Whether camera is on the front side of the artwork wall. */
   facingCamera: boolean;
-  /** Alignment with camera view center (-1..1). */
   centerAlignment: number;
-  /** Priority score (higher = upgrade earlier, evict later). */
   priorityScore: number;
-  /** Human-readable diagnostic explanation of tier selection. */
   selectionReason: string;
-  /** Why an upgrade to desiredTier is currently deferred, if any. */
   delayedReason: string | null;
-  /** Whether artwork is close enough to show its dedicated BlurHash texture plane. */
   withinBlurhashRadius: boolean;
-  /** Currently held GPU textures (never retaining full1k when desiredTier < full1k). */
   blurhashTex: TTexture | null;
   thumbTex: TTexture | null;
+  wallTex: TTexture | null;
   full1kTex: TTexture | null;
-  /** Active in-flight request (at most one per artwork). */
   inFlight: {
-    tier: "thumb" | "full1k";
+    tier: LoadableTextureTier;
     version: number;
     phase: "download" | "waitingDecode" | "decode";
     controller: AbortController;
   } | null;
-  /** Monotonic version incremented on cancellation/downgrade/dispose. */
   requestVersion: number;
-  /** Cooldown timestamp & consecutive failure count per tier (exponential backoff). */
   failedUntilMs: {
     thumb: number;
+    wall: number;
     full1k: number;
   };
   failureCounts: {
     thumb: number;
+    wall: number;
     full1k: number;
   };
-  /** Telemetry timings (ms) for most recent successful load of this slot. */
   lastDownloadMs: number;
   lastDecodeMs: number;
 }
@@ -287,11 +288,11 @@ export function estimateHandleGpuBytes(
     tex.pixelWidth > 0 &&
     tex.pixelHeight > 0
   ) {
-    // RGBA8 + mipmaps (~1.333x)
     const mipMult = tier === "blurhash" ? 1 : 1.3333;
     return Math.round(tex.pixelWidth * tex.pixelHeight * 4 * mipMult);
   }
   if (tier === "full1k") return config.defaultFullGpuBytes;
+  if (tier === "wall") return config.defaultWallGpuBytes;
   if (tier === "thumb") return config.defaultThumbGpuBytes;
   return BLURHASH_GPU_BYTES;
 }
@@ -332,7 +333,8 @@ export function computeProjectedArtworkPixels(params: {
 
   const halfFovRad = (Math.max(20, Math.min(120, params.fovDeg)) * Math.PI) / 360;
   const denom = 2 * cameraDistanceM * Math.tan(halfFovRad);
-  const pxPerMeter = (Math.max(200, params.viewportHeightPx) * Math.max(1, params.dpr)) / Math.max(0.01, denom);
+  const pxPerMeter =
+    (Math.max(200, params.viewportHeightPx) * Math.max(1, params.dpr)) / Math.max(0.01, denom);
 
   const projectedW = params.worldWidth * angleFactor * pxPerMeter;
   const projectedH = params.worldHeight * pxPerMeter;
@@ -372,11 +374,10 @@ function isPointInFrustum(
     return { inFrustum: true, centerAlignment };
   }
 
-  // Fallback cone test when exact frustum planes are omitted
   if (len <= radiusM + 1.2) {
     return { inFrustum: true, centerAlignment };
   }
-  const halfConeRad = ((Math.max(45, ctx.fovDeg) * 0.92) * Math.PI) / 180;
+  const halfConeRad = (Math.max(45, ctx.fovDeg) * 0.92 * Math.PI) / 180;
   return {
     inFrustum: centerAlignment >= Math.cos(halfConeRad),
     centerAlignment,
@@ -384,7 +385,9 @@ function isPointInFrustum(
 }
 
 /**
- * Computes desired quality tier using distance hysteresis (kept exported for unit test parity).
+ * Computes desired quality tier using distance hysteresis.
+ * Thumbnail is ONLY a temporary loading placeholder — active artworks target `wall` (1024px)
+ * and upgrade to sharp `full1k` (2048px / >=1536px) within `full1kEnterDistM` (4.0 m).
  */
 export function computeTargetTierWithHysteresis(
   currentDesired: TextureQualityTier,
@@ -392,8 +395,8 @@ export function computeTargetTierWithHysteresis(
   config: TextureStreamConfig,
   hasThumb: boolean,
   hasFull1k: boolean,
+  hasWall = hasFull1k,
 ): TextureQualityTier {
-  // Check full1k first
   if (hasFull1k) {
     if (currentDesired === "full1k") {
       if (distanceM < config.full1kExitDistM) return "full1k";
@@ -402,9 +405,16 @@ export function computeTargetTierWithHysteresis(
     }
   }
 
-  // Check thumb next
-  if (hasThumb) {
-    if (currentDesired === "thumb" || currentDesired === "full1k") {
+  if (hasWall) {
+    if (currentDesired === "wall" || currentDesired === "full1k") {
+      if (distanceM < config.wallExitDistM) return "wall";
+    } else if (distanceM <= config.wallEnterDistM) {
+      return "wall";
+    }
+  }
+
+  if (hasThumb && !hasWall) {
+    if (currentDesired === "thumb") {
       if (distanceM < config.thumbExitDistM) return "thumb";
     } else if (distanceM <= config.thumbEnterDistM) {
       return "thumb";
@@ -415,7 +425,10 @@ export function computeTargetTierWithHysteresis(
 }
 
 /**
- * Phase 12 screen-space + distance hysteresis tier resolver.
+ * Screen-space + distance hysteresis tier resolver:
+ * - Within 4 m and in view: sharp `full1k` (2048px, or >=1536px on weakest phones).
+ * - Farther / visible in gallery: `wall` (1024px) — never leaves visible photos stuck on thumbnails.
+ * - Far outside active range: `blurhash`.
  */
 export function computeTargetTierScreenSpace(params: {
   currentDesired: TextureQualityTier;
@@ -427,6 +440,7 @@ export function computeTargetTierScreenSpace(params: {
   facingCamera: boolean;
   config: TextureStreamConfig;
   hasThumb: boolean;
+  hasWall: boolean;
   hasFull1k: boolean;
   networkSlow?: boolean;
 }): { tier: TextureQualityTier; reason: string } {
@@ -440,69 +454,59 @@ export function computeTargetTierScreenSpace(params: {
     facingCamera,
     config,
     hasThumb,
+    hasWall,
     hasFull1k,
-    networkSlow,
   } = params;
 
   const minProxDist = Math.min(distanceM, cameraDistanceM);
-  const fullEnterPx = networkSlow
-    ? config.fullEnterProjectedPx * 1.25
-    : config.fullEnterProjectedPx;
-  const fullExitPx = networkSlow ? config.fullExitProjectedPx * 1.2 : config.fullExitProjectedPx;
-  const maxFullScreenDist = config.full1kExitDistM * 1.55;
 
+  // 1. Sharp `full1k` strictly within 4 m and in view (hysteresis exit at 5.5 m)
   if (hasFull1k && facingCamera) {
     if (currentDesired === "full1k") {
-      const keepByScreen =
-        inFrustum && projectedPx >= fullExitPx && cameraDistanceM <= maxFullScreenDist;
-      const keepByDist = minProxDist < config.full1kExitDistM;
-      if (keepByScreen || keepByDist) {
+      if (minProxDist < config.full1kExitDistM) {
         return {
           tier: "full1k",
-          reason: keepByScreen
-            ? `screen_hysteresis:${Math.round(projectedPx)}px`
-            : `dist_hysteresis:${minProxDist.toFixed(1)}m`,
+          reason: `sharp_hysteresis:${minProxDist.toFixed(1)}m`,
         };
       }
-    } else {
-      const enterByScreen =
-        inFrustum && projectedPx >= fullEnterPx && cameraDistanceM <= maxFullScreenDist;
-      const enterByDist = minProxDist <= config.full1kEnterDistM;
-      if (enterByScreen || enterByDist) {
-        return {
-          tier: "full1k",
-          reason: enterByScreen
-            ? `screen_size:${Math.round(projectedPx)}px`
-            : `near_distance:${minProxDist.toFixed(1)}m`,
-        };
-      }
+    } else if (inFrustum && minProxDist <= config.full1kEnterDistM) {
+      return {
+        tier: "full1k",
+        reason: `sharp_near_in_view:${minProxDist.toFixed(1)}m`,
+      };
     }
   }
 
-  if (hasThumb) {
-    const proxWithLookahead = Math.min(minProxDist, lookaheadDistM);
-    if (currentDesired === "thumb" || currentDesired === "full1k") {
-      const keepByScreen = inFrustum && projectedPx >= config.thumbExitProjectedPx;
-      const keepByDist = proxWithLookahead < config.thumbExitDistM;
-      if (keepByScreen || keepByDist) {
+  // 2. Every other visible or nearby artwork uses 1024px `wall` (NEVER stays on thumb!)
+  const proxWithLookahead = Math.min(minProxDist, lookaheadDistM);
+  if (hasWall) {
+    if (currentDesired === "wall" || currentDesired === "full1k") {
+      const keepVisible = inFrustum && facingCamera && projectedPx >= config.thumbExitProjectedPx;
+      const keepByDist = proxWithLookahead < config.wallExitDistM;
+      if (keepVisible || keepByDist) {
         return {
-          tier: "thumb",
-          reason: keepByScreen
-            ? `thumb_screen:${Math.round(projectedPx)}px`
-            : `thumb_dist:${proxWithLookahead.toFixed(1)}m`,
+          tier: "wall",
+          reason: keepVisible
+            ? `wall_visible:${Math.round(projectedPx)}px`
+            : `wall_dist:${proxWithLookahead.toFixed(1)}m`,
         };
       }
     } else {
-      const enterByScreen = inFrustum && projectedPx >= config.thumbEnterProjectedPx;
-      const enterByDist = proxWithLookahead <= config.thumbEnterDistM;
-      if (enterByScreen || enterByDist) {
+      const enterVisible = inFrustum && facingCamera && projectedPx >= config.thumbEnterProjectedPx;
+      const enterByDist = proxWithLookahead <= config.wallEnterDistM;
+      if (enterVisible || enterByDist) {
         return {
-          tier: "thumb",
-          reason: enterByScreen
-            ? `thumb_visible:${Math.round(projectedPx)}px`
-            : `thumb_approach:${proxWithLookahead.toFixed(1)}m`,
+          tier: "wall",
+          reason: enterVisible
+            ? `wall_in_view:${Math.round(projectedPx)}px`
+            : `wall_approach:${proxWithLookahead.toFixed(1)}m`,
         };
       }
+    }
+  } else if (hasThumb) {
+    const enterVisible = inFrustum && facingCamera && projectedPx >= config.thumbEnterProjectedPx;
+    if (enterVisible || proxWithLookahead <= config.thumbEnterDistM) {
+      return { tier: "thumb", reason: `thumb_only:${proxWithLookahead.toFixed(1)}m` };
     }
   }
 
@@ -513,7 +517,8 @@ export function computeTargetTierScreenSpace(params: {
 }
 
 function tierRank(tier: TextureQualityTier): number {
-  if (tier === "full1k") return 2;
+  if (tier === "full1k") return 3;
+  if (tier === "wall") return 2;
   if (tier === "thumb") return 1;
   return 0;
 }
@@ -569,11 +574,12 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
         withinBlurhashRadius: false,
         blurhashTex: null,
         thumbTex: null,
+        wallTex: null,
         full1kTex: null,
         inFlight: null,
         requestVersion: 0,
-        failedUntilMs: { thumb: 0, full1k: 0 },
-        failureCounts: { thumb: 0, full1k: 0 },
+        failedUntilMs: { thumb: 0, wall: 0, full1k: 0 },
+        failureCounts: { thumb: 0, wall: 0, full1k: 0 },
         lastDownloadMs: 0,
         lastDecodeMs: 0,
       });
@@ -582,23 +588,16 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
 
   /**
    * Updates runtime budgets/concurrency in place WITHOUT disposing or resetting live textures.
-   * Excess off-screen textures are gracefully trimmed on the next update() tick.
    */
   public updateConfig(partial: Partial<TextureStreamConfig>): void {
     this.config = { ...this.config, ...partial };
     this.notifyDecodeWaiters();
   }
 
-  /**
-   * Backward-compatible distance-only update overload (used by unit tests & simple callers).
-   */
   public update(playerX: number, playerY: number, playerZ: number): void {
     this.runUpdateInternal(playerX, playerY, playerZ, null);
   }
 
-  /**
-   * Phase 12 full screen-space, frustum, viewing-angle, VRAM-budget & frame-pressure update.
-   */
   public updateWithCamera(ctx: TextureStreamCameraContext): void {
     this.runUpdateInternal(ctx.playerPos[0], ctx.playerPos[1], ctx.playerPos[2], ctx);
   }
@@ -612,16 +611,13 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
     if (this.destroyed) return;
 
     const now = this.nowFn();
-    const framePressure =
+    this.framePressureActive =
       camCtx !== null &&
       typeof camCtx.recentFrameMs === "number" &&
       camCtx.recentFrameMs > this.config.framePressureThresholdMs;
-    this.framePressureActive = framePressure;
 
-    const lookaheadX =
-      camCtx?.velocity ? playerX + camCtx.velocity[0] * 1.15 : playerX;
-    const lookaheadZ =
-      camCtx?.velocity ? playerZ + camCtx.velocity[2] * 1.15 : playerZ;
+    const lookaheadX = camCtx?.velocity ? playerX + camCtx.velocity[0] * 1.15 : playerX;
+    const lookaheadZ = camCtx?.velocity ? playerZ + camCtx.velocity[2] * 1.15 : playerZ;
 
     // 1. Compute distances, screen projections, visibility, and priority for all slots
     const inRadiusSlots: InternalSlotState<TTexture>[] = [];
@@ -653,12 +649,11 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
         slot.inFrustum = vis.inFrustum;
         slot.centerAlignment = vis.centerAlignment;
 
-        // Priority: visible center focal artworks dominate; back-facing & off-frustum drop sharply
         const frustumBoost = vis.inFrustum ? 1200 : 0;
         const facingBoost = proj.facingCamera ? 400 : -600;
         const centerBoost = Math.max(0, vis.centerAlignment) * 350;
         const sizeBoost = Math.min(1000, proj.projectedPx * 0.85);
-        const distPenalty = slot.distanceM * 32;
+        const distPenalty = slot.distanceM * 36;
         slot.priorityScore = frustumBoost + facingBoost + centerBoost + sizeBoost - distPenalty;
       } else {
         slot.cameraDistanceM = playerDist;
@@ -677,17 +672,17 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
 
     inRadiusSlots.sort((a, b) => b.priorityScore - a.priorityScore);
     const activePlaneIds = new Set<string>(
-      inRadiusSlots
-        .slice(0, this.config.maxVisibleArtworkPlanes)
-        .map((s) => s.entry.id),
+      inRadiusSlots.slice(0, this.config.maxVisibleArtworkPlanes).map((s) => s.entry.id),
     );
 
-    // 2. Resolve initial desired tier per slot (with hysteresis)
+    // 2. Resolve desired tier per slot
     const fullDesiredSlots: InternalSlotState<TTexture>[] = [];
-    const thumbDesiredSlots: InternalSlotState<TTexture>[] = [];
+    const wallDesiredSlots: InternalSlotState<TTexture>[] = [];
+
     for (const slot of this.slots.values()) {
       const hasThumb = slot.entry.hasThumb !== false;
       const hasFull1k = slot.entry.hasFull1k !== false;
+      const hasWall = slot.entry.hasWall ?? hasFull1k;
       const withinRadius = activePlaneIds.has(slot.entry.id);
       slot.delayedReason = null;
 
@@ -709,6 +704,7 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
           facingCamera: slot.facingCamera,
           config: this.config,
           hasThumb,
+          hasWall,
           hasFull1k,
           networkSlow: camCtx.networkSlow,
         });
@@ -721,6 +717,7 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
           this.config,
           hasThumb,
           hasFull1k,
+          hasWall,
         );
         reason = `dist:${slot.distanceM.toFixed(1)}m`;
       }
@@ -730,69 +727,48 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
 
       if (nextDesired === "full1k") {
         fullDesiredSlots.push(slot);
-      } else if (nextDesired === "thumb") {
-        thumbDesiredSlots.push(slot);
+      } else if (nextDesired === "wall") {
+        wallDesiredSlots.push(slot);
       }
     }
 
-    // 3a. Enforce maxThumbArtworks cap first so off-screen / distant rooms never fill GPU memory
-    //     with 50+ thumbnails and starve focal high-res wall artworks!
-    //     Always preserve thumbs for all full1k-desired slots plus highest-priority visible thumbs.
-    const thumbBudgetSlots = Math.max(1, this.config.maxThumbArtworks);
-    const thumbOnlyCap = Math.max(4, thumbBudgetSlots - Math.min(fullDesiredSlots.length, this.config.maxHighResArtworks));
-    if (thumbDesiredSlots.length > thumbOnlyCap) {
-      thumbDesiredSlots.sort((a, b) => {
-        const aScore = a.priorityScore + (a.thumbTex ? 90 : 0);
-        const bScore = b.priorityScore + (b.thumbTex ? 90 : 0);
-        return bScore - aScore;
-      });
-      for (let i = thumbOnlyCap; i < thumbDesiredSlots.length; i += 1) {
-        const excess = thumbDesiredSlots[i]!;
-        // Never demote an artwork actively visible inside the camera frustum to BlurHash
-        if (excess.inFrustum && excess.facingCamera) continue;
-        excess.desiredTier = "blurhash";
-        excess.delayedReason = "thumb_budget_cap";
-        if (excess.thumbTex) this.budgetEvictions += 1;
-      }
-    }
-
-    // 3b. Enforce maxHighResArtworks and maxGpuBudgetBytes by keeping highest-priority artworks at full1k
-    //     and gracefully capping lower-priority / off-frustum artworks to crisp `thumb`.
+    // 3a. Enforce sharp (`full1k`) cap (6 on weak phones, 12 on others):
+    //     Keep closest in-view artworks sharp and release the FARTHEST first back to `wall` (1024px)!
     if (fullDesiredSlots.length > 0) {
       fullDesiredSlots.sort((a, b) => {
-        const aScore = a.priorityScore + (a.full1kTex ? 120 : 0);
-        const bScore = b.priorityScore + (b.full1kTex ? 120 : 0);
-        return bScore - aScore;
+        const aInView = a.inFrustum && a.facingCamera ? 0 : 1;
+        const bInView = b.inFrustum && b.facingCamera ? 0 : 1;
+        if (aInView !== bInView) return aInView - bInView;
+        // Closest first (farthest evicted first), with tiny 0.2 m stickiness to avoid midpoint flicker
+        const aEffDist = a.distanceM - (a.full1kTex ? 0.2 : 0);
+        const bEffDist = b.distanceM - (b.full1kTex ? 0.2 : 0);
+        return aEffDist - bEffDist;
       });
 
-      let reservedBytes = 0;
-      // Reserve bytes ONLY for thumbs that will remain active (not evicted ones!)
-      for (const s of this.slots.values()) {
-        if (s.desiredTier !== "blurhash") {
-          reservedBytes += s.thumbTex
-            ? estimateHandleGpuBytes(s.thumbTex, "thumb", this.config)
-            : this.config.defaultThumbGpuBytes;
-        } else if (s.blurhashTex) {
-          reservedBytes += BLURHASH_GPU_BYTES;
-        }
-      }
-
+      let reservedFullBytes = 0;
       let allowedFullCount = 0;
       for (const slot of fullDesiredSlots) {
         const fullCost = slot.full1kTex
           ? estimateHandleGpuBytes(slot.full1kTex, "full1k", this.config)
           : this.estimateExpectedFullBytes(slot.entry);
         const fitsCount = allowedFullCount < this.config.maxHighResArtworks;
-        // Always permit at least 1 primary focal artwork even on tightest weak-device budget
         const fitsBudget =
-          allowedFullCount === 0 || reservedBytes + fullCost <= this.config.maxGpuBudgetBytes;
+          allowedFullCount === 0 || reservedFullBytes + fullCost <= this.config.maxGpuBudgetBytes * 0.72;
 
         if (fitsCount && fitsBudget) {
           allowedFullCount += 1;
-          reservedBytes += fullCost;
+          reservedFullBytes += fullCost;
         } else {
-          slot.desiredTier = slot.entry.hasThumb !== false ? "thumb" : "blurhash";
-          slot.delayedReason = !fitsCount ? "max_highres_cap" : "gpu_memory_budget";
+          const fallbackHasWall = slot.entry.hasWall ?? slot.entry.hasFull1k !== false;
+          slot.desiredTier = fallbackHasWall
+            ? "wall"
+            : slot.entry.hasThumb !== false
+              ? "thumb"
+              : "blurhash";
+          slot.delayedReason = !fitsCount ? "max_sharp_cap" : "gpu_memory_budget";
+          if (slot.desiredTier === "wall") {
+            wallDesiredSlots.push(slot);
+          }
           if (slot.full1kTex) {
             this.budgetEvictions += 1;
           }
@@ -800,31 +776,55 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
       }
     }
 
-    // 4. Cancel stale requests, evict surplus GPU textures, reconcile displayed textures, and gather upgrade candidates
+    // 3b. Enforce `maxWallArtworks` cap (never evicting visible in-frustum walls; release farthest off-frustum first)
+    const wallCap = Math.max(4, this.config.maxWallArtworks);
+    if (wallDesiredSlots.length > wallCap) {
+      wallDesiredSlots.sort((a, b) => {
+        const aInView = a.inFrustum && a.facingCamera ? 0 : 1;
+        const bInView = b.inFrustum && b.facingCamera ? 0 : 1;
+        if (aInView !== bInView) return aInView - bInView;
+        return a.distanceM - b.distanceM;
+      });
+      for (let i = wallCap; i < wallDesiredSlots.length; i += 1) {
+        const excess = wallDesiredSlots[i]!;
+        if (excess.inFrustum && excess.facingCamera) continue;
+        excess.desiredTier = "blurhash";
+        excess.delayedReason = "wall_budget_cap";
+        if (excess.wallTex || excess.thumbTex) this.budgetEvictions += 1;
+      }
+    }
+
+    // 4. Cancel stale requests, evict surplus GPU textures, reconcile displayed textures, and gather upgrades
     const candidates: Array<{
       slot: InternalSlotState<TTexture>;
-      nextTier: "thumb" | "full1k";
+      nextTier: LoadableTextureTier;
       priority: number;
     }> = [];
 
     for (const slot of this.slots.values()) {
       const hasThumb = slot.entry.hasThumb !== false;
       const hasFull1k = slot.entry.hasFull1k !== false;
+      const hasWall = slot.entry.hasWall ?? hasFull1k;
       const prevWithinRadius = slot.withinBlurhashRadius;
       const withinRadius = activePlaneIds.has(slot.entry.id);
       slot.withinBlurhashRadius = withinRadius;
       const nextDesired = slot.desiredTier;
 
-      // Cancel any in-flight request that is now higher than desiredTier (stale request)
+      // Cancel stale in-flight request strictly above desiredTier
       if (slot.inFlight && tierRank(slot.inFlight.tier) > tierRank(nextDesired)) {
         this.cancelInFlight(slot);
       }
 
       // Evict / dispose GPU textures strictly above desiredTier
       let evicted = false;
-      if (tierRank(nextDesired) < 2 && slot.full1kTex) {
+      if (tierRank(nextDesired) < 3 && slot.full1kTex) {
         this.disposeHandle(slot.full1kTex);
         slot.full1kTex = null;
+        evicted = true;
+      }
+      if (tierRank(nextDesired) < 2 && slot.wallTex) {
+        this.disposeHandle(slot.wallTex);
+        slot.wallTex = null;
         evicted = true;
       }
       if (tierRank(nextDesired) < 1 && slot.thumbTex) {
@@ -838,9 +838,9 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
         evicted = true;
       }
 
-      // Ensure BlurHash placeholder exists ONLY when no higher-res texture is currently active
+      // Ensure BlurHash placeholder exists ONLY when no higher texture is currently active
       let createdBlurhash = false;
-      if (withinRadius && !slot.blurhashTex && !slot.thumbTex && !slot.full1kTex) {
+      if (withinRadius && !slot.blurhashTex && !slot.thumbTex && !slot.wallTex && !slot.full1kTex) {
         const bh = this.loader.createBlurHashTexture(slot.entry.id);
         if (bh) {
           slot.blurhashTex = bh;
@@ -848,18 +848,21 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
         }
       }
 
-      // Reconcile displayed texture if downgraded, evicted, or visibility radius changed
       const bestAvailableTier: TextureQualityTier = slot.full1kTex
         ? "full1k"
-        : slot.thumbTex
-          ? "thumb"
-          : "blurhash";
+        : slot.wallTex
+          ? "wall"
+          : slot.thumbTex
+            ? "thumb"
+            : "blurhash";
       const bestAvailableTex =
         bestAvailableTier === "full1k"
           ? slot.full1kTex
-          : bestAvailableTier === "thumb"
-            ? slot.thumbTex
-            : slot.blurhashTex;
+          : bestAvailableTier === "wall"
+            ? slot.wallTex
+            : bestAvailableTier === "thumb"
+              ? slot.thumbTex
+              : slot.blurhashTex;
 
       if (
         bestAvailableTier !== slot.currentTier ||
@@ -879,39 +882,50 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
         );
       }
 
-      // Queue progressive upgrade step (BlurHash -> thumb -> full1k)
+      // Queue progressive upgrade step:
+      // - Placeholder `thumb` loads first ONLY if we have no thumb/wall/sharp yet
+      // - If desired is `full1k` (within 4 m & in view): jump straight from thumb/wall -> `full1k` (skip intermediate wall!)
+      // - If desired is `wall`: replace thumb placeholder with `wall` (1024px) immediately
       if (!slot.inFlight && tierRank(bestAvailableTier) < tierRank(nextDesired)) {
-        const nextStep: "thumb" | "full1k" =
-          !slot.thumbTex && hasThumb ? "thumb" : "full1k";
-        if (nextStep === "full1k" && !hasFull1k) continue;
+        let nextStep: LoadableTextureTier | null = null;
+        const hasAnyPhoto = Boolean(slot.thumbTex || slot.wallTex || slot.full1kTex);
 
-        // Frame-pressure guard: defer non-focal background full1k upgrades while FPS is strained
-        if (
-          framePressure &&
-          nextStep === "full1k" &&
-          (!slot.inFrustum || slot.projectedPx < this.config.fullEnterProjectedPx * 1.35)
-        ) {
-          slot.delayedReason = "frame_time_pressure";
-          continue;
+        if (!hasAnyPhoto && hasThumb && nextDesired !== "blurhash") {
+          nextStep = "thumb";
+        } else if (nextDesired === "full1k" && hasFull1k) {
+          nextStep = "full1k";
+        } else if (nextDesired === "wall" && hasWall) {
+          nextStep = "wall";
+        } else if (nextDesired === "thumb" && hasThumb) {
+          nextStep = "thumb";
         }
+
+        if (!nextStep) continue;
 
         if (now < slot.failedUntilMs[nextStep]) {
           slot.delayedReason = "retry_backoff";
           continue;
         }
 
-        // Focal artwork directly in front of the camera always jumps to the front of the queue
-        // so it sharpens fast even on Slow 4G before distant off-axis thumbnails finish.
-        const isFocal =
-          slot.inFrustum &&
-          slot.facingCamera &&
-          (slot.projectedPx >= this.config.fullEnterProjectedPx || slot.distanceM <= 5.5);
-        const focalBoost = isFocal ? 900 : 0;
-        const thumbBoost = !isFocal && nextStep === "thumb" && slot.inFrustum ? 250 : 0;
+        // Priority #1: Nearby in-view sharp photos (< 4 m) ALWAYS win the download queue
+        // so they turn sharp within 2 seconds on Fast 4G before distant walls download.
+        let stepBoost = 0;
+        if (slot.inFrustum && slot.facingCamera) {
+          if (nextStep === "full1k" && slot.distanceM <= this.config.full1kExitDistM) {
+            stepBoost = 3200;
+          } else if (nextStep === "thumb" && slot.distanceM <= this.config.full1kExitDistM) {
+            stepBoost = 2400;
+          } else if (nextStep === "wall") {
+            stepBoost = 1400;
+          } else if (nextStep === "thumb") {
+            stepBoost = 900;
+          }
+        }
+
         candidates.push({
           slot,
           nextTier: nextStep,
-          priority: slot.priorityScore + focalBoost + thumbBoost,
+          priority: slot.priorityScore + stepBoost,
         });
       }
     }
@@ -952,10 +966,7 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
     this.notifyDecodeWaiters();
   }
 
-  private startLoad(
-    slot: InternalSlotState<TTexture>,
-    tier: "thumb" | "full1k",
-  ): void {
+  private startLoad(slot: InternalSlotState<TTexture>, tier: LoadableTextureTier): void {
     const controller = new AbortController();
     const version = slot.requestVersion + 1;
     slot.requestVersion = version;
@@ -972,7 +983,7 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
 
   private async runLoadPipeline(
     slot: InternalSlotState<TTexture>,
-    tier: "thumb" | "full1k",
+    tier: LoadableTextureTier,
     version: number,
     controller: AbortController,
   ): Promise<void> {
@@ -995,7 +1006,6 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
       this.inFlightDownloads = Math.max(0, this.inFlightDownloads - 1);
     }
 
-    // Check stale/aborted after download completes
     if (
       this.destroyed ||
       controller.signal.aborted ||
@@ -1009,7 +1019,6 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
       return;
     }
 
-    // Acquire a decode slot atomically while respecting maxConcurrentDecodes (event-driven, no busy spin)
     if (slot.inFlight && slot.inFlight.version === version) {
       slot.inFlight.phase = "waitingDecode";
     }
@@ -1064,8 +1073,6 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
       this.notifyDecodeWaiters();
     }
 
-    // Critical leak guard: if artwork walked out of range or manager disposed during decode,
-    // immediately dispose the freshly created GPU texture and do NOT apply it!
     if (
       this.destroyed ||
       controller.signal.aborted ||
@@ -1076,15 +1083,13 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
       return;
     }
 
-    // Success resets failure backoff counter for this tier
     slot.failureCounts[tier] = 0;
     slot.failedUntilMs[tier] = 0;
 
-    // Apply upgraded texture cleanly and dispose superseded lower-res BlurHash GPU texture
     if (tier === "thumb") {
       if (slot.thumbTex) this.disposeHandle(slot.thumbTex);
       slot.thumbTex = decodedTex;
-      if (!slot.full1kTex) {
+      if (!slot.wallTex && !slot.full1kTex) {
         slot.currentTier = "thumb";
         this.transitions += 1;
         this.callbacks.onApplyTexture(
@@ -1093,6 +1098,28 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
           decodedTex,
           slot.withinBlurhashRadius,
         );
+      }
+      if (slot.blurhashTex) {
+        this.disposeHandle(slot.blurhashTex);
+        slot.blurhashTex = null;
+      }
+    } else if (tier === "wall") {
+      if (slot.wallTex) this.disposeHandle(slot.wallTex);
+      slot.wallTex = decodedTex;
+      if (!slot.full1kTex) {
+        slot.currentTier = "wall";
+        this.transitions += 1;
+        this.callbacks.onApplyTexture(
+          slot.entry.id,
+          "wall",
+          decodedTex,
+          slot.withinBlurhashRadius,
+        );
+      }
+      // Thumbnail was strictly a placeholder — release its GPU memory once 1024px wall arrives
+      if (slot.thumbTex) {
+        this.disposeHandle(slot.thumbTex);
+        slot.thumbTex = null;
       }
       if (slot.blurhashTex) {
         this.disposeHandle(slot.blurhashTex);
@@ -1112,6 +1139,11 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
       if (slot.blurhashTex) {
         this.disposeHandle(slot.blurhashTex);
         slot.blurhashTex = null;
+      }
+      // Free placeholder thumb if a 1024px wall fallback is already held
+      if (slot.wallTex && slot.thumbTex) {
+        this.disposeHandle(slot.thumbTex);
+        slot.thumbTex = null;
       }
     }
   }
@@ -1157,7 +1189,7 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
 
   private finishFailure(
     slot: InternalSlotState<TTexture>,
-    tier: "thumb" | "full1k",
+    tier: LoadableTextureTier,
     version: number,
     wasAborted: boolean,
   ): void {
@@ -1169,9 +1201,6 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
     }
     this.failedLoads += 1;
     slot.failureCounts[tier] += 1;
-    // Exponential retry backoff capped at config.failureRetryCooldownMs:
-    // Respect exact configured cooldown if <= 5000ms (for deterministic unit tests),
-    // otherwise ramp 2s -> 5s -> failureRetryCooldownMs so transient glitches heal swiftly.
     const maxCooldown = this.config.failureRetryCooldownMs;
     const count = slot.failureCounts[tier];
     const delayMs =
@@ -1202,6 +1231,7 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
     const s = this.slots.get(artworkId);
     if (!s) return false;
     if (tier === "full1k") return s.full1kTex !== null;
+    if (tier === "wall") return s.wallTex !== null;
     if (tier === "thumb") return s.thumbTex !== null;
     return s.blurhashTex !== null;
   }
@@ -1209,9 +1239,11 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
   public getStats(): TextureStreamStats {
     let blurhashCount = 0;
     let thumbCount = 0;
+    let wallCount = 0;
     let full1kCount = 0;
     let activeBlurhashTextures = 0;
     let activeThumbTextures = 0;
+    let activeWallTextures = 0;
     let activeFull1kTextures = 0;
     let estimatedGpuBytes = 0;
     let visiblePlaceholdersCount = 0;
@@ -1219,10 +1251,15 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
     const sortedForDetails: InternalSlotState<TTexture>[] = [];
     for (const s of this.slots.values()) {
       if (s.currentTier === "full1k") full1kCount += 1;
+      else if (s.currentTier === "wall") wallCount += 1;
       else if (s.currentTier === "thumb") thumbCount += 1;
       else blurhashCount += 1;
 
-      if (s.withinBlurhashRadius && s.inFrustum && s.currentTier === "blurhash") {
+      if (
+        s.withinBlurhashRadius &&
+        s.inFrustum &&
+        (s.currentTier === "blurhash" || s.currentTier === "thumb")
+      ) {
         visiblePlaceholdersCount += 1;
       }
 
@@ -1234,6 +1271,10 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
         activeThumbTextures += 1;
         estimatedGpuBytes += estimateHandleGpuBytes(s.thumbTex, "thumb", this.config);
       }
+      if (s.wallTex) {
+        activeWallTextures += 1;
+        estimatedGpuBytes += estimateHandleGpuBytes(s.wallTex, "wall", this.config);
+      }
       if (s.full1kTex) {
         activeFull1kTextures += 1;
         estimatedGpuBytes += estimateHandleGpuBytes(s.full1kTex, "full1k", this.config);
@@ -1244,13 +1285,15 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
     }
 
     sortedForDetails.sort((a, b) => b.priorityScore - a.priorityScore);
-    const sampleDetails: ArtworkStreamDiagnostic[] = sortedForDetails.slice(0, 12).map((s) => {
+    const sampleDetails: ArtworkStreamDiagnostic[] = sortedForDetails.slice(0, 20).map((s) => {
       const activeTex =
         s.currentTier === "full1k"
           ? s.full1kTex
-          : s.currentTier === "thumb"
-            ? s.thumbTex
-            : s.blurhashTex;
+          : s.currentTier === "wall"
+            ? s.wallTex
+            : s.currentTier === "thumb"
+              ? s.thumbTex
+              : s.blurhashTex;
       return {
         id: s.entry.id,
         currentTier: s.currentTier,
@@ -1275,11 +1318,14 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
       totalArtworks: this.slots.size,
       blurhashCount,
       thumbCount,
+      wallCount,
       full1kCount,
       activeBlurhashTextures,
       activeThumbTextures,
+      activeWallTextures,
       activeFull1kTextures,
-      activeGpuTextures: activeBlurhashTextures + activeThumbTextures + activeFull1kTextures,
+      activeGpuTextures:
+        activeBlurhashTextures + activeThumbTextures + activeWallTextures + activeFull1kTextures,
       estimatedGpuBytes,
       maxGpuBudgetBytes: this.config.maxGpuBudgetBytes,
       inFlightDownloads: this.inFlightDownloads,
@@ -1303,10 +1349,6 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
     };
   }
 
-  /**
-   * Cancels every pending request, detaches all active material textures, and disposes
-   * every allocated GPU texture handle. Safe to call multiple times.
-   */
   public disposeAll(): void {
     if (this.destroyed) return;
     this.destroyed = true;
@@ -1319,6 +1361,10 @@ export class TextureStreamManager<TTexture extends DisposableTextureHandle> {
       if (slot.full1kTex) {
         this.disposeHandle(slot.full1kTex);
         slot.full1kTex = null;
+      }
+      if (slot.wallTex) {
+        this.disposeHandle(slot.wallTex);
+        slot.wallTex = null;
       }
       if (slot.thumbTex) {
         this.disposeHandle(slot.thumbTex);

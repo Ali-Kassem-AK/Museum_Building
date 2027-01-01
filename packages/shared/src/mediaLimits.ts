@@ -26,6 +26,7 @@ export const GB_DECIMAL = 1_000_000_000;
 
 export type MediaVariantName =
   | "thumb"
+  | "wall"
   | "large"
   | "master"
   | "poster"
@@ -115,8 +116,9 @@ export const MIN_IMAGE_DIM_PX = 32;
 export const MAX_ORIGINAL_IMAGE_DIM_PX = 16_000;
 export const MAX_STORED_IMAGE_DIM_PX = 8_192;
 
-/** Phase 12 rendition target ceilings (never upscaled beyond source dimensions). */
-export const RENDITION_THUMB_MAX_DIM = 512;
+/** Rendition target ceilings (never upscaled beyond source dimensions). */
+export const RENDITION_THUMB_MAX_DIM = 400;
+export const RENDITION_WALL_1K_MAX_DIM = 1024;
 export const RENDITION_WALL_MAX_DIM = 2048;
 export const RENDITION_MASTER_MAX_DIM = 4096;
 /** Maximum total pixel count permitted for a stored private master (safely inside 25 MP server bomb cap). */
@@ -133,6 +135,7 @@ export const RENDITION_MASTER_MAX_PIXELS = 16_777_216; // 4096 × 4096
  */
 export const VARIANT_MAX_BYTES: Readonly<Record<MediaVariantName, number>> = {
   thumb: 2 * MIB,
+  wall: 10 * MIB,
   poster: 2 * MIB,
   voice: 5 * MIB,
   large: MAX_SINGLE_KV_OBJECT_BYTES,

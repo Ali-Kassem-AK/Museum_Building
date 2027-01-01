@@ -15,6 +15,7 @@
 
 export type MediaBlobVariantKey =
   | "thumb"
+  | "wall"
   | "large"
   | "master"
   | "poster"
@@ -290,6 +291,7 @@ export class IndexedDbCreatorStorage implements CreatorStorageAdapter {
     const db = await this.openDb();
     const variants: readonly MediaBlobVariantKey[] = [
       "thumb",
+      "wall",
       "large",
       "master",
       "poster",

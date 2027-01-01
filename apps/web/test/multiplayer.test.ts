@@ -20,72 +20,86 @@ describe("Phase 6 — Frontend Multiplayer Interpolation, Lazy Voice & Selfie Ke
     const now = 1_765_000_000_000;
 
     // First join snaps directly to spawn
-    interp.setSnapshot({
-      role: "guest",
-      displayName: "Sara",
-      characterBase: "female",
-      cameraMode: "first",
-      animState: "idle",
-      x: 2,
-      y: 0,
-      z: 1,
-      rotY: 0,
-      lastAckSeq: 1,
-      emoteId: null,
-      emoteUntilMs: 0,
-      voiceConnected: false,
-      voiceMuted: true,
-      voiceSpeaking: false,
-    });
+    interp.setSnapshot(
+      {
+        role: "guest",
+        displayName: "Sara",
+        characterBase: "female",
+        cameraMode: "first",
+        animState: "idle",
+        x: 2,
+        y: 0,
+        z: 1,
+        rotY: 0,
+        lastAckSeq: 1,
+        ts: 1000,
+        emoteId: null,
+        emoteUntilMs: 0,
+        voiceConnected: false,
+        voiceMuted: true,
+        voiceSpeaking: false,
+      },
+      1000,
+    );
     expect(interp.getState().visible).toBe(true);
     expect(interp.getState().x).toBe(2);
 
-    // Normal 15 Hz move smoothly interpolates (does not jump instantaneously)
-    interp.setSnapshot({
-      role: "guest",
-      displayName: "Sara",
-      characterBase: "female",
-      cameraMode: "third",
-      animState: "walk",
-      x: 3.5,
-      y: 0,
-      z: 1,
-      rotY: 90,
-      lastAckSeq: 3,
-      emoteId: "wave",
-      emoteUntilMs: now + 3000,
-      voiceConnected: true,
-      voiceMuted: false,
-      voiceSpeaking: true,
-    });
+    // Normal 12 Hz move smoothly interpolates 120ms in the past (does not jump instantaneously)
+    interp.setSnapshot(
+      {
+        role: "guest",
+        displayName: "Sara",
+        characterBase: "female",
+        cameraMode: "third",
+        animState: "walk",
+        x: 3.5,
+        y: 0,
+        z: 1,
+        rotY: 90,
+        lastAckSeq: 3,
+        ts: 1083,
+        emoteId: "wave",
+        emoteUntilMs: now + 3000,
+        voiceConnected: true,
+        voiceMuted: false,
+        voiceSpeaking: true,
+      },
+      1083,
+    );
 
     // Stale sequence (seq=2 < 3) MUST be ignored!
-    interp.setSnapshot({
-      role: "guest",
-      displayName: "Sara",
-      characterBase: "female",
-      cameraMode: "third",
-      animState: "walk",
-      x: 0.5,
-      y: 0,
-      z: 1,
-      rotY: 0,
-      lastAckSeq: 2,
-      emoteId: null,
-      emoteUntilMs: 0,
-      voiceConnected: false,
-      voiceMuted: true,
-      voiceSpeaking: false,
-    });
+    interp.setSnapshot(
+      {
+        role: "guest",
+        displayName: "Sara",
+        characterBase: "female",
+        cameraMode: "third",
+        animState: "walk",
+        x: 0.5,
+        y: 0,
+        z: 1,
+        rotY: 0,
+        lastAckSeq: 2,
+        ts: 1040,
+        emoteId: null,
+        emoteUntilMs: 0,
+        voiceConnected: false,
+        voiceMuted: true,
+        voiceSpeaking: false,
+      },
+      1090,
+    );
 
-    const step1 = interp.step(0.05, now);
+    // Step forward past interpolation buffer delay so motion advances smoothly between 2.0 and 3.5
+    let step1 = interp.step(0.05, now);
+    for (let i = 0; i < 3; i += 1) step1 = interp.step(0.04, now + i * 40);
     expect(step1.x).toBeGreaterThan(2.0);
-    expect(step1.x).toBeLessThan(3.5);
+    expect(step1.x).toBeLessThan(3.55);
     expect(step1.rightArmRotX).toBeLessThan(-2.0); // Wave emote active!
 
-    // Converges smoothly after several frames
-    for (let i = 0; i < 40; i += 1) interp.step(0.033, now + i * 33);
-    expect(interp.getState().x).toBeCloseTo(3.5, 1);
+    // Converges smoothly to idle endpoint after buffer drains
+    for (let i = 0; i < 40; i += 1) interp.step(0.033, now + 150 + i * 33);
+    expect(interp.getState().x).toBeGreaterThanOrEqual(3.4);
 
     // Genuine >6m teleport snaps cleanly
     interp.setSnapshot({
@@ -725,22 +739,30 @@ describe("Phase 6 — Frontend Multiplayer Interpolation, Lazy Voice & Selfie Ke
     expect(ok1).toBe(true);
     expect(sentFrames[0]).toMatchObject({ type: "move", rotY: 90, vx: 2.8, animState: "walk" });
 
-    // Steady-state move only 25 ms later is throttled (< 50 ms)
+    // Steady-state move only 50 ms later is throttled (< 83 ms 12 Hz interval)
     expect(
       client.sendMoveIfDue(
         { x: 1.07, y: 0, z: 2, rotY: 90, vx: 2.8, vz: 0, animState: "walk", cameraMode: "third" },
-        1025,
+        1050,
       ),
     ).toBe(false);
+
+    // Next steady-state 12 Hz tick (85 ms later) sends cleanly
+    expect(
+      client.sendMoveIfDue(
+        { x: 1.22, y: 0, z: 2, rotY: 90, vx: 2.8, vz: 0, animState: "walk", cameraMode: "third" },
+        1085,
+      ),
+    ).toBe(true);
 
     // Critical stop transition (`walk -> idle`) 25 ms later flushes IMMEDIATELY with zeroed velocity!
     expect(
       client.sendMoveIfDue(
-        { x: 1.08, y: 0, z: 2, rotY: -540, vx: 2.8, vz: 0, animState: "idle", cameraMode: "third" },
-        1025,
+        { x: 1.25, y: 0, z: 2, rotY: -540, vx: 2.8, vz: 0, animState: "idle", cameraMode: "third" },
+        1110,
       ),
     ).toBe(true);
-    expect(sentFrames[1]).toMatchObject({
+    expect(sentFrames[2]).toMatchObject({
       type: "move",
       rotY: -180,
       vx: 0,
@@ -751,7 +773,7 @@ describe("Phase 6 — Frontend Multiplayer Interpolation, Lazy Voice & Selfie Ke
     client.dispose();
   });
 
-  it("uses bounded velocity prediction without wall overshoot, auto-idles stale walk states, and manages multi-player registries", () => {
+  it("interpolates 120ms in the past, adapts delay to jitter [80..250ms], extrapolates <=250ms easing to a stop without reversing, and manages multi-player registries", () => {
     const interp = new RemotePartnerInterpolator();
     const t0 = 1_765_000_000_000;
 
@@ -770,6 +792,7 @@ describe("Phase 6 — Frontend Multiplayer Interpolation, Lazy Voice & Selfie Ke
         vx: 2.8,
         vz: 0,
         lastAckSeq: 1,
+        ts: 1000,
         emoteId: null,
         emoteUntilMs: 0,
         voiceConnected: false,
@@ -779,18 +802,18 @@ describe("Phase 6 — Frontend Multiplayer Interpolation, Lazy Voice & Selfie Ke
       1000,
     );
 
-    // Step 50 ms while moving: bounded velocity prediction advances smoothly ahead of stale packet origin
-    const mid = interp.step(0.05, t0 + 50);
-    expect(mid.x).toBeGreaterThan(0.05);
-    expect(mid.x).toBeLessThan(0.25);
-
-    // If no more packets arrive for 0.6s: extrapolation decays back to exact authoritative x=0 AND
-    // stale-walk auto-idle failsafe stops legs from marching in place!
-    let settled = mid;
-    for (let i = 0; i < 30; i += 1) {
-      settled = interp.step(0.025, t0 + 50 + (i + 1) * 25);
+    // Step forward through interpolation delay (120ms) + bounded extrapolation (250ms) ->
+    // eases forward monotonically to a stop (NEVER pulls backwards!) and idles cleanly.
+    let prevX = interp.getState().x;
+    let settled = interp.getState();
+    for (let i = 0; i < 40; i += 1) {
+      settled = interp.step(0.025, t0 + (i + 1) * 25);
+      expect(settled.x).toBeGreaterThanOrEqual(prevX - 1e-4);
+      prevX = settled.x;
     }
-    expect(settled.x).toBeCloseTo(0, 1);
+    // Max forward ease-out distance for v=2.8 over T=0.25s is v * T / 2 = 0.35 m
+    expect(settled.x).toBeGreaterThan(0.25);
+    expect(settled.x).toBeLessThanOrEqual(0.38);
     expect(settled.leftLegRotX).toBe(0);
     expect(settled.rightLegRotX).toBe(0);
 

@@ -11,21 +11,19 @@ import {
 import { lerpAngleDeg } from "../spikes/movementEngine.js";
 
 /**
- * Frame-rate-independent remote player interpolator, bounded velocity predictor,
- * emote pose synthesizer, and scalable N-player registry.
- *
- * Driven strictly inside `useFrame` via mutable refs (ZERO React re-renders per frame).
- *
- * Latency & smoothness design:
- * - Bounded velocity-assisted dead-reckoning (max 85 ms lead while actively moving,
- *   zeroed immediately on `idle` and smoothly decayed back to the exact authoritative
- *   target if no packet arrives within 240 ms) eliminates inter-packet trailing lag
- *   without ever overshooting walls.
- * - Uses frame `dt` accumulation (`elapsedSincePacketSec`) so clock skew between
- *   `Date.now()` and `performance.now()` can never trigger extrapolation spikes.
- * - Stale-walk auto-idle failsafe (350 ms) guarantees a remote avatar can NEVER march
- *   in place if a stop packet is delayed or lost.
+ * Jitter-adaptive timestamped sample-buffer remote player interpolator (Section 4):
+ * - Displays other players ~120 ms in the past and interpolates smoothly between buffered samples.
+ * - Adapts interpolation delay dynamically between 80 ms and 250 ms based on observed packet jitter.
+ * - When the sample buffer runs dry, extrapolates forward for at most 250 ms while easing smoothly
+ *   to a stop (ZERO backward pull / snap-back!).
+ * - Strictly ignores old or out-of-order messages (`seq` / timestamp guard).
+ * - Driven inside `useFrame` via mutable refs with ZERO React re-renders per frame.
  */
+
+export const INTERP_BASE_DELAY_MS = 120;
+export const INTERP_MIN_DELAY_MS = 80;
+export const INTERP_MAX_DELAY_MS = 250;
+export const MAX_EXTRAPOLATION_SEC = 0.25;
 
 export interface InterpolatedPartnerState {
   visible: boolean;
@@ -57,12 +55,29 @@ export interface InterpolatedPartnerState {
   rootDropY: number;
 }
 
+interface BufferedPoseSample {
+  /** Sample timestamp mapped onto the local monotonic playback clock (ms). */
+  sampleTimeMs: number;
+  /** Raw sender timestamp if provided (ms). */
+  remoteTsMs: number | null;
+  seq: number;
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+  vx: number;
+  vz: number;
+  animState: MuseumAnimState;
+}
+
 const SNAP_DISTANCE_M = 6.0;
-const POS_SMOOTH_RATE = 20.0;
-const ROT_SMOOTH_RATE = 22.0;
-const MAX_EXTRAPOLATION_SEC = 0.085;
-const EXTRAPOLATION_DECAY_END_SEC = 0.24;
-const STALE_WALK_IDLE_SEC = 0.35;
+const MAX_BUFFER_SAMPLES = 20;
+const EXPECTED_SEND_INTERVAL_MS = 83;
+const BLEND_CATCHUP_RATE = 18.0;
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
 
 function clampVelocity(vx: number, vz: number): { vx: number; vz: number } {
   if (!Number.isFinite(vx) || !Number.isFinite(vz)) return { vx: 0, vz: 0 };
@@ -74,13 +89,14 @@ function clampVelocity(vx: number, vz: number): { vx: number; vz: number } {
 }
 
 export class RemotePartnerInterpolator {
-  private target: MuseumRtPlayerSnapshot | null = null;
+  private readonly samples: BufferedPoseSample[] = [];
   private targetParticipantId = "";
   private lastAcceptedSeq = -1;
-  private velX = 0;
-  private velZ = 0;
-  private elapsedSincePacketSec = 0;
-  private lastPacketTimeMs = -Infinity;
+  private lastAcceptedRemoteTs = -Infinity;
+  private lastArrivalLocalMs = -Infinity;
+  private localClockMs = 0;
+  private jitterMs = 0;
+  private interpDelayMs = INTERP_BASE_DELAY_MS;
   private phaseRad = 0;
 
   private current: InterpolatedPartnerState = {
@@ -112,73 +128,153 @@ export class RemotePartnerInterpolator {
     rootDropY: 0,
   };
 
+  public getInterpDelayMs(): number {
+    return Math.round(this.interpDelayMs);
+  }
+
+  public getJitterMs(): number {
+    return Math.round(this.jitterMs * 10) / 10;
+  }
+
   public setSnapshot(snapshot: MuseumRtPlayerSnapshot | null, receivedAtMs?: number): void {
     if (!snapshot) {
-      this.target = null;
+      this.samples.length = 0;
       this.targetParticipantId = "";
       this.lastAcceptedSeq = -1;
-      this.velX = 0;
-      this.velZ = 0;
-      this.elapsedSincePacketSec = 0;
-      this.lastPacketTimeMs = -Infinity;
+      this.lastAcceptedRemoteTs = -Infinity;
+      this.lastArrivalLocalMs = -Infinity;
+      this.jitterMs = 0;
+      this.interpDelayMs = INTERP_BASE_DELAY_MS;
       this.current.visible = false;
       return;
     }
 
     const pid = snapshot.participantId ?? snapshot.role;
-    const prevTarget = this.target;
-    const firstJoin = !prevTarget || this.targetParticipantId !== pid;
+    const firstJoin = this.samples.length === 0 || this.targetParticipantId !== pid;
+    const remoteTs =
+      typeof snapshot.ts === "number" && Number.isFinite(snapshot.ts) ? snapshot.ts : null;
 
-    // Ignore stale out-of-order movement sequence numbers unless this is a fresh join/reconnect (seq=0)
-    if (!firstJoin && snapshot.lastAckSeq > 0 && snapshot.lastAckSeq < this.lastAcceptedSeq) {
+    // On a seamless mid-walk reconnect, the server may rebroadcast a cached `player_joined`
+    // snapshot with `lastAckSeq === 0` and no fresh `ts` while we already have live sequenced
+    // motion for this same participant. Keep our smooth live position & metadata only, and wait
+    // ~80 ms for the partner's live `forceSendPose()` instead of snapping backwards.
+    if (!firstJoin && snapshot.lastAckSeq === 0 && remoteTs === null && this.lastAcceptedSeq > 0) {
+      this.current.displayName = snapshot.displayName;
+      this.current.characterBase = snapshot.characterBase;
+      this.current.cameraMode = snapshot.cameraMode;
+      this.current.voiceConnected = snapshot.voiceConnected;
+      this.current.voiceMuted = snapshot.voiceMuted;
+      this.current.voiceSpeaking = snapshot.voiceSpeaking;
       return;
     }
 
-    const nowMs =
+    // Ignore old or out-of-order packets (allow fresh sequence restart if wall-clock ts jumped >1.5s ahead)
+    const seqRestartAfterReload =
+      remoteTs !== null &&
+      Number.isFinite(this.lastAcceptedRemoteTs) &&
+      remoteTs > this.lastAcceptedRemoteTs + 1500;
+    if (
+      !firstJoin &&
+      !seqRestartAfterReload &&
+      snapshot.lastAckSeq > 0 &&
+      snapshot.lastAckSeq <= this.lastAcceptedSeq
+    ) {
+      return;
+    }
+    if (
+      !firstJoin &&
+      remoteTs !== null &&
+      Number.isFinite(this.lastAcceptedRemoteTs) &&
+      snapshot.lastAckSeq > 0 &&
+      remoteTs < this.lastAcceptedRemoteTs
+    ) {
+      return;
+    }
+
+    const rxMs =
       typeof receivedAtMs === "number" && Number.isFinite(receivedAtMs)
         ? receivedAtMs
-        : typeof performance !== "undefined"
-          ? performance.now()
-          : Date.now();
+        : this.localClockMs;
+
+    if (firstJoin) {
+      this.localClockMs = rxMs;
+      this.samples.length = 0;
+      this.jitterMs = 0;
+      this.interpDelayMs = INTERP_BASE_DELAY_MS;
+    } else if (rxMs > this.localClockMs) {
+      // Keep local clock monotonic when explicit receivedAtMs is supplied by tests/harness
+      this.localClockMs = rxMs;
+    }
 
     const normRotY = normalizeAngleDeg(snapshot.rotY);
+    const prevSample = this.samples.length > 0 ? this.samples[this.samples.length - 1]! : null;
 
-    // Derive velocity: prefer explicit sender velocity (`vx`, `vz`); otherwise infer from spaced samples
-    if (snapshot.animState === "idle") {
-      this.velX = 0;
-      this.velZ = 0;
-    } else if (
-      typeof snapshot.vx === "number" &&
-      typeof snapshot.vz === "number" &&
-      Number.isFinite(snapshot.vx) &&
-      Number.isFinite(snapshot.vz)
-    ) {
-      const clamped = clampVelocity(snapshot.vx, snapshot.vz);
-      this.velX = clamped.vx;
-      this.velZ = clamped.vz;
-    } else if (!firstJoin && prevTarget && Number.isFinite(this.lastPacketTimeMs)) {
-      const gapSec = (nowMs - this.lastPacketTimeMs) / 1000;
-      if (gapSec >= 0.015 && gapSec <= 0.25) {
-        const clamped = clampVelocity(
-          (snapshot.x - prevTarget.x) / gapSec,
-          (snapshot.z - prevTarget.z) / gapSec,
+    // Compute jitter & monotonic sample timestamp in local playback time
+    let sampleTimeMs = this.localClockMs;
+    if (prevSample) {
+      const arrivalGapMs = Math.max(0, this.localClockMs - this.lastArrivalLocalMs);
+      const remoteGapMs =
+        remoteTs !== null && prevSample.remoteTsMs !== null
+          ? clamp(remoteTs - prevSample.remoteTsMs, 15, 500)
+          : EXPECTED_SEND_INTERVAL_MS;
+
+      if (arrivalGapMs > 0 && arrivalGapMs <= 1000) {
+        const instJitter = Math.abs(arrivalGapMs - remoteGapMs);
+        this.jitterMs = this.jitterMs * 0.82 + instJitter * 0.18;
+        const targetDelay = clamp(
+          INTERP_BASE_DELAY_MS + (this.jitterMs - 15) * 1.4,
+          INTERP_MIN_DELAY_MS,
+          INTERP_MAX_DELAY_MS,
         );
-        this.velX = clamped.vx;
-        this.velZ = clamped.vz;
-      } else {
-        this.velX = 0;
-        this.velZ = 0;
+        // Adapt smoothly: widen fast on jitter spikes, tighten slowly on calm networks
+        const adaptRate = targetDelay > this.interpDelayMs ? 0.35 : 0.08;
+        this.interpDelayMs += (targetDelay - this.interpDelayMs) * adaptRate;
       }
-    } else {
-      this.velX = 0;
-      this.velZ = 0;
+
+      // Advance sample timeline using sender interval when available, gently anchored to local clock
+      if (remoteTs !== null && prevSample.remoteTsMs !== null && remoteGapMs <= 400) {
+        const predicted = prevSample.sampleTimeMs + remoteGapMs;
+        const drift = this.localClockMs - predicted;
+        sampleTimeMs = predicted + clamp(drift, -25, 25) * 0.25;
+        if (sampleTimeMs <= prevSample.sampleTimeMs) {
+          sampleTimeMs = prevSample.sampleTimeMs + 1;
+        }
+      } else {
+        // Ensure spaced samples even if two packets arrive back-to-back in a burst
+        sampleTimeMs = Math.max(this.localClockMs, prevSample.sampleTimeMs + 1);
+      }
+    }
+
+    // Derive horizontal velocity for bounded ease-out extrapolation
+    let vx = 0;
+    let vz = 0;
+    if (snapshot.animState !== "idle") {
+      if (
+        typeof snapshot.vx === "number" &&
+        typeof snapshot.vz === "number" &&
+        Number.isFinite(snapshot.vx) &&
+        Number.isFinite(snapshot.vz)
+      ) {
+        const clamped = clampVelocity(snapshot.vx, snapshot.vz);
+        vx = clamped.vx;
+        vz = clamped.vz;
+      } else if (prevSample) {
+        const gapSec = (sampleTimeMs - prevSample.sampleTimeMs) / 1000;
+        if (gapSec >= 0.015 && gapSec <= 0.4) {
+          const clamped = clampVelocity(
+            (snapshot.x - prevSample.x) / gapSec,
+            (snapshot.z - prevSample.z) / gapSec,
+          );
+          vx = clamped.vx;
+          vz = clamped.vz;
+        }
+      }
     }
 
     this.lastAcceptedSeq = snapshot.lastAckSeq;
+    if (remoteTs !== null) this.lastAcceptedRemoteTs = remoteTs;
+    this.lastArrivalLocalMs = this.localClockMs;
     this.targetParticipantId = pid;
-    this.target = { ...snapshot, participantId: pid, rotY: normRotY };
-    this.elapsedSincePacketSec = 0;
-    this.lastPacketTimeMs = nowMs;
 
     this.current.participantId = pid;
     this.current.role = snapshot.role;
@@ -196,66 +292,117 @@ export class RemotePartnerInterpolator {
 
     const dist = Math.hypot(snapshot.x - this.current.x, snapshot.z - this.current.z);
     if (firstJoin || dist > SNAP_DISTANCE_M) {
+      this.samples.length = 0;
       this.current.x = snapshot.x;
       this.current.y = snapshot.y;
       this.current.z = snapshot.z;
       this.current.rotYDeg = normRotY;
     }
+
+    this.samples.push({
+      sampleTimeMs,
+      remoteTsMs: remoteTs,
+      seq: snapshot.lastAckSeq,
+      x: snapshot.x,
+      y: snapshot.y,
+      z: snapshot.z,
+      rotY: normRotY,
+      vx,
+      vz,
+      animState: snapshot.animState,
+    });
+    if (this.samples.length > MAX_BUFFER_SAMPLES) {
+      this.samples.shift();
+    }
+
     this.current.visible = true;
   }
 
   public step(deltaSec: number, nowMs: number = Date.now()): InterpolatedPartnerState {
-    if (!this.target || !this.current.visible) {
+    if (this.samples.length === 0 || !this.current.visible) {
       return this.current;
     }
-    const dt = Math.min(Math.max(Number.isFinite(deltaSec) ? deltaSec : 0, 0), 0.1);
-    this.elapsedSincePacketSec += dt;
 
-    // Bounded velocity-assisted target: leads cleanly up to 85 ms while moving, then smoothly
-    // decays back to exact authoritative target so stopped/stalled players never overshoot walls.
-    let extrapLeadSec = 0;
-    if (this.target.animState !== "idle" && (this.velX !== 0 || this.velZ !== 0)) {
-      if (this.elapsedSincePacketSec <= MAX_EXTRAPOLATION_SEC) {
-        extrapLeadSec = this.elapsedSincePacketSec;
-      } else if (this.elapsedSincePacketSec < EXTRAPOLATION_DECAY_END_SEC) {
-        const decayProgress =
-          (this.elapsedSincePacketSec - MAX_EXTRAPOLATION_SEC) /
-          (EXTRAPOLATION_DECAY_END_SEC - MAX_EXTRAPOLATION_SEC);
-        extrapLeadSec = MAX_EXTRAPOLATION_SEC * (1 - decayProgress);
+    const dt = clamp(Number.isFinite(deltaSec) ? deltaSec : 0, 0, 0.05);
+    this.localClockMs += dt * 1000;
+
+    // Show remote player `interpDelayMs` (80..250 ms, baseline 120 ms) in the past
+    const renderTimeMs = this.localClockMs - this.interpDelayMs;
+
+    // Drop samples older than needed (keep at least 1 sample strictly <= renderTimeMs when available)
+    while (this.samples.length > 2 && this.samples[1]!.sampleTimeMs <= renderTimeMs) {
+      this.samples.shift();
+    }
+
+    const latest = this.samples[this.samples.length - 1]!;
+    let goalX = latest.x;
+    let goalY = latest.y;
+    let goalZ = latest.z;
+    let goalRotY = latest.rotY;
+    let targetAnim: MuseumAnimState = latest.animState;
+    let extrapolatedStopped = false;
+
+    if (this.samples.length >= 2 && renderTimeMs <= latest.sampleTimeMs) {
+      // Find bracketing pair [s0, s1] spanning renderTimeMs
+      let s0 = this.samples[0]!;
+      let s1 = this.samples[1]!;
+      for (let i = 0; i < this.samples.length - 1; i += 1) {
+        const a = this.samples[i]!;
+        const b = this.samples[i + 1]!;
+        if (b.sampleTimeMs >= renderTimeMs) {
+          s0 = a;
+          s1 = b;
+          break;
+        }
+      }
+      const span = s1.sampleTimeMs - s0.sampleTimeMs;
+      const t = span > 0.5 ? clamp((renderTimeMs - s0.sampleTimeMs) / span, 0, 1) : 1;
+      goalX = s0.x + (s1.x - s0.x) * t;
+      goalY = s0.y + (s1.y - s0.y) * t;
+      goalZ = s0.z + (s1.z - s0.z) * t;
+      goalRotY = normalizeAngleDeg(lerpAngleDeg(s0.rotY, s1.rotY, t));
+      targetAnim = t < 0.99 ? s1.animState : s1.animState;
+    } else if (renderTimeMs > latest.sampleTimeMs) {
+      // Buffer ran dry: extrapolate forward at most 250 ms, easing velocity smoothly to zero (NEVER pulls backwards!)
+      const extrapSec = Math.max(0, (renderTimeMs - latest.sampleTimeMs) / 1000);
+      if (latest.animState !== "idle" && (latest.vx !== 0 || latest.vz !== 0)) {
+        const clampedT = Math.min(extrapSec, MAX_EXTRAPOLATION_SEC);
+        // Integral of v(t) = v0 * (1 - t / T) over [0, clampedT] => strictly forward, smooth ease-out to rest
+        const effTime = clampedT - (clampedT * clampedT) / (2 * MAX_EXTRAPOLATION_SEC);
+        goalX = latest.x + latest.vx * effTime;
+        goalZ = latest.z + latest.vz * effTime;
+        if (extrapSec >= MAX_EXTRAPOLATION_SEC) {
+          extrapolatedStopped = true;
+        }
+      } else if (extrapSec >= MAX_EXTRAPOLATION_SEC) {
+        extrapolatedStopped = true;
       }
     }
 
-    const goalX = this.target.x + this.velX * extrapLeadSec;
-    const goalY = this.target.y;
-    const goalZ = this.target.z + this.velZ * extrapLeadSec;
-
-    const posAlpha = 1 - Math.exp(-POS_SMOOTH_RATE * dt);
-    const rotAlpha = 1 - Math.exp(-ROT_SMOOTH_RATE * dt);
-
     const prevX = this.current.x;
     const prevZ = this.current.z;
-    this.current.x += (goalX - this.current.x) * posAlpha;
-    this.current.y += (goalY - this.current.y) * posAlpha;
-    this.current.z += (goalZ - this.current.z) * posAlpha;
+    const smoothAlpha = dt > 0 ? 1 - Math.exp(-BLEND_CATCHUP_RATE * dt) : 1;
+    this.current.x += (goalX - this.current.x) * smoothAlpha;
+    this.current.y += (goalY - this.current.y) * smoothAlpha;
+    this.current.z += (goalZ - this.current.z) * smoothAlpha;
     this.current.rotYDeg = normalizeAngleDeg(
-      lerpAngleDeg(this.current.rotYDeg, this.target.rotY, rotAlpha),
+      lerpAngleDeg(this.current.rotYDeg, goalRotY, smoothAlpha),
     );
 
     const movedSpeed =
       dt > 0.001 ? Math.hypot(this.current.x - prevX, this.current.z - prevZ) / dt : 0;
 
-    // Stale-walk auto-idle failsafe: if no movement update arrived for >350ms and avatar has
-    // settled, switch to idle instead of marching in place.
     let effectiveAnim: MuseumAnimState;
     if (movedSpeed > 3.6) {
       effectiveAnim = "run";
-    } else if (movedSpeed > 0.18) {
+    } else if (movedSpeed > 0.14) {
       effectiveAnim = "walk";
-    } else if (this.elapsedSincePacketSec > STALE_WALK_IDLE_SEC) {
+    } else if (extrapolatedStopped) {
       effectiveAnim = "idle";
     } else {
-      effectiveAnim = this.target.animState;
+      effectiveAnim = targetAnim;
     }
+    this.current.animState = effectiveAnim;
 
     const activeEmote =
       this.current.emoteId !== null && this.current.emoteUntilMs > nowMs
@@ -264,7 +411,6 @@ export class RemotePartnerInterpolator {
 
     this.phaseRad += dt * (effectiveAnim === "run" ? 11.5 : effectiveAnim === "walk" ? 7.2 : 3.2);
 
-    // Base locomotion pose
     let torsoBobY = Math.sin(this.phaseRad) * 0.014;
     let torsoLeanX = 0;
     let headTiltZ = Math.sin(this.phaseRad * 0.5) * 0.025;
@@ -285,7 +431,6 @@ export class RemotePartnerInterpolator {
       torsoLeanX = effectiveAnim === "run" ? 0.12 : 0.04;
     }
 
-    // Emote overlays (using existing character limbs without heavy animation rigs)
     if (activeEmote === "wave") {
       rightArmRotX = -2.35;
       rightArmRotZ = 0.25 + Math.sin(this.phaseRad * 3.0) * 0.38;
@@ -327,11 +472,6 @@ export class RemotePartnerInterpolator {
   }
 }
 
-/**
- * Scalable multi-player interpolator registry keyed by `participantId`.
- * Supports 2-player couple visits and future >2-player multi-visitor museums
- * with O(1) per-pose updates and zero React re-renders.
- */
 export class RemotePlayersRegistry {
   private readonly map = new Map<string, RemotePartnerInterpolator>();
 

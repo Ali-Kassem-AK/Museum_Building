@@ -1279,6 +1279,8 @@ export async function publishCreatorMuseum(
       (art.media.kind === "video" ? `${art.id}.mp4` : `${art.id}.jpg`);
     if (art.media.kind === "image") {
       const thumbReady = readyRemoteVariants.has(`${art.media.mediaId}:thumb`);
+      const wantsWall = Boolean(art.media.variants?.some((v) => v.key === "wall"));
+      const wallReady = readyRemoteVariants.has(`${art.media.mediaId}:wall`);
       const largeReady = readyRemoteVariants.has(`${art.media.mediaId}:large`);
       const wantsMaster = Boolean(art.media.variants?.some((v) => v.key === "master"));
       const masterReady = readyRemoteVariants.has(`${art.media.mediaId}:master`);
@@ -1288,6 +1290,14 @@ export async function publishCreatorMuseum(
         const thumb = await storage.getMediaBlob(art.media.mediaId, "thumb");
         if (!thumb || thumb.size === 0) missingMedia.push(`${art.media.mediaId}:thumb`);
         else variants.push({ variant: "thumb", blob: thumb });
+      }
+      if (wantsWall && !wallReady) {
+        const wall = await storage.getMediaBlob(art.media.mediaId, "wall");
+        if (wall && wall.size > 0) {
+          variants.push({ variant: "wall", blob: wall });
+        } else if (art.media.variants) {
+          art.media.variants = art.media.variants.filter((v) => v.key !== "wall");
+        }
       }
       if (!largeReady) {
         const large = await storage.getMediaBlob(art.media.mediaId, "large");
@@ -2399,14 +2409,32 @@ export function createRemoteMuseumMediaResolver(params: {
       inFlightRequests.clear();
     },
     hasVariant(artwork, variant) {
+      if (variant === "wall") {
+        return Boolean(
+          activeMap[artwork.media.mediaId]?.wall || activeMap[artwork.media.mediaId]?.large,
+        );
+      }
       return Boolean(activeMap[artwork.media.mediaId]?.[variant]);
     },
     async fetchImageBlob(artwork, variant, signal) {
+      if (variant === "wall" && !activeMap[artwork.media.mediaId]?.wall) {
+        // Legacy museums without a stored 1024px `wall` file fall back to sharp `large`
+        // (decoded at <= 1024px in ArtworkLayer) — NEVER silently downgrading to `thumb`.
+        return fetchSignedBlob(artwork.media.mediaId, "large", signal);
+      }
       return fetchSignedBlob(artwork.media.mediaId, variant, signal);
     },
     async loadImageCanvas(artwork, tier, signal) {
       const primary: MediaBlobVariantKey =
-        tier === "full1k" ? "large" : tier === "poster" ? "poster" : "thumb";
+        tier === "full1k"
+          ? "large"
+          : tier === "wall"
+            ? activeMap[artwork.media.mediaId]?.wall
+              ? "wall"
+              : "large"
+            : tier === "poster"
+              ? "poster"
+              : "thumb";
       const blob = await fetchSignedBlob(artwork.media.mediaId, primary, signal);
       if (!blob || signal?.aborted) return null;
       return blobToCanvas(blob, signal);

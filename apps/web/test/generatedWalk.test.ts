@@ -164,7 +164,8 @@ describe("Phase 2 Step C — Generated 3D Walking, Spawn Orientation & Real Coll
       const input = new WalkInputController();
       input.setKey("w", true);
 
-      const snap = ctrl.step(0.1, input, []);
+      ctrl.step(0.05, input, []);
+      const snap = ctrl.step(0.05, input, []);
       const mag = Math.hypot(snap.playerPos.x, snap.playerPos.z);
       expect(mag).toBeGreaterThan(0.2);
       expect(snap.playerPos.x / mag).toBeCloseTo(expectDx, 4);
