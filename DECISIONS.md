@@ -469,7 +469,11 @@ Log every decision with date, reason, and alternatives. Newest at the bottom.
   - Room ready: `2,797 ms` -> **`2,005 ms`** (-28%); full load: `4,160 ms` -> **`3,841 ms`**.
   - Walking FPS: `19.9 FPS` -> **`29.1–32.7 FPS`** (+46%..+64%); JS Heap: `14.5 MB` -> **`12.8–14.5 MB`**; Draw calls: `22` -> **`19–20`**.
   - Post-load LongTasks max: `155 ms` -> **`141–160 ms`**; single `rAF` frame gap under software SwiftShader: `266.7 ms` -> **`250–266.7 ms`** (honestly noted as missing `< 200 ms` under software SwiftShader; requires real weak Android GPU verification).
-- **Worker Versions:** Pre-deploy `our-museum-api` **`d7805c2f-c6b1-4862-86fd-c27965ce9509`**, `our-museum-realtime` **`b00cd01c-11f1-48c7-9ed1-0b90e356144b`** (realtime unchanged). Post-deploy version recorded below upon production deploy.
+- **Worker Versions & Live Verification:**
+  - Pre-deploy: `our-museum-api` **`d7805c2f-c6b1-4862-86fd-c27965ce9509`**, `our-museum-realtime` **`b00cd01c-11f1-48c7-9ed1-0b90e356144b`** (realtime unchanged).
+  - Deployed: `our-museum-api` **`fa662e59-188c-4714-b946-117465f278cb`** (`54 ms` startup, 83 updated static assets uploaded, `VITE_REALTIME_URL` baked); `our-museum-realtime` unchanged at **`b00cd01c-11f1-48c7-9ed1-0b90e356144b`**.
+  - Live verified (`https://our-museum-api.our-museum-realtime-edge.workers.dev`): 6/6 live Playwright/HTTP checks PASS with `0` console/page errors (`/health`, desktop skip, zero install prompts, Android portrait->rotate->Step 2->48px header->reload skip, iPhone Safari Step 2, `/invite#token` & `/visit#token` preservation, live 3D walk `drawCalls=29` & Viewer Menu fullscreen).
+- **Impact:** Mobile entry, fullscreen persistence, `568×260` landscape usability, unified real-progress museum loading, and low-end smoothness are live on production at `$0/month` with zero new dependencies, zero install prompts, and zero changes to 3D objects, themes, avatars, or features. Real iPhone and real weak Android phone checks remain pending physical devices.
 
 
 

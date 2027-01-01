@@ -709,9 +709,12 @@ Occasions: Valentine, Birthday party, Christmas/New Year, Wedding/Anniversary, E
   - Post-load LongTasks max: `155 ms` -> **`141–160 ms`** (`< 200 ms`); single compositor `rAF` max frame gap under headless software SwiftShader + 6x CPU: `266.7 ms` -> **`250–266.7 ms`** (misses `< 200 ms` target under software rasterization — needs real weak Android GPU check).
   - Welcome tap-to-2nd-rAF latency under 6x CPU: **`126.2 ms`** (~63 ms single-frame paint); JS heap: `14.5 MB` -> **`12.8–14.5 MB`**; draw calls: `22` -> **`19–20`** (`< 150`).
   - Workspace suite: `build` PASS, `validate` PASS, `check:budgets` PASS (`69.4 kB` gz Landing JS `<= 100 kB`, `17.6 kB` gz CSS `<= 20 kB`, `0 B` Three.js on Landing, `216.8 kB` phone total), `lint` PASS (`0` errors), `typecheck` PASS, **`430/430` Vitest** PASS, 11/11 Playwright E2E checks + 32 screenshots across `320×568`, `390×844`, `568×320`, `844×390`, and `568×260` visually inspected & PASS.
-- **Worker versions:** Pre-deploy `our-museum-api` `d7805c2f-c6b1-4862-86fd-c27965ce9509`, `our-museum-realtime` `b00cd01c-11f1-48c7-9ed1-0b90e356144b` (realtime unchanged).
+- **Worker versions & live verification:**
+  - Pre-deploy: `our-museum-api` `d7805c2f-c6b1-4862-86fd-c27965ce9509`, `our-museum-realtime` `b00cd01c-11f1-48c7-9ed1-0b90e356144b`.
+  - Deployed: `our-museum-api` **`fa662e59-188c-4714-b946-117465f278cb`** (`54 ms` startup, `VITE_REALTIME_URL` baked); `our-museum-realtime` unchanged (`b00cd01c-11f1-48c7-9ed1-0b90e356144b`).
+  - Live production verification (`https://our-museum-api.our-museum-realtime-edge.workers.dev`): 6/6 checks PASS (`0` console/page errors) — `/health` (`200`, `ai=true`, `voice=true`), desktop skips welcome & zero install prompts, `/sign-in` & `/privacy`, Android Step 1 -> AR/EN -> rotate -> Step 2 -> `48px` header -> reload skips, iPhone Safari Step 2 Hide Toolbar flow, `/invite#token` & `/visit#token` exact preservation, and live 3D walk (`drawCalls=29`) with unified loading screen & Viewer Menu `Enter full screen`.
 - **Still needs real devices (NOT TESTED):** Real iPhone Safari (Hide Toolbar flow, orientationchange, Wake Lock, visualViewport keyboard, Apple GPU 3D) and real weak Android phone (native `requestFullscreen({ navigationUI: 'hide' })` + `screen.orientation.lock('landscape')` with rotation lock ON, back-gesture/OAuth/file-picker fullscreen restore button, real Mali/Adreno GPU 30+ FPS & `< 200 ms` stall check, Wake Lock after app/screen switch).
-- **Next:** Deploy `our-museum-api` from `main`, record new Worker version, and verify live production URL.
+- **Next:** Supervisor tests on a real iPhone and a real weak Android phone.
 
 
 
