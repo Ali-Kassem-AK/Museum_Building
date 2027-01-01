@@ -1579,3 +1579,63 @@ html[data-low-end="true"] .om-closer-media--zoomable {
 html[data-low-end="true"] .om-speaking-dot {
   animation: none;
 }
+
+/* Hidden ?perf=1 real-device diagnostic overlay (non-blocking except Copy button) */
+.om-perf-overlay {
+  position: fixed;
+  inset-block-start: max(60px, calc(env(safe-area-inset-top) + 52px));
+  inset-inline-start: max(12px, env(safe-area-inset-left));
+  z-index: 42;
+  pointer-events: none;
+  background: rgba(18, 20, 22, 0.88);
+  color: #eceeeb;
+  border: 1px solid #30353a;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.35;
+  max-width: min(260px, calc(100vw - 24px));
+  font-variant-numeric: tabular-nums;
+}
+
+.om-perf-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+}
+
+.om-perf-grid > span {
+  color: #a9afb6;
+}
+
+.om-perf-grid > strong {
+  font-weight: 600;
+  color: #eceeeb;
+  text-align: end;
+}
+
+.om-perf-actions {
+  margin-block-start: 6px;
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.om-perf-btn {
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid #6b727a;
+  background: #8fa0f5;
+  color: #10131f;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.om-perf-btn--ghost {
+  background: #1b1e21;
+  color: #eceeeb;
+}

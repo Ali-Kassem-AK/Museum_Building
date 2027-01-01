@@ -11,6 +11,7 @@ import {
   FIRST_PERSON_EYE_Y,
   FIRST_PERSON_MAX_PITCH,
   FIRST_PERSON_MIN_PITCH,
+  JOYSTICK_MAX_SPEED_MPS,
   PLAYER_CAPSULE_HEIGHT,
   PLAYER_CAPSULE_RADIUS,
   RUN_SPEED_MPS,
@@ -338,13 +339,18 @@ describe("Phase 1 — Walking around (Single Player)", () => {
       const ctrl = new WalkController({ x: 0, z: 0, yawRad: 0, mode: "first" });
       input.setKey("w", true);
       const dt = 1 / fps;
+      // Settle the 80ms accel ramp first, then measure 1.0 s of steady walking
+      for (let i = 0; i < Math.ceil(0.1 * fps); i += 1) {
+        ctrl.step(dt, input, emptyColliders);
+      }
+      const startZ = ctrl.getSnapshot().playerPos.z;
       for (let i = 0; i < fps; i += 1) {
         ctrl.step(dt, input, emptyColliders);
       }
       const snap = ctrl.getSnapshot();
-      // 1 second of walking forward (-Z) must travel exactly WALK_SPEED_MPS regardless of FPS
-      expect(Math.hypot(snap.playerPos.x, snap.playerPos.z)).toBeCloseTo(WALK_SPEED_MPS, 2);
-      expect(snap.playerPos.z).toBeCloseTo(-WALK_SPEED_MPS, 2);
+      // 1 second of steady walking forward (-Z) must travel exactly WALK_SPEED_MPS regardless of FPS
+      expect(Math.abs(snap.playerPos.z - startZ)).toBeCloseTo(WALK_SPEED_MPS, 2);
+      expect(snap.playerPos.x).toBeCloseTo(0, 4);
     }
 
     // Diagonal movement (W + D) must have exact normalized speed (NOT sqrt(2) * speed)
@@ -352,22 +358,29 @@ describe("Phase 1 — Walking around (Single Player)", () => {
     const diagCtrl = new WalkController({ x: 0, z: 0, yawRad: 0, mode: "first" });
     diagInput.setKey("w", true);
     diagInput.setKey("d", true);
+    for (let i = 0; i < 6; i += 1) diagCtrl.step(1 / 60, diagInput, emptyColliders);
+    const diagStart = { ...diagCtrl.getSnapshot().playerPos };
     for (let i = 0; i < 60; i += 1) {
       diagCtrl.step(1 / 60, diagInput, emptyColliders);
     }
     const diagSnap = diagCtrl.getSnapshot();
-    expect(Math.hypot(diagSnap.playerPos.x, diagSnap.playerPos.z)).toBeCloseTo(WALK_SPEED_MPS, 2);
+    expect(Math.hypot(diagSnap.playerPos.x - diagStart.x, diagSnap.playerPos.z - diagStart.z)).toBeCloseTo(
+      WALK_SPEED_MPS,
+      2,
+    );
 
     // Camera-oriented movement: turning camera +90 deg left (yaw = +PI/2) makes W walk toward -X
     const yawInput = new WalkInputController();
     const yawCtrl = new WalkController({ x: 0, z: 0, yawRad: Math.PI / 2, mode: "first" });
     yawInput.setKey("w", true);
     yawInput.setKey("shift", true); // Sprint check too!
+    for (let i = 0; i < 6; i += 1) yawCtrl.step(1 / 60, yawInput, emptyColliders);
+    const yawStartX = yawCtrl.getSnapshot().playerPos.x;
     for (let i = 0; i < 60; i += 1) {
       yawCtrl.step(1 / 60, yawInput, emptyColliders);
     }
     const yawSnap = yawCtrl.getSnapshot();
-    expect(yawSnap.playerPos.x).toBeCloseTo(-RUN_SPEED_MPS, 2);
+    expect(yawSnap.playerPos.x - yawStartX).toBeCloseTo(-RUN_SPEED_MPS, 2);
     expect(Math.abs(yawSnap.playerPos.z)).toBeLessThan(0.01);
     expect(yawSnap.isRunning).toBe(true);
   });
@@ -393,10 +406,10 @@ describe("Phase 1 — Walking around (Single Player)", () => {
     }
     const partialSnap = partialCtrl.getSnapshot();
     expect(partialSnap.actualSpeed).toBeGreaterThan(0.5);
-    expect(partialSnap.actualSpeed).toBeLessThan(WALK_SPEED_MPS * 0.65);
+    expect(partialSnap.actualSpeed).toBeLessThan(JOYSTICK_MAX_SPEED_MPS * 0.65);
     expect(partialSnap.isRunning).toBe(false);
 
-    // 3. Maximum joystick deflection MUST return run: false and NEVER exceed WALK_SPEED_MPS (2.8 m/s)
+    // 3. Maximum joystick deflection reaches JOYSTICK_MAX_SPEED_MPS (3.5 m/s) smoothly without sprinting
     expect(input.moveJoystick(1, 0.85, 0.85)).toBe(true);
     const maxIntent = input.getMovementIntent();
     expect(Math.hypot(maxIntent.right, maxIntent.forward)).toBeCloseTo(1, 2);
@@ -409,14 +422,14 @@ describe("Phase 1 — Walking around (Single Player)", () => {
     let lastPoseState = "idle";
     for (let i = 0; i < 90; i += 1) {
       const snap = fullJoyCtrl.step(1 / 60, input, emptyColliders);
-      expect(snap.actualSpeed).toBeLessThanOrEqual(WALK_SPEED_MPS + 1e-4);
+      expect(snap.actualSpeed).toBeLessThanOrEqual(JOYSTICK_MAX_SPEED_MPS + 1e-4);
       expect(snap.isRunning).toBe(false);
       const pose = fullJoyAnim.update(1 / 60, snap.actualSpeed, "female");
       lastPoseState = pose.state;
       if (pose.footstepTriggered && pose.footstepKind === "walk") fullJoyWalkSteps += 1;
       if (pose.footstepTriggered && pose.footstepKind === "run") fullJoyRunSteps += 1;
     }
-    expect(fullJoyCtrl.getSnapshot().actualSpeed).toBeCloseTo(WALK_SPEED_MPS, 2);
+    expect(fullJoyCtrl.getSnapshot().actualSpeed).toBeCloseTo(JOYSTICK_MAX_SPEED_MPS, 2);
     expect(lastPoseState).toBe("walk");
     expect(fullJoyWalkSteps).toBeGreaterThanOrEqual(2);
     expect(fullJoyRunSteps).toBe(0);
@@ -434,10 +447,13 @@ describe("Phase 1 — Walking around (Single Player)", () => {
     expect(input.endLookDrag(2)).toBe(true);
     expect(input.getJoystickState().active).toBe(true);
 
-    // 5. Releasing joystick pointer 1 stops movement cleanly
+    // 5. Releasing joystick pointer 1 stops cleanly within 60ms (4 frames @ 60fps)
     expect(input.endJoystick(1)).toBe(true);
     expect(input.getMovementIntent()).toEqual({ right: 0, forward: 0, run: false });
-    const stoppedSnap = fullJoyCtrl.step(1 / 60, input, emptyColliders);
+    let stoppedSnap = fullJoyCtrl.step(1 / 60, input, emptyColliders);
+    for (let i = 0; i < 4; i += 1) {
+      stoppedSnap = fullJoyCtrl.step(1 / 60, input, emptyColliders);
+    }
     expect(stoppedSnap.actualSpeed).toBe(0);
 
     // 6. Desktop Shift still activates running at RUN_SPEED_MPS (5.0 m/s)
@@ -658,18 +674,21 @@ describe("Phase 1 — Walking around (Single Player)", () => {
     expect(Math.abs(stalled.playerPos.z)).toBeLessThanOrEqual(WALK_SPEED_MPS * 0.05 + 1e-4);
     input.clearAll();
 
-    // 8% joystick deadzone: 0.06 ignored, 0.12 produces immediate next-frame motion & ramps smoothly over 100ms
+    // 8% joystick deadzone: 0.06 ignored, 1.0 produces immediate next-frame motion & reaches 3.5 m/s within 80ms
     const joyCtrl = new WalkController({ x: 0, z: 0, yawRad: 0, mode: "first" });
     input.startJoystick(5, 0, 0.06);
     expect(input.getMovementIntent().forward).toBe(0);
     input.moveJoystick(5, 0, 1.0);
     const f1 = joyCtrl.step(0.016, input, []);
     expect(f1.actualSpeed).toBeGreaterThan(0); // Immediate next-frame movement
-    expect(f1.actualSpeed).toBeLessThan(WALK_SPEED_MPS * 0.5); // Smoothly ramping over 100ms
+    expect(f1.actualSpeed).toBeLessThan(JOYSTICK_MAX_SPEED_MPS * 0.5); // Smoothly ramping over 80ms
     let fRamp = f1;
-    for (let i = 0; i < 8; i += 1) fRamp = joyCtrl.step(0.016, input, []);
-    expect(fRamp.actualSpeed).toBeCloseTo(WALK_SPEED_MPS, 2);
+    for (let i = 0; i < 6; i += 1) fRamp = joyCtrl.step(0.016, input, []);
+    expect(fRamp.actualSpeed).toBeCloseTo(JOYSTICK_MAX_SPEED_MPS, 2);
     input.endJoystick(5);
+    // Crisp stop within 60ms
+    for (let i = 0; i < 4; i += 1) joyCtrl.step(0.016, input, []);
+    expect(joyCtrl.getSnapshot().actualSpeed).toBe(0);
 
     // Server corrections: <= 2.0 m ignored during normal play; > 2.0 m blended over 200ms
     const startX = joyCtrl.getSnapshot().playerPos.x;

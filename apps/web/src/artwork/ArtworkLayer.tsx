@@ -53,7 +53,6 @@ const POOLED_SPOTLIGHT_COUNT = 3;
 const STREAM_TICK_INTERVAL_SEC = 0.12;
 const MAX_PICK_DISTANCE_M = 18.0;
 const VIDEO_READINESS_TIMEOUT_MS = 20_000;
-const MAX_HIGHRES_UPLOADS_PER_FRAME = 1;
 const PHOTO_FADE_DURATION_SEC = 0.2;
 const FADE_OVERLAY_POOL_SIZE = 8;
 
@@ -143,6 +142,7 @@ interface PendingTextureUpload {
   tier: TextureQualityTier;
   handle: ManagedThreeTexture;
   withinBlurhashRadius: boolean;
+  queuedAtMs: number;
 }
 
 interface ActiveFadeSlot {
@@ -157,6 +157,7 @@ function createManagedTextureHandle(
   pixelHeight: number,
   hasMipmaps: boolean,
   backingCanvas?: HTMLCanvasElement | null,
+  backingBitmap?: ImageBitmap | null,
 ): ManagedThreeTexture {
   const gpuBytes = Math.round(pixelWidth * pixelHeight * 4 * (hasMipmaps ? 1.3333 : 1));
   let refCount = 1;
@@ -174,6 +175,13 @@ function createManagedTextureHandle(
     if (backingCanvas) {
       backingCanvas.width = 0;
       backingCanvas.height = 0;
+    }
+    if (backingBitmap) {
+      try {
+        backingBitmap.close();
+      } catch {
+        // Ignore already closed ImageBitmap
+      }
     }
   };
 
@@ -365,6 +373,88 @@ function createBlurHashThreeTexture(artwork: MuseumArtwork): ManagedThreeTexture
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
   return createManagedTextureHandle(tex, w, h, false, null);
+}
+
+function createImageBitmapThreeTexture(
+  bitmap: ImageBitmap,
+  options: {
+    allowMipmaps: boolean;
+    anisotropy: number;
+  },
+): ManagedThreeTexture {
+  const w = Math.max(1, bitmap.width);
+  const h = Math.max(1, bitmap.height);
+  const canMipmap =
+    options.allowMipmaps || (THREE.MathUtils.isPowerOfTwo(w) && THREE.MathUtils.isPowerOfTwo(h));
+
+  const tex = new THREE.Texture(bitmap as unknown as HTMLImageElement);
+  // ImageBitmap was decoded with `{ imageOrientation: "flipY" }` so WebGL bottom-left UV origin
+  // renders 100% upright with zero main-thread Canvas2D pixel copy!
+  tex.flipY = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = canMipmap;
+  tex.minFilter = canMipmap ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = Math.max(1, options.anisotropy);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return createManagedTextureHandle(tex, w, h, canMipmap, null, bitmap);
+}
+
+/**
+ * Decodes an image Blob completely off the main thread into a WebGL-ready flipped `ImageBitmap`
+ * (capped strictly <= maxEdgePx, never upscaled) — eliminates the 69-95 ms main-thread Canvas2D
+ * copy stall measured on Snapdragon 680 while preserving identical sRGB, mipmap, and anisotropy quality.
+ */
+async function decodeImageBlobToBitmap(
+  blob: Blob,
+  maxEdgePx: number,
+  signal?: AbortSignal,
+): Promise<ImageBitmap | null> {
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  if (typeof createImageBitmap !== "function") return null;
+
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(blob, { imageOrientation: "flipY" });
+  } catch {
+    return null;
+  }
+
+  if (signal?.aborted) {
+    bitmap.close();
+    throw new DOMException("Aborted", "AbortError");
+  }
+
+  const srcW = Math.max(1, bitmap.width);
+  const srcH = Math.max(1, bitmap.height);
+  const maxDim = Math.max(srcW, srcH);
+  if (maxDim <= maxEdgePx) {
+    return bitmap;
+  }
+
+  const scale = maxEdgePx / maxDim;
+  const targetW = Math.max(1, Math.round(srcW * scale));
+  const targetH = Math.max(1, Math.round(srcH * scale));
+  bitmap.close();
+  try {
+    // Pass `blob` (NOT `bitmap`) so Chromium decodes & high-quality resizes on its
+    // background worker thread instead of running a ~70ms synchronous Skia resize on the main thread!
+    const resized = await createImageBitmap(blob, {
+      imageOrientation: "flipY",
+      resizeWidth: targetW,
+      resizeHeight: targetH,
+      resizeQuality: "high",
+    });
+    if (signal?.aborted) {
+      resized.close();
+      throw new DOMException("Aborted", "AbortError");
+    }
+    return resized;
+  } catch {
+    return null;
+  }
 }
 
 function createCanvasThreeTexture(
@@ -609,10 +699,14 @@ export interface ArtworkLayerProps {
   qualityTier?: QualityTier;
   /** Hardware-only device tier for photo sharpness policy (never degraded by user Graphics setting). */
   photoHardwareTier?: QualityTier;
+  /** Force Lambert material on non-photo frame bars (e.g. weak GPU like Adreno 610). Never affects photo planes. */
+  useLambertFrames?: boolean;
   /** Adaptive shadow toggle (disables pooled dynamic spotlights when frame rate drops). */
   shadowsEnabled?: boolean;
   /** When true, suppresses legacy overhead spotlight canister fixtures (theme renders light-pool decals). */
   hideOverheadSpotlights?: boolean;
+  /** Optional ablation flag (?perf=1&perfUploads=0): pauses mid-walk texture uploads for profiling. */
+  pauseTextureUploads?: boolean;
   /** Optional Phase 4/5/12 media resolver (loads real local/remote media Blobs instead of procedural demo art). */
   mediaResolver?: ArtworkMediaResolver;
   walkStateRef: MutableRefObject<WalkStepSnapshot>;
@@ -631,8 +725,10 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   spotlightColor = "#FFF6E8",
   qualityTier = "high",
   photoHardwareTier,
+  useLambertFrames = false,
   shadowsEnabled = true,
   hideOverheadSpotlights = false,
+  pauseTextureUploads = false,
   mediaResolver,
   walkStateRef,
   bridgeRef,
@@ -643,7 +739,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   const { camera, gl, size } = useThree();
   const qualityConfig = getQualityTierConfig(qualityTier);
   const photoPolicy = getPhotoTexturePolicy(photoHardwareTier ?? qualityTier);
-  const useLambert = qualityConfig.useLambertMaterials;
+  const useLambert = useLambertFrames || qualityConfig.useLambertMaterials;
   const enableDynamicSpotlights = qualityConfig.enableDynamicSpotlights && shadowsEnabled;
 
   // Keep live hardware photo policy ref so Graphics setting toggles NEVER downgrade photo sharpness
@@ -736,6 +832,24 @@ export const ArtworkLayer = memo(function ArtworkLayer({
     return map;
   }, [sceneData]);
 
+  // Shared 1x1 white DataTexture bound on mount to all artwork & fade materials so
+  // `USE_MAP` is ALWAYS defined from frame 0 — zero mid-walk shader recompilation stalls!
+  const dummyWhiteTexture = useMemo(() => {
+    const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return tex;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      dummyWhiteTexture.dispose();
+    };
+  }, [dummyWhiteTexture]);
+
   // Imperative refs to per-artwork surface meshes, materials, current applied handles, and 200ms fade pool
   const surfaceMeshMapRef = useRef<Map<string, THREE.Mesh>>(new Map());
   const surfaceMatMapRef = useRef<Map<string, THREE.MeshBasicMaterial>>(new Map());
@@ -748,6 +862,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         () =>
           new THREE.MeshBasicMaterial({
             color: "#ffffff",
+            map: dummyWhiteTexture,
             transparent: true,
             opacity: 0,
             depthWrite: false,
@@ -755,7 +870,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
             fog: false,
           }),
       ),
-    [],
+    [dummyWhiteTexture],
   );
   const fadeSlotsRef = useRef<ActiveFadeSlot[]>(
     Array.from({ length: FADE_OVERLAY_POOL_SIZE }, () => ({
@@ -769,8 +884,9 @@ export const ArtworkLayer = memo(function ArtworkLayer({
   const cinemaEmptyTexRef = useRef<ManagedThreeTexture | null>(null);
 
   useEffect(() => {
+    const fadeSlots = fadeSlotsRef.current;
     return () => {
-      for (const slot of fadeSlotsRef.current) {
+      for (const slot of fadeSlots) {
         if (slot.prevHandle) {
           slot.prevHandle.release();
           slot.prevHandle = null;
@@ -784,8 +900,12 @@ export const ArtworkLayer = memo(function ArtworkLayer({
     };
   }, [fadeMaterials]);
 
-  // Paced high-res upload queue (applies at most 1 high-res texture per frame to avoid spikes)
+  const pauseUploadsRef = useRef(pauseTextureUploads);
+  pauseUploadsRef.current = pauseTextureUploads;
+  // Paced high-res upload queue (applies at most 1 texture per frame with GPU-queue breathing room
+  // so Adreno/Mali GPU mipmap generation never backs up the command buffer into a stall!)
   const pendingUploadsRef = useRef<Map<string, PendingTextureUpload>>(new Map());
+  const lastGpuUploadAtMsRef = useRef(0);
   const uploadDurationTotalRef = useRef(0);
   const uploadDurationSamplesRef = useRef(0);
 
@@ -829,6 +949,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         p.artwork.id,
         new THREE.MeshBasicMaterial({
           color: p.blurhashHex,
+          map: dummyWhiteTexture,
           toneMapped: false,
           fog: false,
           transparent: hasAlpha,
@@ -844,13 +965,14 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         cId,
         new THREE.MeshBasicMaterial({
           color: "#ffffff",
+          map: dummyWhiteTexture,
           toneMapped: false,
           fog: false,
         }),
       );
     }
     return mats;
-  }, [sceneData]);
+  }, [sceneData, dummyWhiteTexture]);
 
   useEffect(() => {
     surfaceMatMapRef.current = artworkMaterials;
@@ -957,7 +1079,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         if (mesh) mesh.visible = false;
         const fmat = fadeMaterials[i];
         if (fmat) {
-          fmat.map = null;
+          fmat.map = dummyWhiteTexture;
           fmat.opacity = 0;
         }
       }
@@ -1064,6 +1186,20 @@ export const ArtworkLayer = memo(function ArtworkLayer({
           const appliedAniso = getAppliedAniso();
 
           if (source instanceof Blob) {
+            // Fast WebGL2 zero-copy path: off-main-thread ImageBitmap -> direct GPU upload (no Canvas2D stall!)
+            if (isWebGL2 && typeof createImageBitmap === "function") {
+              const bitmap = await decodeImageBlobToBitmap(source, targetCap, signal);
+              if (bitmap) {
+                if (signal.aborted) {
+                  bitmap.close();
+                  throw new DOMException("Aborted", "AbortError");
+                }
+                return createImageBitmapThreeTexture(bitmap, {
+                  allowMipmaps: isWebGL2,
+                  anisotropy: appliedAniso,
+                });
+              }
+            }
             const canvas = await decodeImageBlobToCanvas(source, targetCap, signal);
             if (signal.aborted) {
               canvas.width = 0;
@@ -1112,7 +1248,13 @@ export const ArtworkLayer = memo(function ArtworkLayer({
             const prevPending = pendingUploads.get(artId);
             handle.retain();
             if (prevPending) prevPending.handle.release();
-            pendingUploads.set(artId, { artId, tier, handle, withinBlurhashRadius });
+            pendingUploads.set(artId, {
+              artId,
+              tier,
+              handle,
+              withinBlurhashRadius,
+              queuedAtMs: typeof performance !== "undefined" ? performance.now() : Date.now(),
+            });
             return;
           }
           const prevPending = pendingUploads.get(artId);
@@ -1123,9 +1265,11 @@ export const ArtworkLayer = memo(function ArtworkLayer({
           const mat = surfaceMatMapRef.current.get(artId);
           const mesh = surfaceMeshMapRef.current.get(artId);
           if (mat) {
-            mat.map = handle ? handle.texture : null;
+            const nextMap = handle ? handle.texture : dummyWhiteTexture;
+            const hadMap = Boolean(mat.map);
+            mat.map = nextMap;
             mat.color.set(handle ? "#ffffff" : "#E8D2DA");
-            mat.needsUpdate = true;
+            if (hadMap !== Boolean(nextMap)) mat.needsUpdate = true;
           }
           const prevActive = activeHandles.get(artId);
           if (handle) {
@@ -1485,7 +1629,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         onUnmutedVideoPlayingRef.current?.(false);
       }
     };
-  }, [sceneData, artworkBySurfaceId, walkStateRef, mediaResolver, gl, camera, size.height, contextRestoreNonce]);
+  }, [sceneData, artworkBySurfaceId, walkStateRef, mediaResolver, gl, camera, size.height, contextRestoreNonce, dummyWhiteTexture, fadeMaterials]);
 
   // Attach pooled SpotLight targets cleanly to the scene
   useEffect(() => {
@@ -1692,12 +1836,38 @@ export const ArtworkLayer = memo(function ArtworkLayer({
     const dtMs = Math.min(250, Math.max(1, delta * 1000));
     emaFrameMsRef.current = emaFrameMsRef.current * 0.88 + dtMs * 0.12;
 
-    // 1. Paced GPU texture upload queue: upload at most 1 texture per frame + trigger 200ms fade
+    // 1. Paced GPU texture upload queue: upload at most 1 texture with GPU-queue breathing room
+    // (65 ms between wall/sharp mipmapped uploads, 32 ms for thumbs) so budget mobile GPUs
+    // (e.g. Adreno 610) finish each texImage2D + generateMipmap without backing up the command buffer!
+    // Prioritizes sharp (`full1k`) nearby photos first so what you're looking at sharpens immediately.
     const pendingUploads = pendingUploadsRef.current;
-    if (pendingUploads.size > 0) {
-      let applied = 0;
+    if (!pauseUploadsRef.current && pendingUploads.size > 0) {
+      const nowUploadMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const frameBusy = dtMs > 24;
+      const sinceLastUploadMs = nowUploadMs - lastGpuUploadAtMsRef.current;
+      let chosenKey: string | null = null;
+      let chosenItem: PendingTextureUpload | null = null;
+      let chosenPriority = -1;
       for (const [artId, item] of pendingUploads) {
-        if (applied >= MAX_HIGHRES_UPLOADS_PER_FRAME) break;
+        const minGapMs = item.tier === "thumb" ? 32 : 65;
+        if (sinceLastUploadMs < minGapMs && nowUploadMs - item.queuedAtMs < 350) {
+          continue;
+        }
+        if (frameBusy && nowUploadMs - item.queuedAtMs < 350) {
+          continue;
+        }
+        const prio = item.tier === "full1k" ? 3 : item.tier === "wall" ? 2 : 1;
+        if (prio > chosenPriority) {
+          chosenPriority = prio;
+          chosenKey = artId;
+          chosenItem = item;
+          if (prio === 3) break;
+        }
+      }
+      if (chosenKey !== null && chosenItem !== null) {
+        const artId = chosenKey;
+        const item = chosenItem;
+        lastGpuUploadAtMsRef.current = nowUploadMs;
         pendingUploads.delete(artId);
         const mat = surfaceMatMapRef.current.get(artId);
         const mesh = surfaceMeshMapRef.current.get(artId);
@@ -1748,9 +1918,10 @@ export const ArtworkLayer = memo(function ArtworkLayer({
           const fmesh = fadeMeshRefs.current[slotIdx];
           const fmat = fadeMaterials[slotIdx];
           if (fmesh && fmat) {
+            const hadFadeMap = Boolean(fmat.map);
             fmat.map = prevEntry.handle.texture;
             fmat.opacity = 1;
-            fmat.needsUpdate = true;
+            if (!hadFadeMap) fmat.needsUpdate = true;
             fmesh.position.set(
               placedSpec.surfaceCenter[0] + placedSpec.normal[0] * 0.002,
               placedSpec.surfaceCenter[1],
@@ -1768,9 +1939,10 @@ export const ArtworkLayer = memo(function ArtworkLayer({
 
         if (mat) {
           const t0 = typeof performance !== "undefined" ? performance.now() : 0;
+          const hadMap = Boolean(mat.map);
           mat.map = item.handle.texture;
           mat.color.set("#ffffff");
-          mat.needsUpdate = true;
+          if (!hadMap) mat.needsUpdate = true;
           if (typeof gl.initTexture === "function") {
             try {
               gl.initTexture(item.handle.texture);
@@ -1793,7 +1965,6 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         if (mesh) {
           mesh.visible = item.withinBlurhashRadius;
         }
-        applied += 1;
       }
     }
 
@@ -1809,7 +1980,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
         if (fmesh) fmesh.visible = false;
         if (fmat) {
           fmat.opacity = 0;
-          fmat.map = null;
+          fmat.map = dummyWhiteTexture;
         }
         if (fslot.prevHandle) {
           fslot.prevHandle.release();
@@ -2017,6 +2188,7 @@ export const ArtworkLayer = memo(function ArtworkLayer({
       {fadeMaterials.map((fmat, idx) => (
         <mesh
           key={`photo_fade_${idx}`}
+          name={`photo_fade_overlay_${idx}`}
           ref={(el) => {
             fadeMeshRefs.current[idx] = el;
           }}

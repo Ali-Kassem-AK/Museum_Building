@@ -156,8 +156,12 @@ export class ThemeAudioEngine {
     return this.currentRecipeKey;
   }
 
+  private deferredStartTimer: number | null = null;
+
   /**
    * Unlocks WebAudio strictly from a direct user gesture.
+   * Creates & resumes AudioContext synchronously (<1 ms for iOS/Android gesture compliance),
+   * and defers noise buffer + ambient synthesis off the pointerdown event so thumb-down never stalls!
    */
   public unlock(): boolean {
     if (this.disposed) return false;
@@ -183,7 +187,6 @@ export class ThemeAudioEngine {
         this.ambientMusicGain = ambientMusic;
         this.duckGain = duck;
         this.masterGain = master;
-        this.footstepBuf = createNoiseBuffer(ctx, "pink", 0.1);
       } catch {
         return false;
       }
@@ -195,8 +198,21 @@ export class ThemeAudioEngine {
     }
     this.unlocked = true;
     this.applyMasterGain();
-    if (!this.activeLayer) {
-      this.startLayer(this.currentRecipeKey, this.currentRecipe, 0.35);
+    if (!this.activeLayer && this.deferredStartTimer === null && typeof window !== "undefined") {
+      this.deferredStartTimer = window.setTimeout(() => {
+        this.deferredStartTimer = null;
+        if (this.disposed || !this.ctx || !this.unlocked) return;
+        if (!this.footstepBuf) {
+          try {
+            this.footstepBuf = createNoiseBuffer(this.ctx, "pink", 0.1);
+          } catch {
+            // Ignore buffer init failure
+          }
+        }
+        if (!this.activeLayer) {
+          this.startLayer(this.currentRecipeKey, this.currentRecipe, 0.35);
+        }
+      }, 60);
     }
     return true;
   }
@@ -641,6 +657,10 @@ export class ThemeAudioEngine {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.deferredStartTimer !== null && typeof window !== "undefined") {
+      window.clearTimeout(this.deferredStartTimer);
+      this.deferredStartTimer = null;
+    }
     if (this.activeLayer) {
       this.teardownLayer(this.activeLayer);
       this.activeLayer = null;

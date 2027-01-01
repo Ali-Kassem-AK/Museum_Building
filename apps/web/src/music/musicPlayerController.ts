@@ -194,6 +194,7 @@ export class MuseumMusicPlayerController {
 
   private fadeRafId: number | null = null;
   private syncInterval: ReturnType<typeof setInterval> | null = null;
+  private progressEmitEnabled = true;
   private disposed = false;
 
   private readonly onVisibilityChange = () => {
@@ -256,6 +257,16 @@ export class MuseumMusicPlayerController {
     this.trackMap.clear();
     for (const tr of this.tracks) {
       this.trackMap.set(tr.id, tr);
+    }
+  }
+
+  public setProgressEmitEnabled(enabled: boolean): void {
+    const next = Boolean(enabled);
+    if (this.progressEmitEnabled === next) return;
+    this.progressEmitEnabled = next;
+    if (next) {
+      // Immediately flush latest playback time when opening the Music Panel
+      this.emit();
     }
   }
 
@@ -401,7 +412,10 @@ export class MuseumMusicPlayerController {
         this.durationSec = audio.duration;
       }
       this.maybePreloadNextTrack();
-      this.emit();
+      // Only trigger React progress re-renders when the Music Panel UI is visible!
+      if (this.progressEmitEnabled) {
+        this.emit();
+      }
     });
 
     audio.addEventListener("ended", () => {
@@ -521,10 +535,12 @@ export class MuseumMusicPlayerController {
     const expected = computeLivePlaybackPosition(this.roomState, serverNow, dur);
 
     if (!this.joined || this.pausedForMe || this.interruptedByMedia) {
-      // Even when not playing on this device, keep displayed progress accurate to live room position!
+      // Keep displayed progress accurate internally; only trigger React state updates when Music Panel is open!
       if (Math.abs(this.currentTimeSec - expected) >= 0.4) {
         this.currentTimeSec = expected;
-        this.emit();
+        if (this.progressEmitEnabled) {
+          this.emit();
+        }
       }
       return;
     }

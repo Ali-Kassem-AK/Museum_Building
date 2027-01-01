@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   MUSEUM_RT_SEND_INTERVAL_MS,
+  type MuseumCollider,
   type MuseumRtPlayerSnapshot,
 } from "@our-museum/shared";
 import { RotatePhoneSvg } from "../src/mobile/MobileWelcomeFlow.js";
@@ -11,7 +12,25 @@ import {
   INTERP_MIN_DELAY_MS,
   RemotePartnerInterpolator,
 } from "../src/multiplayer/remotePlayerInterpolator.js";
-import { WalkController, WalkInputController, WALK_SPEED_MPS } from "../src/walk/walkController.js";
+import { resolveCapsuleMovementInPlace } from "../src/walk/collision.js";
+import { formatPerfOverlayReport, parsePerfAblationParams } from "../src/walk/PerfOverlay.js";
+import {
+  DynamicDprController,
+  MAX_RENDER_DPR_CAP,
+  MIN_RENDER_DPR_FLOOR,
+  isWeakMobileGpuRenderer,
+  resolveDynamicDprBounds,
+} from "../src/walk/qualityTier.js";
+import {
+  JOYSTICK_ACCEL_SEC,
+  JOYSTICK_MAX_SPEED_MPS,
+  MOVE_STOP_SEC,
+  TOUCH_LOOK_DEG_PER_PX,
+  TOUCH_LOOK_SENSITIVITY,
+  WalkController,
+  WalkInputController,
+  WALK_SPEED_MPS,
+} from "../src/walk/walkController.js";
 
 function makeRemoteSnap(
   seq: number,
@@ -80,8 +99,8 @@ describe("1 Jan 2027 Spec — 5-Minute Walk, 150ms/300ms Two-Client Interpolatio
     }
 
     expect(backwardJumps).toBe(0);
-    // Max single-frame displacement must obey 50ms cap: 0.05 * 2.8 m/s = 0.14 m
-    expect(maxStepDist).toBeLessThanOrEqual(WALK_SPEED_MPS * 0.05 + 1e-4);
+    // Max single-frame displacement must obey 50ms cap: 0.05 * 3.5 m/s = 0.175 m (full joystick)
+    expect(maxStepDist).toBeLessThanOrEqual(JOYSTICK_MAX_SPEED_MPS * 0.05 + 1e-4);
     expect(Math.abs(prevZ)).toBeGreaterThan(800);
   });
 
@@ -176,5 +195,123 @@ describe("1 Jan 2027 Spec — 5-Minute Walk, 150ms/300ms Two-Client Interpolatio
     interp.setSnapshot(cachedReconnect, 650);
     const afterReconnect = interp.step(1 / 60, 667);
     expect(afterReconnect.x).toBeGreaterThanOrEqual(beforeX - 0.001);
+  });
+
+  it("enforces responsive mobile walking feel (80ms accel, 60ms stop, 2.5/3.5 m/s, 0.25 deg/px look, snag-free sliding)", () => {
+    expect(WALK_SPEED_MPS).toBe(2.5);
+    expect(JOYSTICK_MAX_SPEED_MPS).toBe(3.5);
+    expect(JOYSTICK_ACCEL_SEC).toBe(0.08);
+    expect(MOVE_STOP_SEC).toBe(0.06);
+    expect(TOUCH_LOOK_DEG_PER_PX).toBe(0.25);
+    expect(TOUCH_LOOK_SENSITIVITY).toBeCloseTo((0.25 * Math.PI) / 180, 6);
+
+    const input = new WalkInputController();
+    const ctrl = new WalkController({ x: 0, z: 0, yawRad: 0, mode: "first" });
+
+    // Next-frame motion + full speed 3.5 m/s reached within 80ms (5 frames @ 60fps = 83.3ms)
+    input.startJoystick(10, 0, 1.0);
+    const f1 = ctrl.step(1 / 60, input, []);
+    expect(f1.actualSpeed).toBeGreaterThan(0);
+    let snap = f1;
+    for (let i = 0; i < 4; i += 1) snap = ctrl.step(1 / 60, input, []);
+    expect(snap.actualSpeed).toBeCloseTo(3.5, 2);
+
+    // Instant direction reversal (zero directional inertia): switching +Z -> -Z moves cleanly backward on next frame
+    input.moveJoystick(10, 0, -1.0);
+    const rev = ctrl.step(1 / 60, input, []);
+    expect(rev.playerVel.z).toBeGreaterThan(0);
+
+    // Full stop within 60ms (4 frames @ 60fps = 66.7ms)
+    input.endJoystick(10);
+    for (let i = 0; i < 4; i += 1) snap = ctrl.step(1 / 60, input, []);
+    expect(snap.actualSpeed).toBe(0);
+
+    // Snag-free sliding across a collinear wall seam (two walls meeting at x=0 along z=-2)
+    const seamWalls: MuseumCollider[] = [
+      { id: "w_left", type: "box", center: [-3, 1.5, -2], size: [6, 3, 0.3], rotationY: 0 },
+      { id: "w_right", type: "box", center: [3, 1.5, -2], size: [6, 3, 0.3], rotationY: 0 },
+    ];
+    const out = { x: -1.0, z: -1.52, collided: false, hitIds: [] as string[] };
+    // Push diagonally into the wall while sliding right across the x=0 seam
+    for (let i = 0; i < 40; i += 1) {
+      resolveCapsuleMovementInPlace(out, out.x, out.z, out.x + 0.06, out.z - 0.04, 0.34, 1.75, seamWalls, 0);
+    }
+    expect(out.x).toBeGreaterThan(1.2); // Slid smoothly past the seam without snagging!
+    expect(out.z).toBeGreaterThanOrEqual(-1.515); // Stayed outside the wall face
+  });
+
+  it("detects weak mobile GPUs (Adreno 610) and adapts DPR strictly within [1.5, 2.0] without ever going below 1.5", () => {
+    expect(isWeakMobileGpuRenderer("ANGLE (Qualcomm, Adreno (TM) 610, OpenGL ES 3.2)")).toBe(true);
+    expect(isWeakMobileGpuRenderer("Mali-G52 MC2")).toBe(true);
+    expect(isWeakMobileGpuRenderer("ANGLE (Qualcomm, Adreno (TM) 740, OpenGL ES 3.2)")).toBe(false);
+    expect(isWeakMobileGpuRenderer("Apple GPU")).toBe(false);
+
+    expect(MIN_RENDER_DPR_FLOOR).toBe(1.5);
+    expect(MAX_RENDER_DPR_CAP).toBe(2.0);
+
+    const bounds = resolveDynamicDprBounds("low", true, 2.8125);
+    expect(bounds).toEqual({ initialDpr: 1.5, floorDpr: 1.5, ceilDpr: 2.0 });
+
+    const dyn = new DynamicDprController(2.0, 1.5, 2.0);
+    // Sustained 25ms frames (~40 FPS) step DPR down smoothly, NEVER below 1.5
+    for (let i = 0; i < 400; i += 1) {
+      dyn.recordFrameMs(25);
+    }
+    expect(dyn.getCurrentDpr()).toBe(1.5);
+
+    // Sustained 12ms frames (~83 FPS) step DPR back up gradually after cooldown, NEVER above 2.0
+    for (let i = 0; i < 3000; i += 1) {
+      dyn.recordFrameMs(12);
+    }
+    expect(dyn.getCurrentDpr()).toBe(2.0);
+  });
+
+  it("parses ?perf=1 ablation query params and formats the diagnostic report", () => {
+    const flags = parsePerfAblationParams("?perf=1&perfDpr=1.5&perfAa=0&perfEffects=0&perfUploads=0");
+    expect(flags.enabled).toBe(true);
+    expect(flags.dprOverride).toBe(1.5);
+    expect(flags.aaOverride).toBe(false);
+    expect(flags.effectsOverride).toBe(false);
+    expect(flags.uploadsPaused).toBe(true);
+
+    const text = formatPerfOverlayReport({
+      fps: 60,
+      avgFps: 59,
+      minFps: 55,
+      worstFrameMs: 28.4,
+      rollingWorstFrameMs: 18.1,
+      frameTimeMs: 16.7,
+      p95FrameMs: 17.2,
+      renderWidth: 1280,
+      renderHeight: 576,
+      cssWidth: 853,
+      cssHeight: 384,
+      effectiveDpr: 1.5,
+      deviceDpr: 2.81,
+      antialias: false,
+      drawCalls: 54,
+      triangles: 48200,
+      textureMemoryMB: 62.5,
+      textureCount: 28,
+      pingMs: 64,
+      avgPingMs: 66,
+      mpStatus: "connected",
+      correctionsAccepted: 0,
+      correctionsTotal: 0,
+      reactCommits: 0,
+      reactTotalMs: 0,
+      qualityTier: "low",
+      graphicsPref: "auto",
+      gpuRenderer: "ANGLE (Qualcomm, Adreno (TM) 610, OpenGL ES 3.2)",
+      themeId: "ottoman-turkish-palace",
+      activeSharp: 4,
+      activeWall: 16,
+      activeThumb: 0,
+      avgUploadMs: 1.2,
+      ablationSummary: "",
+    });
+    expect(text).toContain("FPS: 60");
+    expect(text).toContain("1280x576");
+    expect(text).toContain("Adreno (TM) 610");
   });
 });

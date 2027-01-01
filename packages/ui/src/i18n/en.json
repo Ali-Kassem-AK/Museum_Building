@@ -65,6 +65,7 @@
   "walk.exit": "Exit",
   "walk.viewFirstShort": "1st",
   "walk.viewThirdShort": "3rd",
+  "walk.lookSensitivityLabel": "Look sensitivity",
   "walk.switchToThird": "Switch to third-person view",
   "walk.switchToFirst": "Switch to first-person view",
   "walk.charFemaleShort": "Her",

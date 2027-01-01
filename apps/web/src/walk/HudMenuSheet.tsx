@@ -50,6 +50,8 @@ export interface HudMenuSheetProps {
   onChangeLocale: (next: Locale) => void;
   cameraMode: CameraMode;
   onSelectCameraMode: (next: CameraMode) => void;
+  lookSensitivity?: number;
+  onChangeLookSensitivity?: (next: number) => void;
   canUsePointerLock: boolean;
   pointerLocked: boolean;
   onRequestPointerLock: () => void;
@@ -106,6 +108,8 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
     onChangeLocale,
     cameraMode,
     onSelectCameraMode,
+    lookSensitivity = 1.0,
+    onChangeLookSensitivity,
     canUsePointerLock,
     pointerLocked,
     onRequestPointerLock,
@@ -227,6 +231,27 @@ export const HudMenuSheet = memo(function HudMenuSheet(props: HudMenuSheetProps)
               { value: "third", label: t(locale, "walk.viewThirdShort"), testId: "hud-view-third" },
             ]}
           />
+          {onChangeLookSensitivity && (
+            <label className="om-hud-volume-row">
+              <span className="om-small">
+                {t(locale, "walk.lookSensitivityLabel")} ({Math.round(lookSensitivity * 100)}%)
+              </span>
+              <input
+                type="range"
+                min={50}
+                max={200}
+                step={5}
+                value={Math.round(lookSensitivity * 100)}
+                aria-label={t(locale, "walk.lookSensitivityLabel")}
+                data-testid="hud-look-sensitivity"
+                className="om-hud-volume-slider"
+                onChange={(e) => {
+                  const pct = Number(e.target.value);
+                  onChangeLookSensitivity(Math.max(0.5, Math.min(2.0, pct / 100)));
+                }}
+              />
+            </label>
+          )}
           {canUsePointerLock && (
             <div className="om-hud-menu-row">
               <Button
